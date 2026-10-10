@@ -5,30 +5,39 @@ Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: 
 
 | # | Phase | Status |
 |---|---|---|
-| 1 | `scSplit` (Python prototype) | done, gate passed 2026-10-10 |
-| 2 | `scCountMatrix` -> AnnData Zarr | in progress: spike done, steps 2-6 open |
+| 1 | `scSplit` (Python prototype) | closed 2026-10-10 |
+| 2 | `scCountMatrix` -> AnnData Zarr | in progress: steps 1-3 done (tiles/peaks/TSS, gate b), steps 4-6 + gate open |
 | 3 | `scQC` | planned |
 | 4 | Multiome (MuData) | planned |
 | 5 | Extract `deeptools-core` from deepTools | planned |
 | 6 | Alignment layer on core: `scAlignmentSieve`, Rust `scSplit`, per-cluster coverage | planned |
 
-## Phase 1: scSplit (done)
+## Phase 1: scSplit (closed)
 
-Python + pysam. Per-cluster BAM or fragments. 6 tests, ruff clean.
+Python + pysam. Per-cluster BAM or fragments. 8 tests (`tests/test_scsplit.py`), ruff clean.
 **Gate result (2026-10-10, `pbmc_granulocyte_sorted_3k`, 2,711 cells, 8 Cell Ranger graphclust clusters):**
 
 | Step | Result |
 |---|---|
 | `scSplit` fragments (467 MB in) | 8 files, 368 MB, 2 min 20 s, peak RSS 39 MB; 39.2 M lines written |
-| `scSplit` BAM (7.5 GB in) | 8 BAMs + indexes, 6.1 GB; wall time not captured (the `time -v` lines are missing from the log) |
+| `scSplit` BAM (7.5 GB in) | 8 BAMs + indexes, 6.1 GB, **wall 23 min 37 s**, peak RSS 34 MB (`split_bam_timed/`) |
+| `scSplit`, 1000 clusters | wall 2 min 33 s, peak RSS 226 MB, all 1000 files, 39,182,450 lines. Soft `RLIMIT_NOFILE` was 256; `raise_nofile` raised it to 65536 |
 | `bamCoverage` (CPM, bin 50, 8 threads) x 8 | 93 s total, 8 bigWigs |
 | `computeMatrix reference-point` + `plotHeatmap` on 4,802 random 10x peaks | ran; 8 panels, central peak in each, no blank panel (visual read of the PNG by a vision model, not a quantitative check) |
 
-Not measured: open-handle count (only 8 clusters; `ulimit -n` is 65536 here), correctness of per-cluster
-counts against an independent count, behaviour with hundreds of clusters.
+**Phase 1 closed 2026-10-10.** The open items are now resolved:
+
+1. BAM timing: measured above (23 min 37 s single pass). Slow enough that Phase 6 item 2 (Rust
+   `scSplit`) is justified for the BAM path.
+2. Per-cluster counts: verified against an independent `zcat | awk` count: all 8 clusters match
+   exactly, totals 39,182,450 both ways; the 1000-cluster run wrote the same total.
+3. Many-cluster behaviour: 1000 clusters run with soft fd limit 256 (subprocess + `preexec_fn`).
+   `raise_nofile` (tests in `tests/test_scsplit.py`; the raise test fails when the raise is
+   disabled) lifted the limit to the hard one; run succeeded. >65,000 clusters not tested.
+4. Heatmap: kept as a visual check (vision-model read), not made quantitative.
+
 Findings: the barcode namespace trap is in DATA.md. With the wrong barcodes `scSplit` matches nothing,
 prints no counts and exits 1 (after 34 s), which is the documented behaviour.
-Phase 6 item 2 (Rust `scSplit`) stays open: the fragments run is fast enough, BAM timing is unknown.
 
 ## Phase 2: scCountMatrix
 

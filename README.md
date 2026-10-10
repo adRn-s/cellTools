@@ -45,6 +45,9 @@ Behaviour to know:
   The soft ``RLIMIT_NOFILE`` is raised to the hard limit at startup (no root needed).
   If the hard limit is still too low, the program exits before writing anything.
 - Per-cluster record counts go to stderr. Exit code is non-zero only if nothing matched.
+- Verified (2026-10-10, `pbmc_granulocyte_sorted_3k`): per-cluster fragment counts equal an
+  independent `zcat | awk` count; 1000 clusters at soft limit 256 works via the rlimit raise;
+  the 7.5 GB BAM split took 23 min 37 s (see `docs/PLAN.md`, Phase 1).
 
 Code: `src/scdeeptools/scsplit.py`; module docstring lists the same rules.
 Tests: `tests/test_scsplit.py`.
