@@ -36,7 +36,7 @@ Rust crate `scdeeptools-rs` (new, in this repo under `rust/`), deps `anndata`
 0.7 + `anndata-zarr` 0.2 (scverse/anndata-rs), `rust-htslib`, `rayon`.
 Steps:
 1. **Spike: done 2026-10-10** (throwaway code deleted; results below).
-2. Decide the counting rule (fragment vs Tn5 insertion) and write it in SPEC.
+2. Counting rule: **decided 2026-10-10**, Tn5 insertions, and ArchR is the reference for judgement calls (SPEC, "ArchR as reference"). Still open: binarize default (proposed: binarize, as ArchR).
 3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel.
 4. Feature sets: fixed bins, peaks BED, TSS windows from GTF.
 5. Merge per-contig (cell, feature, count) triples into CSR; write Zarr.

@@ -67,9 +67,8 @@ scCountMatrix -i fragments.tsv.gz|bam -o out.zarr
 ```
 
 - Rows = barcodes (whitelist if given, else all barcodes seen), columns = bins/peaks/TSS windows.
-- Value = fragment count overlapping the feature. Open question to decide
-  before coding: count a fragment once per feature, or once per Tn5 insertion
-  end (SnapATAC2 counts insertions). Default must match the tool users compare against.
+- Value = number of Tn5 **insertions** (both fragment ends, 2 per fragment) falling in the feature.
+  Decided 2026-10-10. See "ArchR as reference" below for the full rule set.
 - Parallel by contig; merge to CSR; zstd Zarr chunks, row-blocked.
 - Must pass the round-trip gate (PLAN Phase 2).
 
@@ -90,6 +89,31 @@ computed here.
 
 See PLAN. Design constraint: reuse deepTools' Rust filtering, region/bin and
 normalisation code rather than reimplement it.
+
+## ArchR as reference
+
+Project decision (2026-10-10): where behaviour is a judgement call, follow ArchR and say so in the docs.
+Defaults below were read from the ArchR source (`R/CreateArrow.R`, `R/MatrixTiles.R`, master branch,
+2026-10-10) and the reference pages for `createArrowFiles` / `addTileMatrix`. Rows marked *unverified*
+were not read from source (none left in this table).
+
+| Rule | ArchR | scdeeptools |
+|---|---|---|
+| Counting unit | Tn5 insertions: both fragment ends go into the tile index, `i = c(trunc(start/tileSize), trunc(end/tileSize)) + 1` | same |
+| Tile size | `tileSize = 500` | `--bins` default 500 |
+| Binarize | `binarize = TRUE` (stored matrix is 0/1) | **open**, see below |
+| Excluded chromosomes | `excludeChr = c("chrM", "chrY")` | same default |
+| Blacklist | tiles overlapping the blacklist are zeroed | `--blacklist` option, same rule |
+| Fragment size window | `minFragSize = 10`, `maxFragSize = 2000` | same defaults |
+| Tn5 offsets (BAM path) | `offsetPlus = 4`, `offsetMinus = -5`: `start = pos + 4`, `end = pos + abs(isize) - 1 - 5` | same |
+| Tn5 offsets (fragments path) | none: `CreateArrow.R` docs say offsets apply to BAM input only and fragment files are assumed already offset (10x standard) | same: no shift on fragments |
+| Out-of-range fragments | dropped if `start < 1` or `end > chromLength` | same |
+| Cell filters | `minFrags = 1000`, `maxFrags = 1e5`, `minTSS = 4` | QC filters belong to scQC (phase 3), not the count matrix |
+| TSS enrichment | `promoterRegion = c(2000, 100)`, `nucLength = 147` | phase 3 |
+
+**Open: binarize.** ArchR stores a 0/1 tile matrix by default; this spec's `X` is `uint32` counts.
+Following ArchR literally means default binarized. Proposed: `--binarize/--no-binarize`, default **binarize**
+(ArchR), with `uns["binarized"]` recording which was used. Needs user confirmation before coding.
 
 ## Quality requirements
 
