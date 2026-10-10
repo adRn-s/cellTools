@@ -61,16 +61,43 @@ Fragments or BAM + clusters -> one file per cluster. Contract: README and
 ### scCountMatrix (phase 2)
 
 ```
-scCountMatrix -i fragments.tsv.gz|bam -o out.zarr
-              (--bins N | --peaks peaks.bed | --tss genes.gtf [--flank N])
-              [--barcodes whitelist.tsv] [--binarize] [--genome-sizes ...] [-p threads]
+scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
+              (--bins N | --peaks peaks.bed | --tss genes.gtf[.gz] [--flank N])
+              [--barcodes whitelist.tsv] [--binarize]
+              [--exclude-chr chrM,chrY] [--min-frag-size 10] [--max-frag-size 2000] [-p threads]
 ```
 
-- Rows = barcodes (whitelist if given, else all barcodes seen), columns = bins/peaks/TSS windows.
+- Exactly one feature set: `--bins N` (default 500 when none of the three is given), `--peaks`, or `--tss`.
+  Two or more is a CLI error (clap `conflicts_with`). `--flank` only with `--tss`.
+- Rows = barcodes (whitelist if given, else all barcodes seen). Columns = tiles, peaks, or TSS windows.
 - Value = number of Tn5 **insertions** (both fragment ends, 2 per fragment) falling in the feature.
   Decided 2026-10-10. See "ArchR as reference" below for the full rule set.
-- Parallel by contig; merge to CSR; zstd Zarr chunks, row-blocked.
+- Parallel by contig; merge to CSR (rows sorted by column); `uint32` values.
+- Input: fragments only. BAM input is not implemented yet.
 - Must pass the round-trip gate (PLAN Phase 2).
+
+**Peaks (`--peaks peaks.bed`).**
+- BED3+, 0-based half-open, tab separated. Extra columns ignored. `#`, `track`, `browser` lines and blank lines skipped.
+- Columns = peaks in file order. `var` name = `chrom:start-end` using the BED coordinates as written.
+- Duplicate `chrom:start-end` names are an error, naming the line.
+- Insertion at 1-based position `p` is in peak `(s0, e)` iff `s0 + 1 <= p <= e`.
+- Overlapping peaks are allowed. One insertion adds 1 to every peak that contains it (double assignment).
+- Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` are dropped; the count goes to stderr.
+- Peaks on a contig absent from the tabix index are kept as empty columns.
+
+**TSS windows (`--tss genes.gtf[.gz] [--flank N]`, default flank 2000).**
+- Reads `gene` features only. Gzip (multi-member) accepted by `.gz` suffix (flate2).
+- One column per gene, in GTF order. TSS = `start` (1-based) for `+`, `end` for `-`.
+- Window (1-based inclusive) = `[tss - flank, tss + flank]` clipped to `[1, chrom length]`.
+- `var` index = `gene_id`. Only the index is written; `gene_name`, `chrom`, `tss`, `strand` are not
+  written yet (not done: anndata 0.7 `set_var` takes a polars frame; left out to keep this change small).
+- Missing `gene_id` is an error with line number. Genes on excluded or unknown contigs are dropped; the count goes to stderr.
+- Windows from different genes may overlap; an insertion counts for each gene whose window contains it.
+
+**`uns` keys written.** `feature_set` (`tiles`|`peaks`|`tss`), `tile_size` (tiles only), `flank` (tss only),
+`features_file` (peaks and tss), `binarized`, `source`, `tool`, `tool_version`.
+
+- Phase 2 gate: see docs/PLAN.md.
 
 ### scQC (phase 3)
 
@@ -109,6 +136,11 @@ were not read from source (none left in this table).
 | Tn5 offsets (fragments path) | none: `CreateArrow.R` docs say offsets apply to BAM input only and fragment files are assumed already offset (10x standard) | same: no shift on fragments |
 | Out-of-range fragments | dropped if `start < 1` or `end > chromLength` | same |
 | Cell filters | `minFrags = 1000`, `maxFrags = 1e5`, `minTSS = 4` | QC filters belong to scQC (phase 3), not the count matrix |
+| Peak insertion rule (`MatrixFeatures.R`, `addPeakMatrix`) | insertion = width-1 range at fragment start and end; `findOverlaps` (closed, inclusive). Peak `(s0, e)` in 0-based half-open BED is 1-based `[s0+1, e]`, so an insertion at `p` is in the peak iff `s0 + 1 <= p <= e` | same |
+| Overlapping peaks | `findOverlaps` returns every pair, and each pair adds 1 to that peak's count: one insertion in two peaks counts in both (double assignment) | same: each containing peak gets +1 |
+| Strand | `strand(features) <- "*"` before counting: strand ignored | peaks have no strand; TSS uses strand only to choose the TSS position, not to filter |
+| Peak count cap | `addPeakMatrix(ceiling = 4)`: counts above 4 are clipped to 4 | **deviation**: no cap. Raw counts stored; `--binarize` is the only transform. Reason: the contract asks for raw insertion counts |
+| TSS windows (not in ArchR) | Not checked against ArchR (unverified). The contract says `MatrixGeneScores.R` is not the model to follow | **deviation**: plain window `[TSS - flank, TSS + flank]` (default 2000), clipped to the chromosome, by contract |
 | TSS enrichment | `promoterRegion = c(2000, 100)`, `nucLength = 147` | phase 3 |
 
 **Binarize (decided 2026-10-10, user).** Default `X` = raw insertion counts (`uint32`), which differs from

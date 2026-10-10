@@ -3279,6 +3279,7 @@ dependencies = [
  "anndata-zarr",
  "anyhow",
  "clap",
+ "flate2",
  "nalgebra-sparse",
  "noodles-core",
  "noodles-csi",

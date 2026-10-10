@@ -55,9 +55,11 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
   with default `percent_top` raised `IndexError` on 4 features; that is the toy size, not the store.
 
 **Progress log (2026-10-10, not a result until the gate below passes):**
-- `rust/` crate `scdeeptools-rs`, binary `scCountMatrix` (`rust/src/{main,count}.rs`), builds with `cargo build` (pure-Rust
-  `noodles-tabix` 0.68 / `noodles-csi` 0.62 / `noodles-core` 0.21; no libclang needed). Fragments path only; BAM path, peaks/TSS
-  feature sets and streaming CSR write are NOT done.
+- `rust/` crate `scdeeptools-rs`, binary `scCountMatrix` (`rust/src/{main,count,features}.rs`), builds with `cargo build`.
+  Fragment reading: `noodles-tabix` 0.68 (pure Rust; `scan_fragments` in `count.rs` is the only tabix code, to be swapped to
+  rust-htslib later per parent decision). Gz GTF via `flate2`. BAM path and streaming CSR write are NOT done.
+- Feature sets (one of, clap group): tiles `--bins N` (default 500), peaks `--peaks` (BED3+), TSS `--tss` (GTF, `--flank` 2000).
+  **Done 2026-10-10, gate tests added; results below are unverified in release build.**
 - First run on `chr21_cells.fragments.tsv.gz` with `--chrom-sizes data/reference/GRCh38.chrom.sizes -p 4`:
   2,707 cells x 6,085,107 tiles, 518,778 non-zero, ~19 s wall (debug build, incl. cargo). 2,707 < 2,711 cells because 4 cell
   barcodes have no chr21 fragments (not checked).
@@ -65,8 +67,17 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
   **Gate (b) passed on chr21 (2026-10-10): Rust == reference, 518,778 entries, 893,214 insertions, exact dict equality**;
   `--binarize` gives the same sparsity pattern with all ones. Both checked in `tests/test_sccountmatrix_gate.py` (skips if data/binary absent).
   Store reads in `anndata` 0.13.4 (`uns` has tool, tool_version, tile_size, binarized, source; `X` uint32).
-- Design issue found: columns cover every contig in `--chrom-sizes` (6.1 M tiles for 194 contigs at 500 bp) even though only chr21
-  has data. Should the var axis be restricted to contigs present in the fragments index? Open.
+- Columns cover every contig in `--chrom-sizes` (6.1 M tiles for 194 contigs at 500 bp) though only chr21 has data. Open: restrict
+  var axis to contigs in the tabix index? Not changed here (would change tile output shape; kept bit-identical).
+- Peaks and TSS (chr21, `-p 4`, debug build, incl. startup): peaks 1,226 peaks (chr21 rows of the 10x BED), 2,707 cells x 1,226,
+  214,841 nnz, 2.1 s, 44 MB RSS. TSS: GENCODE v32, 60,005 genes on chr21 kept (604 gene records dropped as unknown/excluded
+  contigs), 2,707 x 60,005, 182,607 nnz, 12.1 s, 82 MB RSS. Tiles re-timed: 18.8 s, 1.79 GB RSS.
+- Peaks: ArchR `MatrixFeatures.R` (addPeakMatrix) read: strand ignored, insertion = width-1 range, closed `findOverlaps`,
+  every overlapping peak gets +1 (double assignment). Deviation: no `ceiling = 4` cap. TSS: fixed window, not ArchR gene model.
+- Tests (`tests/test_sccountmatrix_gate.py`): tiles 2 (unchanged), peaks 4 (reference equality, binarize, overlap of two peaks
+  on synthetic tabix, unknown-contig drop), TSS 2 (reference equality, binarize), flag conflict 1, duplicate peak name 1: 10 pass.
+- Still open in Phase 2: BAM input, SnapATAC2 read check, gate (c) timing on full data (only chr21 measured), Python wrapper,
+  release-build timings, var `gene_name`/`chrom`/`tss`/`strand` columns for TSS (index only now).
 
 **Gate:** (a) store loads in Scanpy and SnapATAC2; (b) counts equal a naive
 pure-Python reference on a small fixture; (c) timing recorded on a real

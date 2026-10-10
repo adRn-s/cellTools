@@ -1,20 +1,30 @@
-//! scCountMatrix: fragments.tsv.gz -> cells x tiles AnnData (Zarr). See docs/SPEC.md.
+//! scCountMatrix: fragments.tsv.gz -> cells x features AnnData (Zarr). See docs/SPEC.md.
+//!
+//! Feature set, exactly one of: `--bins N` (fixed tiles, default 500), `--peaks FILE` (BED3+),
+//! `--tss FILE` (GTF gene TSS windows, `--flank N`). All three share one counting and CSR path.
 
 mod count;
+mod features;
 
 use anndata::{AnnData, AnnDataOp, ArrayData, ElemCollectionOp};
 use anndata::data::{DataFrameIndex, DynCsrMatrix};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use clap::Parser;
-use count::{count_contig, n_tiles, Params};
+use clap::{ArgGroup, Parser};
+use count::{count_features, count_tiles, n_tiles, ContigCounts, Params};
+use features::FeatureSet;
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "scCountMatrix", version, about = "Count Tn5 insertions per cell and genomic tile into AnnData (Zarr)")]
+#[command(
+    name = "scCountMatrix",
+    version,
+    about = "Count Tn5 insertions per cell and feature (tiles, peaks or TSS windows) into AnnData (Zarr)",
+    group(ArgGroup::new("feature_set").args(["bins", "peaks", "tss"]))
+)]
 struct Args {
     /// bgzip + tabix fragments file (barcode in column 4)
     #[arg(short, long)]
@@ -28,9 +38,18 @@ struct Args {
     /// Barcode whitelist, one per line (first column used). Defines rows. Default: all barcodes seen
     #[arg(long)]
     barcodes: Option<PathBuf>,
-    /// Tile size in bp (ArchR default 500)
-    #[arg(long, default_value_t = 500)]
-    bins: u64,
+    /// Feature set: fixed tiles of N bp (ArchR default 500 when no feature set is given)
+    #[arg(long)]
+    bins: Option<u64>,
+    /// Feature set: peaks, BED3+ (0-based half-open). Columns = peaks in file order
+    #[arg(long)]
+    peaks: Option<PathBuf>,
+    /// Feature set: TSS windows from a GTF (.gz ok). Columns = `gene` records in GTF order
+    #[arg(long)]
+    tss: Option<PathBuf>,
+    /// TSS window half-width in bp, window = [TSS - N, TSS + N] (default 2000). Only with --tss
+    #[arg(long, requires = "tss")]
+    flank: Option<u64>,
     /// Contigs to skip, comma separated; pass "" to skip none (ArchR default chrM,chrY)
     #[arg(long, value_delimiter = ',', default_value = "chrM,chrY")]
     exclude_chr: Vec<String>,
@@ -46,6 +65,13 @@ struct Args {
     /// Threads
     #[arg(short = 'p', long, default_value_t = 1)]
     threads: usize,
+}
+
+/// The resolved feature set, with features loaded for peaks and TSS.
+enum Kind {
+    Tiles(u64),
+    Peaks(FeatureSet, PathBuf),
+    Tss(FeatureSet, PathBuf, u64),
 }
 
 fn read_chrom_sizes(path: &PathBuf, exclude: &HashSet<&str>) -> Result<Vec<(String, u64)>> {
@@ -81,13 +107,36 @@ fn read_barcodes(path: &PathBuf) -> Result<Vec<String>> {
 
 fn main() -> Result<()> {
     let a = Args::parse();
-    if a.bins == 0 || a.min_frag_size > a.max_frag_size {
-        bail!("need --bins > 0 and --min-frag-size <= --max-frag-size");
+    if a.min_frag_size > a.max_frag_size {
+        bail!("need --min-frag-size <= --max-frag-size");
     }
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
 
     let exclude: HashSet<&str> = a.exclude_chr.iter().map(String::as_str).collect();
     let contigs = read_chrom_sizes(&a.chrom_sizes, &exclude)?;
+
+    // clap's ArgGroup guarantees at most one of --bins/--peaks/--tss
+    let kind = match (a.bins, &a.peaks, &a.tss) {
+        (None, None, None) | (Some(_), None, None) => {
+            let bins = a.bins.unwrap_or(500);
+            if bins == 0 {
+                bail!("need --bins > 0");
+            }
+            Kind::Tiles(bins)
+        }
+        (None, Some(p), None) => Kind::Peaks(features::read_peaks(p, &contigs)?, p.clone()),
+        (None, None, Some(g)) => {
+            let flank = a.flank.unwrap_or(2000);
+            Kind::Tss(features::read_tss(g, &contigs, flank)?, g.clone(), flank)
+        }
+        _ => bail!("only one of --bins, --peaks, --tss may be given"),
+    };
+    if let Kind::Tss(_, _, f) = &kind {
+        if *f > u32::MAX as u64 {
+            bail!("--flank must fit in 32 bits");
+        }
+    }
+
     let mut tbi = a.input.clone().into_os_string();
     tbi.push(".tbi");
     let index = noodles_tabix::fs::read(&tbi).with_context(|| format!("read {}", PathBuf::from(&tbi).display()))?;
@@ -102,14 +151,22 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
 
-    let p = Params { tile: a.bins, min_frag: a.min_frag_size, max_frag: a.max_frag_size };
+    let p = Params { min_frag: a.min_frag_size, max_frag: a.max_frag_size };
     let results = contigs
         .par_iter()
-        .map(|(name, len)| {
+        .enumerate()
+        .map(|(i, (name, len))| {
             if !in_index.contains(name) {
-                return Ok(count::ContigCounts { names: vec![], entries: vec![] });
+                return Ok(ContigCounts { names: vec![], entries: vec![] });
             }
-            count_contig(&a.input, &index, name, *len, &p, whitelist.as_ref())
+            match &kind {
+                Kind::Tiles(tile) => {
+                    count_tiles(&a.input, &index, name, *len, *tile, &p, whitelist.as_ref())
+                }
+                Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => {
+                    count_features(&a.input, &index, name, *len, &p, whitelist.as_ref(), &fs.per_contig[i])
+                }
+            }
         })
         .collect::<Result<Vec<_>>>()?;
     let missing = contigs.iter().filter(|(n, _)| !in_index.contains(n)).count();
@@ -139,21 +196,29 @@ fn main() -> Result<()> {
         per_contig.push(r.entries.into_iter().map(|(c, t, n)| (remap[c as usize], t, n)).collect());
     }
 
-    // columns: contigs in --chrom-sizes order, n_tiles each
-    let mut offsets = Vec::with_capacity(contigs.len());
-    let mut ncols: u64 = 0;
-    let mut var_names: Vec<String> = Vec::new();
-    for (name, len) in &contigs {
-        offsets.push(ncols as usize);
-        let nt = n_tiles(*len, a.bins);
-        for k in 0..nt {
-            // tile k holds 1-based positions [k*bins, k*bins + bins - 1] (ArchR: trunc(pos / tileSize))
-            var_names.push(format!("{name}:{}-{}", k * a.bins, ((k + 1) * a.bins - 1).min(*len)));
+    // columns: tiles per contig (contigs in --chrom-sizes order); features are already global
+    let (var_names, offsets): (Vec<String>, Vec<usize>) = match &kind {
+        Kind::Tiles(bins) => {
+            let mut offsets = Vec::with_capacity(contigs.len());
+            let mut ncols: u64 = 0;
+            let mut var_names: Vec<String> = Vec::new();
+            for (name, len) in &contigs {
+                offsets.push(ncols as usize);
+                let nt = n_tiles(*len, *bins);
+                for k in 0..nt {
+                    // tile k holds 1-based positions [k*bins, k*bins + bins - 1] (ArchR: trunc(pos / tileSize))
+                    var_names.push(format!("{name}:{}-{}", k * bins, ((k + 1) * bins - 1).min(*len)));
+                }
+                ncols += nt;
+            }
+            (var_names, offsets)
         }
-        ncols += nt;
-    }
+        Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => (fs.names.clone(), vec![0; contigs.len()]),
+    };
+    let ncols = var_names.len();
 
-    // CSR; per-contig entries are sorted by (cell, tile) and contigs ascend, so rows come out sorted
+    // CSR. Tiles: per-contig entries are sorted and contigs ascend, so rows come out sorted.
+    // Features: columns are not contig-ordered, so each row is sorted below.
     let nrows = row_names.len();
     let mut indptr = vec![0usize; nrows + 1];
     for e in &per_contig {
@@ -176,9 +241,25 @@ fn main() -> Result<()> {
             data[i] = if a.binarize { 1 } else { n };
         }
     }
-    eprintln!("{nrows} cells x {ncols} tiles, {nnz} non-zero");
+    for r in 0..nrows {
+        let range = indptr[r]..indptr[r + 1];
+        if indices[range.clone()].windows(2).all(|w| w[0] < w[1]) {
+            continue;
+        }
+        let mut pairs: Vec<(usize, u32)> = indices[range.clone()]
+            .iter()
+            .copied()
+            .zip(data[range.clone()].iter().copied())
+            .collect();
+        pairs.sort_unstable_by_key(|p| p.0);
+        for (k, (ix, d)) in pairs.into_iter().enumerate() {
+            indices[range.start + k] = ix;
+            data[range.start + k] = d;
+        }
+    }
+    eprintln!("{nrows} cells x {ncols} features, {nnz} non-zero");
 
-    let x = CsrMatrix::try_from_csr_data(nrows, ncols as usize, indptr, indices, data)
+    let x = CsrMatrix::try_from_csr_data(nrows, ncols, indptr, indices, data)
         .map_err(|e| anyhow::anyhow!("invalid CSR: {e}"))?;
     let _ = std::fs::remove_dir_all(&a.output);
     let adata: AnnData<Zarr> = AnnData::new(&a.output)?;
@@ -188,9 +269,23 @@ fn main() -> Result<()> {
     let uns = adata.uns();
     uns.add("tool", env!("CARGO_PKG_NAME").to_string())?;
     uns.add("tool_version", env!("CARGO_PKG_VERSION").to_string())?;
-    uns.add("tile_size", a.bins as u32)?;
     uns.add("binarized", a.binarize)?;
     uns.add("source", a.input.display().to_string())?;
+    match &kind {
+        Kind::Tiles(bins) => {
+            uns.add("feature_set", "tiles".to_string())?;
+            uns.add("tile_size", *bins as u32)?;
+        }
+        Kind::Peaks(_, file) => {
+            uns.add("feature_set", "peaks".to_string())?;
+            uns.add("features_file", file.display().to_string())?;
+        }
+        Kind::Tss(_, file, flank) => {
+            uns.add("feature_set", "tss".to_string())?;
+            uns.add("features_file", file.display().to_string())?;
+            uns.add("flank", *flank as u32)?;
+        }
+    }
     adata.close()?;
     Ok(())
 }

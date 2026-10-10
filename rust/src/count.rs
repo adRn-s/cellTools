@@ -1,4 +1,10 @@
-//! Tile counting for one contig. Rules follow ArchR (`CreateArrow.R`, `MatrixTiles.R`); see docs/SPEC.md.
+//! Counting for one contig, for all three feature sets (tiles, peaks, TSS windows).
+//!
+//! The only tabix access is `scan_fragments`. It applies the fragment filters and yields
+//! `(cell, start1, end)` per kept fragment; both fragment ends are Tn5 insertions.
+//! Tile counting bins the two ends with `trunc(pos / tile)`. Peak and TSS counting asks which
+//! features contain each insertion. Rules follow ArchR (`CreateArrow.R`, `MatrixTiles.R`,
+//! `MatrixFeatures.R`); see docs/SPEC.md.
 
 use anyhow::{Context, Result};
 use noodles_core::Region;
@@ -7,16 +13,23 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub struct Params {
-    pub tile: u64,
     pub min_frag: u64,
     pub max_frag: u64,
 }
 
-/// Sparse result for one contig: `entries` are `(cell, tile, count)` sorted by `(cell, tile)`.
+/// Sparse result for one contig: `entries` are `(cell, column, count)` sorted by `(cell, column)`.
 /// `cell` is a global row index when a whitelist was used, else an index into `names`.
+/// `column` is a tile index (tiles) or a global feature column (peaks, TSS).
 pub struct ContigCounts {
     pub names: Vec<String>,
     pub entries: Vec<(u32, u32, u32)>,
+}
+
+/// A feature on one contig. `start1` and `end` are 1-based inclusive. `col` is the global column.
+pub struct Feature {
+    pub start1: u64,
+    pub end: u64,
+    pub col: u32,
 }
 
 /// Number of tiles on a contig, ArchR: `trunc(len / tile) + 1`.
@@ -24,14 +37,20 @@ pub fn n_tiles(len: u64, tile: u64) -> u64 {
     len / tile + 1
 }
 
-pub fn count_contig(
+/// Stream the fragments of one contig that pass the filters.
+///
+/// For every kept fragment calls `sink(cell, start1, end)`. `start1 = BED start + 1` (ArchR), `end` kept.
+/// `cell` is the whitelist row if `whitelist` is set (fragments of other barcodes are skipped),
+/// else an index into `names`, which collects barcodes in first-seen order.
+fn scan_fragments(
     frags: &Path,
     index: &noodles_tabix::Index,
     contig: &str,
     len: u64,
     p: &Params,
     whitelist: Option<&HashMap<String, u32>>,
-) -> Result<ContigCounts> {
+    mut sink: impl FnMut(u32, u64, u64),
+) -> Result<Vec<String>> {
     let mut reader = Builder::default()
         .set_index(index.clone())
         .build_from_path(frags)
@@ -39,8 +58,6 @@ pub fn count_contig(
     let region = Region::new(contig, ..);
     let mut local: HashMap<String, u32> = HashMap::new();
     let mut names: Vec<String> = Vec::new();
-    // key = cell << 32 | tile; one key per insertion
-    let mut keys: Vec<u64> = Vec::new();
 
     for rec in reader.query(&region)? {
         let rec = rec?;
@@ -50,7 +67,8 @@ pub fn count_contig(
         let (Some(start), Some(end), Some(bc)) = (start, end, bc) else {
             anyhow::bail!("{contig}: malformed fragment line: {line}");
         };
-        let start0: u64 = start.parse().with_context(|| format!("bad start in: {line}"))?;
+        let start0: u64 =
+            start.parse().with_context(|| format!("bad start in: {line}"))?;
         let end: u64 = end.parse().with_context(|| format!("bad end in: {line}"))?;
         // ArchR reads BED start as `V2 + 1` (1-based) and keeps the end.
         let start1 = start0 + 1;
@@ -76,11 +94,13 @@ pub fn count_contig(
                 }
             },
         };
-        // Tn5 insertions: both fragment ends. ArchR tile index (0-based here) = trunc(pos / tile).
-        keys.push((cell as u64) << 32 | (start1 / p.tile));
-        keys.push((cell as u64) << 32 | (end / p.tile));
+        sink(cell, start1, end);
     }
+    Ok(names)
+}
 
+/// Run-length encode sorted-or-not `cell << 32 | column` keys into `(cell, column, count)`.
+fn runs(mut keys: Vec<u64>) -> Vec<(u32, u32, u32)> {
     keys.sort_unstable();
     let mut entries = Vec::new();
     let mut i = 0;
@@ -92,5 +112,65 @@ pub fn count_contig(
         entries.push(((keys[i] >> 32) as u32, keys[i] as u32, (j - i) as u32));
         i = j;
     }
-    Ok(ContigCounts { names, entries })
+    entries
+}
+
+/// Tile counts for one contig. Column = tile index `trunc(pos / tile)`.
+pub fn count_tiles(
+    frags: &Path,
+    index: &noodles_tabix::Index,
+    contig: &str,
+    len: u64,
+    tile: u64,
+    p: &Params,
+    whitelist: Option<&HashMap<String, u32>>,
+) -> Result<ContigCounts> {
+    // key = cell << 32 | tile; one key per insertion
+    let mut keys: Vec<u64> = Vec::new();
+    let names = scan_fragments(frags, index, contig, len, p, whitelist, |cell, s, e| {
+        // Tn5 insertions: both fragment ends. ArchR tile index (0-based here) = trunc(pos / tile).
+        keys.push((cell as u64) << 32 | (s / tile));
+        keys.push((cell as u64) << 32 | (e / tile));
+    })?;
+    Ok(ContigCounts { names, entries: runs(keys) })
+}
+
+/// Feature counts for one contig. `feats` must be sorted by `start1`.
+///
+/// An insertion at 1-based position `pos` is counted once for every feature with
+/// `start1 <= pos <= end` (ArchR `findOverlaps` on width-1 ranges; overlapping features all count).
+/// Lookup: `max_end[i]` is the largest `end` in `feats[..=i]`. Walking left from the last feature with
+/// `start1 <= pos` stops as soon as `max_end < pos`, so each insertion touches only candidates.
+pub fn count_features(
+    frags: &Path,
+    index: &noodles_tabix::Index,
+    contig: &str,
+    len: u64,
+    p: &Params,
+    whitelist: Option<&HashMap<String, u32>>,
+    feats: &[Feature],
+) -> Result<ContigCounts> {
+    debug_assert!(feats.windows(2).all(|w| w[0].start1 <= w[1].start1));
+    let mut max_end = Vec::with_capacity(feats.len());
+    let mut m = 0u64;
+    for f in feats {
+        m = m.max(f.end);
+        max_end.push(m);
+    }
+    let mut keys: Vec<u64> = Vec::new();
+    let names = scan_fragments(frags, index, contig, len, p, whitelist, |cell, s, e| {
+        for pos in [s, e] {
+            let mut i = feats.partition_point(|f| f.start1 <= pos);
+            while i > 0 {
+                i -= 1;
+                if max_end[i] < pos {
+                    break;
+                }
+                if feats[i].end >= pos {
+                    keys.push((cell as u64) << 32 | feats[i].col as u64);
+                }
+            }
+        }
+    })?;
+    Ok(ContigCounts { names, entries: runs(keys) })
 }

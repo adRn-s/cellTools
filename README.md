@@ -10,7 +10,7 @@ Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (pha
 | Tool | Status |
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
-| `scCountMatrix` | planned (Rust, `anndata-zarr`): cells x bins/peaks/TSS |
+| `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles and peaks/TSS run; BAM input not done. |
 | `scQC` | planned: TSS enrichment, FRiP, fragment sizes -> `obs` |
 
 ## scSplit
@@ -47,6 +47,44 @@ Behaviour to know:
 
 Code: `src/scdeeptools/scsplit.py`; module docstring lists the same rules.
 Tests: `tests/test_scsplit.py`.
+
+## scCountMatrix
+
+Why: a cells x features count matrix for scverse tools (Scanpy, SnapATAC2), from fragments, without R.
+
+```
+scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes GRCh38.chrom.sizes --bins 500
+scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes GRCh38.chrom.sizes --peaks peaks.bed
+scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes GRCh38.chrom.sizes --tss genes.gtf.gz --flank 2000
+```
+
+Exactly one feature set: `--bins N` (default 500 if none is given), `--peaks`, or `--tss`. Two is an error.
+Add `--barcodes whitelist.tsv` to set rows, `--binarize` for 0/1, `-p N` for threads.
+
+Input and output:
+
+| | Input | Output |
+|---|---|---|
+| Fragments | bgzip + tabix (`.tbi`), barcode in column 4 | AnnData Zarr: `X` CSR `uint32` (cells x features), `obs` = barcodes, `var` = features |
+| `--bins N` | tiles of N bp per contig | `var` = `chrom:start-end` |
+| `--peaks` | BED3+, 0-based half-open | `var` = `chrom:start-end` as written in the BED |
+| `--tss` | GTF (`.gz` ok), `gene` records | `var` = `gene_id` (only the index; no `gene_name` column yet) |
+
+Behaviour to know:
+
+- Counts are Tn5 insertions: both fragment ends, 2 per fragment. Raw counts by default (ArchR stores 0/1; use `--binarize`).
+- Fragments kept if width is `--min-frag-size`..`--max-frag-size` (10..2000) and inside the chromosome.
+- Peaks: an insertion counts in every peak that contains it, so overlapping peaks double-count (as ArchR does).
+- Peaks and TSS windows are not capped at 4 like ArchR's `addPeakMatrix(ceiling = 4)`.
+- TSS windows are `[TSS - flank, TSS + flank]`, clipped to the chromosome, not ArchR's gene-score model. Strand only picks the TSS.
+- Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` (default `chrM,chrY`) are dropped; the count goes to stderr.
+- Duplicate `chrom:start-end` peak names are an error.
+- Genes on excluded or unknown contigs are dropped; the count goes to stderr.
+
+Not done yet: BAM input, SnapATAC2 read check, full-dataset timing.
+
+Code: `rust/src/` (`main.rs`, `count.rs`, `features.rs`). Rules: `docs/SPEC.md`, "scCountMatrix".
+Tests: `tests/test_sccountmatrix_gate.py` (needs `cargo build` and the chr21 data).
 
 ## Docs policy
 

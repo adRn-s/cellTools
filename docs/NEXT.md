@@ -11,3 +11,10 @@
   3. Fix docs that give "avoids libclang" as the reason for noodles (PLAN.md phase 2 step 3, DATA.md).
   4. Verify deepTools builds without the `LIBCLANG_PATH`/`BINDGEN_EXTRA_CLANG_ARGS` workaround, then delete that section from DATA.md and `.venv-dt` workaround notes.
 - Still open in phase 2: BAM path (rust-htslib, `CB` tag, ArchR offsets +4/-5), SnapATAC2 read check, gate (c) timing on the full 467 MB fragments file, Python wrapper entry point.
+
+## Update (PeaksTss finished, verified by parent)
+- `--peaks` / `--tss` implemented by subagent: `rust/src/features.rs` new; `scan_fragments` in `count.rs` is the tabix swap point for rust-htslib.
+- ArchR facts it found: peak logic is in `R/MatrixFeatures.R` (no `MatrixPeaks.R`); overlap closed/inclusive; every overlapping peak +1; strand ignored; `ceiling=4` of addPeakMatrix NOT applied (deviation, documented).
+- TSS: var index = gene_id only (anndata 0.7 needs polars frame for extra var columns). Window is a plain +-flank, ArchR gene-score model not compared.
+- Subagent debug-build chr21 timings (-p 4): tiles 18.8 s, peaks 2.1 s, tss 12.1 s.
+- NEXT for parent: (1) commit this, (2) switch reader to rust-htslib per list above, (3) BAM path, (4) SnapATAC2 check, (5) full-data timing (release build), (6) python wrapper.
