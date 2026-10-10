@@ -64,7 +64,9 @@ Differences to know:
 - Not checked: that the 29 unmatched IDs are only 10x additions/renames.
 - No `chrNameLength.txt`: take chromosome sizes from the BAM header (`pysam`), or the fragments `.tbi` contig list for names only.
 
-## Still missing
+## Test slice
 
-- A small slice (one chromosome) of fragments/BAM for fast tests. Make it when the first
-  real-data test is written.
+`data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz` (+ `.tbi`, 4.7 MB): fragments of `chr21`
+restricted to the 2,711 `is_cell=1` barcodes; 446,645 lines (made 2026-10-10 with pysam; the full file has 39 contigs
+named `chr1`..`chrM` plus `KI*`/`GL*` scaffolds). Used for the phase 2 reference-count gate. Regenerate:
+`pysam.TabixFile(...).fetch("chr21")` filtered on `is_cell` barcodes, then `pysam.tabix_index(preset="bed")`.

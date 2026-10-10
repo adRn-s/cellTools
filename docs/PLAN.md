@@ -37,7 +37,7 @@ Rust crate `scdeeptools-rs` (new, in this repo under `rust/`), deps `anndata`
 Steps:
 1. **Spike: done 2026-10-10** (throwaway code deleted; results below).
 2. Counting rule: **decided 2026-10-10**, Tn5 insertions, and ArchR is the reference for judgement calls (SPEC, "ArchR as reference"). Binarize: default raw counts, `--binarize` flag (off by default) gives ArchR's 0/1; decided 2026-10-10.
-3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel.
+3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel. Test slice for the gate: `chr21_cells.fragments.tsv.gz` (DATA.md). Rust reader candidate: pure-Rust `noodles-tabix` 0.68 / `noodles-bgzf` 0.52 / `noodles-csi` 0.62 (avoids the `hts-sys`/libclang build problem); `rust-htslib` only for the BAM path, if at all. Not yet tried.
 4. Feature sets: fixed bins, peaks BED, TSS windows from GTF.
 5. Merge per-contig (cell, feature, count) triples into CSR; write Zarr.
 6. Python wrapper entry point `scCountMatrix`, docs, tests.
