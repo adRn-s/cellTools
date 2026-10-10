@@ -1,0 +1,86 @@
+# scdeeptools plan
+
+Phased. One phase at a time; each ends with a gate that must pass before the next starts.
+Update status here when a phase changes state. Spec is in `SPEC.md`.
+
+| # | Phase | Status |
+|---|---|---|
+| 1 | `scSplit` (Python prototype) | done, uncommitted until user commits |
+| 2 | `scCountMatrix` -> AnnData Zarr | next |
+| 3 | `scQC` | planned |
+| 4 | Multiome (MuData) | planned |
+| 5 | Extract `deeptools-core` from deepTools | planned |
+| 6 | Alignment layer on core: `scAlignmentSieve`, Rust `scSplit`, per-cluster coverage | planned |
+
+## Phase 1: scSplit (done)
+
+Python + pysam. Per-cluster BAM or fragments. 6 tests, ruff clean.
+Not yet done: run on real 10x data; feed output through `bamCoverage` ->
+`computeMatrix` -> `plotHeatmap` and judge usefulness.
+**Gate to leave phase 1:** that end-to-end run on one real dataset, with
+runtime and open-handle count noted here.
+
+## Phase 2: scCountMatrix
+
+Rust crate `scdeeptools-rs` (new, in this repo under `rust/`), deps `anndata`
+0.7 + `anndata-zarr` 0.2 (scverse/anndata-rs), `rust-htslib`, `rayon`.
+Steps:
+1. **Spike (first, throwaway):** write a tiny CSR AnnData Zarr from Rust; read
+   it in Scanpy (`anndata.read_zarr`). Record which Zarr spec version the crate
+   writes. If it fails: fall back to writing h5ad via `anndata-hdf5`, or write
+   from Python (`anndata` + `scipy`) and keep Rust for counting only.
+2. Decide the counting rule (fragment vs Tn5 insertion) and write it in SPEC.
+3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel.
+4. Feature sets: fixed bins, peaks BED, TSS windows from GTF.
+5. Merge per-contig (cell, feature, count) triples into CSR; write Zarr.
+6. Python wrapper entry point `scCountMatrix`, docs, tests.
+
+**Gate:** (a) store loads in Scanpy and SnapATAC2; (b) counts equal a naive
+pure-Python reference on a small fixture; (c) timing recorded on a real
+dataset and a target set from it.
+
+## Phase 3: scQC
+
+TSS enrichment, FRiP, fragment-size distribution, nucleosome signal -> `obs`.
+1. Write metric definitions + references in SPEC before coding.
+2. Implement on top of the Phase 2 reader/feature code.
+**Gate:** values agree with SnapATAC2 (or ArchR) on one dataset within a
+stated tolerance.
+
+## Phase 4: Multiome
+
+MuData `atac` + `rna`; barcode intersection in `uns`; RNA taken from
+CellRanger-ARC. **Gate:** loads in Muon; modality barcodes aligned.
+
+## Phase 5: deeptools-core
+
+In the deepTools repo, the `hp` crate is `cdylib` only and `covcalc.rs`
+(~1900 lines) is tied to pyo3, so nothing outside it can depend on it.
+1. Inventory what we need (public items seen so far): `covcalc::{Region, Bin,
+   parse_regions, bam_pileup}`, `filtering::{Alignmentfilters, BlacklistIndex}`,
+   `normalization`, `calc`, `filehandler` (BED/GTF/bigWig readers).
+2. Split into an rlib `deeptools-core` with no pyo3; keep `hp` as a thin pyo3
+   layer over it. This touches the deepTools repo: needs its own PR and review
+   by its maintainers; existing tests (`src/tests`, `pydeeptools/.../test`)
+   must pass unchanged.
+3. Switch `scdeeptools-rs` to depend on `deeptools-core`.
+**Gate:** deepTools test suite green; `scdeeptools-rs` builds against core.
+
+## Phase 6: Alignment layer
+
+Built on core (`Alignmentfilters`, `alignmentsieve.rs`, `covcalc`):
+1. `scAlignmentSieve`: barcode-aware read/fragment filtering and Tn5 shift,
+   based on `alignmentsieve.rs` (filters: mapq, flags, fragment length,
+   blacklist, shift).
+2. Rust `scSplit`: replaces the Python prototype if the Phase 1 timing shows
+   it is too slow.
+3. Per-cluster coverage tracks straight from fragments, via `covcalc`, so
+   `scSplit` -> `bamCoverage` becomes one step.
+**Gate:** outputs match the Phase 1 pipeline (`scSplit` + `bamCoverage`) on
+one dataset.
+
+## Cross-phase rules
+
+- Docs and tests ship in the same commit as code (README docs policy).
+- Anything unmeasured or unverified is marked as such in SPEC/PLAN until checked.
+- Open decisions are listed in SPEC under the tool they affect.

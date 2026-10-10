@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64", "setuptools_scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scdeeptools"
+dynamic = ["version"]
+description = "deepTools-style utilities for single-cell (ATAC first, multiome later)"
+requires-python = ">=3.10"
+dependencies = ["pysam>=0.22"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+scSplit = "scdeeptools.scsplit:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools_scm]
+
+[tool.ruff]
+line-length = 100
