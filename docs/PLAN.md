@@ -1,7 +1,7 @@
 # scdeeptools plan
 
 Phased. One phase at a time; each ends with a gate that must pass before the next starts.
-Update status here when a phase changes state. Spec is in `SPEC.md`.
+Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: `DATA.md`.
 
 | # | Phase | Status |
 |---|---|---|

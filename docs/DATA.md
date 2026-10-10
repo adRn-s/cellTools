@@ -1,0 +1,35 @@
+# Test data
+
+Real data lives in `data/` (gitignored, not committed). Re-fetch with the URLs below.
+
+## pbmc_granulocyte_sorted_3k (10x Multiome, ATAC + GEX)
+
+Source: 10x Genomics, "PBMC from a healthy donor, granulocytes removed through cell sorting (3k)",
+Cell Ranger ARC 2.0.0, human GRCh38. Base URL:
+`https://cf.10xgenomics.com/samples/cell-arc/2.0.0/pbmc_granulocyte_sorted_3k/pbmc_granulocyte_sorted_3k_<suffix>`
+
+| Suffix | Size | Used by |
+|---|---|---|
+| `atac_fragments.tsv.gz` (+ `.tbi`) | 467 MB (+0.7 MB) | scSplit, scCountMatrix, scQC (phases 1-3) |
+| `atac_possorted_bam.bam` | 7.5 GB | BAM path of scSplit / scCountMatrix; phase 6 alignment layer. No `.bai` is shipped; create with `samtools index`. |
+| `atac_peaks.bed` | 2.3 MB | scCountMatrix `--peaks`, scQC FRiP |
+| `per_barcode_metrics.csv` | 78 MB | cell calls (`is_cell`), reference QC values to compare scQC against (phase 3) |
+| `filtered_feature_bc_matrix.h5` | 39 MB | RNA + ATAC peak counts for called cells; RNA modality for phase 4; reference counts for the phase 2 check |
+| `analysis.tar.gz` | 207 MB | 10x clustering, usable as `barcode -> cluster` input for scSplit (convert CSV to TSV) |
+
+Sizes were read from the server headers on 2026-10-10. Checksums not verified.
+
+### Verified facts (2026-10-10)
+
+- All files use the `-1` barcode suffix.
+- BAM: coordinate-sorted (`SO:coordinate`), `CB` tag present on 97,675 of the first 100,000 reads (reads without it are dropped by scSplit).
+- **Barcode namespace:** `fragments.tsv.gz`, the BAM `CB` tag and 10x `clusters.csv` all use the `barcode` column of `per_barcode_metrics.csv` (the GEX-side barcode). The `atac_barcode` column is the physical ATAC barcode and matches *none* of them. Do not remap through it.
+- `per_barcode_metrics.csv`: 662,636 barcodes, 2,711 with `is_cell=1`. The first 2M fragment lines hold 91,864 distinct barcodes, so most fragments belong to non-cell barcodes and scSplit drops them.
+- Cell Ranger clusters: `analysis/analysis/clustering/gex/graphclust/clusters.csv` (2,711 cells). Converted to `clusters_graphclust.tsv` (`barcode<TAB>graphclust_<n>`, no header) for scSplit. Both files live in `data/pbmc_granulocyte_sorted_3k/`, the analysis tarball unpacked to `analysis/`.
+
+## Still missing
+
+- GRCh38 GTF for TSS windows (scCountMatrix `--tss`, scQC TSS enrichment): 10x reference
+  `refdata-cellranger-arc-GRCh38-2020-A-2.0.0`. Fetch when phase 2 needs it.
+- A small slice (one chromosome) of fragments/BAM for fast tests. Make it when the first
+  real-data test is written.

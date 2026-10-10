@@ -3,7 +3,7 @@
 deepTools-style utilities for single-cell data. scATAC first, multiome later.
 Native format: AnnData (Zarr), MuData for multiome. Exports `.h5ad`.
 
-Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (phases and gates), [`docs/DESIGN.md`](docs/DESIGN.md) (why).
+Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (phases and gates), [`docs/DESIGN.md`](docs/DESIGN.md) (why), [`docs/DATA.md`](docs/DATA.md) (test data).
 
 ## Tools
 
