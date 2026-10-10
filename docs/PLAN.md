@@ -99,8 +99,8 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
 **Gate (b):** passed, see progress log above.
 
 **Gate (c), first release-build numbers, full 467 MB fragments** (run by subagent `GateC`; details and commands in
-`docs/GATE_C.md`; host `nproc` = 128, `-p 128`, build 2 min 02 s). I re-ran the peaks mode myself afterwards (wall time
-not captured, see below).
+`docs/GATE_C.md`; host `nproc` = 128, `-p 128`, build 2 min 02 s). I re-ran the peaks mode myself afterwards: 3.44 s wall,
+1.05 GB peak RSS, same 2,711 x 98,315 and 19,287,967 non-zero.
 
 | Mode | Cells x features | non-zero | Wall | Peak RSS | Store | Python read |
 |---|---|---|---|---|---|---|
