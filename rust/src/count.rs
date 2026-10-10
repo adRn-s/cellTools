@@ -7,8 +7,7 @@
 //! `MatrixFeatures.R`); see docs/SPEC.md.
 
 use anyhow::{Context, Result};
-use noodles_core::Region;
-use noodles_tabix::io::indexed_reader::Builder;
+use rust_htslib::tbx::{self, Read};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -44,24 +43,22 @@ pub fn n_tiles(len: u64, tile: u64) -> u64 {
 /// else an index into `names`, which collects barcodes in first-seen order.
 fn scan_fragments(
     frags: &Path,
-    index: &noodles_tabix::Index,
     contig: &str,
     len: u64,
     p: &Params,
     whitelist: Option<&HashMap<String, u32>>,
     mut sink: impl FnMut(u32, u64, u64),
 ) -> Result<Vec<String>> {
-    let mut reader = Builder::default()
-        .set_index(index.clone())
-        .build_from_path(frags)
-        .with_context(|| format!("open {}", frags.display()))?;
-    let region = Region::new(contig, ..);
+    let mut reader =
+        tbx::Reader::from_path(frags).with_context(|| format!("open {}", frags.display()))?;
+    let tid = reader.tid(contig).with_context(|| format!("contig {contig} not in tabix index"))?;
+    reader.fetch(tid, 0, i64::MAX as u64).with_context(|| format!("fetch {contig}"))?;
     let mut local: HashMap<String, u32> = HashMap::new();
     let mut names: Vec<String> = Vec::new();
 
-    for rec in reader.query(&region)? {
+    for rec in reader.records() {
         let rec = rec?;
-        let line: &str = rec.as_ref();
+        let line = std::str::from_utf8(&rec).with_context(|| format!("{contig}: non-UTF-8 fragment line"))?;
         let mut f = line.splitn(5, '\t');
         let (_chrom, start, end, bc) = (f.next(), f.next(), f.next(), f.next());
         let (Some(start), Some(end), Some(bc)) = (start, end, bc) else {
@@ -118,7 +115,6 @@ fn runs(mut keys: Vec<u64>) -> Vec<(u32, u32, u32)> {
 /// Tile counts for one contig. Column = tile index `trunc(pos / tile)`.
 pub fn count_tiles(
     frags: &Path,
-    index: &noodles_tabix::Index,
     contig: &str,
     len: u64,
     tile: u64,
@@ -127,7 +123,7 @@ pub fn count_tiles(
 ) -> Result<ContigCounts> {
     // key = cell << 32 | tile; one key per insertion
     let mut keys: Vec<u64> = Vec::new();
-    let names = scan_fragments(frags, index, contig, len, p, whitelist, |cell, s, e| {
+    let names = scan_fragments(frags, contig, len, p, whitelist, |cell, s, e| {
         // Tn5 insertions: both fragment ends. ArchR tile index (0-based here) = trunc(pos / tile).
         keys.push((cell as u64) << 32 | (s / tile));
         keys.push((cell as u64) << 32 | (e / tile));
@@ -143,7 +139,6 @@ pub fn count_tiles(
 /// `start1 <= pos` stops as soon as `max_end < pos`, so each insertion touches only candidates.
 pub fn count_features(
     frags: &Path,
-    index: &noodles_tabix::Index,
     contig: &str,
     len: u64,
     p: &Params,
@@ -158,7 +153,7 @@ pub fn count_features(
         max_end.push(m);
     }
     let mut keys: Vec<u64> = Vec::new();
-    let names = scan_fragments(frags, index, contig, len, p, whitelist, |cell, s, e| {
+    let names = scan_fragments(frags, contig, len, p, whitelist, |cell, s, e| {
         for pos in [s, e] {
             let mut i = feats.partition_point(|f| f.start1 <= pos);
             while i > 0 {

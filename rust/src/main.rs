@@ -137,13 +137,10 @@ fn main() -> Result<()> {
         }
     }
 
-    let mut tbi = a.input.clone().into_os_string();
-    tbi.push(".tbi");
-    let index = noodles_tabix::fs::read(&tbi).with_context(|| format!("read {}", PathBuf::from(&tbi).display()))?;
     let in_index: HashSet<String> = {
-        use noodles_csi::BinningIndex;
-        let h = index.header().context("tabix index has no header")?;
-        h.reference_sequence_names().iter().map(|n| n.to_string()).collect()
+        let r = rust_htslib::tbx::Reader::from_path(&a.input)
+            .with_context(|| format!("open {} (and its .tbi)", a.input.display()))?;
+        r.seqnames().into_iter().collect()
     };
 
     let whitelist_names = a.barcodes.as_ref().map(read_barcodes).transpose()?;
@@ -161,10 +158,10 @@ fn main() -> Result<()> {
             }
             match &kind {
                 Kind::Tiles(tile) => {
-                    count_tiles(&a.input, &index, name, *len, *tile, &p, whitelist.as_ref())
+                    count_tiles(&a.input, name, *len, *tile, &p, whitelist.as_ref())
                 }
                 Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => {
-                    count_features(&a.input, &index, name, *len, &p, whitelist.as_ref(), &fs.per_contig[i])
+                    count_features(&a.input, name, *len, &p, whitelist.as_ref(), &fs.per_contig[i])
                 }
             }
         })

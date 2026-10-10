@@ -37,7 +37,7 @@ Rust crate `scdeeptools-rs` (new, in this repo under `rust/`), deps `anndata`
 Steps:
 1. **Spike: done 2026-10-10** (throwaway code deleted; results below).
 2. Counting rule: **decided 2026-10-10**, Tn5 insertions, and ArchR is the reference for judgement calls (SPEC, "ArchR as reference"). Binarize: default raw counts, `--binarize` flag (off by default) gives ArchR's 0/1; decided 2026-10-10.
-3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel. Test slice for the gate: `chr21_cells.fragments.tsv.gz` (DATA.md). Rust reader candidate: pure-Rust `noodles-tabix` 0.68 / `noodles-bgzf` 0.52 / `noodles-csi` 0.62 (avoids the `hts-sys`/libclang build problem); `rust-htslib` only for the BAM path, if at all. Not yet tried.
+3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel. Test slice for the gate: `chr21_cells.fragments.tsv.gz` (DATA.md). Reader decision (user, 2026-10-10): `rust-htslib` for both fragments (tabix) and BAM, so the crate shares one htslib stack with deepTools (phase 5). Needs `libclang` (installed on this host). A `noodles` reader was used briefly and passed the gate; it was removed.
 4. Feature sets: fixed bins, peaks BED, TSS windows from GTF.
 5. Merge per-contig (cell, feature, count) triples into CSR; write Zarr.
 6. Python wrapper entry point `scCountMatrix`, docs, tests.
@@ -56,8 +56,8 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
 
 **Progress log (2026-10-10, not a result until the gate below passes):**
 - `rust/` crate `scdeeptools-rs`, binary `scCountMatrix` (`rust/src/{main,count,features}.rs`), builds with `cargo build`.
-  Fragment reading: `noodles-tabix` 0.68 (pure Rust; `scan_fragments` in `count.rs` is the only tabix code, to be swapped to
-  rust-htslib later per parent decision). Gz GTF via `flate2`. BAM path and streaming CSR write are NOT done.
+  Fragment reading: `rust-htslib` 1.0.1 `tbx` (`scan_fragments` in `count.rs` is the only tabix code; 16 tests pass unchanged after
+  the switch from `noodles`, 2026-10-10). Gz GTF via `flate2`. BAM path and streaming CSR write are NOT done.
 - Feature sets (one of, clap group): tiles `--bins N` (default 500), peaks `--peaks` (BED3+), TSS `--tss` (GTF, `--flank` 2000).
   **Done 2026-10-10, gate tests added; results below are unverified in release build.**
 - First run on `chr21_cells.fragments.tsv.gz` with `--chrom-sizes data/reference/GRCh38.chrom.sizes -p 4`:

@@ -34,16 +34,12 @@ Sizes were read from the server headers on 2026-10-10. Checksums not verified.
 
 ## Running deepTools from this repo
 
-The deepTools repo builds with maturin (Rust). A plain `uv pip install ../deepTools` failed here with
-`bindgen` errors (`hts-sys`): no `libclang`, then no `stddef.h`. What worked, into `.venv-dt/`:
-
-```
-uv venv .venv-dt && uv pip install --python .venv-dt/bin/python libclang
-G=$(dirname $(gcc -print-file-name=include/stddef.h))
-LIBCLANG_PATH=$PWD/.venv-dt/lib/python3.14/site-packages/clang/native \
-BINDGEN_EXTRA_CLANG_ARGS="-I$G" SETUPTOOLS_SCM_PRETEND_VERSION=0.0.1 \
-  uv pip install --python .venv-dt/bin/python ../deepTools
-```
+The deepTools repo builds with maturin (Rust, `rust-htslib` -> `hts-sys` -> bindgen). This needs `libclang` and
+the clang headers (EL9: `dnf install clang-devel clang-libs`, installed by root on this host 2026-10-10).
+Before that install, the build failed here with bindgen errors and needed a pip-`libclang` workaround.
+Verified 2026-10-10 after the install, with no workaround: `CARGO_TARGET_DIR=/tmp/fresh-target uv pip install --no-cache
+--python <venv>/bin/python ../deepTools` (with `SETUPTOOLS_SCM_PRETEND_VERSION=0.0.1`) builds and installs `bamCoverage`.
+The `.venv-dt/` in this repo predates the install and was built with the workaround; it still works.
 
 ## Reference annotation (GENCODE v32, stand-in for the 10x reference)
 
