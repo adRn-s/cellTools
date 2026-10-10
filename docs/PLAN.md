@@ -54,6 +54,20 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
   `set_obs_names` / `set_var_names(DataFrameIndex::from(Vec<String>))`, `close()`. `scanpy` `calculate_qc_metrics`
   with default `percent_top` raised `IndexError` on 4 features; that is the toy size, not the store.
 
+**Progress log (2026-10-10, not a result until the gate below passes):**
+- `rust/` crate `scdeeptools-rs`, binary `scCountMatrix` (`rust/src/{main,count}.rs`), builds with `cargo build` (pure-Rust
+  `noodles-tabix` 0.68 / `noodles-csi` 0.62 / `noodles-core` 0.21; no libclang needed). Fragments path only; BAM path, peaks/TSS
+  feature sets and streaming CSR write are NOT done.
+- First run on `chr21_cells.fragments.tsv.gz` with `--chrom-sizes data/reference/GRCh38.chrom.sizes -p 4`:
+  2,707 cells x 6,085,107 tiles, 518,778 non-zero, ~19 s wall (debug build, incl. cargo). 2,707 < 2,711 cells because 4 cell
+  barcodes have no chr21 fragments (not checked).
+- Independent reference: `tests/reference_counts.py` (pure Python, transcribed from ArchR source).
+  **Gate (b) passed on chr21 (2026-10-10): Rust == reference, 518,778 entries, 893,214 insertions, exact dict equality**;
+  `--binarize` gives the same sparsity pattern with all ones. Both checked in `tests/test_sccountmatrix_gate.py` (skips if data/binary absent).
+  Store reads in `anndata` 0.13.4 (`uns` has tool, tool_version, tile_size, binarized, source; `X` uint32).
+- Design issue found: columns cover every contig in `--chrom-sizes` (6.1 M tiles for 194 contigs at 500 bp) even though only chr21
+  has data. Should the var axis be restricted to contigs present in the fragments index? Open.
+
 **Gate:** (a) store loads in Scanpy and SnapATAC2; (b) counts equal a naive
 pure-Python reference on a small fixture; (c) timing recorded on a real
 dataset and a target set from it.
