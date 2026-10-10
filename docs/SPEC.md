@@ -74,7 +74,7 @@ scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
 - Value = number of Tn5 **insertions** (both fragment ends, 2 per fragment) falling in the feature.
   Decided 2026-10-10. See "ArchR as reference" below for the full rule set.
 - Parallel by contig; merge to CSR (rows sorted by column); `uint32` values.
-- Input: fragments only. BAM input is not implemented yet.
+- Input: tabix fragments, or a BAM (`-i *.bam`, needs `.bai`). BAM rule = ArchR (see "ArchR as reference"); opt-in `--min-mapq`, `--drop-duplicates`; barcode from `--bam-tag` (default `CB`), not the read name as in ArchR.
 - Must pass the round-trip gate (PLAN Phase 2).
 
 **Peaks (`--peaks peaks.bed`).**

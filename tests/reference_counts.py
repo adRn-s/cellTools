@@ -120,3 +120,36 @@ def reference_tss_counts(frag_gz, chrom_sizes, contigs, gtf, flank=2000, min_fra
     feats = {c: (np.array(lo), np.array(hi), names) for c, (lo, hi, names) in per.items()}
     frags = _fragments(frag_gz, chrom_sizes, contigs, min_frag, max_frag, barcodes)
     return _count_against_features(frags, feats)
+
+
+def reference_bam_counts(bam, chrom_sizes, contig, tag="CB", tile=500, min_frag=10, max_frag=2000,
+                         offset_plus=4, offset_minus=-5, min_mapq=0, drop_dup=False, barcodes=None):
+    """Independent pysam reference for the BAM path (ArchR R/CreateArrow.R, read 2026-10-10).
+
+    ArchR keeps proper-pair, forward-strand records (one record per pair) and sets, with pos 1-based:
+        start = pos + offsetPlus (4);  end = pos + abs(isize) - 1 + offsetMinus (-5)
+    then the same size / chromosome-bound filters as for fragments. No MAPQ or duplicate filter in ArchR;
+    `min_mapq` and `drop_dup` are opt-in additions. Barcode comes from `tag` (ArchR uses the read name).
+    """
+    import pysam
+
+    length = dict(chrom_sizes)[contig]
+    out = collections.Counter()
+    with pysam.AlignmentFile(str(bam), "rb") as fh:
+        for r in fh.fetch(contig):
+            if not r.is_proper_pair or r.is_reverse or not r.has_tag(tag):
+                continue
+            if r.mapping_quality < min_mapq or (drop_dup and r.is_duplicate):
+                continue
+            bc = r.get_tag(tag)
+            if barcodes is not None and bc not in barcodes:
+                continue
+            pos = r.reference_start + 1
+            s1 = pos + offset_plus
+            e = pos + abs(r.template_length) - 1 + offset_minus
+            w = e - s1 + 1
+            if s1 < 1 or e < s1 or w < min_frag or w > max_frag or e > length:
+                continue
+            out[(bc, contig, s1 // tile)] += 1
+            out[(bc, contig, e // tile)] += 1
+    return out

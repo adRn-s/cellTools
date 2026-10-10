@@ -88,6 +88,16 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
 - Still open in Phase 2: BAM input, SnapATAC2 read check, gate (c) timing on full data (only chr21 measured), Python wrapper,
   release-build timings, var `gene_name`/`chrom`/`tss`/`strand` columns for TSS (index only now).
 
+**BAM path (2026-10-10), chr21 of the multiome BAM, debug build, `-p 4`:**
+- Rust output equals the independent pysam reference (`reference_bam_counts` in `tests/reference_counts.py`, transcribed from ArchR) exactly, in both
+  the literal-ArchR mode (932,238 entries) and `--min-mapq 30 --drop-duplicates` (594,759 entries). Also checked on a hand-derived synthetic BAM
+  (offsets, reverse mate, non-proper pair, no-CB, duplicate, low MAPQ, end < start). 3 BAM tests in `tests/test_sccountmatrix_gate.py`.
+- Against the 10x fragments for the same cells (`--min-mapq 30 --drop-duplicates`): 896,300 vs 893,214 insertions; 515,648 of 518,778 fragment
+  keys (99.4%) have equal counts. Not equal: 10x applies its own dedup/filters that we do not replicate. Not investigated further.
+- Literal ArchR defaults (no dedup, no MAPQ filter) count 932,238 entries vs 518,778 from fragments, because the BAM holds duplicate-flagged reads
+  (1,115,373 of 3,313,374 on chr21). This is why the BAM filters exist and are documented.
+- Not done: timing on the full 7.5 GB BAM; read-name barcodes (ArchR default) are not supported, only tags.
+
 **Gate (a), checked 2026-10-10** (SnapATAC2 2.10.0 installed in `.venv`):
 - Scanpy / `anndata` 0.13.4: reads the Zarr store directly (all runs below).
 - **SnapATAC2 2.10.0 does NOT read the Zarr store**: `snapatac2.read(<dir>.zarr)` panics with

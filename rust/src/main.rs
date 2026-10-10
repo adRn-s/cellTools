@@ -26,7 +26,7 @@ use std::path::PathBuf;
     group(ArgGroup::new("feature_set").args(["bins", "peaks", "tss"]))
 )]
 struct Args {
-    /// bgzip + tabix fragments file (barcode in column 4)
+    /// Fragments file (bgzip + tabix, barcode in column 4) or, if the name ends in .bam, a coordinate-sorted indexed BAM
     #[arg(short, long)]
     input: PathBuf,
     /// Output AnnData Zarr store (replaced if it exists)
@@ -59,6 +59,21 @@ struct Args {
     /// Maximum fragment size (ArchR default 2000)
     #[arg(long, default_value_t = 2000)]
     max_frag_size: u64,
+    /// BAM input only: barcode tag (10x: CB). ArchR uses the read name instead; we use a tag
+    #[arg(long, default_value = "CB")]
+    bam_tag: String,
+    /// BAM input only: Tn5 offset added to the 1-based leftmost position (ArchR offsetPlus)
+    #[arg(long, default_value_t = 4, allow_negative_numbers = true)]
+    offset_plus: i64,
+    /// BAM input only: Tn5 offset added to the fragment end (ArchR offsetMinus)
+    #[arg(long, default_value_t = -5, allow_negative_numbers = true)]
+    offset_minus: i64,
+    /// BAM input only: skip records with MAPQ below this (ArchR applies none; default 0)
+    #[arg(long, default_value_t = 0)]
+    min_mapq: u8,
+    /// BAM input only: skip records flagged duplicate (0x400) (ArchR applies none)
+    #[arg(long)]
+    drop_duplicates: bool,
     /// Store 0/1 instead of insertion counts (ArchR behaviour; default is raw counts)
     #[arg(long)]
     binarize: bool,
@@ -137,7 +152,19 @@ fn main() -> Result<()> {
         }
     }
 
-    let in_index: HashSet<String> = {
+    let is_bam = a.input.extension().is_some_and(|e| e == "bam");
+    if !is_bam && (a.bam_tag != "CB" || a.offset_plus != 4 || a.offset_minus != -5 || a.min_mapq != 0 || a.drop_duplicates) {
+        bail!("--bam-tag/--offset-plus/--offset-minus/--min-mapq/--drop-duplicates only apply to BAM input (-i *.bam)");
+    }
+    if a.bam_tag.len() != 2 {
+        bail!("--bam-tag must be a 2-character SAM tag, got {:?}", a.bam_tag);
+    }
+    let in_index: HashSet<String> = if is_bam {
+        use rust_htslib::bam::Read;
+        let r = rust_htslib::bam::IndexedReader::from_path(&a.input)
+            .with_context(|| format!("open {} (and its .bai)", a.input.display()))?;
+        r.header().target_names().into_iter().map(|n| String::from_utf8_lossy(n).into_owned()).collect()
+    } else {
         let r = rust_htslib::tbx::Reader::from_path(&a.input)
             .with_context(|| format!("open {} (and its .tbi)", a.input.display()))?;
         r.seqnames().into_iter().collect()
@@ -148,7 +175,16 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
 
-    let p = Params { min_frag: a.min_frag_size, max_frag: a.max_frag_size };
+    let p = Params {
+        min_frag: a.min_frag_size,
+        max_frag: a.max_frag_size,
+        bam: is_bam,
+        bam_tag: a.bam_tag.clone().into_bytes(),
+        offset_plus: a.offset_plus,
+        offset_minus: a.offset_minus,
+        min_mapq: a.min_mapq,
+        drop_dup: a.drop_duplicates,
+    };
     let results = contigs
         .par_iter()
         .enumerate()

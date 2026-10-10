@@ -188,3 +188,98 @@ def test_duplicate_peak_name_is_error(tmp_path):
                         "--chrom-sizes", str(_tiny_sizes(tmp_path)), "--peaks", str(peaks)],
                        capture_output=True, text=True, check=False)
     assert r.returncode != 0 and "duplicate peak name chr1:1000-1100" in r.stderr
+
+
+# ---------------------------------------------------------------- BAM path
+
+BAM = ROOT / "data/pbmc_granulocyte_sorted_3k/pbmc_granulocyte_sorted_3k_atac_possorted_bam.bam"
+needs_bam = pytest.mark.skipif(
+    not (BIN.exists() and BAM.exists() and Path(str(BAM) + ".bai").exists() and SIZES.exists()),
+    reason="binary, BAM or .bai missing",
+)
+
+
+def _run_bam(tmp_path, bam, sizes_file, *extra):
+    out = tmp_path / "b.zarr"
+    r = subprocess.run(
+        [str(BIN), "-i", str(bam), "-o", str(out), "--chrom-sizes", str(sizes_file), "--exclude-chr", "", "-p", "2", *extra],
+        check=False, capture_output=True, text=True,
+    )
+    return r, out
+
+
+def _synthetic_bam(tmp_path):
+    """chr1 (10000 bp). Hand-derived expectation, see test_bam_offsets_and_filters_by_hand."""
+    pysam = pytest.importorskip("pysam")
+    bam = tmp_path / "s.bam"
+    header = {"HD": {"VN": "1.6", "SO": "coordinate"}, "SQ": [{"SN": "chr1", "LN": 10000}]}
+
+    def rec(fh, name, pos0, flag, tlen, cb, mapq=60):
+        a = pysam.AlignedSegment(fh.header)
+        a.query_name, a.query_sequence, a.flag = name, "ACGT" * 5, flag
+        a.reference_id, a.reference_start, a.mapping_quality = 0, pos0, mapq
+        a.cigarstring, a.template_length = "20M", tlen
+        if cb:
+            a.set_tag("CB", cb)
+        fh.write(a)
+
+    with pysam.AlignmentFile(str(bam), "wb", header=header) as fh:
+        rec(fh, "p1", 999, 99, 300, "AAA")        # fwd proper mate, 1-based pos 1000
+        rec(fh, "p2", 1100, 99, 300, "AAA", 10)   # same shape, low MAPQ
+        rec(fh, "p1", 1279, 147, -300, "AAA")     # reverse mate of p1: must be ignored
+        rec(fh, "p3", 2000, 1123, 300, "AAA")     # 0x400 duplicate (1123 = 99 | 1024)
+        rec(fh, "p4", 3000, 97, 300, "AAA")       # paired, mate-mapped but NOT proper pair (97 = 0x61)
+        rec(fh, "p5", 4000, 99, 300, None)        # no CB
+        rec(fh, "p6", 5000, 99, 8, "AAA")         # end < start1 after offsets (8 - 1 - 5 + 4 ...): dropped
+    pysam.index(str(bam))
+    return bam
+
+
+@needs_bam
+def test_bam_offsets_and_filters_by_hand(tmp_path):
+    pytest.importorskip("pysam")
+    anndata = pytest.importorskip("anndata")
+    bam = _synthetic_bam(tmp_path)
+    sizes = tmp_path / "s.sizes"
+    sizes.write_text("chr1\t10000\n")
+    r, out = _run_bam(tmp_path, bam, sizes)
+    assert r.returncode == 0, r.stderr
+
+    def counts(path):
+        a = anndata.read_zarr(path)
+        coo, v = a.X.tocoo(), a.var_names.to_numpy()
+        return {v[j]: int(x) for j, x in zip(coo.col, coo.data)}
+
+    # p1: pos1=1000 -> start1=1004, end=1000+300-1-5=1294: tiles 2 and 2. p2: pos1=1101 -> 1105 / 1395: tiles 2,2.
+    # p3 (dup): pos1=2001 -> 2005 / 2295: tiles 4,4. p6: pos1=5001 -> start1=5005, end=5001+8-1-5=5003 < start1: dropped.
+    assert counts(out) == {"chr1:1000-1499": 4, "chr1:2000-2499": 2}
+
+    r, out = _run_bam(tmp_path, bam, sizes, "--min-mapq", "30", "--drop-duplicates")
+    assert counts(out) == {"chr1:1000-1499": 2}, "p2 (MAPQ 10) and p3 (duplicate) must go"
+
+
+@needs_bam
+def test_bam_chr21_equals_pysam_reference(tmp_path):
+    anndata = pytest.importorskip("anndata")
+    from reference_counts import reference_bam_counts
+
+    sizes = tmp_path / "c.sizes"
+    sizes.write_text("chr21\t46709983\n")
+    for extra, kw in [((), {}), (("--min-mapq", "30", "--drop-duplicates"), {"min_mapq": 30, "drop_dup": True})]:
+        r, out = _run_bam(tmp_path, BAM, sizes, *extra)
+        assert r.returncode == 0, r.stderr
+        a = anndata.read_zarr(out)
+        coo, o, v = a.X.tocoo(), a.obs_names.to_numpy(), a.var_names.to_numpy()
+        got = {}
+        for i, j, x in zip(coo.row, coo.col, coo.data):
+            c, rg = v[j].split(":")
+            got[(o[i], c, int(rg.split("-")[0]) // 500)] = int(x)
+        assert dict(reference_bam_counts(BAM, [("chr21", 46709983)], "chr21", **kw)) == got
+
+
+def test_bam_flags_rejected_for_fragments_input(tmp_path):
+    r = subprocess.run(
+        [str(BIN), "-i", str(FRAG), "-o", str(tmp_path / "x.zarr"), "--chrom-sizes", str(SIZES), "--min-mapq", "30"],
+        check=False, capture_output=True, text=True,
+    )
+    assert r.returncode != 0 and "only apply to BAM" in r.stderr

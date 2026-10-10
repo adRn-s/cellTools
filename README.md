@@ -10,7 +10,7 @@ Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (pha
 | Tool | Status |
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
-| `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles and peaks/TSS run; BAM input not done. |
+| `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles, peaks, TSS; fragments or BAM input. |
 | `scQC` | planned: TSS enrichment, FRiP, fragment sizes -> `obs` |
 
 ## scSplit
@@ -62,6 +62,10 @@ scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes GRCh38.chrom.sizes -
 scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes GRCh38.chrom.sizes --tss genes.gtf.gz --flank 2000
 ```
 
+```
+scCountMatrix -i possorted.bam -o out.zarr --chrom-sizes GRCh38.chrom.sizes [--bam-tag CB] [--min-mapq 30 --drop-duplicates]
+```
+
 Exactly one feature set: `--bins N` (default 500 if none is given), `--peaks`, or `--tss`. Two is an error.
 Add `--barcodes whitelist.tsv` to set rows, `--binarize` for 0/1, `-p N` for threads.
 
@@ -70,6 +74,7 @@ Input and output:
 | | Input | Output |
 |---|---|---|
 | Fragments | bgzip + tabix (`.tbi`), barcode in column 4 | AnnData Zarr: `X` CSR `uint32` (cells x features), `obs` = barcodes, `var` = features |
+| BAM (`-i *.bam`) | coordinate-sorted, with `.bai`; barcode from `--bam-tag` (default `CB`) | same as fragments |
 | `--bins N` | tiles of N bp per contig | `var` = `chrom:start-end` |
 | `--peaks` | BED3+, 0-based half-open | `var` = `chrom:start-end` as written in the BED |
 | `--tss` | GTF (`.gz` ok), `gene` records | `var` = `gene_id` (only the index; no `gene_name` column yet) |
@@ -77,6 +82,9 @@ Input and output:
 Behaviour to know:
 
 - Counts are Tn5 insertions: both fragment ends, 2 per fragment. Raw counts by default (ArchR stores 0/1; use `--binarize`).
+- BAM input follows ArchR's rule: only proper-pair, forward-strand records (one per pair); `start = pos + 4`, `end = pos + |tlen| - 1 - 5` (1-based `pos`; `--offset-plus`/`--offset-minus`). Fragments input is not shifted (10x files are already shifted).
+- BAM filters are opt-in: ArchR applies no MAPQ or duplicate filter, so by default duplicate-flagged reads and low MAPQ are counted. 10x fragments are deduplicated and MAPQ-filtered; use `--drop-duplicates --min-mapq 30` to get close to them. The BAM flags are an error with fragments input.
+- ArchR takes the barcode from the read name; we read a tag (`CB`). Reads without it are skipped.
 - Fragments kept if width is `--min-frag-size`..`--max-frag-size` (10..2000) and inside the chromosome.
 - Peaks: an insertion counts in every peak that contains it, so overlapping peaks double-count (as ArchR does).
 - Peaks and TSS windows are not capped at 4 like ArchR's `addPeakMatrix(ceiling = 4)`.
@@ -85,7 +93,7 @@ Behaviour to know:
 - Duplicate `chrom:start-end` peak names are an error.
 - Genes on excluded or unknown contigs are dropped; the count goes to stderr.
 
-Not done yet: BAM input, SnapATAC2 read check, full-dataset timing.
+SnapATAC2 2.10.0 cannot open the Zarr store (HDF5 only): `anndata.read_zarr(...).write_h5ad(...)` first. Full-dataset timing: `docs/GATE_C.md`, `docs/PLAN.md`. Not done: Python wrapper, BAM timing on the full 7.5 GB file.
 
 Code: `rust/src/` (`main.rs`, `count.rs`, `features.rs`). Rules: `docs/SPEC.md`, "scCountMatrix".
 Tests: `tests/test_sccountmatrix_gate.py` (needs `cargo build` and the chr21 data).
