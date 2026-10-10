@@ -88,9 +88,31 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
 - Still open in Phase 2: BAM input, SnapATAC2 read check, gate (c) timing on full data (only chr21 measured), Python wrapper,
   release-build timings, var `gene_name`/`chrom`/`tss`/`strand` columns for TSS (index only now).
 
-**Gate:** (a) store loads in Scanpy and SnapATAC2; (b) counts equal a naive
-pure-Python reference on a small fixture; (c) timing recorded on a real
-dataset and a target set from it.
+**Gate (a), checked 2026-10-10** (SnapATAC2 2.10.0 installed in `.venv`):
+- Scanpy / `anndata` 0.13.4: reads the Zarr store directly (all runs below).
+- **SnapATAC2 2.10.0 does NOT read the Zarr store**: `snapatac2.read(<dir>.zarr)` panics with
+  `H5Fopen ... Is a directory`; it is HDF5-only. Route: `anndata.read_zarr(...).write_h5ad(...)`, then
+  `snapatac2.read(file.h5ad)` works (chr21 slice: 2,707 x 6,085,107, `uint32`) and `snap.pp.select_features(n_features=5000)` ran.
+  Decision needed from the user: add a native `--format h5ad` writer (the `anndata-hdf5` crate exists) or keep the
+  Python `write_h5ad` hop and document it. Documented as the hop in the meantime.
+
+**Gate (b):** passed, see progress log above.
+
+**Gate (c), first release-build numbers, full 467 MB fragments** (run by subagent `GateC`; details and commands in
+`docs/GATE_C.md`; host `nproc` = 128, `-p 128`, build 2 min 02 s). I re-ran the peaks mode myself afterwards (wall time
+not captured, see below).
+
+| Mode | Cells x features | non-zero | Wall | Peak RSS | Store | Python read |
+|---|---|---|---|---|---|---|
+| 500 bp tiles, no whitelist | 462,221 x 6,085,107 | 51,410,579 | 15.3 s | 3.42 GiB | 190 MiB | OK, uint32 |
+| `--peaks` (10x BED) + cell whitelist | 2,711 x 98,315 | 19,287,967 | 3.6 s | 1.01 GiB | 56 MiB | OK, uint32 |
+| `--tss` GENCODE v32, flank 2000, + whitelist | 2,711 x 60,005 | 17,649,607 | 5.5 s | 0.90 GiB | 45 MiB | OK, uint32 |
+
+Notes: 462,221 rows without a whitelist are every barcode seen (2,711 are called cells); 154 `--chrom-sizes` contigs are not in the
+tabix index and are counted as empty; 4 peaks and 604 genes were dropped (contig excluded or unknown). Only one run per mode, on a
+128-core host with a warm file cache: not a scaling study. No target is set from this yet.
+**Not done for gate (c):** a single-thread baseline and a throughput target; the 3.4 GiB tiles RSS comes from holding
+per-contig key vectors and has no reduction plan.
 
 ## Phase 3: scQC
 
