@@ -63,7 +63,7 @@ Fragments or BAM + clusters -> one file per cluster. Contract: README and
 ```
 scCountMatrix -i fragments.tsv.gz|bam -o out.zarr
               (--bins N | --peaks peaks.bed | --tss genes.gtf [--flank N])
-              [--barcodes whitelist.tsv] [--genome-sizes ...] [-p threads]
+              [--barcodes whitelist.tsv] [--binarize] [--genome-sizes ...] [-p threads]
 ```
 
 - Rows = barcodes (whitelist if given, else all barcodes seen), columns = bins/peaks/TSS windows.
@@ -101,7 +101,7 @@ were not read from source (none left in this table).
 |---|---|---|
 | Counting unit | Tn5 insertions: both fragment ends go into the tile index, `i = c(trunc(start/tileSize), trunc(end/tileSize)) + 1` | same |
 | Tile size | `tileSize = 500` | `--bins` default 500 |
-| Binarize | `binarize = TRUE` (stored matrix is 0/1) | **open**, see below |
+| Binarize | `binarize = TRUE` (stored matrix is 0/1) | **deliberate deviation**: default raw counts; `--binarize` flag turns ArchR behaviour on |
 | Excluded chromosomes | `excludeChr = c("chrM", "chrY")` | same default |
 | Blacklist | tiles overlapping the blacklist are zeroed | `--blacklist` option, same rule |
 | Fragment size window | `minFragSize = 10`, `maxFragSize = 2000` | same defaults |
@@ -111,9 +111,9 @@ were not read from source (none left in this table).
 | Cell filters | `minFrags = 1000`, `maxFrags = 1e5`, `minTSS = 4` | QC filters belong to scQC (phase 3), not the count matrix |
 | TSS enrichment | `promoterRegion = c(2000, 100)`, `nucLength = 147` | phase 3 |
 
-**Open: binarize.** ArchR stores a 0/1 tile matrix by default; this spec's `X` is `uint32` counts.
-Following ArchR literally means default binarized. Proposed: `--binarize/--no-binarize`, default **binarize**
-(ArchR), with `uns["binarized"]` recording which was used. Needs user confirmation before coding.
+**Binarize (decided 2026-10-10, user).** Default `X` = raw insertion counts (`uint32`), which differs from
+ArchR's default (binarized 0/1). `--binarize` (off by default) stores 0/1 like ArchR. `uns["binarized"]`
+records which was used. Reason: counts lose nothing and can be binarized later in Scanpy; the reverse is impossible.
 
 ## Quality requirements
 
