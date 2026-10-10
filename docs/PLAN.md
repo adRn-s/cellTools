@@ -93,8 +93,7 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
 - **SnapATAC2 2.10.0 does NOT read the Zarr store**: `snapatac2.read(<dir>.zarr)` panics with
   `H5Fopen ... Is a directory`; it is HDF5-only. Route: `anndata.read_zarr(...).write_h5ad(...)`, then
   `snapatac2.read(file.h5ad)` works (chr21 slice: 2,707 x 6,085,107, `uint32`) and `snap.pp.select_features(n_features=5000)` ran.
-  Decision needed from the user: add a native `--format h5ad` writer (the `anndata-hdf5` crate exists) or keep the
-  Python `write_h5ad` hop and document it. Documented as the hop in the meantime.
+  Decision (user, 2026-10-10): keep the hop. A native `--format h5ad` writer (the `anndata-hdf5` crate exists) is not planned.
 
 **Gate (b):** passed, see progress log above.
 
