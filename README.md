@@ -42,7 +42,8 @@ Behaviour to know:
 - Cluster labels become file names (`[A-Za-z0-9._-]` kept, rest `_`). Labels that
   collide after this (`a/b`, `a_b`) are an error.
 - All clusters are written in one pass, so one file handle per cluster stays open.
-  Hundreds of clusters can hit `ulimit -n`.
+  The soft ``RLIMIT_NOFILE`` is raised to the hard limit at startup (no root needed).
+  If the hard limit is still too low, the program exits before writing anything.
 - Per-cluster record counts go to stderr. Exit code is non-zero only if nothing matched.
 
 Code: `src/scdeeptools/scsplit.py`; module docstring lists the same rules.

@@ -12,7 +12,9 @@ Behaviour and limits (keep in sync with README):
   means no match. Normalise before calling.
 * BAM input is streamed once (``until_eof``): no index required, input order is
   kept, so sorted in -> sorted out. All clusters are written in one pass, so
-  one output handle per cluster stays open. Many clusters can hit ``ulimit -n``.
+  one output handle per cluster stays open. The soft ``RLIMIT_NOFILE`` is raised
+  to the hard limit at start (no root needed); if even the hard limit cannot hold
+  one handle per cluster (+ ``_FD_RESERVE``), scSplit exits before writing anything.
 * Fragments input must be bgzip + tabix (``-p bed``); barcode is column 4.
 * Cluster labels become file names via ``_safe``. Two labels that map to the
   same file name are rejected up front, because they would overwrite each other.
@@ -21,10 +23,33 @@ Behaviour and limits (keep in sync with README):
 
 import argparse
 import csv
+import resource
 import sys
 from pathlib import Path
 
 import pysam
+
+_FD_RESERVE = 64  # stdio, input file, index, python internals
+
+
+def raise_nofile(n_clusters):
+    """Raise the soft open-file limit to the hard limit; return the new soft limit.
+
+    Exits with a message if one handle per cluster plus ``_FD_RESERVE`` does not fit
+    under the hard limit. Raising the soft limit up to the hard limit needs no privilege;
+    raising the hard limit does (root: limits.conf or systemd ``LimitNOFILE``).
+    """
+    need = n_clusters + _FD_RESERVE
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard != resource.RLIM_INFINITY and need > hard:
+        sys.exit(
+            f"{n_clusters} clusters need ~{need} open files but the hard limit is {hard}; "
+            "ask an admin to raise it (ulimit -Hn) or merge clusters"
+        )
+    if soft != resource.RLIM_INFINITY and soft < need:
+        soft = hard if hard != resource.RLIM_INFINITY else need
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+    return soft
 
 
 def read_clusters(path):
@@ -133,6 +158,7 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     clusters = read_clusters(a.clusters)
+    raise_nofile(len(set(clusters.values())))
     if a.input.endswith(".bam"):
         counts = split_bam(a.input, clusters, a.outdir, a.tag)
     else:

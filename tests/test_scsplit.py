@@ -65,3 +65,42 @@ def test_barcode_suffix_is_not_normalised(tmp_path):
     (tmp_path / "c.tsv").write_text("AAA-1\tc1\n")
     with pytest.raises(SystemExit):
         main(["-i", str(tmp_path / "x.bam"), "-c", str(tmp_path / "c.tsv"), "-o", str(tmp_path / "o")])
+
+
+def _many_cluster_fixture(tmp_path, n):
+    """Tabix fragments with n barcodes, one fragment each; clusters.tsv maps barcode i -> cluster i."""
+    raw = tmp_path / "m.tsv"
+    raw.write_text("".join(f"chr1\t{i}\t{i + 50}\tBC{i:04d}\t1\n" for i in range(n)))
+    pysam.tabix_index(str(raw), preset="bed", force=True)
+    (tmp_path / "mc.tsv").write_text("".join(f"BC{i:04d}\tc{i}\n" for i in range(n)))
+    return tmp_path / "m.tsv.gz", tmp_path / "mc.tsv"
+
+
+def _run_limited(tmp_path, soft, hard, n):
+    import resource
+    import subprocess
+    import sys
+
+    frag, clus = _many_cluster_fixture(tmp_path, n)
+    code = (
+        "import sys; from scdeeptools.scsplit import main; "
+        f"main(['-i', r'{frag}', '-c', r'{clus}', '-o', r'{tmp_path / 'o'}'])"
+    )
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+    return subprocess.run([sys.executable, "-c", code], check=False, preexec_fn=limit, capture_output=True, text=True)
+
+
+def test_soft_nofile_limit_is_raised_to_hard(tmp_path):
+    # soft 128 cannot hold 200 cluster files; hard 4096 can. scSplit must raise soft itself.
+    r = _run_limited(tmp_path, soft=128, hard=4096, n=200)
+    assert r.returncode == 0, r.stderr
+    assert len(list((tmp_path / "o").glob("*.fragments.tsv.gz"))) == 200
+
+
+def test_too_few_files_even_at_hard_limit_exits_before_writing(tmp_path):
+    r = _run_limited(tmp_path, soft=128, hard=128, n=200)
+    assert r.returncode != 0 and "hard limit is 128" in r.stderr
+    assert not (tmp_path / "o").exists()
