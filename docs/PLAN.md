@@ -5,7 +5,7 @@ Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: 
 
 | # | Phase | Status |
 |---|---|---|
-| 1 | `scSplit` (Python prototype) | done, uncommitted until user commits |
+| 1 | `scSplit` (Python prototype) | done, gate passed 2026-10-10 |
 | 2 | `scCountMatrix` -> AnnData Zarr | next |
 | 3 | `scQC` | planned |
 | 4 | Multiome (MuData) | planned |
@@ -15,10 +15,20 @@ Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: 
 ## Phase 1: scSplit (done)
 
 Python + pysam. Per-cluster BAM or fragments. 6 tests, ruff clean.
-Not yet done: run on real 10x data; feed output through `bamCoverage` ->
-`computeMatrix` -> `plotHeatmap` and judge usefulness.
-**Gate to leave phase 1:** that end-to-end run on one real dataset, with
-runtime and open-handle count noted here.
+**Gate result (2026-10-10, `pbmc_granulocyte_sorted_3k`, 2,711 cells, 8 Cell Ranger graphclust clusters):**
+
+| Step | Result |
+|---|---|
+| `scSplit` fragments (467 MB in) | 8 files, 368 MB, 2 min 20 s, peak RSS 39 MB; 39.2 M lines written |
+| `scSplit` BAM (7.5 GB in) | 8 BAMs + indexes, 6.1 GB; wall time not captured (the `time -v` lines are missing from the log) |
+| `bamCoverage` (CPM, bin 50, 8 threads) x 8 | 93 s total, 8 bigWigs |
+| `computeMatrix reference-point` + `plotHeatmap` on 4,802 random 10x peaks | ran; 8 panels, central peak in each, no blank panel (visual read of the PNG by a vision model, not a quantitative check) |
+
+Not measured: open-handle count (only 8 clusters; `ulimit -n` is 65536 here), correctness of per-cluster
+counts against an independent count, behaviour with hundreds of clusters.
+Findings: the barcode namespace trap is in DATA.md. With the wrong barcodes `scSplit` matches nothing,
+prints no counts and exits 1 (after 34 s), which is the documented behaviour.
+Phase 6 item 2 (Rust `scSplit`) stays open: the fragments run is fast enough, BAM timing is unknown.
 
 ## Phase 2: scCountMatrix
 

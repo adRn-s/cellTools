@@ -27,6 +27,24 @@ Sizes were read from the server headers on 2026-10-10. Checksums not verified.
 - `per_barcode_metrics.csv`: 662,636 barcodes, 2,711 with `is_cell=1`. The first 2M fragment lines hold 91,864 distinct barcodes, so most fragments belong to non-cell barcodes and scSplit drops them.
 - Cell Ranger clusters: `analysis/analysis/clustering/gex/graphclust/clusters.csv` (2,711 cells). Converted to `clusters_graphclust.tsv` (`barcode<TAB>graphclust_<n>`, no header) for scSplit. Both files live in `data/pbmc_granulocyte_sorted_3k/`, the analysis tarball unpacked to `analysis/`.
 
+### Derived files (all under `data/pbmc_granulocyte_sorted_3k/`, regenerate with the commands in PLAN phase 1)
+
+`clusters_graphclust.tsv`, `split_frag/`, `split_bam/`, `bw/` (per-cluster bigWigs), `peaks_5pct.bed`
+(random 5% of peaks, `awk` with `srand(1)`), `peaks.mat.gz`, `peaks_heatmap.png`.
+
+## Running deepTools from this repo
+
+The deepTools repo builds with maturin (Rust). A plain `uv pip install ../deepTools` failed here with
+`bindgen` errors (`hts-sys`): no `libclang`, then no `stddef.h`. What worked, into `.venv-dt/`:
+
+```
+uv venv .venv-dt && uv pip install --python .venv-dt/bin/python libclang
+G=$(dirname $(gcc -print-file-name=include/stddef.h))
+LIBCLANG_PATH=$PWD/.venv-dt/lib/python3.14/site-packages/clang/native \
+BINDGEN_EXTRA_CLANG_ARGS="-I$G" SETUPTOOLS_SCM_PRETEND_VERSION=0.0.1 \
+  uv pip install --python .venv-dt/bin/python ../deepTools
+```
+
 ## Still missing
 
 - GRCh38 GTF for TSS windows (scCountMatrix `--tss`, scQC TSS enrichment): 10x reference
