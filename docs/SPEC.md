@@ -48,6 +48,7 @@ MuData with `atac` and `rna` modalities. HDF5 is not the working format
 | `uns` | genome, bin size, source file, tool version |
 
 Plain scverse layout only; no custom slots in v1.
+On-disk Zarr is **v3** (what `anndata-zarr` 0.2.0 writes); readers need a Zarr-v3-capable `anndata` (0.13.4 tested; 0.10.9 fails).
 Compatibility is a tested requirement, not a goal (see PLAN, Phase 2 gate).
 
 ## Tools

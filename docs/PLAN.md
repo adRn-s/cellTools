@@ -6,7 +6,7 @@ Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: 
 | # | Phase | Status |
 |---|---|---|
 | 1 | `scSplit` (Python prototype) | done, gate passed 2026-10-10 |
-| 2 | `scCountMatrix` -> AnnData Zarr | next |
+| 2 | `scCountMatrix` -> AnnData Zarr | in progress: spike done, steps 2-6 open |
 | 3 | `scQC` | planned |
 | 4 | Multiome (MuData) | planned |
 | 5 | Extract `deeptools-core` from deepTools | planned |
@@ -35,15 +35,24 @@ Phase 6 item 2 (Rust `scSplit`) stays open: the fragments run is fast enough, BA
 Rust crate `scdeeptools-rs` (new, in this repo under `rust/`), deps `anndata`
 0.7 + `anndata-zarr` 0.2 (scverse/anndata-rs), `rust-htslib`, `rayon`.
 Steps:
-1. **Spike (first, throwaway):** write a tiny CSR AnnData Zarr from Rust; read
-   it in Scanpy (`anndata.read_zarr`). Record which Zarr spec version the crate
-   writes. If it fails: fall back to writing h5ad via `anndata-hdf5`, or write
-   from Python (`anndata` + `scipy`) and keep Rust for counting only.
+1. **Spike: done 2026-10-10** (throwaway code deleted; results below).
 2. Decide the counting rule (fragment vs Tn5 insertion) and write it in SPEC.
 3. Fragment reader (tabix) + BAM reader (`CB` tag), contigs in parallel.
 4. Feature sets: fixed bins, peaks BED, TSS windows from GTF.
 5. Merge per-contig (cell, feature, count) triples into CSR; write Zarr.
 6. Python wrapper entry point `scCountMatrix`, docs, tests.
+
+**Spike result.** `anndata` 0.7.0 + `anndata-zarr` 0.2.0 (needs `nalgebra-sparse` **0.11**, not 0.10) wrote a
+3 x 4 `uint32` CSR store with obs/var names; `anndata` 0.13.4 + `zarr` 3.4.1 read it back identical.
+Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round-tripped (`.h5ad` export works).
+- Format on disk: **Zarr v3** (`zarr.json`), `X/{data,indices,indptr}` with `sharding_indexed` codec. `X` attrs `encoding-type: csr_matrix`.
+- **Compatibility limit:** `anndata` 0.10.9 + `zarr<3` fails to open it (`PathNotFoundError`). Consumers need a Zarr-v3-capable
+  `anndata`; the first version that supports it was not determined. State this in the user docs.
+- Not yet checked: SnapATAC2 read, the `uns`/`obsm` slots the crate leaves empty, chunk size at real scale (the toy shows
+  one chunk of 4), dtype `uint32` kept end to end, writing row blocks in a streaming way (`set_x_from_iter`).
+- API used (anndata-rs): `AnnData::<Zarr>::new(path)`, `set_x(ArrayData::from(DynCsrMatrix::from(csr)))`,
+  `set_obs_names` / `set_var_names(DataFrameIndex::from(Vec<String>))`, `close()`. `scanpy` `calculate_qc_metrics`
+  with default `percent_top` raised `IndexError` on 4 features; that is the toy size, not the store.
 
 **Gate:** (a) store loads in Scanpy and SnapATAC2; (b) counts equal a naive
 pure-Python reference on a small fixture; (c) timing recorded on a real

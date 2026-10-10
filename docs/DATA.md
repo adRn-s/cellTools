@@ -45,9 +45,26 @@ BINDGEN_EXTRA_CLANG_ARGS="-I$G" SETUPTOOLS_SCM_PRETEND_VERSION=0.0.1 \
   uv pip install --python .venv-dt/bin/python ../deepTools
 ```
 
+## Reference annotation (GENCODE v32, stand-in for the 10x reference)
+
+Wanted: the GTF inside `refdata-cellranger-arc-GRCh38-2020-A-2.0.0`. Not obtainable here: both the tarball
+and `genes/genes.gtf.gz` on `cf.10xgenomics.com` return HTTP 403 (checked 2026-10-10, with and without a
+browser User-Agent), and the Broad mirror is unreachable from this host. The 10x datasets above downloaded
+from the same CDN, so the block is specific to the `supp/` reference path.
+
+Used instead: `data/reference/gencode.v32.annotation.gtf.gz` (43 MB), from
+`https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_32/gencode.v32.annotation.gtf.gz`.
+Reasoning: the 2020-A reference is built on GENCODE v32 (I recall; not verified from a 10x source).
+Evidence it is close: 36,572 of the 36,601 gene IDs in the multiome `filtered_feature_bc_matrix.h5` are
+found in v32 after stripping the `.N` version suffix. With versions kept, 0 match (the h5 has unversioned IDs).
+
+Differences to know:
+- It is **not** the 10x GTF. v32 has 60,609 `gene` records (all biotypes, `chr`-prefixed names like the
+  fragments file); 10x filtered its GTF to 36,601 genes. Use the h5 gene list to restrict if exact parity matters.
+- Not checked: that the 29 unmatched IDs are only 10x additions/renames.
+- No `chrNameLength.txt`: take chromosome sizes from the BAM header (`pysam`), or the fragments `.tbi` contig list for names only.
+
 ## Still missing
 
-- GRCh38 GTF for TSS windows (scCountMatrix `--tss`, scQC TSS enrichment): 10x reference
-  `refdata-cellranger-arc-GRCh38-2020-A-2.0.0`. Fetch when phase 2 needs it.
 - A small slice (one chromosome) of fragments/BAM for fast tests. Make it when the first
   real-data test is written.
