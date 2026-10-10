@@ -19,3 +19,4 @@ rayon = "1"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 flate2 = "1"
+rust-htslib = { version = "1.0.1", default-features = false }

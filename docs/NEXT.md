@@ -18,3 +18,11 @@
 - TSS: var index = gene_id only (anndata 0.7 needs polars frame for extra var columns). Window is a plain +-flank, ArchR gene-score model not compared.
 - Subagent debug-build chr21 timings (-p 4): tiles 18.8 s, peaks 2.1 s, tss 12.1 s.
 - NEXT for parent: (1) commit this, (2) switch reader to rust-htslib per list above, (3) BAM path, (4) SnapATAC2 check, (5) full-data timing (release build), (6) python wrapper.
+
+## rust-htslib switch: in progress (parent, 2026-10-10)
+- Commit `0929732` = PeaksTss done. Working tree: `rust/Cargo.toml` has `rust-htslib = { version = "1.0.1", default-features = false }` added (noodles-* still present, to be removed).
+- Edit plan: in `rust/src/count.rs` `scan_fragments` (line ~45; params `frags: &Path`, `index: &noodles_tabix::Index`, plus contig/len/params/whitelist/sink) replace the noodles `Builder...build_from_path / Region / reader.query` block with `rust_htslib::tbx::{Reader, Read}`:
+  `let mut r = Reader::from_path(frags)?; let tid = r.tid(contig)?; r.fetch(tid, 0, u32::MAX as u64)?; for rec in r.records() { let rec = rec?; /* Vec<u8> line */ }`.
+  `Reader::from_path` finds `<file>.tbi` itself; `r.seqnames()` gives index contigs (replaces `noodles_csi::BinningIndex` in `main.rs` ~line 140-147 `in_index`). Drop the `index` parameter from `scan_fragments`, `count_tiles`, `count_features` and the 2 call sites in `main.rs` (~line 164, 167). tbx `Reader` is `Send` but not `Sync`: create one per contig inside the rayon closure (already so).
+- Then: remove `noodles-tabix/-csi/-core` from Cargo.toml; `cargo build` (needs libclang on this host: installed by root); `.venv/bin/pytest -q` must give 16 passed, counts unchanged.
+- Then docs: PLAN.md (reader choice, the "avoids libclang" wording), DATA.md (remove deepTools libclang workaround only after verifying `../deepTools` builds without it: `uv pip install ../deepTools` into a fresh venv with SETUPTOOLS_SCM_PRETEND_VERSION=0.0.1), README if it mentions noodles.
