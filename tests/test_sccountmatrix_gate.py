@@ -8,16 +8,15 @@ from pathlib import Path
 
 import pytest
 from reference_counts import reference_counts
-
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "rust/target/debug/scCountMatrix"
+BIN = ROOT / ".venv/bin/scCountMatrix"
 FRAG = ROOT / "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
 SIZES = ROOT / "data/reference/GRCh38.chrom.sizes"
 
-pytestmark = pytest.mark.skipif(
-    not (BIN.exists() and FRAG.exists() and SIZES.exists()), reason="binary or chr21 data missing"
-)
 
+pytestmark = pytest.mark.skipif(
+    not (Path(str(BIN)).exists() and FRAG.exists() and SIZES.exists()), reason="binary or chr21 data missing"
+)
 
 def _run(tmp_path, *extra):
     out = tmp_path / "o.zarr"
@@ -26,7 +25,6 @@ def _run(tmp_path, *extra):
         check=True, capture_output=True,
     )
     return out
-
 
 def _got(out):
     anndata = pytest.importorskip("anndata")
@@ -37,6 +35,11 @@ def _got(out):
         c, r = var[j].split(":")
         got[(obs[i], c, int(r.split("-")[0]) // 500)] = int(v)
     return a, got
+
+
+
+
+
 
 
 def _sizes():

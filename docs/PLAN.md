@@ -6,7 +6,7 @@ Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: 
 | # | Phase | Status |
 |---|---|---|
 | 1 | `scSplit` (Python prototype) | closed 2026-10-10 |
-| 2 | `scCountMatrix` -> AnnData Zarr | in progress: steps 1-3 done (tiles/peaks/TSS, gate b), steps 4-6 + gate open |
+| 2 | `scCountMatrix` -> AnnData Zarr | closed 2026-10-10 |
 | 3 | `scQC` | planned |
 | 4 | Multiome (MuData) | planned |
 | 5 | Extract `deeptools-core` from deepTools | planned |
@@ -96,7 +96,9 @@ Scanpy `calculate_qc_metrics(percent_top=None)` ran on it and `write_h5ad` round
   keys (99.4%) have equal counts. Not equal: 10x applies its own dedup/filters that we do not replicate. Not investigated further.
 - Literal ArchR defaults (no dedup, no MAPQ filter) count 932,238 entries vs 518,778 from fragments, because the BAM holds duplicate-flagged reads
   (1,115,373 of 3,313,374 on chr21). This is why the BAM filters exist and are documented.
-- Not done: timing on the full 7.5 GB BAM; read-name barcodes (ArchR default) are not supported, only tags.
+- Done (2026-10-10): timing on the full 7.5 GB BAM (27.0 s wall / 3.12 GiB RSS). Read-name barcodes (ArchR default) are not supported, only tags.
+
+**Phase 2 closed 2026-10-10.**
 
 **Gate (a), checked 2026-10-10** (SnapATAC2 2.10.0 installed in `.venv`):
 - Scanpy / `anndata` 0.13.4: reads the Zarr store directly (all runs below).

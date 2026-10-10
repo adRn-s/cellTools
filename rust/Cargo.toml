@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [[bin]]
-name = "scCountMatrix"
+name = "scCountMatrix-rs"
 path = "src/main.rs"
 
 [dependencies]
