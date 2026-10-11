@@ -69,6 +69,17 @@ scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
 ```
 
 - Exactly one feature set: `--bins N` (default 500 when none of the three is given), `--peaks`, or `--tss`.
+### scQC (phase 3, in progress)
+
+Appends cell-level QC metrics to `adata.obs`.
+
+| Metric | Definition |
+|---|---|
+| `TSS_enrichment` | Ratio of Tn5 insertions in ±2000bp TSS window vs flank |
+| `FRiP` | Proportion of Tn5 insertions in peaks |
+| `nucleosome_signal` | Signal in fragment distribution at ~147bp |
+| `n_fragments` | Total fragments per cell |
+
   Two or more is a CLI error (clap `conflicts_with`). `--flank` only with `--tss`.
 - Rows = barcodes (whitelist if given, else all barcodes seen). Columns = tiles, peaks, or TSS windows.
 - Value = number of Tn5 **insertions** (both fragment ends, 2 per fragment) falling in the feature.
