@@ -7,7 +7,7 @@ name = "scdeeptools"
 dynamic = ["version"]
 description = "deepTools-style utilities for single-cell (ATAC first, multiome later)"
 requires-python = ">=3.10"
-dependencies = ["pysam>=0.22"]
+dependencies = ["pysam>=0.22", "mudata>=0.2.0"]
 
 [project.optional-dependencies]
 test = ["pytest"]
@@ -15,6 +15,7 @@ test = ["pytest"]
 [project.scripts]
 scSplit = "scdeeptools.scsplit:main"
 scCountMatrix = "scdeeptools.sccountmatrix:main"
+scMuData = "scdeeptools.scmudata:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

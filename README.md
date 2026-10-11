@@ -11,7 +11,8 @@ Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (pha
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
 | `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles, peaks, TSS; fragments or BAM input. |
-| `scQC` | planned: TSS enrichment, FRiP, fragment sizes -> `obs` |
+| `scQC` | closed | TSS enrichment, FRiP, fragment distribution stats |
+| `scMuData` | closed | Combine ATAC (Zarr) + RNA (H5AD) into MuData |
 
 ## scSplit
 

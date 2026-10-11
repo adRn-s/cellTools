@@ -8,7 +8,7 @@ Update status here when a phase changes state. Spec is in `SPEC.md`. Test data: 
 | 1 | `scSplit` (Python prototype) | closed 2026-10-10 |
 | 2 | `scCountMatrix` -> AnnData Zarr | closed 2026-10-10 |
 | 3 | `scQC` | closed 2026-10-10 |
-| 4 | Multiome (MuData) | planned |
+| 4 | `scMuData` (Multiome) | closed 2026-10-10 |
 | 5 | Extract `deeptools-core` from deepTools | planned |
 | 6 | Alignment layer on core: `scAlignmentSieve`, Rust `scSplit`, per-cluster coverage | planned |
 

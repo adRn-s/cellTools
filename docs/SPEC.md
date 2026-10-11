@@ -81,6 +81,17 @@ Appends cell-level QC metrics to `adata.obs`.
 | `n_fragments` | Total fragments per cell |
 
   Two or more is a CLI error (clap `conflicts_with`). `--flank` only with `--tss`.
+### scMuData (phase 4, in progress)
+
+Consolidates ATAC (Zarr) and RNA (H5AD) into a MuData object.
+
+| Modality | Path | Format |
+|---|---|---|
+| `atac` | `atac.zarr` | AnnData Zarr (scCountMatrix output) |
+| `rna` | `rna.h5ad` | AnnData HDF5 (standard Scanpy input) |
+
+Output format: `.h5mu` (MuData HDF5).
+
 - Rows = barcodes (whitelist if given, else all barcodes seen). Columns = tiles, peaks, or TSS windows.
 - Value = number of Tn5 **insertions** (both fragment ends, 2 per fragment) falling in the feature.
   Decided 2026-10-10. See "ArchR as reference" below for the full rule set.
