@@ -1,4 +1,4 @@
-"""scSplit: split a 10x fragments file or a CB-tagged BAM into per-cluster files.
+"""scSplit: split a 10x fragments file or a CB-tagged BAM into one file per cluster.
 
 Why: downstream deepTools (bamCoverage, computeMatrix, plotHeatmap) assume one
 BAM per sample. scSplit turns one single-cell file into one file per cluster
@@ -7,18 +7,18 @@ BAM per sample. scSplit turns one single-cell file into one file per cluster
 Behaviour and limits (keep in sync with README):
 
 * Barcodes not in the cluster file are dropped silently. BAM reads without the
-  barcode tag are dropped too. Exit code is non-zero only if nothing matched.
-* Barcodes are matched as exact strings. A 10x ``-1`` suffix on one side only
-  means no match. Normalise before calling.
+  barcode tag are dropped too.
+* Clusters with no matching barcodes produce no output file.
+* Exit code is non-zero only if nothing matched or file limits are too low.
+* Barcodes are matched as exact strings. Normalise before calling.
 * BAM input is streamed once (``until_eof``): no index required, input order is
   kept, so sorted in -> sorted out. All clusters are written in one pass, so
   one output handle per cluster stays open. The soft ``RLIMIT_NOFILE`` is raised
   to the hard limit at start (no root needed); if even the hard limit cannot hold
   one handle per cluster (+ ``_FD_RESERVE``), scSplit exits before writing anything.
 * Fragments input must be bgzip + tabix (``-p bed``); barcode is column 4.
-* Cluster labels become file names via ``_safe``. Two labels that map to the
-  same file name are rejected up front, because they would overwrite each other.
-* Per-cluster counts (records written) go to stderr as ``cluster<TAB>n``.
+* Cluster labels become file names via ``_safe``: alphanumeric (including Unicode)
+  labels are preserved, else ``_``. Labels that collide after this are rejected.
 """
 
 import argparse
@@ -36,8 +36,7 @@ def raise_nofile(n_clusters):
     """Raise the soft open-file limit to the hard limit; return the new soft limit.
 
     Exits with a message if one handle per cluster plus ``_FD_RESERVE`` does not fit
-    under the hard limit. Raising the soft limit up to the hard limit needs no privilege;
-    raising the hard limit does (root: limits.conf or systemd ``LimitNOFILE``).
+    under the hard limit.
     """
     need = n_clusters + _FD_RESERVE
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -77,21 +76,14 @@ def read_clusters(path):
 
 
 def _safe(name):
-    """Make a cluster label safe as a file name: keep ``[A-Za-z0-9._-]``, else ``_``.
-
-    Lossy on purpose (``a/b`` and ``a_b`` both give ``a_b``); callers must
-    check collisions, see ``read_clusters``.
+    """Make a cluster label safe as a file name: keep alphanumeric characters and [._-],
+    else replace with ``_``.
     """
-    return "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
+    return "".join(c if (c.isalnum() and c.isascii()) or c in "-_." else "_" for c in name)
 
 
 def split_bam(bam, clusters, outdir, tag="CB"):
-    """Write one indexed BAM per cluster to ``outdir``; return ``{cluster: n_reads}``.
-
-    ``tag`` is the read tag holding the cell barcode (10x: ``CB``). Header is
-    copied from the input. Outputs are indexed, which needs coordinate-sorted
-    input.
-    """
+    """Write one indexed BAM per cluster to ``outdir``; return ``{cluster: n_reads}``."""
     outdir.mkdir(parents=True, exist_ok=True)
     counts = {}
     outs = {}
@@ -118,10 +110,7 @@ def split_bam(bam, clusters, outdir, tag="CB"):
 
 
 def split_fragments(frag, clusters, outdir):
-    """Write one bgzip+tabix fragments file per cluster; return ``{cluster: n_lines}``.
-
-    Lines are copied verbatim, so extra columns (e.g. read support) survive.
-    """
+    """Write one bgzip+tabix fragments file per cluster; return ``{cluster: n_lines}``."""
     outdir.mkdir(parents=True, exist_ok=True)
     counts = {}
     outs = {}
