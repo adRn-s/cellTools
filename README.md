@@ -91,6 +91,7 @@ Behaviour to know:
 - Peaks: an insertion counts in every peak that contains it, so overlapping peaks double-count (as ArchR does).
 - Peaks and TSS windows are not capped at 4 like ArchR's `addPeakMatrix(ceiling = 4)`.
 - TSS windows are `[TSS - flank, TSS + flank]`, clipped to the chromosome, not ArchR's gene-score model. Strand only picks the TSS.
+- **Verified against ArchR 1.0.3 (R 4.3.3):** the default tile matrix (500 bp, raw and `--binarize`) equals ArchR's `TileMatrix` entry for entry on the chr21 test slice (2707 cells x 93,420 tiles). Test: `tests/test_sccountmatrix_archr.py` (needs an R env; set `ARCHR_RSCRIPT`, skipped otherwise). Peaks, TSS windows, BAM input and gene scores are not compared with ArchR.
 - Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` (default `chrM,chrY`) are dropped; the count goes to stderr.
 - Duplicate `chrom:start-end` peak names are an error.
 - Genes on excluded or unknown contigs are dropped; the count goes to stderr.
@@ -98,7 +99,7 @@ Behaviour to know:
 SnapATAC2 2.10.0 cannot open the Zarr store (HDF5 only): `anndata.read_zarr(...).write_h5ad(...)` first. Full-dataset timing: `docs/GATE_C.md`, `docs/PLAN.md`. Not done: Python wrapper, BAM timing on the full 7.5 GB file.
 
 Code: `rust/src/` (`main.rs`, `count.rs`, `features.rs`). Rules: `docs/SPEC.md`, "scCountMatrix".
-Tests: `tests/test_sccountmatrix_gate.py` (needs `cargo build` and the chr21 data).
+Tests: `tests/test_sccountmatrix_gate.py` (needs `cargo build` and the chr21 data), `tests/test_sccountmatrix_archr.py` (needs an ArchR R env).
 
 ## Docs policy
 
