@@ -6,7 +6,7 @@
 |-------|------|-------------|-------------|-----|
 | 1 | `scSplit` | **DONE** — 11 tests pass incl. `--no-overwrite` and 1000 clusters at soft limit 256; 23 min BAM split verified | closed 2026-10-10 | None |
 | 2 | `scCountMatrix` | **DONE** — Rust binary + wrapper, gates (a/b/c) vs pysam/ArchR; `--contigs` added; full 7 GB BAM gate: 18 s at `-p 128`, 2.2 GiB RSS, per-cell corr 0.9999998 vs 10x fragments; TSS `var` columns `gene_name`, `chrom`, `tss`, `strand` added with gate test; tiles peak RSS cut 3.03 GB -> 2.38 GB (full 462k-cell fragments, 500 bp tiles; var_names built after `set_x`, `per_contig` dropped after CSR build) | closed 2026-10-10 | None known |
-| 3 | `scQC` | **DONE (validated)** — all 3 metrics implemented with ArchR-compatible definitions (insertion-based FRiP/TSS, merged TSS windows); gate checks ranges + n_fragments vs SnapATAC2 | closed 2026-10-13 | None known |
+| 3 | `scQC` | **DONE** — FRiP and TSS_enrichment follow SnapATAC2 v2.10.0 (insertion-based, `count` ignored, per-base TSS profile with 11 bp centre / (outer 100 bp + 0.1)); gate vs `snap.metrics.frip`/`tsse` on the chr21 slice (corr >= 0.99, median ratio 0.98-1.02) plus a brute-force reference test | closed 2026-10-13 | Not compared with ArchR [UNVERIFIED]; `n_fragments` counts rows |
 | 4 | `scMuData` | **DONE (join + summary)** — inner/outer, `barcode_summary`, duplicate RNA var names made unique; synthetic + real PBMC gate (chr21 ATAC + full RNA) pass | closed 2026-10-13 | None known |
 | 5 | `deeptools-core` | **NOT STARTED** | planned | — |
 | 6 | Alignment layer | **NOT STARTED** | planned | — |
@@ -73,8 +73,8 @@ cargo build --release --manifest-path rust/Cargo.toml
 
 ### Scope
 Implement three metrics in `src/scdeeptools/qc_logic.py` against real PBMC 3k data:
-- **TSS enrichment**: ±2000 bp window, 100 bp flank normalization (ArchR: signal in window / mean(signal in flanks)).
-- **FRiP**: Tn5 insertions in peaks BED / total insertions (from `scCountMatrix` fragments or BAM).
+- **TSS enrichment**: SnapATAC2 definition: per-base profile over TSS ±2000, 11 bp centre mean / (outer 100 bp mean + 0.1).
+- **FRiP**: Tn5 insertions in peaks BED / total insertions; `count` column ignored (SnapATAC2 rule).
 - **Fragment stats**: mean, median, nucleosome ratio (127–167 bp / <127 bp).
 
 ### Files to create/modify
@@ -87,7 +87,7 @@ Implement three metrics in `src/scdeeptools/qc_logic.py` against real PBMC 3k da
 3. **`tests/test_scqc_gate.py`** — real gate using `data/pbmc_granulocyte_sorted_3k/`:
    - Load ATAC Zarr from Phase 2 output (or produce chr21 slice).
    - Run `scQC` with real fragments + GENCODE TSS + 10x peaks.
-   - Assert values within ±15% of SnapATAC2/ArchR on same dataset (SnapATAC2 already installed in `.venv`).
+   - Assert per-cell corr >= 0.99 and median ratio in [0.98, 1.02] vs SnapATAC2 v2.10.0 (installed in `.venv`).
 
 ### Execution order
 1. **Metric 1: Fragment stats** — simplest; iterate fragments once, per-barcode accumulators.
@@ -210,7 +210,7 @@ print(m.mod['atac'].n_obs, m.mod['rna'].n_obs, m.uns['barcode_summary'])
 | 1 | ~~Revert/fix PLAN.md status~~ done | 3,4 |
 | 2 | ~~`qc_logic.py` fragment stats / FRiP / TSS enrichment~~ implemented | 3 |
 | 3 | ~~Wire `scQC` CLI + SPEC~~ done | 3 |
-| 4 | ~~Validate FRiP + TSS_enrichment values vs ArchR/SnapATAC2; switch to insertion-based, ArchR window/flank~~ done | 3 |
+| 4 | ~~Validate FRiP + TSS_enrichment values vs SnapATAC2~~ done | 3 |
 | 5 | ~~`scMuData` join + summary + real-data gate~~ done | 4 |
 | 6 | ~~Phase 2: TSS `var` columns (gene_name, chrom, tss, strand)~~ done | 2 |
 

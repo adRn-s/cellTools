@@ -14,7 +14,7 @@ def main(argv=None):
     p.add_argument("-i", "--input", required=True, help="Input AnnData Zarr store")
     p.add_argument("-f", "--fragments", required=True, help="Fragments file (bgzip+tabix)")
     p.add_argument("-p", "--peaks", help="Peaks BED (for FRiP)")
-    p.add_argument("-t", "--tss", help="TSS BED (for TSS enrichment)")
+    p.add_argument("-t", "--tss", help="TSS BED: chrom, 0-based TSS, optional strand (+/-); for TSS enrichment")
     args = p.parse_args(argv)
 
     # 1. Load Data

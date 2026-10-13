@@ -11,8 +11,8 @@ Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (pha
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
 | `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles, peaks, TSS; fragments or BAM input. |
-| `scQC` | Done (validated). Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP` (ArchR insertion-based), `TSS_enrichment` (ArchR window/flank) to `obs`. |
-| `scMuData` | Done. ATAC (Zarr) + RNA (H5AD) -> `.h5mu`, `--join inner\|outer`, `uns["barcode_summary"]`. |
+| `scQC` | Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP`, `TSS_enrichment` to `obs`. FRiP and TSS follow SnapATAC2 v2.10.0 (per-cell corr >= 0.99 on a PBMC chr21 slice); not compared with ArchR. TSS BED takes an optional strand column. |
+| `scMuData` | ATAC (Zarr) + RNA (H5AD) -> `.h5mu`, `--join inner\|outer`, `uns["barcode_summary"]`. |
 
 ## scSplit
 

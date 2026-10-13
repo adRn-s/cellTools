@@ -114,14 +114,15 @@ in `src/scdeeptools/qc_logic.py`:
 | `n_fragments` | Fragment rows per barcode (the `count` column is not expanded). |
 | `mean_fragment_length`, `median_fragment_length` | Over `end - start` of those rows. |
 | `nucleosome_ratio` | rows with length in [127, 167] / rows with length < 127; 0 if no short rows. |
-| `FRiP` | sum(`count`) of Tn5 insertions (both ends, 2 per fragment) in merged peaks / total insertions. 0.0 without `-p`. |
-| `TSS_enrichment` | `W / F`. `W` = sum(`count`) of insertions in `[tss-2000, tss+2000)`; `F` = sum(`count`) of insertions in the two 100 bp flanks `[tss-2000, tss-1900)` and `[tss+1900, tss+2000)`. TSS BED = chrom, 0-based pos (strand already applied). 0 if `F == 0`, or without `-t`. |
+| `FRiP` | Tn5 insertions (0-based `start` and `end - 1`, 2 per fragment; `count` ignored) in merged peaks / total insertions. 0.0 without `-p`. Matches `snap.metrics.frip(count_as_insertion=True)`. |
+| `TSS_enrichment` | SnapATAC2 `tsse`. Per-base profile over `[tss-2000, tss+2000]` summed across all TSS (strand-mirrored for `-`; `count` ignored); value = mean of the 11 bases around the TSS / (mean of the outer 100 bases on each side + 0.1). TSS BED = chrom, 0-based TSS, optional strand (`+`/`-`, default `+`); identical entries collapse to one. 0 without `-t`. |
 
-Known deviations from ArchR/SnapATAC2:
-- `n_fragments` counts unique rows, not expanded by the `count` column. This matches SnapATAC2.
-- FRiP and TSS_enrichment now use ArchR-compatible definitions (insertion-based, ArchR window/flank, merged overlapping TSS windows).
-- The gate test checks column presence, value ranges, and that median `n_fragments` is within 15% of
-  SnapATAC2. FRiP and TSS_enrichment values are now comparable to ArchR.
+Validation (gate tests, chr21 slice of PBMC 3k, SnapATAC2 v2.10.0): `FRiP` vs `snap.metrics.frip` and `TSS_enrichment` vs `snap.metrics.tsse` (TSS from GENCODE v32 `transcript` records, 0-based `start-1` for `+`, `end-1` for `-`) hold per-cell correlation >= 0.99 and median ratio within [0.98, 1.02]. A brute-force reference test checks both on synthetic data (overlapping peaks and TSS, both strands, duplicate TSS, `count` > 1).
+
+Known deviations:
+- `n_fragments` counts rows, not expanded by `count`. This matches SnapATAC2.
+- `count` is ignored in FRiP and TSS_enrichment (SnapATAC2 rule). An earlier version weighted by `count`; on the PBMC slice 38% of rows have `count` > 1 and that gave FRiP correlation 0.955.
+- Not ArchR: ArchR's TSS enrichment uses its own window and flank settings (its docs disagree on 50 vs 101 bp smoothing) and was not run. No ArchR comparison exists [UNVERIFIED].
 
 ### scMuData (phase 4)
 

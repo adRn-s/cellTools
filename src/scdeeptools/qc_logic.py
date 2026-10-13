@@ -3,14 +3,14 @@
 All functions take a bgzip+tabix indexed fragments file (10x format: chrom, start, end, barcode, count)
 and return per-barcode dictionaries.
 
-ArchR-compatible definitions (2026-10-13):
-- Counting unit: Tn5 insertions (both fragment ends, 2 per fragment).
+FRiP and TSS enrichment follow SnapATAC2 v2.10.0 (`snapatac2-core/src/preprocessing/qc.rs`):
+- Counting unit: Tn5 insertions (0-based `start` and `end - 1`); the `count` column is ignored.
 - FRiP: insertions in merged peaks / total insertions.
-- TSS enrichment: (insertions in TSS ±2000 bp window) / (insertions in two 100 bp flanks at [-2000, -1900) and [1900, 2000)).
-  TSS from GTF `gene` records: TSS = `start` for `+`, `end` for `-` (1-based, converted to 0-based for overlap).
+- TSS enrichment: per-base profile over TSS +-2000, strand-mirrored; 11 bp mean at the TSS / (mean of outer 100 bp each side + 0.1).
+  TSS = GTF `transcript` start-1 (`+`) or end-1 (`-`).
 """
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 import pysam
@@ -69,19 +69,17 @@ def _read_peaks_bed(peaks_bed: str) -> dict[str, list[tuple[int, int]]]:
 
 
 def compute_frip(fragments_path: str, peaks_bed: str) -> dict[str, float]:
-    """Compute FRiP (Fraction of Reads in Peaks) per barcode.
+    """Compute FRiP per barcode, following SnapATAC2 (`snap.metrics.frip`, `count_as_insertion=True`).
 
-    ArchR-compatible: counts Tn5 insertions (both fragment ends).
-    Peaks BED: chrom, start, end (0-based half-open). An insertion counts if
-    its position falls in a merged peak. A single fragment can contribute up to 2.
+    Each fragment gives two insertions at 0-based `start` and `end - 1`; the `count` column is ignored.
+    Peaks BED: chrom, start, end (0-based half-open), merged first so overlapping peaks count an insertion once.
     """
     peaks = _read_peaks_bed(peaks_bed)
 
-    # Fast interval check using binary search
     def in_peak(chrom: str, pos: int) -> bool:
-        if chrom not in peaks:
+        intervals = peaks.get(chrom)
+        if not intervals:
             return False
-        intervals = peaks[chrom]
         i = bisect_right(intervals, (pos, float("inf"))) - 1
         return bool(i >= 0 and intervals[i][0] <= pos < intervals[i][1])
 
@@ -90,134 +88,72 @@ def compute_frip(fragments_path: str, peaks_bed: str) -> dict[str, float]:
 
     tbx = pysam.TabixFile(fragments_path)
     for line in tbx.fetch():
-        chrom, start, end, barcode, count = line.strip().split("\t", 4)
-        start, end, cnt = int(start), int(end), int(count)
-        # Two insertions per fragment at 0-based positions start and end-1
-        total[barcode] += 2 * cnt
-        if in_peak(chrom, start):
-            in_peaks[barcode] += cnt
-        if in_peak(chrom, end - 1):
-            in_peaks[barcode] += cnt
+        chrom, start, end, barcode, _count = line.rstrip("\n").split("\t", 4)
+        total[barcode] += 2
+        in_peaks[barcode] += in_peak(chrom, int(start)) + in_peak(chrom, int(end) - 1)
 
-    out = {}
-    for bc in total:
-        out[bc] = in_peaks[bc] / total[bc] if total[bc] > 0 else 0.0
-    return out
+    return {bc: in_peaks[bc] / n for bc, n in total.items()}
 
 
 
 
-def _read_tss_bed(tss_bed: str) -> dict[str, list[int]]:
-    """Read TSS BED (chrom, pos, ...) -> chrom -> list of 0-based TSS positions.
-    Accepts any number of columns; only first two are used.
+def _read_tss_bed(tss_bed: str) -> dict[str, tuple[list[int], list[bool]]]:
+    """Read TSS BED -> chrom -> (sorted 0-based TSS positions, parallel is_forward flags).
+
+    Columns: chrom, 0-based TSS position, optional strand (`+`/`-`; default `+`). Further columns are ignored.
+    Identical (chrom, position, strand) entries collapse to one (GENCODE lists many transcripts per TSS; SnapATAC2
+    counts such a TSS once -- verified against `snap.metrics.tsse`).
     """
-    tss_by_chrom = defaultdict(list)
+    by_chrom = defaultdict(list)
     with open(tss_bed) as f:
         for line in f:
             if line.startswith("#"):
                 continue
-            parts = line.strip().split("\t")
+            parts = line.rstrip("\n").split("\t")
             if len(parts) >= 2:
-                chrom, pos = parts[0], parts[1]
-                tss_by_chrom[chrom].append(int(pos))
-    for chrom in tss_by_chrom:
-        tss_by_chrom[chrom].sort()
-    return tss_by_chrom
+                fwd = not (len(parts) > 2 and parts[2] == "-")
+                by_chrom[parts[0]].append((int(parts[1]), fwd))
+    out = {}
+    for chrom, v in by_chrom.items():
+        v = sorted(set(v))
+        out[chrom] = ([p for p, _ in v], [s for _, s in v])
+    return out
 
 
-def _build_tss_intervals(tss_by_chrom: dict[str, list[int]], window: int = 2000, flank: int = 100) -> dict[str, list[tuple]]:
+def compute_tss_enrichment(
+    fragments_path: str, tss_bed: str, window: int = 2000, flank: int = 100, half_smooth: int = 5
+) -> dict[str, float]:
+    """Compute TSS enrichment per barcode, following SnapATAC2 (`snap.metrics.tsse`).
 
-
-    """Build merged, non-overlapping TSS windows with flanking regions.
-
-    ArchR-compatible:
-    - TSS window: [tss - window, tss + window) (0-based half-open)
-    - Left flank:  [tss - window, tss - window + flank) i.e., [-2000, -1900)
-    - Right flank: [tss + window - flank, tss + window) i.e., [1900, 2000)
-    All coordinates 0-based relative to TSS.
-
-    Overlapping windows from nearby genes are merged to avoid double-counting.
+    Each fragment gives two insertions (0-based `start` and `end - 1`); the `count` column is ignored.
+    A promoter spans [max(0, tss - window), tss + window]. Each insertion adds 1 to the profile of every
+    promoter containing it, at offset `pos - promoter_start` (`+`) or `tss + window - pos` (`-`).
+    TSSe = mean of the (2*half_smooth + 1) bases around the TSS / (mean of the outer `flank` bases on each side + 0.1).
     """
-    intervals = defaultdict(list)
-    for chrom, tss_list in tss_by_chrom.items():
-        for tss in tss_list:
-            w_start = max(0, tss - window)
-            w_end = tss + window
-            left_flank_start = max(0, tss - window)
-            left_flank_end = max(0, tss - window + flank)
-            right_flank_start = tss + window - flank
-            right_flank_end = tss + window
-            intervals[chrom].append((w_start, w_end, left_flank_start, left_flank_end, right_flank_start, right_flank_end))
-
-    # Sort by window start
-    for chrom in intervals:
-        intervals[chrom].sort(key=lambda x: x[0])
-
-    # Merge overlapping windows
-    merged = defaultdict(list)
-    for chrom, ivals in intervals.items():
-        if not ivals:
-            continue
-        cur = list(ivals[0])
-        for w_start, w_end, lf_start, lf_end, rf_start, rf_end in ivals[1:]:
-            if w_start <= cur[1]:  # overlaps current window
-                cur[1] = max(cur[1], w_end)
-                cur[3] = max(cur[3], lf_end)
-                cur[4] = min(cur[4], rf_start)
-                cur[5] = max(cur[5], rf_end)
-            else:
-                merged[chrom].append(tuple(cur))
-                cur = [w_start, w_end, lf_start, lf_end, rf_start, rf_end]
-        merged[chrom].append(tuple(cur))
-    return merged
-
-
-def compute_tss_enrichment(fragments_path: str, tss_bed: str, window: int = 2000, flank: int = 100) -> dict[str, float]:
-    """Compute TSS enrichment per barcode (ArchR-compatible).
-
-    Counts Tn5 insertions (both fragment ends).
-    TSS enrichment = (insertions in TSS window) / (insertions in left + right flanks).
-    Window: ±2000 bp. Flanks: 100 bp at the edges of the window ([-2000,-1900) and [1900,2000)).
-    """
-    tss_by_chrom = _read_tss_bed(tss_bed)
-    tss_intervals = _build_tss_intervals(tss_by_chrom, window, flank)
-
-    def find_interval(chrom: str, pos: int) -> tuple[int, int, int, int] | None:
-        """Return (w_start, w_end, lf_end, rf_start) for the interval containing pos, or None."""
-        if chrom not in tss_intervals:
-            return None
-        ivals = tss_intervals[chrom]
-        i = bisect_right(ivals, (pos, float("inf"), float("inf"), float("inf"), float("inf"), float("inf"))) - 1
-        if i >= 0:
-            w_start, w_end, _lf_start, lf_end, rf_start, _rf_end = ivals[i]
-            if w_start <= pos < w_end:
-                return (w_start, w_end, lf_end, rf_start)
-        return None
-
-    total_w = defaultdict(int)
-    total_f = defaultdict(int)
+    tss = _read_tss_bed(tss_bed)
+    centre = defaultdict(int)
+    edge = defaultdict(int)
+    barcodes = set()
 
     tbx = pysam.TabixFile(fragments_path)
     for line in tbx.fetch():
-        chrom, start, end, barcode, count = line.strip().split("\t", 4)
-        start, end, cnt = int(start), int(end), int(count)
-        # Two insertions per fragment
-        for pos in (start, end - 1):
-            iv = find_interval(chrom, pos)
-            if iv:
-                w_start, w_end, lf_end, rf_start = iv
-                total_w[barcode] += cnt
-                # Check if in left flank [w_start, lf_end) or right flank [rf_start, w_end)
-                if w_start <= pos < lf_end or rf_start <= pos < w_end:
-                    total_f[barcode] += cnt
+        chrom, start, end, barcode, _count = line.rstrip("\n").split("\t", 4)
+        barcodes.add(barcode)
+        entry = tss.get(chrom)
+        if entry is None:
+            continue
+        positions, fwd = entry
+        for pos in (int(start), int(end) - 1):
+            for i in range(bisect_left(positions, pos - window), bisect_right(positions, pos + window)):
+                t = positions[i]
+                off = pos - max(0, t - window) if fwd[i] else t + window - pos
+                if abs(off - window) <= half_smooth:
+                    centre[barcode] += 1
+                if off < flank or off >= 2 * window + 1 - flank:
+                    edge[barcode] += 1
 
-    out = {}
-    all_barcodes = set(total_w) | set(total_f)
-    for bc in all_barcodes:
-        w = total_w.get(bc, 0)
-        f = total_f.get(bc, 0)
-        out[bc] = (w / f) if f > 0 else 0.0
-    return out
+    n = 2 * half_smooth + 1
+    return {bc: (centre[bc] / n) / (edge[bc] / (2 * flank) + 0.1) for bc in barcodes}
 
 
 def compute_all_qc(fragments_path: str, peaks_bed: str | None = None, tss_bed: str | None = None) -> dict[str, dict]:

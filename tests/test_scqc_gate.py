@@ -27,15 +27,16 @@ def _load_chrom_sizes_dict():
 
 
 def _make_tss_bed(out_path):
+    """SnapATAC2 TSS convention: GTF `transcript` records, 0-based start-1 (+) or end-1 (-), with strand."""
     with gzip.open(GTF, "rt") as f, open(out_path, "w") as out:
         for line in f:
             if line.startswith("#"):
                 continue
-            parts = line.strip().split("\t")
-            if len(parts) < 9 or parts[2] != "gene":
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 9 or parts[2] != "transcript":
                 continue
-            tss = int(parts[3]) if parts[6] == "+" else int(parts[4])
-            out.write(f"{parts[0]}\t{tss}\n")
+            tss = int(parts[3]) - 1 if parts[6] != "-" else int(parts[4]) - 1
+            out.write(f"{parts[0]}\t{tss}\t{parts[6]}\n")
 
 
 def _build_zarr(zarr_out):
@@ -136,3 +137,94 @@ def test_scqc_smoke(tmp_path):
     assert "TSS_enrichment" in adata.obs.columns
     assert "FRiP" in adata.obs.columns
     assert "n_fragments" in adata.obs.columns
+
+
+def _write_frags(path, rows):
+    import pysam
+
+    raw = str(path)[:-3]
+    with open(raw, "w") as f:
+        f.writelines("\t".join(map(str, r)) + "\n" for r in sorted(rows))
+    pysam.tabix_index(raw, preset="bed", force=True)  # writes <raw>.gz + .tbi
+
+
+def test_frip_and_tss_match_brute_force(tmp_path):
+    """Naive reference of the SnapATAC2 definitions: overlapping TSS windows, both strands, a TSS near 0, count > 1."""
+    import random
+
+    from scdeeptools.qc_logic import compute_frip, compute_tss_enrichment
+
+    rng = random.Random(7)
+    tss = [(500, "+"), (10_000, "+"), (11_500, "-"), (11_500, "+"), (11_500, "+"), (30_000, "-")]  # overlaps, one exact duplicate
+    peaks = [(9_000, 9_500), (9_400, 9_800), (20_000, 20_300)]
+    rows = []
+    for bc in ("AAA-1", "CCC-1", "GGG-1"):
+        for _ in range(2000):
+            s = rng.randint(0, 33_000)
+            rows.append(("chr1", s, s + rng.randint(30, 400), bc, rng.choice([1, 1, 2])))
+    frag = tmp_path / "f.tsv.gz"
+    _write_frags(frag, rows)
+    tss_bed, peak_bed = tmp_path / "t.bed", tmp_path / "p.bed"
+    tss_bed.write_text("".join(f"chr1\t{t}\t{s}\n" for t, s in tss))
+    peak_bed.write_text("".join(f"chr1\t{a}\t{b}\n" for a, b in peaks))
+
+    n_ins, in_peak = {}, {}
+    prof = {bc: [0] * 4001 for bc in ("AAA-1", "CCC-1", "GGG-1")}
+    for _c, s, e, bc, _n in rows:  # `count` column is ignored
+        for pos in (s, e - 1):
+            n_ins[bc] = n_ins.get(bc, 0) + 1
+            in_peak[bc] = in_peak.get(bc, 0) + any(a <= pos < b for a, b in peaks)
+            for t, strand in sorted(set(tss)):  # identical (pos, strand) entries count once
+                lo = max(0, t - 2000)
+                if lo <= pos < t + 2001:
+                    idx = pos - lo if strand == "+" else (t + 2000) - pos
+                    prof[bc][idx] += 1
+    want_t = {}
+    for bc, p in prof.items():
+        centre = sum(p[1995:2006]) / 11
+        want_t[bc] = centre / ((sum(p[:100]) + sum(p[-100:])) / 200 + 0.1)
+
+    got_t = compute_tss_enrichment(str(frag), str(tss_bed))
+    got_p = compute_frip(str(frag), str(peak_bed))
+    assert set(got_t) == set(want_t) and set(got_p) == set(n_ins)
+    for bc, want in want_t.items():
+        assert got_t[bc] == pytest.approx(want, rel=1e-12)
+        assert got_p[bc] == pytest.approx(in_peak[bc] / n_ins[bc], rel=1e-12)
+
+
+def _snap_chr21():
+    snap = pytest.importorskip("snapatac2")
+    return snap, snap.pp.import_fragments(
+        FRAG, chrom_sizes={"chr21": 46709983}, file=None, sorted_by_barcode=False, min_num_fragments=1
+    )
+
+
+def _assert_matches(mine, ref_series):
+    np = pytest.importorskip("numpy")
+    common = [b for b in ref_series.index if b in mine]
+    assert len(common) > 0.99 * len(ref_series)
+    x, y = np.array([mine[b] for b in common]), ref_series[common].to_numpy()
+    assert np.corrcoef(x, y)[0, 1] >= 0.99
+    assert 0.98 <= np.median(x / np.maximum(y, 1e-9)) <= 1.02
+
+
+def test_frip_matches_snapatac2():
+    """FRiP vs SnapATAC2 `frip(count_as_insertion=True)` on the chr21 slice."""
+    from scdeeptools.qc_logic import compute_frip
+
+    snap, a = _snap_chr21()
+    snap.metrics.frip(a, {"f": PEAKS}, count_as_insertion=True)
+    _assert_matches(compute_frip(FRAG, PEAKS), pd.Series(dict(zip(a.obs_names, a.obs["f"]))))
+
+
+def test_tss_enrichment_matches_snapatac2(tmp_path):
+    """TSS enrichment vs SnapATAC2 `tsse` (same GTF) on the chr21 slice."""
+    from scdeeptools.qc_logic import compute_tss_enrichment
+
+    snap, a = _snap_chr21()
+    snap.metrics.tsse(a, GTF)
+    tss_path = tmp_path / "tss.bed"
+    _make_tss_bed(tss_path)
+    _assert_matches(
+        compute_tss_enrichment(FRAG, str(tss_path)), pd.Series(dict(zip(a.obs_names, a.obs["tsse"])))
+    )
