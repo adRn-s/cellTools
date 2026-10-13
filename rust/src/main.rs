@@ -47,6 +47,9 @@ struct Args {
     /// Feature set: TSS windows from a GTF (.gz ok). Columns = `gene` records in GTF order
     #[arg(long)]
     tss: Option<PathBuf>,
+    /// Keep only these contigs of --chrom-sizes, comma separated (applied after --exclude-chr)
+    #[arg(long, value_delimiter = ',')]
+    contigs: Option<Vec<String>>,
     /// TSS window half-width in bp, window = [TSS - N, TSS + N] (default 2000). Only with --tss
     #[arg(long, requires = "tss")]
     flank: Option<u64>,
@@ -128,8 +131,14 @@ fn main() -> Result<()> {
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
 
     let exclude: HashSet<&str> = a.exclude_chr.iter().map(String::as_str).collect();
-    let contigs = read_chrom_sizes(&a.chrom_sizes, &exclude)?;
-
+    let mut contigs = read_chrom_sizes(&a.chrom_sizes, &exclude)?;
+    if let Some(allowed) = &a.contigs {
+        let allowed_set: HashSet<&str> = allowed.iter().map(String::as_str).collect();
+        contigs.retain(|(n, _)| allowed_set.contains(n.as_str()));
+        if contigs.is_empty() {
+            bail!("--contigs filter removed all contigs");
+        }
+    }
     // clap's ArgGroup guarantees at most one of --bins/--peaks/--tss
     let kind = match (a.bins, &a.peaks, &a.tss) {
         (None, None, None) | (Some(_), None, None) => {
@@ -228,27 +237,19 @@ fn main() -> Result<()> {
             .collect();
         per_contig.push(r.entries.into_iter().map(|(c, t, n)| (remap[c as usize], t, n)).collect());
     }
-
     // columns: tiles per contig (contigs in --chrom-sizes order); features are already global
-    let (var_names, offsets): (Vec<String>, Vec<usize>) = match &kind {
+    let (ncols, offsets): (usize, Vec<usize>) = match &kind {
         Kind::Tiles(bins) => {
             let mut offsets = Vec::with_capacity(contigs.len());
-            let mut ncols: u64 = 0;
-            let mut var_names: Vec<String> = Vec::new();
-            for (name, len) in &contigs {
-                offsets.push(ncols as usize);
-                let nt = n_tiles(*len, *bins);
-                for k in 0..nt {
-                    // tile k holds 1-based positions [k*bins, k*bins + bins - 1] (ArchR: trunc(pos / tileSize))
-                    var_names.push(format!("{name}:{}-{}", k * bins, ((k + 1) * bins - 1).min(*len)));
-                }
-                ncols += nt;
+            let mut n = 0usize;
+            for (_, len) in &contigs {
+                offsets.push(n);
+                n += n_tiles(*len, *bins) as usize;
             }
-            (var_names, offsets)
+            (n, offsets)
         }
-        Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => (fs.names.clone(), vec![0; contigs.len()]),
+        Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => (fs.names.len(), vec![0; contigs.len()]),
     };
-    let ncols = var_names.len();
 
     // CSR. Tiles: per-contig entries are sorted and contigs ascend, so rows come out sorted.
     // Features: columns are not contig-ordered, so each row is sorted below.
@@ -290,6 +291,7 @@ fn main() -> Result<()> {
             data[range.start + k] = d;
         }
     }
+    drop(per_contig);
     eprintln!("{nrows} cells x {ncols} features, {nnz} non-zero");
 
     let x = CsrMatrix::try_from_csr_data(nrows, ncols, indptr, indices, data)
@@ -298,7 +300,31 @@ fn main() -> Result<()> {
     let adata: AnnData<Zarr> = AnnData::new(&a.output)?;
     adata.set_x(ArrayData::from(DynCsrMatrix::from(x)))?;
     adata.set_obs_names(DataFrameIndex::from(row_names))?;
+    // var_names are built last: 6M Strings (~0.4 GB) must not coexist with the set_x conversion peak
+    let var_names: Vec<String> = match &kind {
+        Kind::Tiles(bins) => {
+            let mut names = Vec::with_capacity(ncols);
+            for (name, len) in &contigs {
+                for k in 0..n_tiles(*len, *bins) {
+                    names.push(format!("{}:{}-{}", name, k * bins, ((k + 1) * bins - 1).min(*len)));
+                }
+            }
+            names
+        }
+        Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => fs.names.clone(),
+    };
     adata.set_var_names(DataFrameIndex::from(var_names))?;
+    if let Kind::Tss(fs, _, _) = &kind {
+        use polars::prelude::{DataFrame, NamedFrom, Series};
+        let col = |name: &str, v: Vec<String>| Series::new(name.into(), v).into();
+        let var = DataFrame::new(fs.extra.len(), vec![
+            col("gene_name", fs.extra.iter().map(|e| e.gene_name.clone()).collect()),
+            col("chrom", fs.extra.iter().map(|e| e.chrom.clone()).collect()),
+            Series::new("tss".into(), fs.extra.iter().map(|e| e.tss).collect::<Vec<u64>>()).into(),
+            col("strand", fs.extra.iter().map(|e| e.strand.clone()).collect()),
+        ])?;
+        adata.set_var(var)?;
+    }
     let uns = adata.uns();
     uns.add("tool", env!("CARGO_PKG_NAME").to_string())?;
     uns.add("tool_version", env!("CARGO_PKG_VERSION").to_string())?;

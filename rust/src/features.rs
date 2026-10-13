@@ -18,6 +18,16 @@ pub struct FeatureSet {
     pub names: Vec<String>,
     /// Features per contig, index-aligned with the contig list; each sorted by `(start1, col)`.
     pub per_contig: Vec<Vec<Feature>>,
+    /// Extra `var` columns, index-aligned with `names`. Only filled for `--tss`.
+    pub extra: Vec<TssInfo>,
+}
+
+pub struct TssInfo {
+    pub gene_name: String,
+    pub chrom: String,
+    /// 1-based GTF coordinate of the TSS.
+    pub tss: u64,
+    pub strand: String,
 }
 
 fn contig_index(contigs: &[(String, u64)]) -> HashMap<&str, usize> {
@@ -34,7 +44,7 @@ fn finish(names: Vec<String>, mut per_contig: Vec<Vec<Feature>>, dropped: usize,
     for v in &mut per_contig {
         v.sort_unstable_by_key(|f| (f.start1, f.col));
     }
-    Ok(FeatureSet { names, per_contig })
+    Ok(FeatureSet { names, per_contig, extra: Vec::new() })
 }
 
 /// Read a BED3+ peaks file. Lines starting `#`, `track` or `browser` and blank lines are skipped.
@@ -90,7 +100,7 @@ fn gtf_attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
 
 /// Read TSS windows from a GTF (`.gz` ok, multi-member gzip). Only `gene` records are used.
 /// TSS = `start` for `+`, `end` for `-`. Window = `[tss - flank, tss + flank]` clipped to `[1, chrom length]`
-/// (1-based inclusive). Column name = `gene_id`.
+/// (1-based inclusive). Column name = `gene_id`; `FeatureSet::extra` carries gene_name, chrom, tss, strand.
 pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<FeatureSet> {
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
     let reader: Box<dyn Read> = if path.extension().is_some_and(|e| e == "gz") {
@@ -102,6 +112,7 @@ pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<Fe
     let mut names = Vec::new();
     let mut per_contig: Vec<Vec<Feature>> = (0..contigs.len()).map(|_| Vec::new()).collect();
     let mut dropped = 0usize;
+    let mut extra = Vec::new();
     for (i, line) in BufReader::new(reader).lines().enumerate() {
         let lineno = i + 1;
         let line = line.with_context(|| format!("{}:{lineno}: read", path.display()))?;
@@ -134,6 +145,14 @@ pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<Fe
         let hi = tss.saturating_add(flank).min(len);
         per_contig[c].push(Feature { start1: lo, end: hi, col: names.len() as u32 });
         names.push(gene_id.to_string());
+        extra.push(TssInfo {
+            gene_name: gtf_attr(f[8], "gene_name").unwrap_or("").to_string(),
+            chrom: f[0].to_string(),
+            tss,
+            strand: f[6].to_string(),
+        });
     }
-    finish(names, per_contig, dropped, "genes")
+    let mut fs = finish(names, per_contig, dropped, "genes")?;
+    fs.extra = extra;
+    Ok(fs)
 }

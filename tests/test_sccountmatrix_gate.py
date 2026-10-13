@@ -3,11 +3,13 @@
 Runs on the real chr21 slice (docs/DATA.md). Skipped when the binary or data are absent.
 Build first: `cargo build --manifest-path rust/Cargo.toml`.
 """
+import gzip
 import subprocess
 from pathlib import Path
 
 import pytest
 from reference_counts import reference_counts
+
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / ".venv/bin/scCountMatrix"
 FRAG = ROOT / "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
@@ -29,7 +31,8 @@ def _run(tmp_path, *extra):
 def _got(out):
     anndata = pytest.importorskip("anndata")
     a = anndata.read_zarr(out)
-    coo, obs, var = a.X.tocoo(), a.obs_names.to_numpy(), a.var_names.to_numpy()
+    coo, obs = a.X.tocoo(), a.obs_names.to_numpy()
+    var = a.var_names.to_numpy()
     got = {}
     for i, j, v in zip(coo.row, coo.col, coo.data):
         c, r = var[j].split(":")
@@ -67,7 +70,12 @@ def _got_feat(out):
     return a, {(obs[i], var[j]): int(v) for i, j, v in zip(coo.row, coo.col, coo.data)}
 
 
+
+
 PEAKS = ROOT / "data/pbmc_granulocyte_sorted_3k/pbmc_granulocyte_sorted_3k_atac_peaks.bed"
+_PBMC = ROOT / "data/pbmc_granulocyte_sorted_3k"
+FULL_BAM = _PBMC / "pbmc_granulocyte_sorted_3k_atac_possorted_bam.bam"
+FULL_FRAG = _PBMC / "pbmc_granulocyte_sorted_3k_atac_fragments.tsv.gz"
 GTF = ROOT / "data/reference/gencode.v32.annotation.gtf.gz"
 
 
@@ -102,10 +110,20 @@ def test_peaks_binarize(tmp_path):
 def test_tss_equal_reference(tmp_path):
     from reference_counts import reference_tss_counts
 
-    a, got = _got_feat(_run(tmp_path, "--tss", str(GTF), "--flank", "2000"))
+    a, got = _got_feat(_run(tmp_path, "--contigs", "chr21", "--tss", str(GTF), "--flank", "2000"))
     ref = reference_tss_counts(FRAG, _sizes(), {"chr21"}, GTF, flank=2000)
     assert dict(ref) == got
     assert a.uns["feature_set"] == "tss" and int(a.uns["flank"]) == 2000
+    # var columns come straight from the GTF gene records, in column order
+    assert list(a.var.columns) == ["gene_name", "chrom", "tss", "strand"]
+    assert set(a.var["strand"]) <= {"+", "-"} and (a.var["chrom"] == "chr21").all()
+    assert (a.var["tss"] >= 1).all() and a.var_names.is_unique
+    gid = f'gene_id "{a.var_names[0]}"'
+    with gzip.open(GTF, "rt") as fh:
+        attrs = next(ln.split("\t")[8] for ln in fh if gid in ln and "\tgene\t" in ln)
+    # gene_name is the attr after gene_id
+    got_gn = next(a.split('"')[1] for a in attrs.split(";") if "gene_name" in a)
+    assert got_gn == a.var.iloc[0]["gene_name"]
 
 
 def test_tss_binarize(tmp_path):
@@ -272,10 +290,10 @@ def test_bam_chr21_equals_pysam_reference(tmp_path):
         r, out = _run_bam(tmp_path, BAM, sizes, *extra)
         assert r.returncode == 0, r.stderr
         a = anndata.read_zarr(out)
-        coo, o, v = a.X.tocoo(), a.obs_names.to_numpy(), a.var_names.to_numpy()
+        coo, o, var = a.X.tocoo(), a.obs_names.to_numpy(), a.var_names.to_numpy()
         got = {}
         for i, j, x in zip(coo.row, coo.col, coo.data):
-            c, rg = v[j].split(":")
+            c, rg = var[j].split(":")
             got[(o[i], c, int(rg.split("-")[0]) // 500)] = int(x)
         assert dict(reference_bam_counts(BAM, [("chr21", 46709983)], "chr21", **kw)) == got
 
@@ -286,3 +304,40 @@ def test_bam_flags_rejected_for_fragments_input(tmp_path):
         check=False, capture_output=True, text=True,
     )
     assert r.returncode != 0 and "only apply to BAM" in r.stderr
+
+
+def test_contigs_restricts_var_axis(tmp_path):
+    full_dir, sub_dir = tmp_path / "full", tmp_path / "sub"
+    full_dir.mkdir()
+    sub_dir.mkdir()
+    full, _ = _got(_run(full_dir))
+    sub, got = _got(_run(sub_dir, "--contigs", "chr21"))
+    assert 0 < sub.n_vars < full.n_vars
+    assert all(v.startswith("chr21:") for v in sub.var_names)
+    assert dict(reference_counts(FRAG, _sizes(), {"chr21"})) == got
+
+
+def test_contigs_matching_nothing_is_error(tmp_path):
+    r = subprocess.run(
+        [str(BIN), "-i", str(FRAG), "-o", str(tmp_path / "x.zarr"), "--chrom-sizes", str(SIZES), "--contigs", "chrNope"],
+        check=False, capture_output=True, text=True,
+    )
+    assert r.returncode != 0 and "--contigs" in r.stderr
+
+
+@pytest.mark.skipif(not FULL_BAM.exists(), reason="full PBMC BAM not available")
+def test_full_bam_matches_fragments_peaks(tmp_path):
+    """Full 7 GB BAM vs the 10x fragments file, peak matrix: per-cell sums agree."""
+    import numpy as np
+    anndata = pytest.importorskip("anndata")
+    kw = ["--chrom-sizes", str(SIZES), "--peaks", str(PEAKS)]
+    b, f = tmp_path / "b.zarr", tmp_path / "f.zarr"
+    subprocess.run([str(BIN), "-i", str(FULL_BAM), "-o", str(b), *kw, "--drop-duplicates", "--min-mapq", "30"], check=True)
+    subprocess.run([str(BIN), "-i", str(FULL_FRAG), "-o", str(f), *kw], check=True)
+    ab, af = anndata.read_zarr(b), anndata.read_zarr(f)
+    common = ab.obs_names.intersection(af.obs_names)
+    assert len(common) > 0.99 * af.n_obs
+    sb = np.asarray(ab[common].X.sum(1)).ravel()
+    sf = np.asarray(af[common].X.sum(1)).ravel()
+    assert np.corrcoef(sb, sf)[0, 1] > 0.999
+    assert 0.99 < np.median(sb / np.maximum(sf, 1)) < 1.01

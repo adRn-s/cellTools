@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+
 def _find():
     # 1. Check PATH
     p = shutil.which("scCountMatrix-rs")
