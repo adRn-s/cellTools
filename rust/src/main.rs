@@ -56,15 +56,20 @@ struct Args {
     /// Keep only these contigs of --chrom-sizes, comma separated (applied after --exclude-chr)
     #[arg(long, value_delimiter = ',')]
     contigs: Option<Vec<String>>,
-    /// Contigs to skip, comma separated; pass "" to skip none (ArchR default chrM,chrY)
-    #[arg(long, value_delimiter = ',', default_value = "chrM,chrY")]
-    exclude_chr: Vec<String>,
-    /// Minimum fragment size (ArchR default 10)
-    #[arg(long, default_value_t = 10)]
-    min_frag_size: u64,
-    /// Maximum fragment size (ArchR default 2000)
-    #[arg(long, default_value_t = 2000)]
-    max_frag_size: u64,
+    /// Contigs to skip, comma separated; pass "" to skip none. Default chrM,chrY (ArchR); chrM,chrY,M,Y with --standard snapatac2
+    #[arg(long, value_delimiter = ',')]
+    exclude_chr: Option<Vec<String>>,
+    /// Minimum fragment size. Default 10 (ArchR); 0 with --standard snapatac2
+    #[arg(long)]
+    min_frag_size: Option<u64>,
+    /// Maximum fragment size. Default 2000 (ArchR); none with --standard snapatac2
+    #[arg(long)]
+    max_frag_size: Option<u64>,
+    /// Counting rules: archr (default; tiles `trunc(pos/N)`, one count per Tn5 insertion) or snapatac2
+    /// (`add_tile_matrix`, paired-insertion: 0-based tile index, a fragment counts once per tile it touches).
+    /// snapatac2 changes the defaults of --exclude-chr/--min-frag-size/--max-frag-size; tiles on a fragments file only
+    #[arg(long, default_value = "archr", value_parser = ["archr", "snapatac2"])]
+    standard: String,
     /// BAM input only: barcode tag (10x: CB). ArchR uses the read name instead; we use a tag
     #[arg(long, default_value = "CB")]
     bam_tag: String,
@@ -128,12 +133,19 @@ fn read_barcodes(path: &PathBuf) -> Result<Vec<String>> {
 
 fn main() -> Result<()> {
     let a = Args::parse();
-    if a.min_frag_size > a.max_frag_size {
+    let snap = a.standard == "snapatac2";
+    let min_frag = a.min_frag_size.unwrap_or(if snap { 0 } else { 10 });
+    let max_frag = a.max_frag_size.unwrap_or(if snap { i64::MAX as u64 } else { 2000 });
+    if min_frag > max_frag {
         bail!("need --min-frag-size <= --max-frag-size");
     }
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
 
-    let exclude: HashSet<&str> = a.exclude_chr.iter().map(String::as_str).collect();
+    let exclude_list: Vec<String> = a.exclude_chr.clone().unwrap_or_else(|| {
+        let d: &[&str] = if snap { &["chrM", "chrY", "M", "Y"] } else { &["chrM", "chrY"] };
+        d.iter().map(|s| s.to_string()).collect()
+    });
+    let exclude: HashSet<&str> = exclude_list.iter().map(String::as_str).collect();
     let mut contigs = read_chrom_sizes(&a.chrom_sizes, &exclude)?;
     if let Some(allowed) = &a.contigs {
         let allowed_set: HashSet<&str> = allowed.iter().map(String::as_str).collect();
@@ -187,15 +199,19 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
 
+    if snap && (is_bam || !matches!(kind, Kind::Tiles(_))) {
+        bail!("--standard snapatac2 applies to tile counting (--bins) on a fragments file only");
+    }
     let p = Params {
-        min_frag: a.min_frag_size,
-        max_frag: a.max_frag_size,
+        min_frag,
+        max_frag,
         bam: is_bam,
         bam_tag: a.bam_tag.clone().into_bytes(),
         offset_plus: a.offset_plus,
         offset_minus: a.offset_minus,
         min_mapq: a.min_mapq,
         drop_dup: a.drop_duplicates,
+        snap,
     };
     let results = contigs
         .par_iter()
@@ -247,7 +263,7 @@ fn main() -> Result<()> {
             let mut n = 0usize;
             for (_, len) in &contigs {
                 offsets.push(n);
-                n += n_tiles(*len, *bins) as usize;
+                n += n_tiles(*len, *bins, snap) as usize;
             }
             (n, offsets)
         }
@@ -308,7 +324,7 @@ fn main() -> Result<()> {
         Kind::Tiles(bins) => {
             let mut names = Vec::with_capacity(ncols);
             for (name, len) in &contigs {
-                for k in 0..n_tiles(*len, *bins) {
+                for k in 0..n_tiles(*len, *bins, snap) {
                     names.push(format!("{}:{}-{}", name, k * bins, ((k + 1) * bins - 1).min(*len)));
                 }
             }
@@ -332,6 +348,7 @@ fn main() -> Result<()> {
     uns.add("tool", env!("CARGO_PKG_NAME").to_string())?;
     uns.add("tool_version", env!("CARGO_PKG_VERSION").to_string())?;
     uns.add("binarized", a.binarize)?;
+    uns.add("standard", a.standard.clone())?;
     uns.add("source", a.input.display().to_string())?;
     match &kind {
         Kind::Tiles(bins) => {

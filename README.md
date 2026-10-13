@@ -68,7 +68,7 @@ scCountMatrix -i possorted.bam -o out.zarr --chrom-sizes GRCh38.chrom.sizes [--b
 ```
 
 Exactly one feature set: `--bins N` (default 500 if none is given), `--peaks`, or `--tss`. Two is an error.
-Add `--barcodes whitelist.tsv` to set rows, `--binarize` for 0/1, `-p N` for threads.
+Add `--barcodes whitelist.tsv` to set rows, `--binarize` for 0/1, `--standard snapatac2` for SnapATAC2 tile rules, `-p N` for threads.
 
 Input and output:
 
@@ -87,6 +87,7 @@ Behaviour to know:
 - BAM filters are opt-in: ArchR applies no MAPQ or duplicate filter, so by default duplicate-flagged reads and low MAPQ are counted. 10x fragments are deduplicated and MAPQ-filtered; use `--drop-duplicates --min-mapq 30` to get close to them. The BAM flags are an error with fragments input.
 - ArchR takes the barcode from the read name; we read a tag (`CB`). Reads without it are skipped.
 - Fragments kept if width is `--min-frag-size`..`--max-frag-size` (10..2000) and inside the chromosome.
+- `--standard snapatac2` (tiles on a fragments file only) follows SnapATAC2 v2.10.0 `add_tile_matrix(paired-insertion)`: a fragment counts once per tile it touches, 0-based tile index, no size filter, `chrM,chrY,M,Y` excluded. Matches SnapATAC2 entry for entry on the chr21 test slice. Default stays `archr`.
 - Peaks: an insertion counts in every peak that contains it, so overlapping peaks double-count (as ArchR does).
 - Peaks and TSS windows are not capped at 4 like ArchR's `addPeakMatrix(ceiling = 4)`.
 - TSS windows are `[TSS - flank, TSS + flank]`, clipped to the chromosome, not ArchR's gene-score model. Strand only picks the TSS.

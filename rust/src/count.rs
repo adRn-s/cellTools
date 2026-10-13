@@ -24,6 +24,8 @@ pub struct Params {
     pub offset_minus: i64,
     pub min_mapq: u8,
     pub drop_dup: bool,
+    /// Tile counting follows SnapATAC2 (`paired-insertion`, 0-based tile index) instead of ArchR.
+    pub snap: bool,
 }
 
 /// Sparse result for one contig: `entries` are `(cell, column, count)` sorted by `(cell, column)`.
@@ -41,9 +43,9 @@ pub struct Feature {
     pub col: u32,
 }
 
-/// Number of tiles on a contig, ArchR: `trunc(len / tile) + 1`.
-pub fn n_tiles(len: u64, tile: u64) -> u64 {
-    len / tile + 1
+/// Number of tiles on a contig. ArchR: `trunc(len / tile) + 1`. SnapATAC2: `ceil(len / tile)`.
+pub fn n_tiles(len: u64, tile: u64, snap: bool) -> u64 {
+    if snap { len.div_ceil(tile) } else { len / tile + 1 }
 }
 
 /// Cell-row resolver shared by the fragments and BAM scanners.
@@ -198,7 +200,11 @@ fn runs(mut keys: Vec<u64>) -> Vec<(u32, u32, u32)> {
     entries
 }
 
-/// Tile counts for one contig. Column = tile index `trunc(pos / tile)`.
+/// Tile counts for one contig.
+///
+/// ArchR (default): column = `trunc(pos1 / tile)` for both ends, one count per insertion.
+/// SnapATAC2 (`p.snap`, `paired-insertion`): column = `(pos1 - 1) / tile` (0-based position of the base),
+/// and a fragment whose two insertions fall in the same tile counts once for that tile.
 pub fn count_tiles(
     frags: &Path,
     contig: &str,
@@ -207,12 +213,20 @@ pub fn count_tiles(
     p: &Params,
     whitelist: Option<&HashMap<String, u32>>,
 ) -> Result<ContigCounts> {
-    // key = cell << 32 | tile; one key per insertion
+    // key = cell << 32 | tile
     let mut keys: Vec<u64> = Vec::new();
     let names = scan(frags, contig, len, p, whitelist, |cell, s, e| {
-        // Tn5 insertions: both fragment ends. ArchR tile index (0-based here) = trunc(pos / tile).
-        keys.push((cell as u64) << 32 | (s / tile));
-        keys.push((cell as u64) << 32 | (e / tile));
+        let c = (cell as u64) << 32;
+        if p.snap {
+            let (a, b) = ((s - 1) / tile, (e - 1) / tile);
+            keys.push(c | a);
+            if b != a {
+                keys.push(c | b);
+            }
+        } else {
+            keys.push(c | (s / tile));
+            keys.push(c | (e / tile));
+        }
     })?;
     Ok(ContigCounts { names, entries: runs(keys) })
 }

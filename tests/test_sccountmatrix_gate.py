@@ -364,3 +364,33 @@ def test_full_bam_matches_fragments_peaks(tmp_path):
     sf = np.asarray(af[common].X.sum(1)).ravel()
     assert np.corrcoef(sb, sf)[0, 1] > 0.999
     assert 0.99 < np.median(sb / np.maximum(sf, 1)) < 1.01
+
+
+def test_snapatac2_tiles_match(tmp_path):
+    """--standard snapatac2 vs `snap.pp.add_tile_matrix(paired-insertion, 500 bp)` on the chr21 slice.
+
+    Gate: per-cell Pearson >= 0.99 and median ratio in [0.98, 1.02] on per-cell totals; the matrices should also be
+    entry-for-entry identical (same tile index rule, same counting rule).
+    """
+    np = pytest.importorskip("numpy")
+    snap = pytest.importorskip("snapatac2")
+    ref = snap.pp.import_fragments(
+        FRAG, chrom_sizes={"chr21": 46709983}, file=None, sorted_by_barcode=False, min_num_fragments=1
+    )
+    snap.pp.add_tile_matrix(ref, bin_size=500, counting_strategy="paired-insertion", exclude_chroms=None)
+    R = ref.X[:].tocsr()
+
+    out = _run(tmp_path, "--standard", "snapatac2", "--contigs", "chr21")
+    anndata = pytest.importorskip("anndata")
+    a = anndata.read_zarr(out)
+    assert a.uns["standard"] == "snapatac2"
+    pos = {b: i for i, b in enumerate(a.obs_names)}
+    rows = [pos[b] for b in ref.obs_names if b in pos]
+    assert len(rows) > 0.99 * R.shape[0]
+    O = a.X.tocsr()[rows]
+    assert O.shape[1] == R.shape[1]
+    R = R[[i for i, b in enumerate(ref.obs_names) if b in pos]]
+    x, y = np.asarray(O.sum(1)).ravel(), np.asarray(R.sum(1)).ravel()
+    assert np.corrcoef(x, y)[0, 1] >= 0.99
+    assert 0.98 <= np.median(x / np.maximum(y, 1)) <= 1.02
+    assert (O != R).nnz == 0

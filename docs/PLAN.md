@@ -177,7 +177,7 @@ print(m.mod['atac'].n_obs, m.mod['rna'].n_obs, m.uns['barcode_summary'])
 
 ### Risks
 - DeepTools maintainers' review timeline (external).
-- `covcalc.rs` uses pyo3 for NumPy arrays; need pure-Rust ndarray equivalents.
+- `covcalc.rs`, `filtering.rs`, `filehandler.rs`, `calc.rs`, `normalization.rs` have no pyo3 references (pyo3 appears only in `lib.rs` and the five command modules). Plan: `rlib` crate type, pyo3 and the command modules behind a `python` feature. [INFERENCE: not built or tried]
 - **This phase can run in parallel after Phase 2 hardening.**
 
 ---
@@ -213,6 +213,8 @@ print(m.mod['atac'].n_obs, m.mod['rna'].n_obs, m.uns['barcode_summary'])
 | 4 | ~~Validate FRiP + TSS_enrichment values vs SnapATAC2~~ done | 3 |
 | 5 | ~~`scMuData` join + summary + real-data gate~~ done | 4 |
 | 6 | ~~Phase 2: TSS `var` columns (gene_name, chrom, tss, strand)~~ done | 2 |
+| 7 | `scCountMatrix`/`scQC`: GTF or BED for TSS (by extension); `--tss-feature gene\|transcript`. Default record type differs by tool (`scCountMatrix` = `gene`, `scQC` = `transcript`); pass the same `--tss-feature` to both to align them. Tested: BED == GTF matrix, scQC vs SnapATAC2 | 2, 3 |
+| 8 | `scCountMatrix --standard snapatac2`: tiles follow `snap.pp.add_tile_matrix(paired-insertion)` (0-based tile index, one count per tile a fragment touches, `ceil(len/bin)` tiles, no size filter, excludes `chrM,chrY,M,Y`). Gate: entry-for-entry equal on the chr21 slice. Default stays `archr`. Peaks, TSS and gene matrices vs SnapATAC2 are not compared | 2 |
 
 ---
 

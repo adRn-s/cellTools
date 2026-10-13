@@ -65,7 +65,7 @@ Fragments or BAM + clusters -> one file per cluster. Contract: README and
 scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
               (--bins N | --peaks peaks.bed | --tss genes.gtf[.gz]|tss.bed [--tss-feature gene|transcript] [--flank N])
               [--barcodes whitelist.tsv] [--binarize]
-              [--exclude-chr chrM,chrY] [--contigs chr1,chr2,...] [--min-frag-size 10] [--max-frag-size 2000] [-p threads]
+              [--standard archr|snapatac2] [--exclude-chr chrM,chrY] [--contigs chr1,chr2,...] [--min-frag-size 10] [--max-frag-size 2000] [-p threads]
 ```
 
 - Exactly one feature set: `--bins N` (default 500 when none of the three is given), `--peaks`, or `--tss`.
@@ -97,7 +97,13 @@ scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
 - Default record type differs between tools: `scCountMatrix` uses `gene` (ArchR-style), `scQC` uses `transcript` (SnapATAC2). Pass `--tss-feature` to both to use the same sites.
 
 **`uns` keys written.** `feature_set` (`tiles`|`peaks`|`tss`), `tile_size` (tiles only), `flank` (tss only),
-`features_file` (peaks and tss), `binarized`, `source`, `tool`, `tool_version`.
+`features_file` (peaks and tss), `binarized`, `standard`, `source`, `tool`, `tool_version`.
+
+**`--standard archr|snapatac2` (tiles on a fragments file only; default `archr`).** `snapatac2` reproduces `snap.pp.add_tile_matrix(counting_strategy="paired-insertion")`:
+- tile of a 1-based base `p` is `(p-1) // bin`; a fragment adds 1 to each distinct tile its two ends fall in (same tile = 1, not 2); `ceil(len/bin)` tiles per contig.
+- defaults change to no fragment-size filter and `--exclude-chr chrM,chrY,M,Y`. Explicit `--min-frag-size`, `--max-frag-size`, `--exclude-chr` still win.
+- `--peaks`, `--tss` or BAM input with `snapatac2` is an error (no SnapATAC2 rule was compared for them).
+- Gate: `test_snapatac2_tiles_match`, entry-for-entry equal to SnapATAC2 v2.10.0 on the chr21 slice (2707 cells, 93,420 tiles). `archr` stays default because the Phase 2 gate depends on it.
 
 - Phase 2 gate: see docs/PLAN.md.
 
