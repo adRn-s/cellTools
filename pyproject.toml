@@ -15,6 +15,7 @@ test = ["pytest"]
 [project.scripts]
 scSplit = "scdeeptools.scsplit:main"
 scCountMatrix = "scdeeptools.sccountmatrix:main"
+scQC = "scdeeptools.scqc:main"
 scMuData = "scdeeptools.scmudata:main"
 
 [tool.setuptools.packages.find]

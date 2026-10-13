@@ -50,7 +50,7 @@ struct Args {
     /// TSS window half-width in bp, window = [TSS - N, TSS + N] (default 2000). Only with --tss
     #[arg(long, requires = "tss")]
     flank: Option<u64>,
-    /// TSS record type when --tss is a GTF: gene or transcript (default gene)
+    /// TSS record type when --tss is a GTF (ignored for BED). scQC defaults to transcript
     #[arg(long, default_value = "gene", value_parser = ["gene", "transcript"])]
     tss_feature: String,
     /// Keep only these contigs of --chrom-sizes, comma separated (applied after --exclude-chr)
