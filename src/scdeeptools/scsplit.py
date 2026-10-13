@@ -17,8 +17,8 @@ Behaviour and limits (keep in sync with README):
   to the hard limit at start (no root needed); if even the hard limit cannot hold
   one handle per cluster (+ ``_FD_RESERVE``), scSplit exits before writing anything.
 * Fragments input must be bgzip + tabix (``-p bed``); barcode is column 4.
-* Cluster labels become file names via ``_safe``: alphanumeric (including Unicode)
-  labels are preserved, else ``_``. Labels that collide after this are rejected.
+* Cluster labels become file names via ``_safe``: ASCII alphanumerics and ``-_.`` are
+  preserved, anything else becomes ``_``. Labels that collide after this are rejected.
 """
 
 import argparse
@@ -144,10 +144,18 @@ def main(argv=None):
     p.add_argument("--clusters", "-c", required=True, help="TSV: barcode<TAB>cluster")
     p.add_argument("--outdir", "-o", required=True, type=Path)
     p.add_argument("--tag", default="CB", help="BAM barcode tag (default CB)")
+    p.add_argument("--no-overwrite", action="store_true",
+                   help="fail if any output file already exists (default: overwrite)")
     a = p.parse_args(argv)
 
     clusters = read_clusters(a.clusters)
     raise_nofile(len(set(clusters.values())))
+    if a.no_overwrite:
+        suffix = ".bam" if a.input.endswith(".bam") else ".fragments.tsv.gz"
+        clash = sorted(str(a.outdir / f"{_safe(cl)}{suffix}") for cl in set(clusters.values())
+                       if (a.outdir / f"{_safe(cl)}{suffix}").exists())
+        if clash:
+            sys.exit(f"--no-overwrite: {len(clash)} output file(s) exist, e.g. {clash[0]}")
     if a.input.endswith(".bam"):
         counts = split_bam(a.input, clusters, a.outdir, a.tag)
     else:

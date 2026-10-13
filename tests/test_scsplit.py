@@ -114,7 +114,24 @@ def test_soft_nofile_limit_is_raised_to_hard(tmp_path):
     assert len(list((tmp_path / "o").glob("*.fragments.tsv.gz"))) == 200
 
 
+def test_1000_clusters_under_default_style_soft_limit(tmp_path):
+    r = _run_limited(tmp_path, soft=256, hard=8192, n=1000)
+    assert r.returncode == 0, r.stderr
+    assert len(list((tmp_path / "o").glob("*.fragments.tsv.gz"))) == 1000
+
+
 def test_too_few_files_even_at_hard_limit_exits_before_writing(tmp_path):
     r = _run_limited(tmp_path, soft=128, hard=128, n=200)
     assert r.returncode != 0 and "hard limit is 128" in r.stderr
     assert not (tmp_path / "o").exists()
+
+
+def test_no_overwrite_refuses_existing_output(tmp_path):
+    _bam(tmp_path / "x.bam")
+    (tmp_path / "c.tsv").write_text("AAA\tc1\nCCC\tc2\n")
+    args = ["-i", str(tmp_path / "x.bam"), "-c", str(tmp_path / "c.tsv"), "-o", str(tmp_path / "o")]
+    main(args)
+    before = (tmp_path / "o" / "c1.bam").stat().st_mtime_ns
+    with pytest.raises(SystemExit, match="--no-overwrite"):
+        main([*args, "--no-overwrite"])
+    assert (tmp_path / "o" / "c1.bam").stat().st_mtime_ns == before
