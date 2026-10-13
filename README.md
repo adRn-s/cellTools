@@ -11,8 +11,8 @@ Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (pha
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
 | `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles, peaks, TSS; fragments or BAM input. |
-| `scQC` | closed | TSS enrichment, FRiP, fragment distribution stats |
-| `scMuData` | closed | Combine ATAC (Zarr) + RNA (H5AD) into MuData |
+| `scQC` | Done (validated). Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP` (ArchR insertion-based), `TSS_enrichment` (ArchR window/flank) to `obs`. |
+| `scMuData` | Done. ATAC (Zarr) + RNA (H5AD) -> `.h5mu`, `--join inner\|outer`, `uns["barcode_summary"]`. |
 
 ## scSplit
 
@@ -78,7 +78,7 @@ Input and output:
 | BAM (`-i *.bam`) | coordinate-sorted, with `.bai`; barcode from `--bam-tag` (default `CB`) | same as fragments |
 | `--bins N` | tiles of N bp per contig | `var` = `chrom:start-end` |
 | `--peaks` | BED3+, 0-based half-open | `var` = `chrom:start-end` as written in the BED |
-| `--tss` | GTF (`.gz` ok), `gene` records | `var` = `gene_id` (only the index; no `gene_name` column yet) |
+| `--tss` | GTF (`.gz` ok), `gene` records | `var` index = `gene_id`; `var` columns `gene_name`, `chrom`, `tss`, `strand` |
 
 Behaviour to know:
 

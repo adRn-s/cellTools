@@ -65,33 +65,11 @@ Fragments or BAM + clusters -> one file per cluster. Contract: README and
 scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
               (--bins N | --peaks peaks.bed | --tss genes.gtf[.gz] [--flank N])
               [--barcodes whitelist.tsv] [--binarize]
-              [--exclude-chr chrM,chrY] [--min-frag-size 10] [--max-frag-size 2000] [-p threads]
+              [--exclude-chr chrM,chrY] [--contigs chr1,chr2,...] [--min-frag-size 10] [--max-frag-size 2000] [-p threads]
 ```
 
 - Exactly one feature set: `--bins N` (default 500 when none of the three is given), `--peaks`, or `--tss`.
-### scQC (phase 3, in progress)
-
-Appends cell-level QC metrics to `adata.obs`.
-
-| Metric | Definition |
-|---|---|
-| `TSS_enrichment` | Ratio of Tn5 insertions in ±2000bp TSS window vs flank |
-| `FRiP` | Proportion of Tn5 insertions in peaks |
-| `nucleosome_signal` | Signal in fragment distribution at ~147bp |
-| `n_fragments` | Total fragments per cell |
-
-  Two or more is a CLI error (clap `conflicts_with`). `--flank` only with `--tss`.
-### scMuData (phase 4, in progress)
-
-Consolidates ATAC (Zarr) and RNA (H5AD) into a MuData object.
-
-| Modality | Path | Format |
-|---|---|---|
-| `atac` | `atac.zarr` | AnnData Zarr (scCountMatrix output) |
-| `rna` | `rna.h5ad` | AnnData HDF5 (standard Scanpy input) |
-
-Output format: `.h5mu` (MuData HDF5).
-
+- `--contigs a,b,...` keeps only those contigs of `--chrom-sizes` (applied after `--exclude-chr`); tiles, peaks and TSS windows on other contigs are dropped. Matching none is an error.
 - Rows = barcodes (whitelist if given, else all barcodes seen). Columns = tiles, peaks, or TSS windows.
 - Value = number of Tn5 **insertions** (both fragment ends, 2 per fragment) falling in the feature.
   Decided 2026-10-10. See "ArchR as reference" below for the full rule set.
@@ -112,8 +90,7 @@ Output format: `.h5mu` (MuData HDF5).
 - Reads `gene` features only. Gzip (multi-member) accepted by `.gz` suffix (flate2).
 - One column per gene, in GTF order. TSS = `start` (1-based) for `+`, `end` for `-`.
 - Window (1-based inclusive) = `[tss - flank, tss + flank]` clipped to `[1, chrom length]`.
-- `var` index = `gene_id`. Only the index is written; `gene_name`, `chrom`, `tss`, `strand` are not
-  written yet (not done: anndata 0.7 `set_var` takes a polars frame; left out to keep this change small).
+- `var` index = `gene_id`. `var` columns: `gene_name` (empty string if absent), `chrom`, `tss` (1-based GTF coordinate), `strand`.
 - Missing `gene_id` is an error with line number. Genes on excluded or unknown contigs are dropped; the count goes to stderr.
 - Windows from different genes may overlap; an insertion counts for each gene whose window contains it.
 
@@ -124,16 +101,40 @@ Output format: `.h5mu` (MuData HDF5).
 
 ### scQC (phase 3)
 
-Per-cell TSS enrichment, FRiP, fragment-size distribution, nucleosome signal,
-written into `obs` of an existing store (or TSV). Definitions must be written
-down with a reference before coding, so values are comparable with
-SnapATAC2/ArchR.
+```
+scQC -i atac.zarr -f fragments.tsv.gz [-p peaks.bed] [-t tss.bed]
+```
 
-### Multiome (phase 4)
+Writes into `obs` of the Zarr store in place. Fragments: bgzip + tabix, 10x layout
+(chrom, start, end, barcode, count). Barcodes absent from the fragments get 0. Formulas as implemented
+in `src/scdeeptools/qc_logic.py`:
 
-MuData with `atac` + `rna`. Barcodes: intersection of both modalities,
-recorded in `uns`. RNA counts are taken from CellRanger-ARC output, not
-computed here.
+| `obs` column | Definition |
+|---|---|
+| `n_fragments` | Fragment rows per barcode (the `count` column is not expanded). |
+| `mean_fragment_length`, `median_fragment_length` | Over `end - start` of those rows. |
+| `nucleosome_ratio` | rows with length in [127, 167] / rows with length < 127; 0 if no short rows. |
+| `FRiP` | sum(`count`) of Tn5 insertions (both ends, 2 per fragment) in merged peaks / total insertions. 0.0 without `-p`. |
+| `TSS_enrichment` | `W / F`. `W` = sum(`count`) of insertions in `[tss-2000, tss+2000)`; `F` = sum(`count`) of insertions in the two 100 bp flanks `[tss-2000, tss-1900)` and `[tss+1900, tss+2000)`. TSS BED = chrom, 0-based pos (strand already applied). 0 if `F == 0`, or without `-t`. |
+
+Known deviations from ArchR/SnapATAC2:
+- `n_fragments` counts unique rows, not expanded by the `count` column. This matches SnapATAC2.
+- FRiP and TSS_enrichment now use ArchR-compatible definitions (insertion-based, ArchR window/flank, merged overlapping TSS windows).
+- The gate test checks column presence, value ranges, and that median `n_fragments` is within 15% of
+  SnapATAC2. FRiP and TSS_enrichment values are now comparable to ArchR.
+
+### scMuData (phase 4)
+
+```
+scMuData -a atac.zarr -r rna.h5ad -o out.h5mu [--join inner|outer]
+```
+
+- `mdata.mod["atac"]`, `mdata.mod["rna"]`; rows aligned to one sorted barcode list.
+- `inner` (default): barcodes in both. `outer`: union; a barcode missing from a modality becomes an
+  all-zero row with empty `obs`.
+- `mdata.uns["barcode_summary"]` = `atac_total`, `rna_total`, `both`, `atac_only`, `rna_only`, `join`.
+- RNA counts come from CellRanger-ARC output (convert `.h5` to `.h5ad` first), not computed here.
+- Barcodes match as exact strings; both modalities must use the same suffix (`-1`).
 
 ### Shared core and alignment tools (phases 5-6)
 
