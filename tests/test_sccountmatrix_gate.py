@@ -134,6 +134,29 @@ def test_tss_binarize(tmp_path):
     assert set(got) == set(ref) and set(got.values()) == {1}
 
 
+def test_tss_bed_equals_gtf(tmp_path):
+    """A BED built from the GTF gene records (0-based TSS, strand, gene_id) gives the same matrix as the GTF."""
+    bed = tmp_path / "genes.bed"
+    with gzip.open(GTF, "rt") as fh, open(bed, "w") as out:
+        for ln in fh:
+            p = ln.rstrip("\n").split("\t")
+            if ln[0] == "#" or p[2] != "gene" or p[0] != "chr21":
+                continue
+            tss0 = int(p[3]) - 1 if p[6] == "+" else int(p[4]) - 1
+            gid = p[8].split('gene_id "')[1].split('"')[0]
+            out.write(f"chr21\t{tss0}\t{p[6]}\t{gid}\n")
+    _, from_gtf = _got_feat(_run(tmp_path, "--contigs", "chr21", "--tss", str(GTF)))
+    a, from_bed = _got_feat(_run(tmp_path, "--contigs", "chr21", "--tss", str(bed)))
+    assert from_bed == from_gtf
+    assert list(a.var.columns) == ["gene_name", "chrom", "tss", "strand"]
+
+def test_tss_transcript_feature(tmp_path):
+    """--tss-feature transcript: one column per transcript, named by transcript_id (unique)."""
+    a, _ = _got_feat(_run(tmp_path, "--contigs", "chr21", "--tss", str(GTF), "--tss-feature", "transcript"))
+    g, _ = _got_feat(_run(tmp_path, "--contigs", "chr21", "--tss", str(GTF)))
+    assert a.var_names.is_unique and a.shape[1] > g.shape[1]
+    assert a.var_names[0].startswith("ENST")
+
 def test_feature_set_flags_conflict(tmp_path):
     peaks = _chr21_peaks(tmp_path)
     r = subprocess.run(

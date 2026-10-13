@@ -44,15 +44,18 @@ struct Args {
     /// Feature set: peaks, BED3+ (0-based half-open). Columns = peaks in file order
     #[arg(long)]
     peaks: Option<PathBuf>,
-    /// Feature set: TSS windows from a GTF (.gz ok). Columns = `gene` records in GTF order
+    /// Feature set: TSS windows from a GTF (.gz ok; see --tss-feature) or BED (chrom, 0-based pos, [strand], [name], chosen by `.bed` extension). Columns = records in file order
     #[arg(long)]
     tss: Option<PathBuf>,
-    /// Keep only these contigs of --chrom-sizes, comma separated (applied after --exclude-chr)
-    #[arg(long, value_delimiter = ',')]
-    contigs: Option<Vec<String>>,
     /// TSS window half-width in bp, window = [TSS - N, TSS + N] (default 2000). Only with --tss
     #[arg(long, requires = "tss")]
     flank: Option<u64>,
+    /// TSS record type when --tss is a GTF: gene or transcript (default gene)
+    #[arg(long, default_value = "gene", value_parser = ["gene", "transcript"])]
+    tss_feature: String,
+    /// Keep only these contigs of --chrom-sizes, comma separated (applied after --exclude-chr)
+    #[arg(long, value_delimiter = ',')]
+    contigs: Option<Vec<String>>,
     /// Contigs to skip, comma separated; pass "" to skip none (ArchR default chrM,chrY)
     #[arg(long, value_delimiter = ',', default_value = "chrM,chrY")]
     exclude_chr: Vec<String>,
@@ -151,7 +154,7 @@ fn main() -> Result<()> {
         (None, Some(p), None) => Kind::Peaks(features::read_peaks(p, &contigs)?, p.clone()),
         (None, None, Some(g)) => {
             let flank = a.flank.unwrap_or(2000);
-            Kind::Tss(features::read_tss(g, &contigs, flank)?, g.clone(), flank)
+            Kind::Tss(features::read_tss_auto(g, &contigs, flank, &a.tss_feature)?, g.clone(), flank)
         }
         _ => bail!("only one of --bins, --peaks, --tss may be given"),
     };

@@ -14,7 +14,17 @@ def main(argv=None):
     p.add_argument("-i", "--input", required=True, help="Input AnnData Zarr store")
     p.add_argument("-f", "--fragments", required=True, help="Fragments file (bgzip+tabix)")
     p.add_argument("-p", "--peaks", help="Peaks BED (for FRiP)")
-    p.add_argument("-t", "--tss", help="TSS BED: chrom, 0-based TSS, optional strand (+/-); for TSS enrichment")
+    p.add_argument(
+        "-t",
+        "--tss",
+        help="TSS file for TSS enrichment: GTF (.gtf/.gff, .gz ok) or BED (chrom, 0-based TSS, optional strand +/-)",
+    )
+    p.add_argument(
+        "--tss-feature",
+        choices=["gene", "transcript"],
+        default="transcript",
+        help="GTF record type used as TSS (default transcript = SnapATAC2). Ignored for BED",
+    )
     args = p.parse_args(argv)
 
     # 1. Load Data
@@ -32,7 +42,7 @@ def main(argv=None):
     # TSS enrichment (if TSS provided)
     tss_scores = {}
     if args.tss:
-        tss_scores = qc_logic.compute_tss_enrichment(args.fragments, args.tss)
+        tss_scores = qc_logic.compute_tss_enrichment(args.fragments, args.tss, record_type=args.tss_feature)
 
     # 3. Update adata.obs
     obs_names = adata.obs_names

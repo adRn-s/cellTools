@@ -1,8 +1,8 @@
-//! Feature-set loaders for scCountMatrix: peaks (`--peaks`, BED3+) and TSS windows (`--tss`, GTF).
+//! Feature-set loaders for scCountMatrix: peaks (`--peaks`, BED3+) and TSS windows (`--tss`, GTF or BED).
 //!
 //! Both return the column names (`var` index) and, per contig, the features on that contig.
-//! Column numbers are global and follow input order (peaks: file order; TSS: GTF `gene` order).
-//! Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` are dropped with a count on stderr.
+//! Column numbers are global and follow input order (peaks: file order; TSS: GTF `gene` order or BED order).
+//! Peaks/TSS on contigs not in `--chrom-sizes` or in `--exclude-chr` are dropped with a count on stderr.
 //! Rules: docs/SPEC.md, "scCountMatrix".
 
 use crate::count::Feature;
@@ -98,10 +98,16 @@ fn gtf_attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// Read TSS windows from a GTF (`.gz` ok, multi-member gzip). Only `gene` records are used.
-/// TSS = `start` for `+`, `end` for `-`. Window = `[tss - flank, tss + flank]` clipped to `[1, chrom length]`
-/// (1-based inclusive). Column name = `gene_id`; `FeatureSet::extra` carries gene_name, chrom, tss, strand.
-pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<FeatureSet> {
+/// Read TSS windows from a GTF (`.gz` ok, multi-member gzip). Only `record_type` records are used
+/// (`gene` or `transcript`). TSS = `start` for `+`, `end` for `-`. Window = `[tss - flank, tss + flank]`
+/// clipped to `[1, chrom length]` (1-based inclusive). Column name = `gene_id`; `FeatureSet::extra`
+/// carries gene_name, chrom, tss, strand.
+pub fn read_tss(
+    path: &Path,
+    contigs: &[(String, u64)],
+    flank: u64,
+    record_type: &str,
+) -> Result<FeatureSet> {
     let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
     let reader: Box<dyn Read> = if path.extension().is_some_and(|e| e == "gz") {
         Box::new(MultiGzDecoder::new(file))
@@ -123,11 +129,12 @@ pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<Fe
         if f.len() < 9 {
             bail!("{}:{lineno}: GTF needs 9 tab-separated columns", path.display());
         }
-        if f[2] != "gene" {
+        if f[2] != record_type {
             continue;
         }
-        let Some(gene_id) = gtf_attr(f[8], "gene_id") else {
-            bail!("{}:{lineno}: gene record without gene_id", path.display());
+        let id_key = if record_type == "transcript" { "transcript_id" } else { "gene_id" };
+        let Some(gene_id) = gtf_attr(f[8], id_key) else {
+            bail!("{}:{lineno}: {record_type} record without {id_key}", path.display());
         };
         let start: u64 = f[3].parse().with_context(|| format!("{}:{lineno}: bad start", path.display()))?;
         let end: u64 = f[4].parse().with_context(|| format!("{}:{lineno}: bad end", path.display()))?;
@@ -143,6 +150,10 @@ pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<Fe
         let len = contigs[c].1;
         let lo = tss.saturating_sub(flank).max(1);
         let hi = tss.saturating_add(flank).min(len);
+        if lo >= hi {
+            dropped += 1;
+            continue;
+        }
         per_contig[c].push(Feature { start1: lo, end: hi, col: names.len() as u32 });
         names.push(gene_id.to_string());
         extra.push(TssInfo {
@@ -152,7 +163,77 @@ pub fn read_tss(path: &Path, contigs: &[(String, u64)], flank: u64) -> Result<Fe
             strand: f[6].to_string(),
         });
     }
-    let mut fs = finish(names, per_contig, dropped, "genes")?;
+    let mut fs = finish(names, per_contig, dropped, "TSS")?;
     fs.extra = extra;
     Ok(fs)
+}
+
+/// Read a TSS BED file (chrom, 0-based pos, optional strand, optional name).
+/// Name = `chrom:pos`; strand defaults to `+`. Window = [pos - flank, pos + flank]
+/// clipped to the chromosome. 1-based `start1 = max(1, pos + 1 - flank)`,
+/// `end = pos + flank + 1`. Insertion at `p` is in the window iff `start1 <= p <= end`.
+pub fn read_tss_bed(
+    path: &Path,
+    contigs: &[(String, u64)],
+    flank: u64,
+) -> Result<FeatureSet> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    let ci = contig_index(contigs);
+    let mut names = Vec::new();
+    let mut per_contig: Vec<Vec<Feature>> = (0..contigs.len()).map(|_| Vec::new()).collect();
+    let mut extra = Vec::new();
+    let mut dropped = 0usize;
+    for (i, line) in text.lines().enumerate() {
+        let lineno = i + 1;
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() < 2 {
+            bail!("{}:{lineno}: TSS BED needs at least 2 columns (chrom, pos)", path.display());
+        }
+        let chrom = f[0];
+        let pos0: u64 = f[1].parse().with_context(|| format!("{}:{lineno}: bad pos", path.display()))?;
+        let strand = if f.len() >= 3 && f[2] == "-" { "-" } else { "+" };
+        let name = if f.len() >= 4 { f[3].to_string() } else { format!("{chrom}:{pos0}") };
+        let Some(&idx) = ci.get(chrom) else {
+            dropped += 1;
+            continue;
+        };
+        let len = contigs[idx].1;
+        let lo = pos0.saturating_sub(flank);
+        let hi = (pos0 + flank + 1).min(len);
+        if lo >= hi {
+            dropped += 1;
+            continue;
+        }
+        let col = names.len() as u32;
+        names.push(name);
+        per_contig[idx].push(Feature { start1: lo + 1, end: hi, col });
+        extra.push(TssInfo {
+            gene_name: String::new(),
+            chrom: chrom.to_string(),
+            tss: pos0 + 1,
+            strand: strand.to_string(),
+        });
+    }
+    let mut fs = finish(names, per_contig, dropped, "TSS")?;
+    fs.extra = extra;
+    Ok(fs)
+}
+
+/// Read TSS from either a GTF or a BED file, selecting by extension.
+/// GTF: uses `record_type` records (`gene` or `transcript`).
+/// BED: columns = chrom, 0-based pos, optional strand, optional name. Name defaults to `chrom:pos`.
+pub fn read_tss_auto(
+    path: &Path,
+    contigs: &[(String, u64)],
+    flank: u64,
+    record_type: &str,
+) -> Result<FeatureSet> {
+    if path.extension().and_then(|s| s.to_str()).map(|e| e.to_lowercase()).as_deref() == Some("bed") {
+        read_tss_bed(path, contigs, flank)
+    } else {
+        read_tss(path, contigs, flank, record_type)
+    }
 }

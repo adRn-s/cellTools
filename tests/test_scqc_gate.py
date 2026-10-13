@@ -225,6 +225,7 @@ def test_tss_enrichment_matches_snapatac2(tmp_path):
     snap.metrics.tsse(a, GTF)
     tss_path = tmp_path / "tss.bed"
     _make_tss_bed(tss_path)
-    _assert_matches(
-        compute_tss_enrichment(FRAG, str(tss_path)), pd.Series(dict(zip(a.obs_names, a.obs["tsse"])))
-    )
+    from_gtf = compute_tss_enrichment(FRAG, GTF)  # GTF straight from the user, default record type = transcript
+    _assert_matches(from_gtf, pd.Series(dict(zip(a.obs_names, a.obs["tsse"]))))
+    from_bed = compute_tss_enrichment(FRAG, str(tss_path))
+    assert from_bed == pytest.approx(from_gtf, rel=1e-12)

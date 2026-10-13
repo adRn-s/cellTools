@@ -32,7 +32,7 @@ cells x bins matrix. `multiBamSummary`, `plotCorrelation`, `plotPCA` and
 | 10x `fragments.tsv.gz` + `.tbi` | barcode in column 4; extra columns kept where tools copy lines |
 | BAM + barcode tag (default `CB`) | coordinate-sorted for indexed output |
 | `barcode<TAB>cluster` TSV | no header; exact-string barcode match, no suffix normalisation |
-| Peaks / TSS / bins | BED or GTF, for `scCountMatrix` and `scQC` |
+| Peaks / TSS / bins | Peaks: BED. TSS: GTF or BED (by extension), for both `scCountMatrix` and `scQC`. Bins: `--bins N`. |
 
 ## Output format
 
@@ -63,7 +63,7 @@ Fragments or BAM + clusters -> one file per cluster. Contract: README and
 
 ```
 scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
-              (--bins N | --peaks peaks.bed | --tss genes.gtf[.gz] [--flank N])
+              (--bins N | --peaks peaks.bed | --tss genes.gtf[.gz]|tss.bed [--tss-feature gene|transcript] [--flank N])
               [--barcodes whitelist.tsv] [--binarize]
               [--exclude-chr chrM,chrY] [--contigs chr1,chr2,...] [--min-frag-size 10] [--max-frag-size 2000] [-p threads]
 ```
@@ -86,13 +86,15 @@ scCountMatrix -i fragments.tsv.gz -o out.zarr --chrom-sizes sizes.tsv
 - Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` are dropped; the count goes to stderr.
 - Peaks on a contig absent from the tabix index are kept as empty columns.
 
-**TSS windows (`--tss genes.gtf[.gz] [--flank N]`, default flank 2000).**
-- Reads `gene` features only. Gzip (multi-member) accepted by `.gz` suffix (flate2).
-- One column per gene, in GTF order. TSS = `start` (1-based) for `+`, `end` for `-`.
-- Window (1-based inclusive) = `[tss - flank, tss + flank]` clipped to `[1, chrom length]`.
-- `var` index = `gene_id`. `var` columns: `gene_name` (empty string if absent), `chrom`, `tss` (1-based GTF coordinate), `strand`.
-- Missing `gene_id` is an error with line number. Genes on excluded or unknown contigs are dropped; the count goes to stderr.
-- Windows from different genes may overlap; an insertion counts for each gene whose window contains it.
+**TSS windows (`--tss genes.gtf[.gz] | tss.bed [--tss-feature gene|transcript] [--flank N]`, default flank 2000).**
+- Format by extension: `.bed` = BED, anything else = GTF. Gzip (multi-member) accepted for GTF by `.gz` suffix (flate2).
+- GTF: reads only `--tss-feature` records (default `gene`; `transcript` gives one column per transcript). TSS = `start` (1-based) for `+`, `end` for `-`. A record without `gene_id` (`transcript_id` for `transcript`) is an error with line number.
+- BED: columns chrom, 0-based TSS, optional strand (`+`/`-`, default `+`), optional name (default `chrom:pos`). `gene_name` is empty; `tss` is the 1-based position (`pos+1`). Equivalent to the GTF path when the BED holds the same TSS (tested: identical matrix and `var_names`).
+- One column per record, in file order. Window (1-based inclusive) = `[tss - flank, tss + flank]` clipped to `[1, chrom length]`.
+- `var` index = `gene_id` (GTF `gene`), `transcript_id` (GTF `transcript`) or the BED name. `var` columns: `gene_name` (empty if absent), `chrom`, `tss`, `strand`.
+- Records on excluded or unknown contigs are dropped; the count goes to stderr.
+- Windows from different records may overlap; an insertion counts for each record whose window contains it.
+- Default record type differs between tools: `scCountMatrix` uses `gene` (ArchR-style), `scQC` uses `transcript` (SnapATAC2). Pass `--tss-feature` to both to use the same sites.
 
 **`uns` keys written.** `feature_set` (`tiles`|`peaks`|`tss`), `tile_size` (tiles only), `flank` (tss only),
 `features_file` (peaks and tss), `binarized`, `source`, `tool`, `tool_version`.
@@ -115,7 +117,7 @@ in `src/scdeeptools/qc_logic.py`:
 | `mean_fragment_length`, `median_fragment_length` | Over `end - start` of those rows. |
 | `nucleosome_ratio` | rows with length in [127, 167] / rows with length < 127; 0 if no short rows. |
 | `FRiP` | Tn5 insertions (0-based `start` and `end - 1`, 2 per fragment; `count` ignored) in merged peaks / total insertions. 0.0 without `-p`. Matches `snap.metrics.frip(count_as_insertion=True)`. |
-| `TSS_enrichment` | SnapATAC2 `tsse`. Per-base profile over `[tss-2000, tss+2000]` summed across all TSS (strand-mirrored for `-`; `count` ignored); value = mean of the 11 bases around the TSS / (mean of the outer 100 bases on each side + 0.1). TSS BED = chrom, 0-based TSS, optional strand (`+`/`-`, default `+`); identical entries collapse to one. 0 without `-t`. |
+| `TSS_enrichment` | SnapATAC2 `tsse`. Per-base profile over `[tss-2000, tss+2000]` summed across all TSS (strand-mirrored for `-`; `count` ignored); value = mean of the 11 bases around the TSS / (mean of the outer 100 bases on each side + 0.1). `-t` takes a GTF (`.gtf`/`.gff`, `.gz` ok; `--tss-feature transcript` default, or `gene`; TSS = `start-1` for `+`, `end-1` for `-`) or a BED (chrom, 0-based TSS, optional strand `+`/`-`, default `+`); format chosen by extension. Identical (chrom, TSS, strand) entries collapse to one. 0 without `-t`. |
 
 Validation (gate tests, chr21 slice of PBMC 3k, SnapATAC2 v2.10.0): `FRiP` vs `snap.metrics.frip` and `TSS_enrichment` vs `snap.metrics.tsse` (TSS from GENCODE v32 `transcript` records, 0-based `start-1` for `+`, `end-1` for `-`) hold per-cell correlation >= 0.99 and median ratio within [0.98, 1.02]. A brute-force reference test checks both on synthetic data (overlapping peaks and TSS, both strands, duplicate TSS, `count` > 1).
 
