@@ -66,8 +66,9 @@ struct Args {
     #[arg(long)]
     max_frag_size: Option<u64>,
     /// Counting rules: archr (default; tiles `trunc(pos/N)`, one count per Tn5 insertion) or snapatac2
-    /// (`add_tile_matrix`, paired-insertion: 0-based tile index, a fragment counts once per tile it touches).
-    /// snapatac2 changes the defaults of --exclude-chr/--min-frag-size/--max-frag-size; tiles on a fragments file only
+    /// (`add_tile_matrix`/`make_peak_matrix`, paired-insertion: 0-based tile index, a fragment counts once per
+    /// tile or feature that holds both its ends). snapatac2 changes the defaults of
+    /// --exclude-chr/--min-frag-size/--max-frag-size; fragments input only (not BAM)
     #[arg(long, default_value = "archr", value_parser = ["archr", "snapatac2"])]
     standard: String,
     /// BAM input only: barcode tag (10x: CB). ArchR uses the read name instead; we use a tag
@@ -199,8 +200,8 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
 
-    if snap && (is_bam || !matches!(kind, Kind::Tiles(_))) {
-        bail!("--standard snapatac2 applies to tile counting (--bins) on a fragments file only");
+    if snap && is_bam {
+        bail!("--standard snapatac2 does not apply to BAM input (SnapATAC2 builds a fragment file first)");
     }
     let p = Params {
         min_frag,

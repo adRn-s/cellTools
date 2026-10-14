@@ -254,19 +254,24 @@ pub fn count_features(
         max_end.push(m);
     }
     let mut keys: Vec<u64> = Vec::new();
+    let mut hit: Vec<u32> = Vec::new();
     let names = scan(frags, contig, len, p, whitelist, |cell, s, e| {
+        // SnapATAC2 `paired-insertion`: a fragment counts once for a feature holding both insertions.
+        hit.clear();
         for pos in [s, e] {
+            let from = hit.len();
             let mut i = feats.partition_point(|f| f.start1 <= pos);
             while i > 0 {
                 i -= 1;
                 if max_end[i] < pos {
                     break;
                 }
-                if feats[i].end >= pos {
-                    keys.push((cell as u64) << 32 | feats[i].col as u64);
+                if feats[i].end >= pos && !(p.snap && hit[..from].contains(&feats[i].col)) {
+                    hit.push(feats[i].col);
                 }
             }
         }
+        keys.extend(hit.iter().map(|&c| (cell as u64) << 32 | c as u64));
     })?;
     Ok(ContigCounts { names, entries: runs(keys) })
 }
