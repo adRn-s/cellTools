@@ -65,10 +65,10 @@ struct Args {
     /// Maximum fragment size. Default 2000 (ArchR); none with --standard snapatac2
     #[arg(long)]
     max_frag_size: Option<u64>,
-    /// Counting rules: archr (default; tiles `trunc(pos/N)`, one count per Tn5 insertion) or snapatac2
-    /// (`add_tile_matrix`/`make_peak_matrix`, paired-insertion: 0-based tile index, a fragment counts once per
-    /// tile or feature that holds both its ends). snapatac2 changes the defaults of
-    /// --exclude-chr/--min-frag-size/--max-frag-size; fragments input only (not BAM)
+    /// Counting rules: snapatac2 (default; `add_tile_matrix`/`make_peak_matrix`/`make_fragment_file`, paired-insertion:
+    /// 0-based tile index, a fragment counts once per tile or feature that holds both its ends) or archr (tiles
+    /// `trunc(pos/N)`, one count per Tn5 insertion). Sets the defaults of --exclude-chr, --min-frag-size,
+    /// --max-frag-size and --min-mapq
     #[arg(long, default_value = "snapatac2", value_parser = ["archr", "snapatac2"])]
     standard: String,
     /// BAM input only: barcode tag (10x: CB). ArchR uses the read name instead; we use a tag

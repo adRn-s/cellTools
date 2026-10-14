@@ -82,18 +82,26 @@ Input and output:
 
 Behaviour to know:
 
-- Counts are Tn5 insertions: both fragment ends, 2 per fragment. Raw counts by default (ArchR stores 0/1; use `--binarize`).
-- BAM input with `--standard archr` follows ArchR's rule: only proper-pair, forward-strand records (one per pair); `start = pos + 4`, `end = pos + |tlen| - 1 - 5` (1-based `pos`; `--offset-plus`/`--offset-minus`). Fragments input is not shifted (10x files are already shifted). ArchR also drops BAM fragments shorter than 11 bp (`end - start >= 10` in `.bamToTmp`), so we do; `--min-frag-size` still applies on top.
-- With `--standard snapatac2`, BAM input follows `make_fragment_file`: both mates need MAPQ >= 30 (`--min-mapq`), neither may carry the duplicate flag, unmapped / secondary / supplementary / QC-fail records are skipped, `start = pos0 + 4`, `end = pos0 + |tlen| - 5`, pairs with `end <= start` are dropped. Verified: equals our fragments path on `make_fragment_file` output, entry for entry.
-- Under `--standard archr` BAM filters are opt-in: ArchR applies no MAPQ or duplicate filter, so by default duplicate-flagged reads and low MAPQ are counted. 10x fragments are deduplicated and MAPQ-filtered; use `--drop-duplicates --min-mapq 30` to get close to them. The BAM flags are an error with fragments input.
-- ArchR takes the barcode from the read name; we read a tag (`CB`). Reads without it are skipped.
-- Fragments kept if width is `--min-frag-size`..`--max-frag-size` (10..2000) and inside the chromosome.
-- `--standard snapatac2` (the default; tiles, `--peaks`, `--tss`, BAM) follows SnapATAC2 v2.10.0 `add_tile_matrix` / `make_peak_matrix` (`paired-insertion`): a fragment counts once per tile or feature that holds both its ends, 0-based tile index, no size filter, `chrM,chrY,M,Y` excluded. Matches SnapATAC2 entry for entry on the chr21 test slice. Default stays `archr`.
-- Peaks: an insertion counts in every peak that contains it, so overlapping peaks double-count (as ArchR does).
-- Peaks and TSS windows are not capped at 4 like ArchR's `addPeakMatrix(ceiling = 4)`.
-- TSS windows are `[TSS - flank, TSS + flank]`, clipped to the chromosome, not ArchR's gene-score model. Strand only picks the TSS.
-- **Verified against ArchR 1.0.3 (R 4.3.3) on the chr21 test slice (2707 cells):** the default tile matrix (500 bp, raw and `--binarize`) equals ArchR's `TileMatrix` entry for entry; peak matrix raw equals ArchR with `ceiling = Inf` (and `min(ours, 4)` equals the `ceiling = 4` default); TSS windows (raw and `--binarize`) and BAM input (raw and `--binarize`, `nChunk = 1` — ArchR counts reads crossing chunk borders twice) all match entry for entry. Gene scores are not implemented (ArchR's `GeneScoreMatrix` uses a gene-body/TSS-exon model we do not build). Tests: `tests/test_sccountmatrix_archr*.py` (need an R env; set `ARCHR_RSCRIPT`, skipped otherwise).
-- **Verified against SnapATAC2 2.10.0 on the same slice (the scverse reference):** with `--standard snapatac2`, tiles (`add_tile_matrix`), `--peaks` (`make_peak_matrix`) and `--tss` windows (`make_peak_matrix` on the window strings; SnapATAC2 starts are 0-based) equal SnapATAC2 entry for entry. The default (`archr`) peak rule equals SnapATAC2's `insertion` strategy when the size filter is off. BAM input equals fragments from `make_fragment_file` (see above). Output is AnnData/Zarr (CSR `uint32`, unique names); `tests/test_sccountmatrix_scverse.py` checks scanpy PCA, SnapATAC2 `select_features`/`spectral`, and MuData for both standards.
+- Counts are raw by default (ArchR stores 0/1; use `--binarize`). Fragments input is never shifted (10x files are already offset).
+- `--standard` picks the counting rules. `snapatac2` is the default; `archr` reproduces ArchR 1.0.3.
+
+| Rule | `--standard snapatac2` (default) | `--standard archr` |
+|---|---|---|
+| Reference | SnapATAC2 2.10.0 `add_tile_matrix`, `make_peak_matrix`, `make_fragment_file` | ArchR 1.0.3 `TileMatrix`, `addPeakMatrix`, `createArrowFiles` |
+| Tile index | 0-based, `(pos - 1) / N`, `ceil(len/N)` tiles | `trunc(pos / N)` |
+| Counting unit | paired-insertion: a fragment counts once per tile or feature that holds both its ends | Tn5 insertions: both ends, 2 per fragment; a fragment inside one peak adds 2 |
+| Overlapping peaks | a fragment counts once in each peak that holds both ends | an insertion counts in every peak that contains it |
+| Fragment size window | none (`--min-frag-size 0`, no max) | 10..2000 bp |
+| `--exclude-chr` default | `chrM,chrY,M,Y` | `chrM,chrY` |
+| BAM records | proper pair; both mates MAPQ >= 30 (`--min-mapq`); neither duplicate-flagged; unmapped / secondary / supplementary / QC-fail skipped | proper pair, forward-strand record only; no MAPQ or duplicate filter unless `--min-mapq` / `--drop-duplicates` |
+| BAM coordinates | `start = pos0 + 4`, `end = pos0 + abs(tlen) - 5`; pairs with `end <= start` dropped | `start = pos + 4`, `end = pos + abs(tlen) - 1 - 5` (1-based `pos`); also drops width < 11 bp, as ArchR's `.bamToTmp` does |
+| BAM barcode | tag (`--bam-tag`, default `CB`) | tag (`--bam-tag`, default `CB`); ArchR itself uses the read name |
+
+- Both standards read BAM offsets from `--offset-plus` / `--offset-minus` (4 / -5). The BAM-only flags are an error with fragments input.
+- Under `archr`, 10x fragments are deduplicated and MAPQ-filtered but a BAM is not: use `--drop-duplicates --min-mapq 30` to get close.
+- Where `archr` deliberately differs from real ArchR: no cell filters (ArchR defaults to `minFrags` 1000, `minTSS` 4); peaks are not capped at 4 (`min(ours, 4)` equals `addPeakMatrix(ceiling = 4)`); `--tss` gives plain `[TSS - flank, TSS + flank]` windows, which ArchR does not have.
+- **Verified against ArchR 1.0.3 (R 4.3.3) on the chr21 test slice (2707 cells):** with `--standard archr`, the tile matrix (500 bp, raw and `--binarize`) equals ArchR's `TileMatrix` entry for entry; peak matrix raw equals ArchR with `ceiling = Inf` (and `min(ours, 4)` equals the `ceiling = 4` default); TSS windows (raw and `--binarize`) and BAM input (raw and `--binarize`, `nChunk = 1` — ArchR counts reads crossing chunk borders twice) all match entry for entry. Gene scores are not implemented (ArchR's `GeneScoreMatrix` uses a gene-body/TSS-exon model we do not build). Tests: `tests/test_sccountmatrix_archr*.py` (need an R env; set `ARCHR_RSCRIPT`, skipped otherwise).
+- **Verified against SnapATAC2 2.10.0 on the same slice (the scverse reference):** with `--standard snapatac2`, tiles (`add_tile_matrix`), `--peaks` (`make_peak_matrix`) and `--tss` windows (`make_peak_matrix` on the window strings; SnapATAC2 starts are 0-based) equal SnapATAC2 entry for entry. The `archr` peak rule equals SnapATAC2's `insertion` strategy when the size filter is off. BAM input equals fragments from `make_fragment_file` (see above). Output is AnnData/Zarr (CSR `uint32`, unique names); `tests/test_sccountmatrix_scverse.py` checks scanpy PCA, SnapATAC2 `select_features`/`spectral`, and MuData for both standards.
 - **Gene activity:** `scGeneMatrix -i frags.tsv.gz -o genes.zarr --chrom-sizes sizes --genes anno.gtf` calls SnapATAC2 `make_gene_matrix` (needs `pip install 'scdeeptools[snapatac2]'`). Not reimplemented: SnapATAC2's gene region is not a plain body-plus-upstream window (e.g. BACH1: 5560 vs 6974 counts), so a native copy would not match. Output equals a direct SnapATAC2 call (`tests/test_sccountmatrix_snapatac2.py`).
 - Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` (default `chrM,chrY`) are dropped; the count goes to stderr.
 - Duplicate `chrom:start-end` peak names are an error.
