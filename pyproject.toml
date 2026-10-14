@@ -19,10 +19,7 @@ scCountMatrix = "scdeeptools.sccountmatrix:main"
 scGeneMatrix = "scdeeptools.scgenematrix:main"
 scQC = "scdeeptools.scqc:main"
 scMuData = "scdeeptools.scmudata:main"
-
-[tool.setuptools.packages.find]
-where = ["src"]
-
+scAlignmentSieve = "scdeeptools.scalignmentsieve:main"
 [tool.setuptools_scm]
 
 [tool.ruff]

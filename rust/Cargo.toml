@@ -8,6 +8,9 @@ publish = false
 name = "scCountMatrix-rs"
 path = "src/main.rs"
 
+[[bin]]
+name = "scAlignmentSieve-rs"
+path = "src/alignment_sieve_main.rs"
 [dependencies]
 anndata = "0.7.0"
 anndata-zarr = "0.2.0"
@@ -17,5 +20,6 @@ hp = { path = "../../deepTools", default-features = false }
 rayon = "1"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
+num_cpus = "1.16"
 flate2 = "1"
 rust-htslib = { version = "1.0.1", default-features = false }
