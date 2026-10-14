@@ -83,7 +83,7 @@ Input and output:
 Behaviour to know:
 
 - Counts are Tn5 insertions: both fragment ends, 2 per fragment. Raw counts by default (ArchR stores 0/1; use `--binarize`).
-- BAM input follows ArchR's rule: only proper-pair, forward-strand records (one per pair); `start = pos + 4`, `end = pos + |tlen| - 1 - 5` (1-based `pos`; `--offset-plus`/`--offset-minus`). Fragments input is not shifted (10x files are already shifted).
+- BAM input follows ArchR's rule: only proper-pair, forward-strand records (one per pair); `start = pos + 4`, `end = pos + |tlen| - 1 - 5` (1-based `pos`; `--offset-plus`/`--offset-minus`). Fragments input is not shifted (10x files are already shifted). ArchR also drops BAM fragments shorter than 11 bp (`end - start >= 10` in `.bamToTmp`), so we do; `--min-frag-size` still applies on top.
 - BAM filters are opt-in: ArchR applies no MAPQ or duplicate filter, so by default duplicate-flagged reads and low MAPQ are counted. 10x fragments are deduplicated and MAPQ-filtered; use `--drop-duplicates --min-mapq 30` to get close to them. The BAM flags are an error with fragments input.
 - ArchR takes the barcode from the read name; we read a tag (`CB`). Reads without it are skipped.
 - Fragments kept if width is `--min-frag-size`..`--max-frag-size` (10..2000) and inside the chromosome.
@@ -91,7 +91,7 @@ Behaviour to know:
 - Peaks: an insertion counts in every peak that contains it, so overlapping peaks double-count (as ArchR does).
 - Peaks and TSS windows are not capped at 4 like ArchR's `addPeakMatrix(ceiling = 4)`.
 - TSS windows are `[TSS - flank, TSS + flank]`, clipped to the chromosome, not ArchR's gene-score model. Strand only picks the TSS.
-- **Verified against ArchR 1.0.3 (R 4.3.3):** the default tile matrix (500 bp, raw and `--binarize`) equals ArchR's `TileMatrix` entry for entry on the chr21 test slice (2707 cells x 93,420 tiles). Test: `tests/test_sccountmatrix_archr.py` (needs an R env; set `ARCHR_RSCRIPT`, skipped otherwise). Peaks, TSS windows, BAM input and gene scores are not compared with ArchR.
+- **Verified against ArchR 1.0.3 (R 4.3.3) on the chr21 test slice (2707 cells):** the default tile matrix (500 bp, raw and `--binarize`) equals ArchR's `TileMatrix` entry for entry; peak matrix raw equals ArchR with `ceiling = Inf` (and `min(ours, 4)` equals the `ceiling = 4` default); TSS windows (raw and `--binarize`) and BAM input (raw and `--binarize`, `nChunk = 1` — ArchR counts reads crossing chunk borders twice) all match entry for entry. Gene scores are not implemented (ArchR's `GeneScoreMatrix` uses a gene-body/TSS-exon model we do not build). Tests: `tests/test_sccountmatrix_archr*.py` (need an R env; set `ARCHR_RSCRIPT`, skipped otherwise).
 - Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` (default `chrM,chrY`) are dropped; the count goes to stderr.
 - Duplicate `chrom:start-end` peak names are an error.
 - Genes on excluded or unknown contigs are dropped; the count goes to stderr.

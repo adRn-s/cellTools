@@ -124,11 +124,12 @@ def reference_tss_counts(frag_gz, chrom_sizes, contigs, gtf, flank=2000, min_fra
 
 def reference_bam_counts(bam, chrom_sizes, contig, tag="CB", tile=500, min_frag=10, max_frag=2000,
                          offset_plus=4, offset_minus=-5, min_mapq=0, drop_dup=False, barcodes=None):
-    """Independent pysam reference for the BAM path (ArchR R/CreateArrow.R, read 2026-10-10).
+    """Independent pysam reference for the BAM path (ArchR R/CreateArrow.R, read 2026-10-10, width rule 2026-10-14).
 
     ArchR keeps proper-pair, forward-strand records (one record per pair) and sets, with pos 1-based:
         start = pos + offsetPlus (4);  end = pos + abs(isize) - 1 + offsetMinus (-5)
-    then the same size / chromosome-bound filters as for fragments. No MAPQ or duplicate filter in ArchR;
+    then the same size / chromosome-bound filters as for fragments, plus `.bamToTmp`'s hard-coded
+    `end - start >= 10` (width >= 11) on top of the size window. No MAPQ or duplicate filter in ArchR;
     `min_mapq` and `drop_dup` are opt-in additions. Barcode comes from `tag` (ArchR uses the read name).
     """
     import pysam
@@ -148,7 +149,7 @@ def reference_bam_counts(bam, chrom_sizes, contig, tag="CB", tile=500, min_frag=
             s1 = pos + offset_plus
             e = pos + abs(r.template_length) - 1 + offset_minus
             w = e - s1 + 1
-            if s1 < 1 or e < s1 or w < min_frag or w > max_frag or e > length:
+            if e - s1 < 10 or s1 < 1 or e < s1 or w < min_frag or w > max_frag or e > length:
                 continue
             out[(bc, contig, s1 // tile)] += 1
             out[(bc, contig, e // tile)] += 1

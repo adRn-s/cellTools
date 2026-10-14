@@ -175,7 +175,8 @@ fn scan_bam(
         let pos1 = rec.pos() + 1;
         let start1 = pos1 + p.offset_plus;
         let end = pos1 + rec.insert_size().abs() - 1 + p.offset_minus;
-        if !keep(start1, end, len, p) {
+        // ArchR `.bamToTmp` also hard-codes `end - start >= 10` (so width >= 11) on top of --min-frag-size; fragment files have no such rule.
+        if end - start1 < 10 || !keep(start1, end, len, p) {
             continue;
         }
         let Some(cell) = cells.resolve(bc) else { continue };
