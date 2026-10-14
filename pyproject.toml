@@ -11,10 +11,12 @@ dependencies = ["pysam>=0.22", "mudata>=0.2.0"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+snapatac2 = ["snapatac2"]
 
 [project.scripts]
 scSplit = "scdeeptools.scsplit:main"
 scCountMatrix = "scdeeptools.sccountmatrix:main"
+scGeneMatrix = "scdeeptools.scgenematrix:main"
 scQC = "scdeeptools.scqc:main"
 scMuData = "scdeeptools.scmudata:main"
 

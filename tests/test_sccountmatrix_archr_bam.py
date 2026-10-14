@@ -66,7 +66,7 @@ def test_bam_tiles_match_archr(archr_bam, bam_slice, tmp_path, binarize):
     sizes = tmp_path / "c.sizes"
     sizes.write_text(f"chr21\t{LEN}\n")
     z = tmp_path / "o.zarr"
-    cmd = [str(BIN), "-i", str(bam_slice), "-o", str(z), "--chrom-sizes", str(sizes), "-p", "2"]
+    cmd = [str(BIN), "-i", str(bam_slice), "-o", str(z), "--chrom-sizes", str(sizes), "-p", "2", "--standard", "archr"]
     subprocess.run(cmd + (["--binarize"] if binarize else []), check=True, capture_output=True)
     a = anndata.read_zarr(z)
     cpos = {b: i for i, b in enumerate(a.obs_names)}

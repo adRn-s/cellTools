@@ -69,7 +69,7 @@ struct Args {
     /// (`add_tile_matrix`/`make_peak_matrix`, paired-insertion: 0-based tile index, a fragment counts once per
     /// tile or feature that holds both its ends). snapatac2 changes the defaults of
     /// --exclude-chr/--min-frag-size/--max-frag-size; fragments input only (not BAM)
-    #[arg(long, default_value = "archr", value_parser = ["archr", "snapatac2"])]
+    #[arg(long, default_value = "snapatac2", value_parser = ["archr", "snapatac2"])]
     standard: String,
     /// BAM input only: barcode tag (10x: CB). ArchR uses the read name instead; we use a tag
     #[arg(long, default_value = "CB")]
@@ -80,10 +80,10 @@ struct Args {
     /// BAM input only: Tn5 offset added to the fragment end (ArchR offsetMinus)
     #[arg(long, default_value_t = -5, allow_negative_numbers = true)]
     offset_minus: i64,
-    /// BAM input only: skip records with MAPQ below this (ArchR applies none; default 0)
-    #[arg(long, default_value_t = 0)]
-    min_mapq: u8,
-    /// BAM input only: skip records flagged duplicate (0x400) (ArchR applies none)
+    /// BAM input only: skip records with MAPQ below this (snapatac2: both mates, default 30; archr: none)
+    #[arg(long)]
+    min_mapq: Option<u8>,
+    /// BAM input only: skip records flagged duplicate (0x400) (archr only; snapatac2 always skips them)
     #[arg(long)]
     drop_duplicates: bool,
     /// Store 0/1 instead of insertion counts (ArchR behaviour; default is raw counts)
@@ -178,7 +178,7 @@ fn main() -> Result<()> {
     }
 
     let is_bam = a.input.extension().is_some_and(|e| e == "bam");
-    if !is_bam && (a.bam_tag != "CB" || a.offset_plus != 4 || a.offset_minus != -5 || a.min_mapq != 0 || a.drop_duplicates) {
+    if !is_bam && (a.bam_tag != "CB" || a.offset_plus != 4 || a.offset_minus != -5 || a.min_mapq.is_some() || a.drop_duplicates) {
         bail!("--bam-tag/--offset-plus/--offset-minus/--min-mapq/--drop-duplicates only apply to BAM input (-i *.bam)");
     }
     if a.bam_tag.len() != 2 {
@@ -200,9 +200,7 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
 
-    if snap && is_bam {
-        bail!("--standard snapatac2 does not apply to BAM input (SnapATAC2 builds a fragment file first)");
-    }
+    let min_mapq = a.min_mapq.unwrap_or(if snap { 30 } else { 0 });
     let p = Params {
         min_frag,
         max_frag,
@@ -210,7 +208,7 @@ fn main() -> Result<()> {
         bam_tag: a.bam_tag.clone().into_bytes(),
         offset_plus: a.offset_plus,
         offset_minus: a.offset_minus,
-        min_mapq: a.min_mapq,
+        min_mapq,
         drop_dup: a.drop_duplicates,
         snap,
     };

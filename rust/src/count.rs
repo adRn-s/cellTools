@@ -142,6 +142,13 @@ fn scan_fragments(
     Ok(cells.names)
 }
 
+/// One mate of a pair waiting for its partner (SnapATAC2 BAM rule).
+enum Half {
+    Fwd(i64, i64, String),
+    Rev,
+    Bad,
+}
+
 /// BAM input, ArchR rule (`CreateArrow.R`): keep only proper-pair, forward-strand records (one per pair),
 /// `start1 = pos1 + offset_plus`, `end = pos1 + |isize| - 1 + offset_minus` (`pos1` = 1-based leftmost
 /// position; defaults +4 / -5). Barcode = `p.bam_tag` aux string; records without it are skipped.
@@ -160,8 +167,42 @@ fn scan_bam(
     reader.fetch(contig).with_context(|| format!("fetch {contig} (contig in BAM header?)"))?;
     let mut cells = Cells::new(whitelist);
     let mut rec = bam::Record::new();
+    // SnapATAC2 `make_fragment_file` pairs the two mates, so the pair-level MAPQ / duplicate filters need the mate.
+    let mut pending: HashMap<Vec<u8>, Half> = HashMap::new();
     while let Some(r) = reader.read(&mut rec) {
         r.with_context(|| format!("{contig}: BAM read error"))?;
+        if p.snap {
+            if rec.is_unmapped() || rec.is_secondary() || rec.is_supplementary() || rec.is_quality_check_failed() || !rec.is_proper_pair() {
+                continue;
+            }
+            let bc = match rec.aux(&p.bam_tag) {
+                Ok(bam::record::Aux::String(s)) => s.to_owned(),
+                _ => continue,
+            };
+            let this = if rec.mapq() < p.min_mapq || rec.is_duplicate() {
+                Half::Bad
+            } else if rec.is_reverse() {
+                Half::Rev
+            } else {
+                Half::Fwd(rec.pos(), rec.insert_size(), bc)
+            };
+            let Some(prev) = pending.remove(rec.qname()) else {
+                pending.insert(rec.qname().to_vec(), this);
+                continue;
+            };
+            let (pos0, isize, bc) = match (prev, this) {
+                (Half::Fwd(a, b, c), Half::Rev) | (Half::Rev, Half::Fwd(a, b, c)) => (a, b, c),
+                _ => continue,
+            };
+            let start0 = pos0 + p.offset_plus;
+            let end = pos0 + isize.abs() + p.offset_minus;
+            if end <= start0 || !keep(start0 + 1, end, len, p) {
+                continue;
+            }
+            let Some(cell) = cells.resolve(&bc) else { continue };
+            sink(cell, (start0 + 1) as u64, end as u64);
+            continue;
+        }
         if !rec.is_proper_pair() || rec.is_reverse() {
             continue;
         }

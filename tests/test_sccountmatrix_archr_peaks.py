@@ -42,7 +42,7 @@ def _ours(tmp_path, archr_peaks, binarize):
     sizes = tmp_path / "c.sizes"
     sizes.write_text("chr21\t46709983\n")
     z = tmp_path / "o.zarr"
-    cmd = [str(BIN), "-i", str(FRAG), "-o", str(z), "--chrom-sizes", str(sizes), "--peaks", str(PEAKS), "-p", "2"]
+    cmd = [str(BIN), "-i", str(FRAG), "-o", str(z), "--chrom-sizes", str(sizes), "--peaks", str(PEAKS), "-p", "2", "--standard", "archr"]
     subprocess.run(cmd + (["--binarize"] if binarize else []), check=True, capture_output=True)
     a = anndata.read_zarr(z)
     cells = [c.split("#")[-1] for c in (archr_peaks / "peaks_cells.txt").read_text().split()]

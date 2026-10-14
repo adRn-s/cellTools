@@ -1,4 +1,4 @@
-"""`--standard archr` (default) tile matrix vs ArchR 1.0.3 `TileMatrix` on the chr21 slice.
+"""`--standard archr` tile matrix vs ArchR 1.0.3 `TileMatrix` on the chr21 slice.
 
 Needs an R env with ArchR and BSgenome.Hsapiens.UCSC.hg38 (conda: R 4.3.3, ArchR installed with `R CMD INSTALL --no-deps`).
 Set ARCHR_RSCRIPT to its Rscript, or put the env at ~/miniforge3/envs/archr. Skipped otherwise.
@@ -43,7 +43,7 @@ def test_tiles_match_archr(archr_out, tmp_path, binarize):
     sizes = tmp_path / "c.sizes"
     sizes.write_text("chr21\t46709983\n")
     z = tmp_path / "o.zarr"
-    cmd = [str(BIN), "-i", str(FRAG), "-o", str(z), "--chrom-sizes", str(sizes), "-p", "2"]
+    cmd = [str(BIN), "-i", str(FRAG), "-o", str(z), "--chrom-sizes", str(sizes), "-p", "2", "--standard", "archr"]
     subprocess.run(cmd + (["--binarize"] if binarize else []), check=True, capture_output=True)
     ours = anndata.read_zarr(z)
     ref = sio.mmread(archr_out / ("tiles_bin.mtx" if binarize else "tiles_raw.mtx")).tocsr().T.tocsr()

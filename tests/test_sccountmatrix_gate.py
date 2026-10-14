@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 def _run(tmp_path, *extra):
     out = tmp_path / "o.zarr"
     subprocess.run(
-        [str(BIN), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES), "-p", "2", *extra],
+        [str(BIN), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES), "-p", "2", *(() if "--standard" in extra else ("--standard", "archr")), *extra],
         check=True, capture_output=True,
     )
     return out
@@ -198,12 +198,17 @@ def test_overlapping_peaks_both_count(tmp_path):
     peaks = tmp_path / "p.bed"
     peaks.write_text("chr1\t1000\t1100\nchr1\t900\t1300\n")
     out = tmp_path / "o.zarr"
-    subprocess.run([str(BIN), "-i", str(frag), "-o", str(out), "--chrom-sizes", str(_tiny_sizes(tmp_path)),
-                    "--peaks", str(peaks), "--min-frag-size", "1"], check=True, capture_output=True)
+    cmd = [str(BIN), "-i", str(frag), "-o", str(out), "--chrom-sizes", str(_tiny_sizes(tmp_path)), "--peaks", str(peaks), "--min-frag-size", "1"]
+    subprocess.run([*cmd, "--standard", "archr"], check=True, capture_output=True)
     _, got = _got_feat(out)
     assert got == {("AAAC-1", "chr1:1000-1100"): 1, ("AAAC-1", "chr1:900-1300"): 2}
     ref = dict(reference_peak_counts_tiny(frag, peaks))
     assert ref == got
+    # SnapATAC2 paired-insertion: a fragment counts once for a peak holding both ends
+    snap_out = tmp_path / "s.zarr"
+    subprocess.run([*cmd[:4], str(snap_out), *cmd[5:], "--standard", "snapatac2"], check=True, capture_output=True)
+    _, got = _got_feat(snap_out)
+    assert got == {("AAAC-1", "chr1:1000-1100"): 1, ("AAAC-1", "chr1:900-1300"): 1}
 
 
 def reference_peak_counts_tiny(frag, peaks):
@@ -246,7 +251,7 @@ needs_bam = pytest.mark.skipif(
 def _run_bam(tmp_path, bam, sizes_file, *extra):
     out = tmp_path / "b.zarr"
     r = subprocess.run(
-        [str(BIN), "-i", str(bam), "-o", str(out), "--chrom-sizes", str(sizes_file), "--exclude-chr", "", "-p", "2", *extra],
+        [str(BIN), "-i", str(bam), "-o", str(out), "--chrom-sizes", str(sizes_file), "--exclude-chr", "", "-p", "2", *(() if "--standard" in extra else ("--standard", "archr")), *extra],
         check=False, capture_output=True, text=True,
     )
     return r, out

@@ -1,4 +1,4 @@
-"""scverse compatibility of scCountMatrix output (mandatory): AnnData/Zarr, h5ad, scanpy, SnapATAC2, MuData."""
+"""scverse compatibility of scCountMatrix output (mandatory): AnnData/Zarr, scanpy, SnapATAC2, MuData."""
 
 import subprocess
 from pathlib import Path
@@ -22,7 +22,19 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture(scope="module", params=["archr", "snapatac2"])
 def adata(request, tmp_path_factory):
     out = tmp_path_factory.mktemp("sv") / "o.zarr"
-    cmd = [str(BIN), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES), "--contigs", "chr21", "-p", "2"]
+    cmd = [
+        str(BIN),
+        "-i",
+        str(FRAG),
+        "-o",
+        str(out),
+        "--chrom-sizes",
+        str(SIZES),
+        "--contigs",
+        "chr21",
+        "-p",
+        "2",
+    ]
     subprocess.run([*cmd, "--standard", request.param], check=True, capture_output=True)
     return anndata.read_zarr(out)
 
@@ -33,14 +45,6 @@ def test_anndata_contract(adata):
     assert adata.obs_names.is_unique and adata.var_names.is_unique
     assert adata.X.shape == (adata.n_obs, adata.n_vars)
     assert adata.X.nnz > 0 and adata.X.min() >= 0
-
-
-def test_h5ad_round_trip(adata, tmp_path):
-    adata.write_h5ad(tmp_path / "x.h5ad")
-    back = anndata.read_h5ad(tmp_path / "x.h5ad")
-    assert (back.X != adata.X).nnz == 0
-    assert list(back.obs_names) == list(adata.obs_names)
-    assert back.uns["standard"] == adata.uns["standard"]
 
 
 def test_scanpy_pipeline(adata):
