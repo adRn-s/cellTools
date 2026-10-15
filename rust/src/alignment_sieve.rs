@@ -64,7 +64,7 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     );
 
     // Open input BAM
-    let mut bam = bam::IndexedReader::from_path(&config.input_bam)
+    let mut bam = bam::Reader::from_path(&config.input_bam)
         .with_context(|| format!("Failed to open BAM: {}", config.input_bam))?;
     let header_view = bam.header();
     let header = rust_htslib::bam::Header::from_template(header_view);
@@ -73,11 +73,6 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
         .into_iter()
         .map(|n| String::from_utf8_lossy(n).into_owned())
         .collect();
-    // Fetch first contig to start reading
-    if !chrom_names.is_empty() {
-        bam.fetch(&chrom_names[0]).with_context(|| format!("fetch first contig {}", chrom_names[0]))?;
-    }
-    
     // Open output BAM
     let mut out_bam = bam::Writer::from_path(&config.output_bam, &header, Format::Bam)
         .with_context(|| format!("Failed to create output BAM: {}", config.output_bam))?;
@@ -86,6 +81,9 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     let mut record = bam::Record::new();
     let mut kept = 0u64;
     let mut filtered = 0u64;
+    let mut shift_dropped = 0u64;
+    let n_targets = bam.header().target_count();
+    let chrom_sizes: Vec<u64> = (0..n_targets).map(|t| bam.header().target_len(t).unwrap_or(0)).collect();
     
     while let Some(r) = bam.read(&mut record) {
         r.with_context(|| "BAM read error")?;
@@ -118,31 +116,137 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
             continue;
         }
 
-        // Apply manipulation (offset, extend, center)
-        if filters.manipulate {
-            manipulate_record(&mut record, &filters)?;
-        }
+        // Apply Tn5 offset (plus, minus) as ATAC-style 4-value shift
+        let shifted: Option<bam::Record> = match config.offset {
+            Some((plus, minus)) => {
+                let shift = [plus, -minus, minus, -plus];
+                let chrom_len = chrom_sizes.get(tid as usize).copied().unwrap_or(0);
+                match hp::alignmentsieve::apply_shift(&record, &shift, chrom_len) {
+                    Ok(s) => Some(s),
+                    Err(hp::alignmentsieve::ShiftRefusal::LeftExtension) => {
+                        shift_dropped += 1;
+                        continue;
+                    }
+                    Err(_) => {
+                        filtered += 1;
+                        continue;
+                    }
+                }
+            }
+            None => None,
+        };
 
-        // Write to output
-        out_bam.write(&record)?;
+        // Extension / centering (option A): place the record at the fragment window start,
+        // length = read length (CIGAR M=read_len, SEQ/QUAL unchanged).
+        let extend = config.extend_reads == Some(true) || config.extend_reads_len.is_some();
+        let centered = config.center_reads == Some(true);
+        let windowed: Option<bam::Record> = if extend || centered {
+            let base = shifted.as_ref().unwrap_or(&record);
+            match fragment_window(base, config.extend_reads_len) {
+                Some((fs, fe)) if fe > fs => {
+                    let start = if centered {
+                        fs + (fe - fs) / 2 - base.seq_len() as i64 / 2
+                    } else {
+                        fs
+                    };
+                    Some(with_position(base, start.max(0)))
+                }
+                _ => {
+                    filtered += 1;
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+
+        let final_rec = windowed.as_ref().or(shifted.as_ref()).unwrap_or(&record);
+        out_bam.write(final_rec)?;
         kept += 1;
     }
 
+    if shift_dropped > 0 {
+        eprintln!("WARNING: dropped {} reads whose shifted alignment would extend past the original aligned span (left/right extension is not supported; reads dropped)", shift_dropped);
+    }
     eprintln!("Kept: {}, Filtered: {}", kept, filtered);
     Ok(())
 }
 
-fn manipulate_record(record: &mut bam::Record, filters: &Alignmentfilters) -> Result<()> {
-    // offset
-    if filters.offset != (0, 0) {
-        let pos = record.pos() as i64;
-        let new_pos = pos + filters.offset.0 as i64;
-        if new_pos >= 0 {
-            record.set_pos(new_pos);
+/// Fragment interval [start, end) from the record's coordinates. Paired forward: start to
+/// start+|tlen|. Paired reverse: mate start to alignment end. Single-end: `ext_len`
+/// (or read length) from the 5' end.
+fn fragment_window(record: &bam::Record, ext_len: Option<u32>) -> Option<(i64, i64)> {
+    let start = record.pos();
+    let end = record.cigar().end_pos();
+    if record.is_paired() {
+        if record.is_reverse() {
+            Some((record.mpos(), end))
+        } else {
+            Some((start, start + record.insert_size().abs()))
+        }
+    } else {
+        let len = ext_len.map(i64::from).unwrap_or(record.seq_len() as i64);
+        if record.is_reverse() {
+            Some((end - len, end))
+        } else {
+            Some((start, start + len))
         }
     }
-    
-    // extend_reads / center_reads would need more complex logic
-    // This is a minimal implementation - full parity with deepTools requires more work
-    Ok(())
+}
+
+/// Copy of `record` with CIGAR M=read_len at `new_start`; SEQ, QUAL and tags unchanged.
+fn with_position(record: &bam::Record, new_start: i64) -> bam::Record {
+    let mut out = record.clone();
+    let cigar = bam::record::CigarString(vec![bam::record::Cigar::Match(record.seq_len() as u32)]);
+    out.set(record.qname(), Some(&cigar), &record.seq().as_bytes(), record.qual());
+    out.set_pos(new_start);
+    out
+}
+
+#[cfg(test)]
+mod fragment_window_tests {
+    use super::*;
+
+    fn rec(paired: bool, rev: bool, pos: i64, tlen: i64, mpos: i64) -> bam::Record {
+        let mut r = bam::Record::new();
+        let cigar = bam::record::CigarString(vec![bam::record::Cigar::Match(50)]);
+        let seq = vec![b'A'; 50];
+        let qual = vec![30u8; 50];
+        r.set(b"q", Some(&cigar), &seq, &qual);
+        r.set_pos(pos);
+        r.set_tid(0);
+        let mut flags = 0u16;
+        if paired { flags |= 0x1; }
+        if rev { flags |= 0x10; }
+        r.set_flags(flags);
+        r.set_insert_size(tlen);
+        r.set_mpos(mpos);
+        r
+    }
+
+    #[test]
+    fn se_forward_window_starts_at_pos() {
+        let r = rec(false, false, 1000, 0, -1);
+        assert_eq!(fragment_window(&r, Some(200)), Some((1000, 1200)));
+    }
+
+    #[test]
+    fn se_reverse_window_ends_at_align_end() {
+        let r = rec(false, true, 1000, 0, -1);
+        assert_eq!(fragment_window(&r, Some(200)), Some((850, 1050)));
+        assert_eq!(fragment_window(&r, None), Some((1000, 1050)));
+        assert_eq!(fragment_window(&r, Some(200)), Some((850, 1050)));
+    }
+
+    #[test]
+    fn pe_forward_window_uses_abs_tlen() {
+        let r = rec(true, false, 1000, 300, 1250);
+        assert_eq!(fragment_window(&r, None), Some((1000, 1300)));
+    }
+
+    #[test]
+    fn pe_reverse_window_starts_at_mate() {
+        let r = rec(true, true, 1250, -300, 1000);
+        assert_eq!(fragment_window(&r, None), Some((1000, 1300)));
+    }
 }
