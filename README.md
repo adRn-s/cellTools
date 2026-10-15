@@ -40,6 +40,7 @@ Behaviour to know:
 - Barcodes not in `clusters.tsv` are dropped. BAM reads without the tag are dropped. No warning.
 - Barcodes match as exact strings. `AAAC-1` does not match `AAAC`; normalise first.
 - A barcode listed twice keeps its last cluster.
+- Existing output files are overwritten silently. Pass `--no-overwrite` to fail instead if any output file already exists.
 - Cluster labels become file names (`[A-Za-z0-9._-]` kept, rest `_`). Labels that
   collide after this (`a/b`, `a_b`) are an error.
 - All clusters are written in one pass, so one file handle per cluster stays open.
