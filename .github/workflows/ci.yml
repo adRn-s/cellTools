@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Lint
+        run: uvx ruff check src tests
+      - name: Build Rust binaries
+        run: cargo build --release --manifest-path rust/Cargo.toml
+      - name: Fast tests
+        run: uv run --extra test pytest -q --ignore=tests/test_scmudata_gate.py --ignore=tests/test_sccountmatrix_gate.py
