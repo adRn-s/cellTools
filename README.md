@@ -5,6 +5,8 @@ Native format: AnnData (Zarr), MuData for multiome.
 
 Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (phases and gates), [`docs/DESIGN.md`](docs/DESIGN.md) (why), [`docs/DATA.md`](docs/DATA.md) (test data).
 
+Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC chr21: counts -> QC -> filter -> Scanpy clusters -> per-cluster bigWigs). Install the extra with `uv pip install -e ".[docs]"`; the data bundle is built by `docs/tutorials/make_tutorial_data.py`.
+
 ## Tools
 
 | Tool | Status |

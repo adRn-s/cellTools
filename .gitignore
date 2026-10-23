@@ -3,5 +3,7 @@ __pycache__/
 *.egg-info/
 dist/
 data/
-docs/
+docs/*
+!docs/tutorials/
+docs/tutorials/tutorial_work/
 .venv-dt/
