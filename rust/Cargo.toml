@@ -25,7 +25,7 @@ anndata = "0.7.0"
 anndata-zarr = "0.2.0"
 polars = { version = "0.53", default-features = false }
 nalgebra-sparse = "0.11"
-hp = { path = "../../deepTools", default-features = false }
+hp = { package = "deeptools-core", git = "https://github.com/deeptools/deepTools", rev = "cfaee38dd663cc28cf674d3495b72c584e2eea34", default-features = false }
 rayon = "1"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"

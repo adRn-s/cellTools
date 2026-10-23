@@ -881,6 +881,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7eed2c4702fa172d1ce21078faa7c5203e69f5394d48cc436d25928394a867a2"
 
 [[package]]
+name = "deeptools-core"
+version = "4.0.0"
+source = "git+https://github.com/deeptools/deepTools?rev=cfaee38dd663cc28cf674d3495b72c584e2eea34#cfaee38dd663cc28cf674d3495b72c584e2eea34"
+dependencies = [
+ "bigtools",
+ "flate2",
+ "itertools 0.15.0",
+ "ndarray",
+ "ndarray-npy",
+ "openssl-sys",
+ "rayon",
+ "rust-htslib",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "derive-new"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1462,22 +1479,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
 dependencies = [
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "hp"
-version = "0.1.0"
-dependencies = [
- "bigtools",
- "flate2",
- "itertools 0.15.0",
- "ndarray",
- "ndarray-npy",
- "openssl-sys",
- "rayon",
- "rust-htslib",
- "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -3702,8 +3703,8 @@ dependencies = [
  "bigtools",
  "clap",
  "csv",
+ "deeptools-core",
  "flate2",
- "hp",
  "nalgebra-sparse",
  "nix",
  "num_cpus",
