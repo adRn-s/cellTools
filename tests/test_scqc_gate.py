@@ -15,6 +15,11 @@ PEAKS = "data/pbmc_granulocyte_sorted_3k/pbmc_granulocyte_sorted_3k_atac_peaks.b
 GTF = "data/reference/gencode.v32.annotation.gtf.gz"
 REPO_ROOT = os.path.dirname(os.path.dirname(__file__))
 
+pytestmark = pytest.mark.skipif(
+    not all(os.path.exists(os.path.join(REPO_ROOT, p)) for p in (CHROM_SIZES, FRAG, PEAKS, GTF)),
+    reason="PBMC 3k chr21 data missing",
+)
+
 
 def _load_chrom_sizes_dict():
     d = {}
