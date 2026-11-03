@@ -1,0 +1,38 @@
+name: notebooks
+
+on:
+  push:
+    paths: ['docs/**', 'src/**', 'rust/**', 'pyproject.toml', '.github/workflows/notebooks.yml']
+  pull_request:
+    paths: ['docs/**', 'src/**', 'rust/**', 'pyproject.toml', '.github/workflows/notebooks.yml']
+
+jobs:
+  notebooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Lint notebooks and tutorial scripts
+        run: uvx ruff check docs
+      - name: Build Rust binaries
+        run: cargo build --release --manifest-path rust/Cargo.toml
+
+      # The PBMC notebook downloads ~125 MB from 10x Genomics/GENCODE into docs/tutorials/tutorial_work
+      # unless that folder already holds fragments.tsv.gz. Key = year-month, so data is fetched once a month.
+      - name: Month key
+        id: month
+        run: echo "ym=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Cache PBMC tutorial data
+        uses: actions/cache@v4
+        with:
+          path: docs/tutorials/tutorial_work/pbmc3k_chr21
+          key: pbmc3k-chr21-${{ hashFiles('docs/tutorials/make_tutorial_data.py') }}-${{ steps.month.outputs.ym }}
+
+      # Runs every notebook top to bottom; any cell error fails the job.
+      - name: Execute notebooks
+        run: |
+          for nb in docs/tutorials/pbmc_qc.ipynb docs/benchmarks/brain10k_vs_scverse.ipynb; do
+            uv run --extra docs jupyter nbconvert --to notebook --execute "$nb" \
+              --output-dir "$RUNNER_TEMP/executed" --ExecutePreprocessor.timeout=900
+          done

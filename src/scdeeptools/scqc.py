@@ -1,12 +1,37 @@
 """scQC: Cell-level QC for scATAC-seq.
 
-Appends TSS enrichment, FRiP, fragment statistics to adata.obs.
+Runs the scQC-rs binary on the fragments file and appends its metrics to adata.obs of an AnnData Zarr store.
 """
 import argparse
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
 import anndata
+import pandas as pd
 
-from scdeeptools import qc_logic
+METRICS = ["n_fragments", "mean_fragment_length", "median_fragment_length", "nucleosome_ratio"]
+
+
+def _find():
+    p = shutil.which("scQC-rs")
+    if p:
+        return p
+
+    root = Path(__file__).resolve().parents[2]
+    for path in [
+        root / "rust" / "target" / "release" / "scQC-rs",
+        root / "rust" / "target" / "debug" / "scQC-rs",
+    ]:
+        if path.exists():
+            return str(path)
+
+    sys.exit(
+        "Error: 'scQC-rs' binary not found. "
+        "Build it with 'cargo build --release --manifest-path rust/Cargo.toml'."
+    )
 
 
 def main(argv=None):
@@ -25,45 +50,29 @@ def main(argv=None):
         default="transcript",
         help="GTF record type used as TSS (default transcript = SnapATAC2). Ignored for BED",
     )
+    p.add_argument("-n", "--threads", type=int, default=1, help="Threads (one contig per thread)")
     args = p.parse_args(argv)
 
-    # 1. Load Data
+    with tempfile.TemporaryDirectory() as tmp:
+        tsv = Path(tmp) / "qc.tsv"
+        cmd = [_find(), "-f", args.fragments, "-o", str(tsv), "--tss-feature", args.tss_feature, "-p", str(args.threads)]
+        if args.peaks:
+            cmd += ["--peaks", args.peaks]
+        if args.tss:
+            cmd += ["--tss", args.tss]
+        r = subprocess.run(cmd, check=False)
+        if r.returncode:
+            sys.exit(r.returncode)
+        qc = pd.read_csv(tsv, sep="\t", index_col="barcode")
+
     adata = anndata.read_zarr(args.input)
+    qc = qc.reindex(adata.obs_names)
+    for col in METRICS:
+        adata.obs[col] = qc[col].fillna(0).astype(int if col == "n_fragments" else float)
+    # FRiP / TSS_enrichment are 0.0 when the input file was not given
+    for col in ("FRiP", "TSS_enrichment"):
+        adata.obs[col] = qc[col].fillna(0.0) if col in qc else 0.0
 
-    # 2. Compute Metrics using qc_logic
-    # Fragment stats (always computed)
-    frag_stats = qc_logic.compute_fragment_stats(args.fragments)
-
-    # FRiP (if peaks provided)
-    frip_scores = {}
-    if args.peaks:
-        frip_scores = qc_logic.compute_frip(args.fragments, args.peaks)
-
-    # TSS enrichment (if TSS provided)
-    tss_scores = {}
-    if args.tss:
-        tss_scores = qc_logic.compute_tss_enrichment(args.fragments, args.tss, record_type=args.tss_feature)
-
-    # 3. Update adata.obs
-    obs_names = adata.obs_names
-    adata.obs["n_fragments"] = obs_names.map({k: v["n_fragments"] for k, v in frag_stats.items()}).fillna(0).astype(int)
-    adata.obs["mean_fragment_length"] = obs_names.map({k: v["mean_fragment_length"] for k, v in frag_stats.items()}).fillna(0.0)
-    adata.obs["median_fragment_length"] = obs_names.map({k: v["median_fragment_length"] for k, v in frag_stats.items()}).fillna(0.0)
-    adata.obs["nucleosome_ratio"] = obs_names.map({k: v["nucleosome_ratio"] for k, v in frag_stats.items()}).fillna(0.0)
-
-    # FRiP
-    if frip_scores:
-        adata.obs["FRiP"] = obs_names.map(frip_scores).fillna(0.0)
-    else:
-        adata.obs["FRiP"] = 0.0
-
-    # TSS enrichment
-    if tss_scores:
-        adata.obs["TSS_enrichment"] = obs_names.map(tss_scores).fillna(0.0)
-    else:
-        adata.obs["TSS_enrichment"] = 0.0
-
-    # 4. Save
     adata.write_zarr(args.input)
     print(f"QC metrics appended to {args.input}")
 

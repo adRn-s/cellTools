@@ -7,3 +7,4 @@ docs/*
 !docs/tutorials/
 docs/tutorials/tutorial_work/
 .venv-dt/
+!docs/benchmarks/

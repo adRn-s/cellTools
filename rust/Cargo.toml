@@ -13,6 +13,10 @@ name = "scSplit-rs"
 path = "src/split.rs"
 
 [[bin]]
+name = "scQC-rs"
+path = "src/qc.rs"
+
+[[bin]]
 name = "scFragCoverage-rs"
 path = "src/frag_coverage.rs"
 

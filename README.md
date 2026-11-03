@@ -7,13 +7,15 @@ Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (pha
 
 Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC chr21: counts -> QC -> filter -> Scanpy clusters -> per-cluster bigWigs). Install the extra with `uv pip install -e ".[docs]"`; the data bundle is built by `docs/tutorials/make_tutorial_data.py`.
 
+Benchmark: [`docs/benchmarks/brain10k_vs_scverse.ipynb`](docs/benchmarks/brain10k_vs_scverse.ipynb) (10x GEM-X brain 10k, whole genome, vs SnapATAC2, both at 16 threads: same FRiP/TSS values, ~10x faster, ~2.7x less peak memory; re-run with `docs/benchmarks/bench.py`).
+
 ## Tools
 
 | Tool | Status |
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
 | `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles, peaks, TSS; fragments or BAM input. |
-| `scQC` | Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP`, `TSS_enrichment` to `obs`. FRiP and TSS follow SnapATAC2 v2.10.0 (per-cell corr >= 0.99 on a PBMC chr21 slice); not compared with ArchR. `-t` takes a GTF (`--tss-feature transcript` default) or a BED with an optional strand column. |
+| `scQC` | Rust (`scQC-rs`), one contig per thread (`-n`). Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP`, `TSS_enrichment` to `obs`. FRiP and TSS follow SnapATAC2 v2.10.0 (per-cell corr >= 0.99 on a PBMC chr21 slice); not compared with ArchR. `-t` takes a GTF (`--tss-feature transcript` default) or a BED with an optional strand column. |
 | `scMuData` | ATAC (Zarr) + RNA (H5AD) -> `.h5mu`, `--join inner\|outer`, `uns["barcode_summary"]`. |
 
 ## scSplit

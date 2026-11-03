@@ -15,5 +15,7 @@ jobs:
         run: uvx ruff check src tests
       - name: Build Rust binaries
         run: cargo build --release --manifest-path rust/Cargo.toml
+      - name: Rust unit tests
+        run: cargo test --release --manifest-path rust/Cargo.toml --bin scQC-rs
       - name: Fast tests
         run: uv run --extra test pytest -q --ignore=tests/test_scmudata_gate.py --ignore=tests/test_sccountmatrix_gate.py

@@ -1,0 +1,6 @@
+tool,step,wall_s,peak_rss_gb,threads
+scdeeptools,tile_matrix_5kb,24.13,5.793996,16
+scdeeptools,qc_frip_tss,35.52,2.948028,16
+snapatac2,import_fragments,461.90633749961853,15.464984,16
+snapatac2,frip,92.40134787559509,15.464984,16
+snapatac2,tsse,40.017646074295044,15.464984,16
