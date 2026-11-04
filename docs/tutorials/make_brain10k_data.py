@@ -21,8 +21,10 @@ metrics 85 MB, GTF 50 MB, labels 20 MB).
 """
 import argparse
 import csv
+import gzip
 import io
 import tarfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -36,9 +38,16 @@ GTF_URL = "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/
 WINDOW = 10_000_000  # bp per remote tabix request
 
 
-def fetch(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS)) as r:
-        return r.read()
+def fetch(url, tries=5):
+    """Download a whole file; retry with backoff, since the EBI FTP host drops connections at times."""
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=120) as r:
+                return r.read()
+        except OSError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(10 * 2**attempt)
 
 
 def main():
@@ -73,8 +82,9 @@ def main():
 
     prefixes = tuple(c + "\t" for c in CHROMS)
     (out / "peaks.bed").write_text("".join(x for x in lines(BASE + "atac_peaks.bed") if x.startswith(prefixes)))
-    with open(out / "genes.gtf", "w") as f:
-        f.writelines(x for x in lines(GTF_URL) if x.startswith(("#",) + prefixes))
+    gtf = fetch(GTF_URL)
+    with open(out / "genes.gtf", "wb") as f:
+        f.writelines(x for x in gzip.decompress(gtf).splitlines(True) if x.startswith((b"#",) + tuple(p.encode() for p in prefixes)))
     pysam.tabix_compress(str(out / "genes.gtf"), str(out / "genes.gtf.gz"), force=True)
     (out / "genes.gtf").unlink()
     (out / "chrom.sizes").write_text("".join(f"{c}\t{n}\n" for c, n in CHROMS.items()))
