@@ -24,30 +24,16 @@ import csv
 import gzip
 import io
 import tarfile
-import time
-import urllib.request
 from pathlib import Path
 
 import pysam
-from make_tutorial_data import HEADERS, lines
+from make_tutorial_data import fetch, lines
 
 # GRCh38 lengths
 CHROMS = {"chr3": 198295559, "chr18": 80373285, "chr19": 58617616}
 BASE = "https://cf.10xgenomics.com/samples/cell-arc/2.2.0/10k_Human_Brain_MO_gemx/10k_Human_Brain_MO_gemx_"
 GTF_URL = "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_44/gencode.v44.annotation.gtf.gz"
 WINDOW = 10_000_000  # bp per remote tabix request
-
-
-def fetch(url, tries=5):
-    """Download a whole file; retry with backoff, since the EBI FTP host drops connections at times."""
-    for attempt in range(tries):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=120) as r:
-                return r.read()
-        except OSError:
-            if attempt == tries - 1:
-                raise
-            time.sleep(10 * 2**attempt)
 
 
 def main():

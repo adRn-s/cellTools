@@ -20,6 +20,8 @@ import argparse
 import collections
 import csv
 import gzip
+import io
+import time
 import urllib.request
 from pathlib import Path
 
@@ -36,17 +38,26 @@ GTF_URL = "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_32/
 HEADERS = {"User-Agent": "scdeeptools-tutorial"}
 
 
-def lines(url):
-    """Stream a (possibly gzipped) text file from a URL."""
-    req = urllib.request.Request(url, headers=HEADERS)
+def fetch(url, tries=5):
+    """Whole-file download with retry and backoff; 10x and EBI both drop connections at times."""
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=120) as r:
+                return r.read()
+        except OSError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(10 * 2**attempt)
 
-    with urllib.request.urlopen(req) as r:
-        if url.endswith(".gz"):
-            with gzip.open(r, "rt") as f:
-                yield from f
-        else:
-            for b in r:
-                yield b.decode()
+
+def lines(url):
+    """Stream a (possibly gzipped) text file from a URL, using fetch()."""
+    data = fetch(url)
+    if url.endswith(".gz"):
+        with gzip.open(io.BytesIO(data), "rt") as f:
+            yield from f
+    else:
+        yield from (x.decode() for x in data.splitlines(keepends=True))
 
 
 def main():
@@ -58,8 +69,7 @@ def main():
     is_cell = {r["barcode"]: int(r["is_cell"]) for r in csv.DictReader(lines(BASE + "per_barcode_metrics.csv"))}
     # pysam saves the remote .tbi into the current directory unless a local index is given
     tbi = out / "remote.tbi"
-    tbi.write_bytes(b"".join(urllib.request.urlopen(urllib.request.Request(
-        BASE + "atac_fragments.tsv.gz.tbi", headers=HEADERS))))
+    tbi.write_bytes(fetch(BASE + "atac_fragments.tsv.gz.tbi"))
     frags = list(pysam.TabixFile(BASE + "atac_fragments.tsv.gz", index=str(tbi)).fetch(CHROM))
     tbi.unlink()
     counts = collections.Counter(line.split("\t", 4)[3] for line in frags)
