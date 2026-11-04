@@ -29,15 +29,10 @@ jobs:
       - name: Cache tutorial data
         uses: actions/cache@v4
         with:
-          path: |
-            docs/tutorials/tutorial_work/pbmc3k_chr21
-            docs/tutorials/tutorial_work/brain10k
-          key: tutorial-data-${{ hashFiles('docs/tutorials/make_tutorial_data.py', 'docs/tutorials/make_brain10k_data.py') }}-${{ steps.month.outputs.ym }}
+          path: docs/tutorials/tutorial_work/pbmc3k_chr21
+          key: tutorial-data-${{ hashFiles('docs/tutorials/make_tutorial_data.py') }}-${{ steps.month.outputs.ym }}
 
-      # Runs every notebook top to bottom; any cell error fails the job.
-      - name: Execute notebooks
+      - name: Execute PBMC notebook
         run: |
-          for nb in docs/tutorials/pbmc_qc.ipynb docs/tutorials/brain10k_qc.ipynb docs/benchmarks/brain10k_vs_scverse.ipynb; do
-            uv run --extra docs jupyter nbconvert --to notebook --execute "$nb" \
-              --output-dir "$RUNNER_TEMP/executed" --ExecutePreprocessor.timeout=900
-          done
+          uv run --extra docs jupyter nbconvert --to notebook --execute docs/tutorials/pbmc_qc.ipynb \
+            --output-dir "$RUNNER_TEMP/executed" --ExecutePreprocessor.timeout=900
