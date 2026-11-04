@@ -32,10 +32,14 @@ BASE = "https://cf.10xgenomics.com/samples/cell-arc/2.0.0/pbmc_granulocyte_sorte
 GTF_URL = "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_32/gencode.v32.annotation.gtf.gz"
 
 
+# cf.10xgenomics.com answers HTTP 403 to the default Python-urllib User-Agent; shared by all tutorial downloads
+HEADERS = {"User-Agent": "scdeeptools-tutorial"}
+
+
 def lines(url):
     """Stream a (possibly gzipped) text file from a URL."""
-    # cf.10xgenomics.com answers HTTP 403 to the default Python-urllib User-Agent
-    req = urllib.request.Request(url, headers={"User-Agent": "scdeeptools-tutorial"})
+    req = urllib.request.Request(url, headers=HEADERS)
+
     with urllib.request.urlopen(req) as r:
         if url.endswith(".gz"):
             with gzip.open(r, "rt") as f:
@@ -55,7 +59,7 @@ def main():
     # pysam saves the remote .tbi into the current directory unless a local index is given
     tbi = out / "remote.tbi"
     tbi.write_bytes(b"".join(urllib.request.urlopen(urllib.request.Request(
-        BASE + "atac_fragments.tsv.gz.tbi", headers={"User-Agent": "scdeeptools-tutorial"}))))
+        BASE + "atac_fragments.tsv.gz.tbi", headers=HEADERS))))
     frags = list(pysam.TabixFile(BASE + "atac_fragments.tsv.gz", index=str(tbi)).fetch(CHROM))
     tbi.unlink()
     counts = collections.Counter(line.split("\t", 4)[3] for line in frags)

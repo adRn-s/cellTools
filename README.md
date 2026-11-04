@@ -5,7 +5,9 @@ Native format: AnnData (Zarr), MuData for multiome.
 
 Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/PLAN.md`](docs/PLAN.md) (phases and gates), [`docs/DESIGN.md`](docs/DESIGN.md) (why), [`docs/DATA.md`](docs/DATA.md) (test data).
 
-Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC chr21: counts -> QC -> filter -> Scanpy clusters -> per-cluster bigWigs). Install the extra with `uv pip install -e ".[docs]"`; the data bundle is built by `docs/tutorials/make_tutorial_data.py`.
+Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC chr21: counts -> QC -> filter -> Scanpy clusters -> per-cluster bigWigs). Install the extra with `uv pip install -e ".[docs]"`; the chr21 slice is downloaded from 10x Genomics by `docs/tutorials/make_tutorial_data.py`.
+
+Tutorial: [`docs/tutorials/brain10k_qc.ipynb`](docs/tutorials/brain10k_qc.ipynb) (10x GEM-X brain 10k, chr3/18/19: QC -> Scanpy clusters vs Azimuth labels -> marker scoring from one-vs-rest tests). Data is fetched from 10x Genomics by `docs/tutorials/make_brain10k_data.py`.
 
 Benchmark: [`docs/benchmarks/brain10k_vs_scverse.ipynb`](docs/benchmarks/brain10k_vs_scverse.ipynb) (10x GEM-X brain 10k, whole genome, vs SnapATAC2, both at 16 threads: same FRiP/TSS values, ~10x faster, ~2.7x less peak memory; re-run with `docs/benchmarks/bench.py`).
 
