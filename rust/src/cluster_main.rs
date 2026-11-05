@@ -1,6 +1,6 @@
 //! scCluster-rs: Leiden clustering on connectivities graph.
 
-use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
+use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
@@ -13,6 +13,10 @@ use std::path::PathBuf;
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
+    #[arg(long, default_value = "neighbors_connectivities", help = "obsp key of the graph to cluster")]
+    graph: String,
+    #[arg(long, default_value = "leiden", help = "obs column to write")]
+    key_added: String,
     #[arg(long, default_value_t = 1.0)]
     resolution: f64,
     #[arg(long, default_value_t = 0)]
@@ -32,7 +36,7 @@ fn run() -> Result<()> {
     let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
     let n = ad.n_obs();
 
-    let conn_elem = ad.obsp().get("connectivities").context("get connectivities")?;
+    let conn_elem = ad.obsp().get(&a.graph).with_context(|| format!("obsp key '{}' not found", a.graph))?;
     let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
     let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
     
@@ -59,8 +63,8 @@ fn run() -> Result<()> {
 
     let cluster_str: Vec<String> = labels.iter().map(|&l| l.to_string()).collect();
     let mut obs_df = obs_df;
-    let s: Series = Series::new("leiden".into(), cluster_str);
-    obs_df.with_column(s.into_column()).context("add leiden")?;
+    let s: Series = Series::new(a.key_added.as_str().into(), cluster_str);
+    obs_df.with_column(s.into_column()).context("add clusters")?;
     ad.set_obs(obs_df)?;
 
     let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).max().copied().map(|v| v + 1).unwrap_or(0);

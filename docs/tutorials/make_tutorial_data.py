@@ -60,6 +60,22 @@ def lines(url):
         yield from (x.decode() for x in data.splitlines(keepends=True))
 
 
+def fetch_to(url, path, tries=5):
+    """Stream a large file to `path` (1 MiB chunks via `path.part`), same retry loop as fetch()."""
+    path = Path(path)
+    part = path.with_name(path.name + ".part")
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=120) as r, open(part, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+            part.rename(path)
+            return
+        except OSError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(2 ** attempt)
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", default="tutorial_work/pbmc3k_chr21")

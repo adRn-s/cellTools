@@ -60,3 +60,19 @@ path = "src/rna.rs"
 [[bin]]
 name = "scSpectral-rs"
 path = "src/spectral_main.rs"
+
+[[bin]]
+name = "scEval-rs"
+path = "src/eval_main.rs"
+
+[[bin]]
+name = "scNeighbors-rs"
+path = "src/neighbors_main.rs"
+
+[[bin]]
+name = "scWNN-rs"
+path = "src/wnn_main.rs"
+
+[[bin]]
+name = "scCluster-rs"
+path = "src/cluster_main.rs"

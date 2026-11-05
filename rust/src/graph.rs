@@ -164,26 +164,37 @@ pub fn knn_recall(approx: &Knn, exact: &Knn) -> (f64, Vec<f32>) {
     (mean, per)
 }
 
-/// Port of umap `fuzzy_simplicial_set` as used by scanpy `_compute_connectivities_umap`.
-/// Self is the 0th neighbour, so k_eff = k+1.
+/// scanpy `_compute_connectivities_umap` on a self-excluded kNN graph.
 pub fn umap_connectivities(knn: &Knn) -> CsrMatrix<f32> {
+    let (n, k) = (knn.n(), knn.k);
+    let mut idx = Vec::with_capacity(n * (k + 1));
+    let mut dist = Vec::with_capacity(n * (k + 1));
+    for i in 0..n {
+        idx.push(i as u32);
+        dist.push(0.0);
+        idx.extend_from_slice(&knn.idx[i * k..(i + 1) * k]);
+        dist.extend_from_slice(&knn.dist[i * k..(i + 1) * k]);
+    }
+    umap_fuzzy(n, k + 1, &idx, &dist)
+}
+
+/// Port of umap `fuzzy_simplicial_set` on row-major n×k lists sorted by distance.
+/// As in umap, column 0 is excluded from the sigma search and entries equal to the row itself are dropped.
+pub fn umap_fuzzy(n: usize, k: usize, idx: &[u32], dist: &[f32]) -> CsrMatrix<f32> {
     const SMOOTH_K_TOLERANCE: f32 = 1e-5;
     const MIN_K_DIST_SCALE: f32 = 1e-3;
-    let n = knn.n();
-    let k = knn.k;
-    let target = ((k + 1) as f32).log2();
+    let target = (k as f32).log2();
 
-    // Directed membership P[i][j] for each kNN edge.
     let mut directed: HashMap<(usize, usize), f32> = HashMap::with_capacity(n * k);
     for i in 0..n {
-        let d = &knn.dist[i * k..(i + 1) * k];
-        let j = &knn.idx[i * k..(i + 1) * k];
+        let d = &dist[i * k..(i + 1) * k];
+        let j = &idx[i * k..(i + 1) * k];
         let rho = d.iter().copied().filter(|&v| v > 0.0).fold(f32::INFINITY, f32::min);
         let rho = if rho.is_finite() { rho } else { 0.0 };
 
-        // Σ_{j≥1} membership(d_ij; sigma) — self (the 0th neighbour) is skipped.
         let psum = |sigma: f32| -> f32 {
-            d.iter()
+            d[1..]
+                .iter()
                 .map(|&dv| {
                     let diff = dv - rho;
                     if diff <= 0.0 {
@@ -209,10 +220,13 @@ pub fn umap_connectivities(knn: &Knn) -> CsrMatrix<f32> {
                 sigma = if hi.is_infinite() { sigma * 2.0 } else { (lo + hi) / 2.0 };
             }
         }
-        let mean_d = d.iter().sum::<f32>() / d.len().max(1) as f32;
+        let mean_d = d.iter().sum::<f32>() / k as f32;
         let sigma = sigma.max(MIN_K_DIST_SCALE * mean_d).max(f32::MIN_POSITIVE);
 
         for (&c, &dv) in j.iter().zip(d.iter()) {
+            if c as usize == i {
+                continue;
+            }
             let diff = dv - rho;
             let p = if diff <= 0.0 { 1.0 } else { (-diff / sigma).exp() };
             directed.insert((i, c as usize), p);

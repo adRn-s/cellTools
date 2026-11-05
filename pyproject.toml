@@ -24,6 +24,10 @@ scAlignmentSieve = "scdeeptools.scalignmentsieve:main"
 scFragCoverage = "scdeeptools.scfragcoverage:main"
 scRNA = "scdeeptools.scrna:main"
 scSpectral = "scdeeptools.scspectral:main"
+scNeighbors = "scdeeptools.scneighbors:main"
+scWNN = "scdeeptools.scwnn:main"
+scCluster = "scdeeptools.sccluster:main"
+scEval = "scdeeptools.sceval:main"
 [tool.setuptools_scm]
 
 [tool.ruff]

@@ -1,13 +1,17 @@
-//! scNeighbors-rs: compute kNN graph and UMAP fuzzy simplicial set connectivities.
+//! scNeighbors-rs: kNN graph (exact or HNSW) + UMAP fuzzy connectivities from an obsm embedding.
+//! Writes obsp/{key}_connectivities and obsp/{key}_distances (n_obs x n_obs; rows of
+//! cells with a NaN embedding row are empty).
 
 use anndata::data::DynCsrMatrix;
-use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
+use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::Parser;
 use faer::Mat;
-use scdeeptools_graph::graph::knn_exact;
+use nalgebra_sparse::csr::CsrMatrix;
+use scdeeptools_graph::graph::{knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
 use std::path::PathBuf;
+use std::time::Instant;
 
 #[derive(Parser, Debug)]
 #[command(name = "scNeighbors", about = "Compute kNN graph and connectivities from obsm embedding")]
@@ -16,8 +20,22 @@ struct Args {
     input: PathBuf,
     #[arg(long, default_value = "X_pca", help = "Input obsm key")]
     use_rep: String,
-    #[arg(long, default_value_t = 15)]
+    #[arg(long, help = "Use only the first N dimensions (default: all)")]
+    n_dims: Option<usize>,
+    #[arg(short = 'k', long, default_value_t = 15)]
     n_neighbors: usize,
+    #[arg(long, default_value = "exact", help = "exact or hnsw")]
+    method: String,
+    #[arg(long, default_value = "umap", help = "Edge weights: umap or binary")]
+    weights: String,
+    #[arg(long, default_value = "neighbors", help = "Output prefix: obsp/{key}_connectivities")]
+    key: String,
+    #[arg(long, default_value_t = 16)]
+    hnsw_m: usize,
+    #[arg(long, default_value_t = 200)]
+    hnsw_ef_construction: usize,
+    #[arg(long, default_value_t = 64)]
+    hnsw_ef_search: usize,
     #[arg(short = 'p', long, default_value_t = 1)]
     threads: usize,
 }
@@ -29,46 +47,74 @@ fn main() {
     }
 }
 
+/// Embed `sub` (rows = passing cells) back into an n x n CSR; other rows are empty.
+fn expand(sub: &CsrMatrix<f32>, pass: &[usize], n: usize) -> Result<CsrMatrix<f32>> {
+    let mut offsets = vec![0usize; n + 1];
+    let mut cols = Vec::with_capacity(sub.nnz());
+    let mut vals = Vec::with_capacity(sub.nnz());
+    let mut next = 0usize; // position in `pass`
+    for i in 0..n {
+        if next < pass.len() && pass[next] == i {
+            let row = sub.row(next);
+            for (&j, &w) in row.col_indices().iter().zip(row.values()) {
+                cols.push(pass[j]);
+                vals.push(w);
+            }
+            next += 1;
+        }
+        offsets[i + 1] = cols.len();
+    }
+    CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))
+}
+
 fn run() -> Result<()> {
     let a = Args::parse();
     let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
     let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
+    let n = ad.n_obs();
 
-    let arr_elem = ad.obsm().get(&a.use_rep).context("get obsm array")?;
-    let arr_data: ArrayData = arr_elem.lock().as_mut().context("obsm missing")?.data().context("read obsm data")?;
-    let ndim_arr: ndarray::Array<f64, ndarray::Dim<ndarray::IxDynImpl>> = arr_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let (n, d) = (ndim_arr.shape()[0], ndim_arr.shape()[1]);
-
-    let mut mat = Mat::<f32>::zeros(n, d);
-    for i in 0..n {
-        for j in 0..d {
-            mat[(i, j)] = ndim_arr[[i, j]] as f32;
+    let arr: ndarray::ArrayD<f64> = {
+        let elem = ad.obsm().get(&a.use_rep).with_context(|| format!("obsm key '{}' not found", a.use_rep))?;
+        let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
+        data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?
+    };
+    let d = a.n_dims.unwrap_or(arr.shape()[1]).min(arr.shape()[1]);
+    // Cells that failed QC upstream carry NaN rows; they are excluded from the graph.
+    let pass: Vec<usize> = (0..n).filter(|&i| (0..d).all(|c| arr[[i, c]].is_finite())).collect();
+    if pass.is_empty() {
+        bail!("no cells with a finite embedding in '{}'", a.use_rep);
+    }
+    let mut mat = Mat::<f32>::zeros(pass.len(), d);
+    for (r, &i) in pass.iter().enumerate() {
+        for c in 0..d {
+            let v = arr[[i, c]];
+            mat[(r, c)] = if v.is_nan() { 0.0 } else { v as f32 };
         }
     }
 
-    let knn = knn_exact(&mat, a.n_neighbors, a.threads);
-
-    // Build sparse adjacency and connectivities (symmetric graph or simple kNN)
-    let mut indptr = vec![0; n + 1];
-    let mut indices = Vec::with_capacity(n * a.n_neighbors);
-    let mut data = Vec::with_capacity(n * a.n_neighbors);
-
-    for i in 0..n {
-        for j in 0..a.n_neighbors {
-            let idx = knn.idx[i * a.n_neighbors + j] as usize;
-            indices.push(idx);
-            data.push(1.0);
-        }
-        indptr[i + 1] = indices.len();
+    let t0 = Instant::now();
+    let knn = match a.method.as_str() {
+        "exact" => knn_exact(&mat, a.n_neighbors, a.threads),
+        "hnsw" => knn_hnsw(&mat, a.n_neighbors, a.hnsw_m, a.hnsw_ef_construction, a.hnsw_ef_search, a.threads),
+        m => bail!("--method must be exact or hnsw, got '{m}'"),
+    };
+    let build_s = t0.elapsed().as_secs_f64();
+    if a.method == "hnsw" {
+        let (mean, _) = knn_recall(&knn, &knn_exact(&mat, a.n_neighbors, a.threads));
+        eprintln!("scNeighbors: hnsw recall@{} = {:.4}", a.n_neighbors, mean);
     }
 
-    let csr = nalgebra_sparse::csr::CsrMatrix::try_from_csr_data(n, n, indptr, indices, data)
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let dyn_csr = DynCsrMatrix::F64(csr);
+    let conn = match a.weights.as_str() {
+        "umap" => umap_connectivities(&knn),
+        "binary" => knn_graph_unweighted(&knn),
+        w => bail!("--weights must be umap or binary, got '{w}'"),
+    };
+    let dist = knn_graph_unweighted(&knn);
 
-    ad.obsp().add("connectivities", ArrayData::from(dyn_csr.clone()))?;
-    ad.obsp().add("distances", ArrayData::from(dyn_csr))?;
+    let as_dyn = |m: CsrMatrix<f32>| DynCsrMatrix::F32(m);
+    ad.obsp().add(&format!("{}_connectivities", a.key), ArrayData::from(as_dyn(expand(&conn, &pass, n)?)))?;
+    ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(as_dyn(expand(&dist, &pass, n)?)))?;
 
-    eprintln!("scNeighbors: computed connectivities for {} cells (k={})", n, a.n_neighbors);
+    eprintln!("scNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), a.n_neighbors, d, build_s);
     Ok(())
 }

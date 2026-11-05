@@ -1,0 +1,139 @@
+#!/usr/bin/env python
+"""End-to-end brain10k benchmark: RNA, ATAC and multiome WNN with the scdeeptools Rust CLIs.
+
+Every step runs under /usr/bin/time (wall, user+sys CPU, max RSS). After each repeat the
+cluster metrics are computed against the Azimuth broad labels.
+
+    uv run python docs/benchmarks/bench_pipeline.py --threads 16 --repeats 2
+
+Outputs (docs/benchmarks/): pipeline_results.tsv (per step and repeat) and
+pipeline_metrics.tsv (cells, clusters, silhouette, ARI per repeat).
+"""
+import argparse
+import csv
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+import zarr
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+
+ROOT = Path(__file__).resolve().parents[2]
+BIN = ROOT / "rust" / "target" / "release"
+DATA = ROOT / "data" / "brain10k"
+PFX = DATA / "10k_Human_Brain_MO_gemx_"
+REF = ROOT.parent / "sc10k" / "ref"
+AZIMUTH = DATA / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
+RNA_PCS = 30  # PCs used for the RNA kNN graph (sc10k setting); silhouette uses all 50
+
+# scQC writes a TSV; scSpectral reads n_fragments and TSS_enrichment from the store's obs.
+MERGE_QC = """
+import sys, shutil, anndata as ad, pandas as pd, zarr
+store, tsv = sys.argv[1:]
+a = ad.read_zarr(zarr.open_group(store, mode="r", use_consolidated=False))
+qc = pd.read_csv(tsv, sep="\\t", index_col="barcode").reindex(a.obs_names)
+for c in ("n_fragments", "TSS_enrichment"):
+    a.obs[c] = qc[c].fillna(0).values
+shutil.rmtree(store)
+a.write_zarr(store)
+"""
+
+
+def run(rows, analysis, step, rep, threads, cmd):
+    """Run one CLI step under /usr/bin/time and append a result row."""
+    with tempfile.NamedTemporaryFile("r", suffix=".time") as t:
+        full = ["/usr/bin/time", "-f", "%e %U %S %M", "-o", t.name, *map(str, cmd)]
+        r = subprocess.run(full, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=False)
+        if r.returncode:
+            raise SystemExit(f"{analysis}/{step} failed:\n{r.stderr[-2000:]}")
+        wall, usr, sys_, kb = t.read().split()[-4:]
+    rows.append({"analysis": analysis, "step": step, "repeat": rep, "wall_s": float(wall),
+                 "cpu_s": round(float(usr) + float(sys_), 2), "peak_rss_mb": round(int(kb) / 1024, 1),
+                 "n_threads": threads})
+    print(f"[{rep}] {analysis:9s} {step:14s} {float(wall):8.1f}s  {int(kb) / 1048576:5.2f} GB", flush=True)
+
+
+def read(path):
+    return ad.read_zarr(zarr.open_group(str(path), mode="r", use_consolidated=False))
+
+
+def metrics(w, azimuth, rep):
+    """Clusters, silhouette and ARI vs Azimuth per analysis; silhouette on the full embedding, as sc10k does."""
+    rna, atac, wnn = read(w / "rna.zarr"), read(w / "atac.zarr"), read(w / "wnn.zarr")
+    out = []
+
+    def add(analysis, emb, labels, names, x):
+        x = np.asarray(x, dtype=np.float64)
+        ok = np.isfinite(x).all(1)
+        lab = np.asarray(labels).astype(str)[ok]
+        az = azimuth.reindex(names[ok]).values
+        have = pd.notna(az)
+        out.append({"repeat": rep, "analysis": analysis, "embedding": emb, "cells": int(ok.sum()), "clusters": len(set(lab)),
+                    "silhouette": round(float(silhouette_score(x[ok], lab, random_state=0)), 4),
+                    "ari_azimuth": round(float(adjusted_rand_score(az[have], lab[have])), 4)})
+
+    add("rna", "rna_pca", rna.obs["leiden"], rna.obs_names, rna.obsm["X_pca"])
+    add("atac", "atac_spectral", atac.obs["leiden"], atac.obs_names, atac.obsm["X_spectral"])
+    c = wnn.obs_names
+    add("multiome", "atac_spectral", wnn.obs["wnn_leiden"], c, atac[c].obsm["X_spectral"])
+    add("multiome", "rna_pca", wnn.obs["wnn_leiden"], c, rna[c].obsm["X_pca"])
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--threads", type=int, default=16)
+    ap.add_argument("--repeats", type=int, default=2)
+    ap.add_argument("--work", type=Path, default=Path("/tmp/s3/bench"))
+    ap.add_argument("--out", type=Path, default=Path(__file__).parent)
+    a = ap.parse_args()
+    t = a.threads
+    azimuth = pd.read_csv(AZIMUTH, index_col="barcode")["broad_cell_type"]
+    barcodes = Path("/tmp/s3/gex_barcodes.txt")
+    rows, mrows = [], []
+
+    for rep in range(1, a.repeats + 1):
+        w = a.work / f"rep{rep}"
+        shutil.rmtree(w, ignore_errors=True)
+        w.mkdir(parents=True)
+        b = lambda n: BIN / f"{n}-rs"
+
+        # RNA
+        run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.zarr", "-p", t])
+        run(rows, "rna", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
+        run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0])
+
+        # ATAC
+        run(rows, "atac", "scCountMatrix", rep, t, [b("scCountMatrix"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
+            "--chrom-sizes", REF / "genome.chrom.sizes", "--bins", 5000, "--barcodes", barcodes, "-p", t])
+        run(rows, "atac", "scQC", rep, t, [b("scQC"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
+            "--peaks", f"{PFX}atac_peaks.bed", "--tss", REF / "gencode.v50.primary_assembly.annotation.gtf.gz", "-p", t])
+        run(rows, "atac", "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])
+        run(rows, "atac", "scSpectral", rep, t, [b("scSpectral"), "-i", w / "atac.zarr", "-p", t])
+        run(rows, "atac", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
+        run(rows, "atac", "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0])
+
+        # Multiome
+        run(rows, "multiome", "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
+            "--n-dims1", RNA_PCS, "-o", w / "wnn.zarr", "-p", t])
+        run(rows, "multiome", "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
+            "--key-added", "wnn_leiden", "--seed", 0])
+
+        mrows += metrics(w, azimuth, rep)
+        print(pd.DataFrame([m for m in mrows if m["repeat"] == rep]).to_string(index=False), flush=True)
+
+    for name, data in (("pipeline_results.tsv", rows), ("pipeline_metrics.tsv", mrows)):
+        with open(a.out / name, "w", newline="") as f:
+            wr = csv.DictWriter(f, fieldnames=list(data[0]), delimiter="\t")
+            wr.writeheader()
+            wr.writerows(data)
+    print(f"wrote {a.out / 'pipeline_results.tsv'} and {a.out / 'pipeline_metrics.tsv'}")
+
+
+if __name__ == "__main__":
+    main()

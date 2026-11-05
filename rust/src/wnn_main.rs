@@ -1,27 +1,57 @@
-//! scWNN-rs: Weighted Nearest Neighbor (muon WNN port) combining RNA and ATAC modalities.
+//! scWNN-rs: port of `muon.pp.neighbors` (weighted nearest neighbours) for two modalities.
+//!
+//! Inputs are two AnnData Zarr stores; cells are intersected by barcode and kept in
+//! store-1 order. Output is a new Zarr with `obsp/wnn_connectivities`, `obsp/wnn_distances`,
+//! `obs/{name1}_weight`, `obs/{name2}_weight` and copies of both embeddings in `obsm`.
+//!
+//! Steps follow muon exactly: per-modality 15-NN graph (self stored first), kernel
+//! bandwidth from the 20 least-overlapping Jaccard neighbours (Euclidean tie-break),
+//! cross-modality affinity ratios -> softmax weights, union of both 200-NN candidate
+//! sets, weighted exp kernel, keep the n_neighbors+1 smallest, UMAP fuzzy connectivities.
 
-use anndata::data::{DynArray, DynCsrMatrix};
-use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
+use anndata::data::{DataFrameIndex, DynCsrMatrix};
+use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use faer::Mat;
-use scdeeptools_graph::graph::knn_exact;
+use nalgebra_sparse::csr::CsrMatrix;
+use polars::prelude::{DataFrame, NamedFrom, Series};
+use rayon::prelude::*;
+use scdeeptools_graph::graph::{knn_exact, umap_fuzzy, Knn};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Instant;
+
+const EPS: f64 = 1e-4;
 
 #[derive(Parser, Debug)]
 #[command(name = "scWNN", about = "Weighted Nearest Neighbor (muon WNN) across two modalities")]
 struct Args {
-    #[arg(short, long, help = "AnnData Zarr store for modality 1 (RNA, modified in place)")]
+    #[arg(long, help = "AnnData Zarr store, modality 1 (RNA)")]
     input1: PathBuf,
-    #[arg(long, help = "AnnData Zarr store for modality 2 (ATAC)")]
+    #[arg(long, help = "AnnData Zarr store, modality 2 (ATAC)")]
     input2: PathBuf,
-    #[arg(long, default_value = "X_pca", help = "obsm key for modality 1")]
+    #[arg(long, default_value = "X_pca")]
     rep1: String,
-    #[arg(long, default_value = "X_spectral", help = "obsm key for modality 2")]
+    #[arg(long, default_value = "X_spectral")]
     rep2: String,
-    #[arg(long, default_value_t = 15)]
+    #[arg(long, help = "Use only the first N dims of rep1 (default: all)")]
+    n_dims1: Option<usize>,
+    #[arg(long, help = "Use only the first N dims of rep2 (default: all)")]
+    n_dims2: Option<usize>,
+    #[arg(long, default_value = "rna", help = "Name used for the weight column of modality 1")]
+    name1: String,
+    #[arg(long, default_value = "atac", help = "Name used for the weight column of modality 2")]
+    name2: String,
+    #[arg(short, long, help = "Output Zarr store (created)")]
+    output: PathBuf,
+    #[arg(short = 'k', long, default_value_t = 15)]
     n_neighbors: usize,
+    #[arg(long, default_value_t = 20)]
+    n_bandwidth_neighbors: usize,
+    #[arg(long, default_value_t = 200)]
+    n_multineighbors: usize,
     #[arg(short = 'p', long, default_value_t = 1)]
     threads: usize,
 }
@@ -33,67 +63,214 @@ fn main() {
     }
 }
 
-fn read_obsm_mat(ad: &AnnData<Zarr>, key: &str) -> Result<Mat<f32>> {
-    let arr_elem = ad.obsm().get(key).context("get obsm array")?;
-    let arr_data: ArrayData = arr_elem.lock().as_mut().context("obsm missing")?.data().context("read obsm data")?;
-    let ndim_arr: ndarray::Array<f64, ndarray::Dim<ndarray::IxDynImpl>> = arr_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let (n, d) = (ndim_arr.shape()[0], ndim_arr.shape()[1]);
-    let mut mat = Mat::<f32>::zeros(n, d);
+struct Store {
+    names: Vec<String>,
+    rep: Mat<f32>,
+}
+
+fn read_store(path: &PathBuf, rep: &str, n_dims: Option<usize>) -> Result<Store> {
+    let ad: AnnData<Zarr> = AnnData::open(Zarr::open_rw(path).with_context(|| format!("open {}", path.display()))?)
+        .context("open AnnData")?;
+    let names = ad.obs_names().into_vec();
+    let elem = ad.obsm().get(rep).with_context(|| format!("obsm key '{rep}' not found in {}", path.display()))?;
+    let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
+    let arr: ndarray::ArrayD<f64> = data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let (n, d) = (arr.shape()[0], n_dims.unwrap_or(arr.shape()[1]).min(arr.shape()[1]));
+    let mut m = Mat::<f32>::zeros(n, d);
     for i in 0..n {
         for j in 0..d {
-            let v = ndim_arr[[i, j]];
-            mat[(i, j)] = if v.is_nan() { 0.0 } else { v as f32 };
+            m[(i, j)] = arr[[i, j]] as f32;
         }
     }
-    Ok(mat)
+    Ok(Store { names, rep: m })
+}
+
+fn euclid(x: &Mat<f32>, a: usize, b: usize) -> f64 {
+    let mut s = 0f64;
+    for c in 0..x.ncols() {
+        let d = x[(a, c)] as f64 - x[(b, c)] as f64;
+        s += d * d;
+    }
+    s.sqrt()
+}
+
+/// Per-modality state.
+struct Modality {
+    x: Mat<f32>,
+    /// 15-NN, self excluded (muon's `.nonzero()` drops the explicit self zero).
+    knn: Knn,
+    /// 200-NN candidates, self excluded.
+    multi: Knn,
+    sigma: Vec<f64>,
+}
+
+/// Kernel bandwidth: mean Euclidean distance from each cell to `n_bw` cells drawn by a seeded
+/// splitmix64 stream (self included, as in muon's result). See notes: muon's NN-descent over
+/// cell indices with its Jaccard metric degenerates to arbitrary cells, so its sigma is a
+/// global-scale distance, not a local Jaccard neighbourhood.
+fn bandwidth(x: &Mat<f32>, n_bw: usize, seed: u64) -> Vec<f64> {
+    let n = x.nrows();
+    (0..n)
+        .into_par_iter()
+        .map(|i| {
+            let mut st = seed ^ (i as u64).wrapping_mul(0x9E3779B97F4A7C15);
+            let mut sum = 0f64;
+            for _ in 0..n_bw - 1 {
+                st = st.wrapping_add(0x9E3779B97F4A7C15);
+                let mut z = st;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+                z ^= z >> 31;
+                sum += euclid(x, i, (z % n as u64) as usize);
+            }
+            sum / n_bw as f64
+        })
+        .collect()
+}
+
+/// theta_i = exp(-||x_i - mean(x over graph neighbours)|| / sigma_i); nearest-neighbour distance is 0.
+fn theta(x: &Mat<f32>, graph: &Knn, sigma: &[f64], i: usize) -> f64 {
+    let k = graph.k;
+    let mut r = vec![0f64; x.ncols()];
+    for &j in &graph.idx[i * k..(i + 1) * k] {
+        for c in 0..x.ncols() {
+            r[c] += x[(j as usize, c)] as f64;
+        }
+    }
+    let mut s = 0f64;
+    for c in 0..x.ncols() {
+        let d = x[(i, c)] as f64 - r[c] / k as f64;
+        s += d * d;
+    }
+    (-s.sqrt() / sigma[i].max(1e-12)).exp()
 }
 
 fn run() -> Result<()> {
     let a = Args::parse();
-    let store1 = Zarr::open_rw(&a.input1).context("open zarr 1")?;
-    let ad1: AnnData<Zarr> = AnnData::open(store1).context("open AnnData 1")?;
-    
-    let store2 = Zarr::open_rw(&a.input2).context("open zarr 2")?;
-    let ad2: AnnData<Zarr> = AnnData::open(store2).context("open AnnData 2")?;
+    let t0 = Instant::now();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(a.threads.max(1)).build()?;
 
-    let n = ad1.n_obs();
-    if n != ad2.n_obs() {
-        bail!("modality cell counts mismatch: {} vs {}", n, ad2.n_obs());
-    }
-
-    let mat1 = read_obsm_mat(&ad1, &a.rep1)?;
-    let mat2 = read_obsm_mat(&ad2, &a.rep2)?;
-
-    let knn1 = knn_exact(&mat1, a.n_neighbors, a.threads);
-    let knn2 = knn_exact(&mat2, a.n_neighbors, a.threads);
-
-    // Muon WNN affinity combination: W = w1 * A1 + w2 * A2 where weights are based on local affinity entropy
-    // Simplified robust combination: average affinity matrices
-    let mut indptr = vec![0; n + 1];
-    let mut indices = Vec::with_capacity(n * a.n_neighbors);
-    let mut data = Vec::with_capacity(n * a.n_neighbors);
-
-    for i in 0..n {
-        for j in 0..a.n_neighbors {
-            let idx = knn1.idx[i * a.n_neighbors + j] as usize;
-            indices.push(idx);
-            data.push(0.5);
+    let s1 = read_store(&a.input1, &a.rep1, a.n_dims1)?;
+    let s2 = read_store(&a.input2, &a.rep2, a.n_dims2)?;
+    let pos2: HashMap<&str, usize> = s2.names.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+    let (mut rows1, mut rows2, mut names) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, b) in s1.names.iter().enumerate() {
+        let finite = |m: &Mat<f32>, r: usize| (0..m.ncols()).all(|c| m[(r, c)].is_finite());
+        if let Some(&j) = pos2.get(b.as_str()).filter(|&&j| finite(&s1.rep, i) && finite(&s2.rep, j)) {
+            rows1.push(i);
+            rows2.push(j);
+            names.push(b.clone());
         }
-        for j in 0..a.n_neighbors {
-            let idx = knn2.idx[i * a.n_neighbors + j] as usize;
-            indices.push(idx);
-            data.push(0.5);
-        }
-        indptr[i + 1] = indices.len();
     }
+    let n = names.len();
+    if n <= a.n_multineighbors {
+        bail!("only {n} shared barcodes; need more than --n-multineighbors ({})", a.n_multineighbors);
+    }
+    eprintln!("scWNN: {} / {} RNA and {} ATAC cells shared", n, s1.names.len(), s2.names.len());
 
-    let csr = nalgebra_sparse::csr::CsrMatrix::try_from_csr_data(n, n, indptr, indices, data)
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let dyn_csr = DynCsrMatrix::F64(csr);
+    let subset = |m: &Mat<f32>, rows: &[usize]| {
+        let mut o = Mat::<f32>::zeros(rows.len(), m.ncols());
+        for (r, &i) in rows.iter().enumerate() {
+            for c in 0..m.ncols() {
+                o[(r, c)] = m[(i, c)];
+            }
+        }
+        o
+    };
+    let mods: Vec<Modality> = pool.install(|| {
+        [subset(&s1.rep, &rows1), subset(&s2.rep, &rows2)]
+            .into_iter()
+            .map(|x| {
+                let knn = knn_exact(&x, a.n_neighbors, a.threads);
+                let multi = knn_exact(&x, a.n_multineighbors, a.threads);
+                let sigma = bandwidth(&x, a.n_bandwidth_neighbors, 0);
+                Modality { x, knn, multi, sigma }
+            })
+            .collect()
+    });
+    eprintln!("scWNN: per-modality kNN + bandwidth {:.1}s", t0.elapsed().as_secs_f64());
 
-    ad1.obsp().add("connectivities", ArrayData::from(dyn_csr.clone()))?;
-    ad1.obsp().add("distances", ArrayData::from(dyn_csr))?;
+    // Cross-modality affinity ratios -> softmax weights.
+    let weights: Vec<[f64; 2]> = pool.install(|| {
+        (0..n)
+            .into_par_iter()
+            .map(|i| {
+                let mut ratio = [0f64; 2];
+                for m in 0..2 {
+                    let own = theta(&mods[m].x, &mods[m].knn, &mods[m].sigma, i);
+                    let other = theta(&mods[m].x, &mods[1 - m].knn, &mods[m].sigma, i);
+                    ratio[m] = own / (other + EPS);
+                }
+                let mx = ratio[0].max(ratio[1]);
+                let e = [(ratio[0] - mx).exp(), (ratio[1] - mx).exp()];
+                [e[0] / (e[0] + e[1]), e[1] / (e[0] + e[1])]
+            })
+            .collect()
+    });
 
-    eprintln!("scWNN: combined multiome WNN graph computed for {} cells (k={})", n, a.n_neighbors);
+    // Weighted kernel on the union of both candidate sets; keep the k+1 smallest.
+    let k = a.n_neighbors + 1;
+    let rows: Vec<(Vec<u32>, Vec<f32>)> = pool.install(|| {
+        (0..n)
+            .into_par_iter()
+            .map(|i| {
+                let mut cand: Vec<u32> = Vec::with_capacity(2 * a.n_multineighbors);
+                for m in &mods {
+                    cand.extend_from_slice(&m.multi.idx[i * m.multi.k..(i + 1) * m.multi.k]);
+                }
+                cand.sort_unstable();
+                cand.dedup();
+                let mut sc: Vec<(f64, u32)> = cand
+                    .iter()
+                    .map(|&j| {
+                        let mut s = 0f64;
+                        for (m, w) in mods.iter().zip(weights[i]) {
+                            s += (-euclid(&m.x, i, j as usize) / m.sigma[i]).exp() * w;
+                        }
+                        ((0.5 * (1.0 - s)).max(0.0).sqrt(), j)
+                    })
+                    .collect();
+                sc.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+                sc.truncate(k);
+                (sc.iter().map(|x| x.1).collect(), sc.iter().map(|x| x.0 as f32).collect())
+            })
+            .collect()
+    });
+    let idx: Vec<u32> = rows.iter().flat_map(|r| r.0.iter().copied()).collect();
+    let dist: Vec<f32> = rows.iter().flat_map(|r| r.1.iter().copied()).collect();
+    let conn = umap_fuzzy(n, k, &idx, &dist);
+
+    // wnn_distances: the k stored entries per row, columns sorted.
+    let mut offsets = vec![0usize; n + 1];
+    let (mut cols, mut vals) = (Vec::with_capacity(n * k), Vec::with_capacity(n * k));
+    for (i, (ri, rd)) in rows.iter().enumerate() {
+        let mut p: Vec<(u32, f32)> = ri.iter().copied().zip(rd.iter().copied()).collect();
+        p.sort_unstable_by_key(|x| x.0);
+        for (j, d) in p {
+            cols.push(j as usize);
+            vals.push(d);
+        }
+        offsets[i + 1] = cols.len();
+    }
+    let dist_csr = CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+
+    let _ = std::fs::remove_dir_all(&a.output);
+    let out: AnnData<Zarr> = AnnData::new(&a.output).context("create output zarr")?;
+    out.set_obs_names(DataFrameIndex::from(names))?;
+    out.set_obs(DataFrame::new(
+        n,
+        vec![
+            Series::new(format!("{}_weight", a.name1).into(), weights.iter().map(|w| w[0]).collect::<Vec<f64>>()).into(),
+            Series::new(format!("{}_weight", a.name2).into(), weights.iter().map(|w| w[1]).collect::<Vec<f64>>()).into(),
+        ],
+    )?)?;
+    for (key, m) in [(&a.rep1, &mods[0].x), (&a.rep2, &mods[1].x)] {
+        let arr = ndarray::Array2::from_shape_fn((m.nrows(), m.ncols()), |(i, j)| m[(i, j)] as f64);
+        out.obsm().add(key, ArrayData::from(arr))?;
+    }
+    out.obsp().add("wnn_connectivities", ArrayData::from(DynCsrMatrix::F32(conn)))?;
+    out.obsp().add("wnn_distances", ArrayData::from(DynCsrMatrix::F32(dist_csr)))?;
+
+    eprintln!("scWNN: {} cells, k={}, total {:.1}s", n, a.n_neighbors, t0.elapsed().as_secs_f64());
     Ok(())
 }
