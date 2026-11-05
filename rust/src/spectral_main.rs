@@ -1,0 +1,114 @@
+//! scSpectral-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
+
+use anndata::data::DynCsrMatrix;
+use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
+use anndata_zarr::Zarr;
+use anyhow::{bail, Context, Result};
+use clap::Parser;
+use nalgebra_sparse::csr::CsrMatrix;
+use polars::prelude::DataFrame;
+use scdeeptools_graph::spectral::{select_features, spectral_cosine};
+use std::io::Write;
+use std::path::PathBuf;
+
+#[derive(Parser, Debug)]
+#[command(name = "scSpectral", about = "Cosine spectral embedding on an ATAC tile Zarr")]
+struct Args {
+    #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
+    input: PathBuf,
+    #[arg(long, default_value_t = 1000.0)]
+    min_fragments: f64,
+    #[arg(long, default_value_t = 5.0)]
+    min_tsse: f64,
+    #[arg(long, default_value_t = 100_000)]
+    n_features: usize,
+    #[arg(long, default_value_t = 0.005)]
+    filter_quantile: f64,
+    #[arg(long, default_value_t = 30)]
+    n_comps: usize,
+    #[arg(long, default_value_t = 0)]
+    seed: u64,
+    #[arg(short = 'p', long, default_value_t = 1)]
+    threads: usize,
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("scSpectral: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+fn numeric_column(df: &DataFrame, name: &str) -> Result<Vec<f64>> {
+    let s = df.column(name).with_context(|| format!("missing obs column '{name}' (did scQC run?)"))?;
+    let cast = s.cast(&polars::prelude::DataType::Float64)?;
+    let ca = cast.f64()?;
+    Ok(ca.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect())
+}
+
+fn run() -> Result<()> {
+    let a = Args::parse();
+    let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
+    let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
+    let n = ad.n_obs();
+
+    let obs_df = {
+        let mut guard = ad.get_obs().lock();
+        let elem = guard.as_mut().context("obs missing")?;
+        elem.data().context("read obs")?.clone()
+    };
+    let n_frag = numeric_column(&obs_df, "n_fragments")?;
+    let tsse = numeric_column(&obs_df, "TSS_enrichment")?;
+    let pass: Vec<bool> = (0..n).map(|i| n_frag[i] >= a.min_fragments && tsse[i] >= a.min_tsse).collect();
+    let passing_rows: Vec<usize> = (0..n).filter(|&i| pass[i]).collect();
+    if passing_rows.is_empty() {
+        bail!("no cells pass QC (min_fragments={}, min_tsse={})", a.min_fragments, a.min_tsse);
+    }
+
+    let x_data = {
+        let mut guard = ad.get_x().lock();
+        let elem = guard.as_mut().context("X missing")?;
+        elem.data().context("read X")?
+    };
+    let dyn_x: DynCsrMatrix = x_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    
+    let (nrows, ncols, row_offsets, col_indices, values) = match dyn_x {
+        DynCsrMatrix::F32(m) => (m.nrows(), m.ncols(), m.row_offsets().to_vec(), m.col_indices().to_vec(), m.values().to_vec()),
+        DynCsrMatrix::F64(m) => (m.nrows(), m.ncols(), m.row_offsets().to_vec(), m.col_indices().to_vec(), m.values().iter().map(|&v| v as f32).collect()),
+        DynCsrMatrix::U32(m) => (m.nrows(), m.ncols(), m.row_offsets().to_vec(), m.col_indices().to_vec(), m.values().iter().map(|&v| v as f32).collect()),
+        _ => bail!("unsupported X matrix type in Zarr"),
+    };
+
+    let counts = CsrMatrix::try_from_csr_data(
+        nrows,
+        ncols,
+        row_offsets,
+        col_indices,
+        values.iter().map(|&v| v.round().max(0.0) as u32).collect(),
+    )
+    .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+
+    let features = select_features(&counts, &pass, a.n_features, a.filter_quantile);
+    let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed);
+
+    let k = res.eigenvalues.len();
+    let mut full = ndarray::Array2::<f64>::from_elem((n, k), f64::NAN);
+    for (out_i, &orig_i) in passing_rows.iter().enumerate() {
+        for c in 0..k {
+            full[[orig_i, c]] = res.embedding[(out_i, c)];
+        }
+    }
+    ad.obsm().add("X_spectral", ArrayData::from(full))?;
+    ad.uns()
+        .add("spectral_eigenvalue", ArrayData::from(ndarray::Array1::from(res.eigenvalues.clone())))?;
+
+    let tsv = a.input.with_extension("spectral.tsv");
+    let mut f = std::io::BufWriter::new(std::fs::File::create(&tsv)?);
+    writeln!(f, "component\teigenvalue\tgap")?;
+    for c in 0..k {
+        let next = res.eigenvalues.get(c + 1).copied().unwrap_or(0.0);
+        writeln!(f, "{}\t{:.6}\t{:.6}", c + 1, res.eigenvalues[c], res.eigenvalues[c] - next)?;
+    }
+    eprintln!("scSpectral: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
+    Ok(())
+}

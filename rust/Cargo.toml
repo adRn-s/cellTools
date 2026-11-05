@@ -39,3 +39,24 @@ csv = "1.3"
 bigtools = { version = "0.5.8", default-features = false, features = ["read", "write"] }
 nix = { version = "0.28", features = ["resource"] }
 rust-htslib = { version = "1.0.1", default-features = false }
+leiden-rs = "0.8.1"
+hnsw_rs = "0.3.5"
+anndists = "0.1"
+ndarray = "0.17"
+faer = "0.24"
+hdf5 = "0.8.1"
+hdf5-sys = { version = "0.8.1", features = ["static", "zlib"] }
+rand = "0.9"
+rand_chacha = "0.9"
+
+[lib]
+name = "scdeeptools_graph"
+path = "src/lib.rs"
+
+[[bin]]
+name = "scRNA-rs"
+path = "src/rna.rs"
+
+[[bin]]
+name = "scSpectral-rs"
+path = "src/spectral_main.rs"

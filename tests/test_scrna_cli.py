@@ -1,0 +1,71 @@
+"""Fast synthetic test for the scRNA CLI: mito QC flags and PCA shape.
+
+Writes a 50-cell x 300-gene 10x-style h5 in the test. 5 genes are MT-; 3 cells
+have >20% mito counts and must fail QC. All cells express >= 200 genes so only
+the mito filter removes cells.
+"""
+import subprocess
+
+import h5py
+import numpy as np
+import pytest
+
+anndata = pytest.importorskip("anndata")
+from scdeeptools.scrna import _find
+
+N_CELLS, N_GENES, N_MT = 50, 300, 5
+HIGH_MITO = {3, 17, 41}
+
+
+def _write_h5(path, rng):
+    counts = np.zeros((N_CELLS, N_GENES), dtype=np.int64)
+    for c in range(N_CELLS):
+        expressed = rng.choice(np.arange(N_MT, N_GENES), size=220, replace=False)
+        counts[c, expressed] = rng.integers(1, 20, size=expressed.size)
+        mt_target = 0.3 if c in HIGH_MITO else 0.02
+        mt_total = int(counts[c, N_MT:].sum() * mt_target / (1 - mt_target))
+        counts[c, :N_MT] = 0
+        counts[c, rng.integers(0, N_MT)] += mt_total
+    genes = [f"MT-G{i}" if i < N_MT else f"G{i}" for i in range(N_GENES)]
+    data_csc = counts.T  # genes x cells, 10x layout
+    rows, cols = np.nonzero(data_csc)
+    order = np.lexsort((rows, cols))
+    rows, cols = rows[order], cols[order]
+    vals = data_csc[rows, cols]
+    indptr = np.zeros(N_CELLS + 1, dtype=np.int64)
+    np.add.at(indptr, cols + 1, 1)
+    indptr = np.cumsum(indptr)
+    with h5py.File(path, "w") as f:
+        g = f.create_group("matrix")
+        g.create_dataset("data", data=vals.astype(np.int32))
+        g.create_dataset("indices", data=rows.astype(np.int64))
+        g.create_dataset("indptr", data=indptr)
+        g.create_dataset("shape", data=np.array([N_GENES, N_CELLS], dtype=np.int32))
+        g.create_dataset("barcodes", data=np.array([f"CELL{c:03d}-1".encode() for c in range(N_CELLS)]))
+        feat = g.create_group("features")
+        feat.create_dataset("id", data=np.array([f"ENSG{i:05d}".encode() for i in range(N_GENES)]))
+        feat.create_dataset("name", data=np.array([s.encode() for s in genes]))
+        feat.create_dataset("feature_type", data=np.array([b"Gene Expression"] * N_GENES))
+
+
+def test_scrna_flags_mito_cells_and_writes_pca(tmp_path):
+    rng = np.random.default_rng(0)
+    h5 = tmp_path / "toy.h5"
+    _write_h5(h5, rng)
+    out = tmp_path / "rna.zarr"
+    r = subprocess.run(
+        [_find(), "-i", str(h5), "-o", str(out), "--n-pcs", "10", "--n-hvg", "100", "--min-genes", "200", "-p", "2"],
+        check=False, capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+
+    qc = {
+        line.split("\t")[0]: line.rstrip("\n").split("\t")
+        for line in (tmp_path / "rna.qc.tsv").read_text().splitlines()[1:]
+    }
+    assert len(qc) == N_CELLS
+    failed = {bc for bc, row in qc.items() if row[4] == "false"}
+    assert failed == {f"CELL{c:03d}-1" for c in HIGH_MITO}
+
+    ad = anndata.read_zarr(out)
+    assert ad.obsm["X_pca"].shape == (N_CELLS - len(HIGH_MITO), 10)

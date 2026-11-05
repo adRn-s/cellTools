@@ -1,0 +1,355 @@
+//! kNN search (exact and HNSW), recall, and graph construction shared by the
+//! scNeighbors / scWNN / scCluster subcommands.
+
+use anndists::dist::DistL2;
+use faer::Mat;
+use hnsw_rs::hnsw::Hnsw;
+use nalgebra_sparse::csr::CsrMatrix;
+use rayon::prelude::*;
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
+
+/// Row-major n×k neighbour lists. Self excluded; sorted ascending by distance.
+pub struct Knn {
+    pub idx: Vec<u32>,
+    pub dist: Vec<f32>,
+    pub k: usize,
+}
+
+impl Knn {
+    pub fn n(&self) -> usize {
+        if self.k == 0 {
+            0
+        } else {
+            self.idx.len() / self.k
+        }
+    }
+}
+
+/// Heap entry ordered by distance; heap top is the current worst neighbour.
+#[derive(PartialEq)]
+struct Cand(f32, u32);
+
+impl Eq for Cand {}
+
+impl PartialOrd for Cand {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Cand {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.total_cmp(&other.0).then(self.1.cmp(&other.1))
+    }
+}
+
+fn pool(threads: usize) -> rayon::ThreadPool {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(threads.max(1))
+        .build()
+        .expect("rayon pool")
+}
+
+/// Brute-force euclidean kNN via blocked Gram matrix: ‖a‖²+‖b‖²−2a·b.
+pub fn knn_exact(x: &Mat<f32>, k: usize, threads: usize) -> Knn {
+    let n = x.nrows();
+    let d = x.ncols();
+    let norms: Vec<f32> = (0..n)
+        .map(|i| (0..d).map(|c| x[(i, c)] * x[(i, c)]).sum())
+        .collect();
+    const BLOCK: usize = 1024;
+    let blocks: Vec<(Vec<u32>, Vec<f32>)> = pool(threads).install(|| {
+        (0..n.div_ceil(BLOCK))
+            .into_par_iter()
+            .map(|b| {
+                let lo = b * BLOCK;
+                let hi = (lo + BLOCK).min(n);
+                let mut idx = Vec::with_capacity((hi - lo) * k);
+                let mut dist = Vec::with_capacity((hi - lo) * k);
+                for i in lo..hi {
+                    let mut heap: BinaryHeap<Cand> = BinaryHeap::with_capacity(k + 1);
+                    for j in 0..n {
+                        if j == i {
+                            continue;
+                        }
+                        let mut dot = 0f32;
+                        for c in 0..d {
+                            dot += x[(i, c)] * x[(j, c)];
+                        }
+                        let sq = (norms[i] + norms[j] - 2.0 * dot).max(0.0);
+                        if heap.len() < k {
+                            heap.push(Cand(sq, j as u32));
+                        } else if heap.peek().is_some_and(|top| sq < top.0) {
+                            heap.pop();
+                            heap.push(Cand(sq, j as u32));
+                        }
+                    }
+                    for Cand(s, j) in heap.into_sorted_vec() {
+                        idx.push(j);
+                        dist.push(s.sqrt());
+                    }
+                }
+                (idx, dist)
+            })
+            .collect()
+    });
+    let mut idx = Vec::with_capacity(n * k);
+    let mut dist = Vec::with_capacity(n * k);
+    for (i, d) in blocks {
+        idx.extend(i);
+        dist.extend(d);
+    }
+    Knn { idx, dist, k }
+}
+
+/// HNSW approximate kNN (L2). Queries k+1 and drops self.
+///
+/// `hnsw_rs` takes no seed and `parallel_insert` is not deterministic across
+/// thread schedules, so the graph may differ between runs.
+pub fn knn_hnsw(
+    x: &Mat<f32>,
+    k: usize,
+    m: usize,
+    ef_construction: usize,
+    ef_search: usize,
+    threads: usize,
+) -> Knn {
+    let n = x.nrows();
+    let d = x.ncols();
+    let rows: Vec<Vec<f32>> = (0..n).map(|i| (0..d).map(|c| x[(i, c)]).collect()).collect();
+    let tp = pool(threads);
+    let hnsw: Hnsw<f32, DistL2> = Hnsw::new(m, n.max(1), 16, ef_construction, DistL2 {});
+    let data: Vec<(&Vec<f32>, usize)> = rows.iter().zip(0..n).collect();
+    tp.install(|| hnsw.parallel_insert(&data));
+    let per_row: Vec<Vec<(u32, f32)>> = tp.install(|| {
+        (0..n)
+            .into_par_iter()
+            .map(|i| {
+                hnsw.search(&rows[i], k + 1, ef_search.max(k + 1))
+                    .into_iter()
+                    .filter(|nb| nb.d_id != i)
+                    .take(k)
+                    .map(|nb| (nb.d_id as u32, nb.distance))
+                    .collect()
+            })
+            .collect()
+    });
+    let mut idx = Vec::with_capacity(n * k);
+    let mut dist = Vec::with_capacity(n * k);
+    for row in per_row {
+        for (j, s) in row {
+            idx.push(j);
+            dist.push(s);
+        }
+    }
+    Knn { idx, dist, k }
+}
+
+/// Mean recall@k of `approx` against `exact`, plus per-cell recall.
+pub fn knn_recall(approx: &Knn, exact: &Knn) -> (f64, Vec<f32>) {
+    let n = exact.n();
+    let k = exact.k;
+    let per: Vec<f32> = (0..n)
+        .map(|i| {
+            let truth: HashSet<u32> = exact.idx[i * k..(i + 1) * k].iter().copied().collect();
+            let hit = approx.idx[i * approx.k..i * approx.k + k]
+                .iter()
+                .filter(|j| truth.contains(j))
+                .count();
+            hit as f32 / k as f32
+        })
+        .collect();
+    let mean = per.iter().map(|&r| r as f64).sum::<f64>() / n.max(1) as f64;
+    (mean, per)
+}
+
+/// Port of umap `fuzzy_simplicial_set` as used by scanpy `_compute_connectivities_umap`.
+/// Self is the 0th neighbour, so k_eff = k+1.
+pub fn umap_connectivities(knn: &Knn) -> CsrMatrix<f32> {
+    const SMOOTH_K_TOLERANCE: f32 = 1e-5;
+    const MIN_K_DIST_SCALE: f32 = 1e-3;
+    let n = knn.n();
+    let k = knn.k;
+    let target = ((k + 1) as f32).log2();
+
+    // Directed membership P[i][j] for each kNN edge.
+    let mut directed: HashMap<(usize, usize), f32> = HashMap::with_capacity(n * k);
+    for i in 0..n {
+        let d = &knn.dist[i * k..(i + 1) * k];
+        let j = &knn.idx[i * k..(i + 1) * k];
+        let rho = d.iter().copied().filter(|&v| v > 0.0).fold(f32::INFINITY, f32::min);
+        let rho = if rho.is_finite() { rho } else { 0.0 };
+
+        // Σ_{j≥1} membership(d_ij; sigma) — self (the 0th neighbour) is skipped.
+        let psum = |sigma: f32| -> f32 {
+            d.iter()
+                .map(|&dv| {
+                    let diff = dv - rho;
+                    if diff <= 0.0 {
+                        1.0
+                    } else {
+                        (-diff / sigma).exp()
+                    }
+                })
+                .sum()
+        };
+
+        let (mut lo, mut hi, mut sigma) = (0f32, f32::INFINITY, 1f32);
+        for _ in 0..64 {
+            let s = psum(sigma);
+            if (s - target).abs() < SMOOTH_K_TOLERANCE {
+                break;
+            }
+            if s > target {
+                hi = sigma;
+                sigma = (lo + hi) / 2.0;
+            } else {
+                lo = sigma;
+                sigma = if hi.is_infinite() { sigma * 2.0 } else { (lo + hi) / 2.0 };
+            }
+        }
+        let mean_d = d.iter().sum::<f32>() / d.len().max(1) as f32;
+        let sigma = sigma.max(MIN_K_DIST_SCALE * mean_d).max(f32::MIN_POSITIVE);
+
+        for (&c, &dv) in j.iter().zip(d.iter()) {
+            let diff = dv - rho;
+            let p = if diff <= 0.0 { 1.0 } else { (-diff / sigma).exp() };
+            directed.insert((i, c as usize), p);
+        }
+    }
+
+    // Symmetrize P + Pᵀ − P∘Pᵀ over the union of directed edges.
+    let mut keys: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for &(i, j) in directed.keys() {
+        keys.insert((i, j));
+        keys.insert((j, i));
+    }
+    let mut trip: Vec<(usize, usize, f32)> = Vec::with_capacity(keys.len());
+    for (i, j) in keys {
+        let pij = directed.get(&(i, j)).copied().unwrap_or(0.0);
+        let pji = directed.get(&(j, i)).copied().unwrap_or(0.0);
+        let v = pij + pji - pij * pji;
+        if v > 0.0 {
+            trip.push((i, j, v));
+        }
+    }
+    csr_from_triplets(n, &trip)
+}
+
+/// Symmetric binary adjacency (matches snapatac2 leiden `weighted=False`).
+pub fn knn_graph_unweighted(knn: &Knn) -> CsrMatrix<f32> {
+    let n = knn.n();
+    let k = knn.k;
+    let mut set: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for i in 0..n {
+        for &j in &knn.idx[i * k..(i + 1) * k] {
+            let j = j as usize;
+            if i != j {
+                set.insert((i, j));
+                set.insert((j, i));
+            }
+        }
+    }
+    let trip: Vec<(usize, usize, f32)> = set.into_iter().map(|(i, j)| (i, j, 1.0)).collect();
+    csr_from_triplets(n, &trip)
+}
+
+/// Build CSR from (row, col, value) triplets sorted by (row, col).
+fn csr_from_triplets(n: usize, trip: &[(usize, usize, f32)]) -> CsrMatrix<f32> {
+    let mut offsets = vec![0usize; n + 1];
+    for &(i, _, _) in trip {
+        offsets[i + 1] += 1;
+    }
+    for i in 0..n {
+        offsets[i + 1] += offsets[i];
+    }
+    let cols: Vec<usize> = trip.iter().map(|t| t.1).collect();
+    let vals: Vec<f32> = trip.iter().map(|t| t.2).collect();
+    CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).expect("valid CSR")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pts(rows: &[[f32; 2]]) -> Mat<f32> {
+        Mat::from_fn(rows.len(), 2, |i, j| rows[i][j])
+    }
+
+    #[test]
+    fn exact_knn_six_points() {
+        // Row 0 (0,0): [1,3]; row 1 (1,0): [0,2]; row 2 (3,0): [1,0]; row 5 (10,11): [4,2].
+        let x = pts(&[[0.0, 0.0], [1.0, 0.0], [3.0, 0.0], [0.0, 2.0], [10.0, 10.0], [10.0, 11.0]]);
+        let knn = knn_exact(&x, 2, 1);
+        assert_eq!(&knn.idx[0..2], &[1, 3]);
+        assert_eq!(&knn.idx[2..4], &[0, 2]);
+        assert_eq!(&knn.idx[4..6], &[1, 0]);
+        assert_eq!(&knn.idx[10..12], &[4, 2]);
+        assert!((knn.dist[0] - 1.0).abs() < 1e-5);
+        assert!((knn.dist[1] - 2.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn hnsw_recall_and_plain_l2_distances() {
+        use rand::{Rng, SeedableRng};
+        use rand_chacha::ChaCha8Rng;
+        let mut rng = ChaCha8Rng::seed_from_u64(0);
+        let (n, d) = (2000, 30);
+        let x = Mat::from_fn(n, d, |_, _| rng.random::<f32>());
+        let exact = knn_exact(&x, 15, 4);
+        let approx = knn_hnsw(&x, 15, 16, 200, 64, 4);
+        let (recall, per) = knn_recall(&approx, &exact);
+        assert!(recall >= 0.99, "recall {recall}");
+        assert_eq!(per.len(), n);
+        let i = 7;
+        let j = approx.idx[i * 15] as usize;
+        let l2: f32 = (0..d).map(|c| (x[(i, c)] - x[(j, c)]).powi(2)).sum::<f32>().sqrt();
+        assert!((approx.dist[i * 15] - l2).abs() < 1e-3, "hnsw {} vs l2 {}", approx.dist[i * 15], l2);
+    }
+
+    #[test]
+    fn umap_connectivities_symmetric_and_bounded() {
+        let x = pts(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [5.0, 5.0], [5.0, 6.0], [6.0, 5.0]]);
+        let knn = knn_exact(&x, 3, 1);
+        let g = umap_connectivities(&knn);
+        let dense = |r: usize, c: usize| -> f32 {
+            let row = g.row(r);
+            row.col_indices()
+                .iter()
+                .zip(row.values())
+                .find(|(cc, _)| **cc == c)
+                .map(|(_, v)| *v)
+                .unwrap_or(0.0)
+        };
+        for r in 0..7 {
+            for c in 0..7 {
+                assert!((dense(r, c) - dense(c, r)).abs() < 1e-6, "asym {r},{c}");
+                let v = dense(r, c);
+                assert!((0.0..=1.0 + 1e-6).contains(&v), "out of range {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn umap_equidistant_neighbours_get_equal_weights() {
+        let knn = Knn {
+            idx: vec![1, 2, 3, 0, 2, 3, 0, 1, 3, 0, 1, 2],
+            dist: vec![1.0; 12],
+            k: 3,
+        };
+        let g = umap_connectivities(&knn);
+        let row = g.row(0);
+        let vals: Vec<f32> = row.values().to_vec();
+        assert_eq!(vals.len(), 3);
+        assert!((vals[0] - vals[1]).abs() < 1e-6 && (vals[1] - vals[2]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn unweighted_graph_is_symmetric_binary() {
+        let knn = Knn { idx: vec![1, 2, 0, 2, 0, 1], dist: vec![1.0; 6], k: 2 };
+        let g = knn_graph_unweighted(&knn);
+        assert_eq!(g.nnz(), 6);
+        assert!(g.values().iter().all(|&v| v == 1.0));
+    }
+}
