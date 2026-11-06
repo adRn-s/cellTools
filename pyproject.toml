@@ -28,6 +28,7 @@ scNeighbors = "cellTools.scneighbors:main"
 scWNN = "cellTools.scwnn:main"
 scCluster = "cellTools.sccluster:main"
 scEval = "cellTools.sceval:main"
+
 [tool.setuptools_scm]
 
 [tool.ruff]

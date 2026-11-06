@@ -108,3 +108,35 @@ def test_wnn_downweights_noise_modality(tmp_path):
     assert np.allclose(w.obs["rna_weight"] + w.obs["atac_weight"], 1.0)
     subprocess.run([_bin("scCluster"), "-i", str(out), "--graph", "wnn_connectivities", "--key-added", "wnn", "--resolution", "0.02", "--seed", "0"], check=True)
     assert adjusted_rand_score(truth, _read(out).obs["wnn"]) > 0.95
+def test_cluster_hierarchical_and_sweep(blobs):
+    p, _, _ = blobs
+    subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "15"], check=True)
+    res_sweep = subprocess.run(
+        [_bin("scCluster"), "-i", str(p), "--mode", "sweep", "--resolution-min", "0.1", "--resolution-max", "0.5", "--resolution-step", "0.2"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    assert "resolution" in res_sweep
+    assert "modularity" in res_sweep
+    lines = res_sweep.strip().splitlines()
+    assert len(lines) >= 3
+
+    subprocess.run([_bin("scCluster"), "-i", str(p), "--mode", "hierarchical", "--key-added", "hier", "--min-cluster-size", "10"], check=True)
+    a = _read(p)
+    assert "hier" in a.obs
+    assert "hierarchy" in a.uns
+
+def test_eval_extended_metrics(blobs):
+    p, _, truth = blobs
+    subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "15"], check=True)
+    subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "0.02", "--seed", "0"], check=True)
+    out = subprocess.run(
+        [_bin("scEval"), "-i", str(p), "--labels", "leiden", "--metrics", "silhouette,ari,nmi,modularity,db,ch", "--reference", "truth"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    m = {r.split("\t")[0]: r.split("\t")[1] for r in out.strip().splitlines()[1:] if "\t" in r}
+    assert "silhouette" in m
+    assert "ari" in m
+    assert "nmi" in m
+    assert "modularity" in m
+    assert "db" in m
+    assert "ch" in m

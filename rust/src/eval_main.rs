@@ -1,30 +1,34 @@
-//! scEval-rs: clustering quality. Mean silhouette of a cluster column in an embedding
-//! (euclidean, like sklearn) and, optionally, ARI/NMI against a reference label column.
+//! scEval-rs: clustering quality metrics (silhouette, ARI, NMI, modularity, Davies-Bouldin, Calinski-Harabasz).
 //! Writes a `metric<TAB>value<TAB>note` TSV to stdout or `--output`.
 
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use clap::Parser;
 use polars::prelude::DataFrame;
-use celltools_graph::metrics::{ari, nmi, silhouette};
-use std::collections::HashMap;
+use celltools_graph::metrics::{ari, nmi, silhouette, modularity, davies_bouldin, calinski_harabasz};
+use celltools_graph::cluster::dyn_csr_to_csr;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scEval", about = "Compute evaluation metrics (silhouette, ARI/NMI vs reference labels)")]
+#[command(name = "scEval", about = "Compute evaluation metrics (silhouette, ARI/NMI, modularity, DB, CH)")]
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store")]
     input: PathBuf,
     #[arg(long, default_value = "leiden", help = "obs column with cluster labels")]
     labels: String,
-    #[arg(long, default_value = "X_pca", help = "obsm embedding for the silhouette")]
+    #[arg(long, default_value = "X_pca", help = "obsm embedding for silhouette, db, ch")]
     use_rep: String,
     #[arg(long, help = "Use only the first N dims of the embedding")]
     n_dims: Option<usize>,
     #[arg(long, help = "obs column with reference labels (adds ARI and NMI)")]
     reference: Option<String>,
+    #[arg(long, default_value = "silhouette,ari,nmi", help = "Comma-separated metrics to compute")]
+    metrics: String,
+    #[arg(long, default_value = "neighbors_connectivities", help = "obsp graph key for modularity")]
+    graph: String,
     #[arg(short, long, help = "Output TSV (default: stdout)")]
     output: Option<PathBuf>,
 }
@@ -36,7 +40,6 @@ fn main() {
     }
 }
 
-/// Column as strings; `None` for missing/null values.
 fn column_labels(df: &DataFrame, name: &str) -> Result<Vec<Option<String>>> {
     let s = df.column(name).with_context(|| format!("obs column '{name}' not found"))?;
     Ok((0..s.len())
@@ -47,7 +50,6 @@ fn column_labels(df: &DataFrame, name: &str) -> Result<Vec<Option<String>>> {
         .collect())
 }
 
-/// Dense integer codes in order of first appearance.
 fn encode<'a>(it: impl Iterator<Item = &'a String>) -> Vec<usize> {
     let mut map: HashMap<&String, usize> = HashMap::new();
     it.map(|s| {
@@ -69,45 +71,86 @@ fn run() -> Result<()> {
     let lab = column_labels(&obs, &a.labels)?;
     let reference = a.reference.as_deref().map(|r| column_labels(&obs, r)).transpose()?;
 
-    let emb: ndarray::ArrayD<f64> = {
-        let elem = ad.obsm().get(&a.use_rep).with_context(|| format!("obsm key '{}' not found", a.use_rep))?;
-        let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
-        data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?
-    };
-    let d = a.n_dims.unwrap_or(emb.shape()[1]).min(emb.shape()[1]);
-
-    // Cells with a label and a finite embedding row.
-    let keep: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && (0..d).all(|c| emb[[i, c]].is_finite())).collect();
-    if keep.len() < 2 {
-        bail!("fewer than 2 cells have both a '{}' label and a finite '{}' embedding", a.labels, a.use_rep);
-    }
-    let codes = encode(keep.iter().map(|&i| lab[i].as_ref().unwrap()));
-    let n_clusters = codes.iter().max().map_or(0, |m| m + 1);
-    if n_clusters < 2 {
-        bail!("silhouette needs at least 2 clusters, found {n_clusters}");
-    }
-    let x: Vec<f32> = keep.iter().flat_map(|&i| (0..d).map(move |c| (i, c))).map(|(i, c)| emb[[i, c]] as f32).collect();
-    let labels: Vec<u32> = codes.iter().map(|&c| c as u32).collect();
-    let (sil, _) = silhouette(&x, keep.len(), d, &labels);
+    let req_metrics: HashSet<String> = a.metrics.split(',').map(|s| s.trim().to_lowercase()).collect();
 
     let mut out: Box<dyn Write> = match &a.output {
         Some(p) => Box::new(std::fs::File::create(p).with_context(|| format!("create {}", p.display()))?),
         None => Box::new(std::io::stdout()),
     };
     writeln!(out, "metric\tvalue\tnote")?;
-    writeln!(out, "n_cells\t{}\t{} of {} cells with label and finite embedding", keep.len(), a.labels, n)?;
-    writeln!(out, "n_clusters\t{n_clusters}\t{}", a.labels)?;
-    writeln!(out, "silhouette\t{sil:.4}\t{} first {d} dims", a.use_rep)?;
 
-    if let (Some(refl), Some(rname)) = (reference, a.reference.as_deref()) {
-        let both: Vec<usize> = keep.iter().copied().filter(|&i| refl[i].is_some()).collect();
-        if both.len() < 2 {
-            bail!("fewer than 2 cells carry a '{rname}' label");
+    let mut label_map: HashMap<String, u32> = HashMap::new();
+    let full_labels: Vec<u32> = lab.iter().map(|opt| {
+        match opt {
+            Some(s) => {
+                let next = label_map.len() as u32;
+                *label_map.entry(s.clone()).or_insert(next)
+            }
+            None => u32::MAX,
         }
-        let pred = encode(both.iter().map(|&i| lab[i].as_ref().unwrap()));
-        let truth = encode(both.iter().map(|&i| refl[i].as_ref().unwrap()));
-        writeln!(out, "ari\t{:.4}\tvs {rname}, {} cells", ari(&truth, &pred), both.len())?;
-        writeln!(out, "nmi\t{:.4}\tvs {rname}, {} cells", nmi(&truth, &pred), both.len())?;
+    }).collect();
+
+    let n_clusters = label_map.len();
+    if n_clusters < 2 && (req_metrics.contains("silhouette") || req_metrics.contains("ari") || req_metrics.contains("nmi") || req_metrics.contains("db") || req_metrics.contains("ch")) {
+        anyhow::bail!("need at least 2 clusters for {} (got {})", a.metrics, n_clusters);
     }
+    writeln!(out, "n_cells\t{}\t{} cells total", n, a.labels)?;
+    writeln!(out, "n_clusters\t{n_clusters}\t{}", a.labels)?;
+    let need_emb = req_metrics.contains("silhouette") || req_metrics.contains("db") || req_metrics.contains("ch");
+    if need_emb {
+        let emb: ndarray::ArrayD<f64> = {
+            let elem = ad.obsm().get(&a.use_rep).with_context(|| format!("obsm key '{}' not found", a.use_rep))?;
+            let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
+            data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?
+        };
+        let d = a.n_dims.unwrap_or(emb.shape()[1]).min(emb.shape()[1]);
+
+        let keep: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && (0..d).all(|c| emb[[i, c]].is_finite())).collect();
+        if keep.len() >= 2 {
+            let codes = encode(keep.iter().map(|&i| lab[i].as_ref().unwrap()));
+            let x: Vec<f32> = keep.iter().flat_map(|&i| (0..d).map(move |c| (i, c))).map(|(i, c)| emb[[i, c]] as f32).collect();
+            let sub_labels: Vec<u32> = codes.iter().map(|&c| c as u32).collect();
+
+            if req_metrics.contains("silhouette") {
+                let (sil, _) = silhouette(&x, keep.len(), d, &sub_labels);
+                writeln!(out, "silhouette\t{sil:.4}\t{} first {d} dims", a.use_rep)?;
+            }
+            if req_metrics.contains("db") {
+                let db_val = davies_bouldin(&x, keep.len(), d, &sub_labels);
+                writeln!(out, "db\t{db_val:.4}\tDavies-Bouldin index on {}", a.use_rep)?;
+            }
+            if req_metrics.contains("ch") {
+                let ch_val = calinski_harabasz(&x, keep.len(), d, &sub_labels);
+                writeln!(out, "ch\t{ch_val:.4}\tCalinski-Harabasz index on {}", a.use_rep)?;
+            }
+        }
+    }
+
+    if req_metrics.contains("modularity") {
+        if let Some(conn_elem) = ad.obsp().get(&a.graph) {
+            let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
+            let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            let csr = dyn_csr_to_csr(dyn_csr)?;
+            let mod_val = modularity(&csr, &full_labels);
+            writeln!(out, "modularity\t{mod_val:.4}\tgraph {}", a.graph)?;
+        }
+    }
+
+    if req_metrics.contains("ari") || req_metrics.contains("nmi") {
+        if let (Some(refl), Some(rname)) = (reference, a.reference.as_deref()) {
+            let both: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && refl[i].is_some()).collect();
+            if both.len() >= 2 {
+                let pred = encode(both.iter().map(|&i| lab[i].as_ref().unwrap()));
+                let truth = encode(both.iter().map(|&i| refl[i].as_ref().unwrap()));
+                if req_metrics.contains("ari") {
+                    writeln!(out, "ari\t{:.4}\tvs {rname}, {} cells", ari(&truth, &pred), both.len())?;
+                }
+                if req_metrics.contains("nmi") {
+                    writeln!(out, "nmi\t{:.4}\tvs {rname}, {} cells", nmi(&truth, &pred), both.len())?;
+                }
+            }
+        }
+    }
+
     Ok(())
 }

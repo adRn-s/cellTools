@@ -599,6 +599,8 @@ dependencies = [
  "rand_chacha",
  "rayon",
  "rust-htslib",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -996,7 +998,7 @@ checksum = "7eed2c4702fa172d1ce21078faa7c5203e69f5394d48cc436d25928394a867a2"
 [[package]]
 name = "deeptools-core"
 version = "4.0.0"
-source = "git+https://github.com/deeptools/deepTools?rev=cfaee38dd663cc28cf674d3495b72c584e2eea34#cfaee38dd663cc28cf674d3495b72c584e2eea34"
+source = "git+https://github.com/deeptools/deeptools?rev=cfaee38dd663cc28cf674d3495b72c584e2eea34#cfaee38dd663cc28cf674d3495b72c584e2eea34"
 dependencies = [
  "bigtools",
  "flate2",
@@ -4712,10 +4714,11 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.152"
+version = "1.0.154"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1741ab7a6cc54a03a89b5d563ed60075c277d9e3cfa73ad0c1f23f23974703c6"
+checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
 dependencies = [
+ "foldhash 0.2.0",
  "indexmap",
  "itoa",
  "memchr",

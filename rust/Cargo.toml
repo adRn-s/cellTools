@@ -24,35 +24,6 @@ path = "src/frag_coverage.rs"
 name = "scAlignmentSieve-rs"
 path = "src/alignment_sieve_main.rs"
 
-[dependencies]
-anndata = "0.7.0"
-anndata-zarr = "0.2.0"
-polars = { version = "0.53", default-features = false }
-nalgebra-sparse = "0.11"
-hp = { package = "deeptools-core", git = "https://github.com/deeptools/deepTools", rev = "cfaee38dd663cc28cf674d3495b72c584e2eea34", default-features = false }
-rayon = "1"
-clap = { version = "4", features = ["derive"] }
-anyhow = "1"
-num_cpus = "1.16"
-flate2 = "1"
-csv = "1.3"
-bigtools = { version = "0.5.8", default-features = false, features = ["read", "write"] }
-nix = { version = "0.28", features = ["resource"] }
-rust-htslib = { version = "1.0.1", default-features = false }
-leiden-rs = "0.8.1"
-hnsw_rs = "0.3.5"
-anndists = "0.1"
-ndarray = "0.17"
-faer = "0.24"
-hdf5 = "0.8.1"
-hdf5-sys = { version = "0.8.1", features = ["static", "zlib"] }
-rand = "0.9"
-rand_chacha = "0.9"
-
-[lib]
-name = "celltools_graph"
-path = "src/lib.rs"
-
 [[bin]]
 name = "scRNA-rs"
 path = "src/rna.rs"
@@ -76,3 +47,38 @@ path = "src/wnn_main.rs"
 [[bin]]
 name = "scCluster-rs"
 path = "src/cluster_main.rs"
+
+[dependencies]
+anndata = "0.7.0"
+anndata-zarr = "0.2.0"
+polars = { version = "0.53", default-features = false }
+nalgebra-sparse = "0.11"
+hp = { package = "deeptools-core", git = "https://github.com/deeptools/deeptools", rev = "cfaee38dd663cc28cf674d3495b72c584e2eea34", default-features = false }
+rayon = "1"
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+num_cpus = "1.16"
+flate2 = "1"
+csv = "1.3"
+bigtools = { version = "0.5.8", default-features = false, features = ["read", "write"] }
+nix = { version = "0.28", features = ["resource"] }
+rust-htslib = { version = "1.0.1", default-features = false }
+leiden-rs = "0.8.1"
+hnsw_rs = "0.3.5"
+anndists = "0.1"
+ndarray = "0.17"
+faer = "0.24"
+hdf5 = "0.8.1"
+hdf5-sys = { version = "0.8.1", features = ["static", "zlib"] }
+rand = "0.9"
+rand_chacha = "0.9"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.154"
+
+[lib]
+name = "celltools_graph"
+path = "src/lib.rs"
+
+[[bin]]
+name = "scGeneMatrix-rs"
+path = "src/gene_matrix.rs"
