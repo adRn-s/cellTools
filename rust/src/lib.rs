@@ -1,4 +1,4 @@
-//! Shared graph / clustering / IO modules used by the scdeeptools `*-rs` binaries.
+//! Shared graph / clustering / IO modules used by the cellTools `*-rs` binaries.
 
 pub mod cluster;
 pub mod graph;

@@ -35,7 +35,7 @@ GTF_URL = "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_32/
 
 
 # cf.10xgenomics.com answers HTTP 403 to the default Python-urllib User-Agent; shared by all tutorial downloads
-HEADERS = {"User-Agent": "scdeeptools-tutorial"}
+HEADERS = {"User-Agent": "cellTools-tutorial"}
 
 
 def fetch(url, tries=5):

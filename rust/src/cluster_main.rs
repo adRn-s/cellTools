@@ -5,7 +5,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::{IntoColumn, NamedFrom, Series};
-use scdeeptools_graph::cluster::leiden;
+use celltools_graph::cluster::leiden;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]

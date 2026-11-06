@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""End-to-end brain10k benchmark: RNA, ATAC and multiome WNN with the scdeeptools Rust CLIs.
+"""End-to-end brain10k benchmark: RNA, ATAC and multiome WNN with the cellTools Rust CLIs.
 
 Every step runs under /usr/bin/time (wall, user+sys CPU, max RSS). After each repeat the
 cluster metrics are computed against the Azimuth broad labels.
@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 
 import anndata as ad
+import h5py
 import numpy as np
 import pandas as pd
 import zarr
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "rust" / "target" / "release"
 DATA = ROOT / "data" / "brain10k"
 PFX = DATA / "10k_Human_Brain_MO_gemx_"
-REF = ROOT.parent / "sc10k" / "ref"
+REF = DATA / "reference"  # from docs/tutorials/make_brain10k_data.py
 AZIMUTH = DATA / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
 RNA_PCS = 30  # PCs used for the RNA kNN graph (sc10k setting); silhouette uses all 50
 
@@ -94,7 +95,10 @@ def main():
     a = ap.parse_args()
     t = a.threads
     azimuth = pd.read_csv(AZIMUTH, index_col="barcode")["broad_cell_type"]
-    barcodes = Path("/tmp/s3/gex_barcodes.txt")
+    a.work.mkdir(parents=True, exist_ok=True)
+    barcodes = a.work / "gex_barcodes.txt"
+    with h5py.File(f"{PFX}filtered_feature_bc_matrix.h5", "r") as f:
+        barcodes.write_text("".join(b.decode() + "\n" for b in f["matrix/barcodes"][:]))
     rows, mrows = [], []
 
     for rep in range(1, a.repeats + 1):
@@ -110,7 +114,7 @@ def main():
 
         # ATAC
         run(rows, "atac", "scCountMatrix", rep, t, [b("scCountMatrix"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
-            "--chrom-sizes", REF / "genome.chrom.sizes", "--bins", 5000, "--barcodes", barcodes, "-p", t])
+            "--chrom-sizes", REF / "GRCh38.chrom.sizes", "--bins", 5000, "--barcodes", barcodes, "-p", t])
         run(rows, "atac", "scQC", rep, t, [b("scQC"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
             "--peaks", f"{PFX}atac_peaks.bed", "--tss", REF / "gencode.v50.primary_assembly.annotation.gtf.gz", "-p", t])
         run(rows, "atac", "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])

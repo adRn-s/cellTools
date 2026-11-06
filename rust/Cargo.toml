@@ -1,5 +1,5 @@
 [package]
-name = "scdeeptools-rs"
+name = "cellTools-rs"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -50,7 +50,7 @@ rand = "0.9"
 rand_chacha = "0.9"
 
 [lib]
-name = "scdeeptools_graph"
+name = "celltools_graph"
 path = "src/lib.rs"
 
 [[bin]]

@@ -9,7 +9,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
-use scdeeptools_graph::graph::{knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
+use celltools_graph::graph::{knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
 use std::path::PathBuf;
 use std::time::Instant;
 

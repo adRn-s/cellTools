@@ -8,7 +8,7 @@ use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
-use scdeeptools_graph::h5::read_10x_h5;
+use celltools_graph::h5::read_10x_h5;
 use std::io::Write;
 use std::path::PathBuf;
 

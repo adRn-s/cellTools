@@ -1,4 +1,4 @@
-# scdeeptools
+# cellTools
 
 deepTools-style utilities for single-cell data. scATAC first, multiome later.
 Native format: AnnData (Zarr), MuData for multiome.
@@ -65,7 +65,7 @@ Behaviour to know:
   independent `zcat | awk` count; 1000 clusters at soft limit 256 works via the rlimit raise;
   the 7.5 GB BAM split took 23 min 37 s (see `docs/PLAN.md`, Phase 1).
 
-Code: `src/scdeeptools/scsplit.py`; module docstring lists the same rules.
+Code: `src/cellTools/scsplit.py`; module docstring lists the same rules.
 Tests: `tests/test_scsplit.py`.
 
 ## scCountMatrix
@@ -117,7 +117,7 @@ Behaviour to know:
 - Where `archr` deliberately differs from real ArchR: no cell filters (ArchR defaults to `minFrags` 1000, `minTSS` 4); peaks are not capped at 4 (`min(ours, 4)` equals `addPeakMatrix(ceiling = 4)`); `--tss` gives plain `[TSS - flank, TSS + flank]` windows, which ArchR does not have.
 - **Verified against ArchR 1.0.3 (R 4.3.3) on the chr21 test slice (2707 cells):** with `--standard archr`, the tile matrix (500 bp, raw and `--binarize`) equals ArchR's `TileMatrix` entry for entry; peak matrix raw equals ArchR with `ceiling = Inf` (and `min(ours, 4)` equals the `ceiling = 4` default); TSS windows (raw and `--binarize`) and BAM input (raw and `--binarize`, `nChunk = 1` — ArchR counts reads crossing chunk borders twice) all match entry for entry. Gene scores are not implemented (ArchR's `GeneScoreMatrix` uses a gene-body/TSS-exon model we do not build). Tests: `tests/test_sccountmatrix_archr*.py` (need an R env; set `ARCHR_RSCRIPT`, skipped otherwise).
 - **Verified against SnapATAC2 2.10.0 on the same slice (the scverse reference):** with `--standard snapatac2`, tiles (`add_tile_matrix`), `--peaks` (`make_peak_matrix`) and `--tss` windows (`make_peak_matrix` on the window strings; SnapATAC2 starts are 0-based) equal SnapATAC2 entry for entry. The `archr` peak rule equals SnapATAC2's `insertion` strategy when the size filter is off. BAM input equals fragments from `make_fragment_file` (see above). Output is AnnData/Zarr (CSR `uint32`, unique names); `tests/test_sccountmatrix_scverse.py` checks scanpy PCA, SnapATAC2 `select_features`/`spectral`, and MuData for both standards.
-- **Gene activity:** `scGeneMatrix -i frags.tsv.gz -o genes.zarr --chrom-sizes sizes --genes anno.gtf` calls SnapATAC2 `make_gene_matrix` (needs `pip install 'scdeeptools[snapatac2]'`). Not reimplemented: SnapATAC2's gene region is not a plain body-plus-upstream window (e.g. BACH1: 5560 vs 6974 counts), so a native copy would not match. Output equals a direct SnapATAC2 call (`tests/test_sccountmatrix_snapatac2.py`).
+- **Gene activity:** `scGeneMatrix -i frags.tsv.gz -o genes.zarr --chrom-sizes sizes --genes anno.gtf` calls SnapATAC2 `make_gene_matrix` (needs `pip install 'cellTools[snapatac2]'`). Not reimplemented: SnapATAC2's gene region is not a plain body-plus-upstream window (e.g. BACH1: 5560 vs 6974 counts), so a native copy would not match. Output equals a direct SnapATAC2 call (`tests/test_sccountmatrix_snapatac2.py`).
 - Peaks on contigs not in `--chrom-sizes` or in `--exclude-chr` (default `chrM,chrY`) are dropped; the count goes to stderr.
 - Duplicate `chrom:start-end` peak names are an error.
 - Genes on excluded or unknown contigs are dropped; the count goes to stderr.

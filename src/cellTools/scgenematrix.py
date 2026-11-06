@@ -22,7 +22,7 @@ def main():
     try:
         import snapatac2 as snap
     except ImportError:
-        ap.exit(1, "scGeneMatrix needs SnapATAC2: pip install 'scdeeptools[snapatac2]'\n")
+        ap.exit(1, "scGeneMatrix needs SnapATAC2: pip install 'cellTools[snapatac2]'\n")
     sizes = dict(
         ln.split()[:2] for ln in Path(a.chrom_sizes).read_text().splitlines() if ln.strip()
     )

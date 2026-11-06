@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 anndata = pytest.importorskip("anndata")
-from scdeeptools.scrna import _find
+from cellTools.scrna import _find
 
 N_CELLS, N_GENES, N_MT = 50, 300, 5
 HIGH_MITO = {3, 17, 41}

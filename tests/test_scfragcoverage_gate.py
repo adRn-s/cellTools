@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scdeeptools.scfragcoverage import _find
+from cellTools.scfragcoverage import _find
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "pbmc_granulocyte_sorted_3k"
 FRAGS = DATA / "chr21_cells.fragments.tsv.gz"

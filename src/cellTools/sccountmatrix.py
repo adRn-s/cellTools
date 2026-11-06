@@ -11,7 +11,7 @@ def _find():
     if p:
         return p
     
-    # 2. Check local dev paths (relative to .../src/scdeeptools/)
+    # 2. Check local dev paths (relative to .../src/cellTools/)
     root = Path(__file__).resolve().parents[2]
     for path in [
         root / "rust" / "target" / "release" / "scCountMatrix-rs",

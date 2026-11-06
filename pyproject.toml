@@ -3,7 +3,7 @@ requires = ["setuptools>=64", "setuptools_scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "scdeeptools"
+name = "cellTools"
 dynamic = ["version"]
 description = "deepTools-style utilities for single-cell (ATAC first, multiome later)"
 requires-python = ">=3.10"
@@ -15,19 +15,19 @@ snapatac2 = ["snapatac2"]
 docs = ["jupyterlab", "nbconvert", "ipykernel", "scanpy", "matplotlib", "pyBigWig", "igraph", "umap-learn", "scikit-learn", "snapatac2"]
 
 [project.scripts]
-scSplit = "scdeeptools.scsplit:main"
-scCountMatrix = "scdeeptools.sccountmatrix:main"
-scGeneMatrix = "scdeeptools.scgenematrix:main"
-scQC = "scdeeptools.scqc:main"
-scMuData = "scdeeptools.scmudata:main"
-scAlignmentSieve = "scdeeptools.scalignmentsieve:main"
-scFragCoverage = "scdeeptools.scfragcoverage:main"
-scRNA = "scdeeptools.scrna:main"
-scSpectral = "scdeeptools.scspectral:main"
-scNeighbors = "scdeeptools.scneighbors:main"
-scWNN = "scdeeptools.scwnn:main"
-scCluster = "scdeeptools.sccluster:main"
-scEval = "scdeeptools.sceval:main"
+scSplit = "cellTools.scsplit:main"
+scCountMatrix = "cellTools.sccountmatrix:main"
+scGeneMatrix = "cellTools.scgenematrix:main"
+scQC = "cellTools.scqc:main"
+scMuData = "cellTools.scmudata:main"
+scAlignmentSieve = "cellTools.scalignmentsieve:main"
+scFragCoverage = "cellTools.scfragcoverage:main"
+scRNA = "cellTools.scrna:main"
+scSpectral = "cellTools.scspectral:main"
+scNeighbors = "cellTools.scneighbors:main"
+scWNN = "cellTools.scwnn:main"
+scCluster = "cellTools.sccluster:main"
+scEval = "cellTools.sceval:main"
 [tool.setuptools_scm]
 
 [tool.ruff]

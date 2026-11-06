@@ -1,4 +1,4 @@
-"""Whole-genome brain10k benchmark: scdeeptools vs SnapATAC2. Writes results.csv and qc_compare.csv.
+"""Whole-genome brain10k benchmark: cellTools vs SnapATAC2. Writes results.csv and qc_compare.csv.
 
 Run from the repo root with .venv/bin on PATH:  python data/brain10k_work/bench.py [threads]
 """
@@ -33,9 +33,9 @@ def run(tool, step, cmd):
 
 tiles = W / "wg_tiles.zarr"
 subprocess.run(["rm", "-rf", str(tiles)], check=True)
-run("scdeeptools", "tile_matrix_5kb", ["scCountMatrix", "-i", str(FRAG), "-o", str(tiles), "--chrom-sizes", str(SIZES),
+run("cellTools", "tile_matrix_5kb", ["scCountMatrix", "-i", str(FRAG), "-o", str(tiles), "--chrom-sizes", str(SIZES),
                                       "--bins", "5000", "-p", T, "--barcodes", str(W / "cells.txt")])
-run("scdeeptools", "qc_frip_tss", ["scQC", "-i", str(tiles), "-f", str(FRAG), "-p", PEAKS, "-t", GTF, "-n", T])
+run("cellTools", "qc_frip_tss", ["scQC", "-i", str(tiles), "-f", str(FRAG), "-p", PEAKS, "-t", GTF, "-n", T])
 
 # SnapATAC2 in a child process so its peak RSS is measured separately
 snap = f"""

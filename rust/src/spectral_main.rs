@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::DataFrame;
-use scdeeptools_graph::spectral::{select_features, spectral_cosine};
+use celltools_graph::spectral::{select_features, spectral_cosine};
 use std::io::Write;
 use std::path::PathBuf;
 

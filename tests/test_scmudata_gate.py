@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scdeeptools import scmudata
+from cellTools import scmudata
 
 
 def _make_atac(barcodes, n_vars=10):

@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from scdeeptools.scfragcoverage import _find
+from cellTools.scfragcoverage import _find
 
 FRAGS = [
     ("chr1", 0, 100),    # bins 0,1

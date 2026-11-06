@@ -1,13 +1,15 @@
 """Export scverse UMAPs and labels (sc10k results) to one TSV. Run with the sc10k venv:
 
-    cd ../sc10k && HDF5_PLUGIN_PATH=<hdf5plugin/plugins dir> .venv/bin/python ../scdeeptools/docs/benchmarks/export_scverse_umap.py
+    cd ../sc10k && HDF5_PLUGIN_PATH=<hdf5plugin/plugins dir> .venv/bin/python <repo>/docs/benchmarks/export_scverse_umap.py
 """
+from pathlib import Path
+
 import anndata as ad
 import mudata as md
 import pandas as pd
 
 R = "results/"
-OUT = "../scdeeptools/docs/benchmarks/scverse_umap.tsv.gz"
+OUT = str(Path(__file__).resolve().parent / "scverse_umap.tsv.gz")
 parts = []
 for name, f, lab in (("rna", "rna.h5ad", "leiden"), ("atac", "atac.h5ad", "leiden")):
     a = ad.read_h5ad(R + f, backed="r")

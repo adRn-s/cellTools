@@ -7,7 +7,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::DataFrame;
-use scdeeptools_graph::metrics::{ari, nmi, silhouette};
+use celltools_graph::metrics::{ari, nmi, silhouette};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;

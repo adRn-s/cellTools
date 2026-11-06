@@ -573,6 +573,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "cellTools-rs"
+version = "0.0.0"
+dependencies = [
+ "anndata",
+ "anndata-zarr",
+ "anndists",
+ "anyhow",
+ "bigtools",
+ "clap",
+ "csv",
+ "deeptools-core",
+ "faer",
+ "flate2",
+ "hdf5",
+ "hdf5-sys",
+ "hnsw_rs",
+ "leiden-rs",
+ "nalgebra-sparse",
+ "ndarray 0.17.2",
+ "nix 0.28.0",
+ "num_cpus",
+ "polars",
+ "rand 0.9.5",
+ "rand_chacha",
+ "rayon",
+ "rust-htslib",
+]
+
+[[package]]
 name = "cexpr"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4587,35 +4616,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "scdeeptools-rs"
-version = "0.0.0"
-dependencies = [
- "anndata",
- "anndata-zarr",
- "anndists",
- "anyhow",
- "bigtools",
- "clap",
- "csv",
- "deeptools-core",
- "faer",
- "flate2",
- "hdf5",
- "hdf5-sys",
- "hnsw_rs",
- "leiden-rs",
- "nalgebra-sparse",
- "ndarray 0.17.2",
- "nix 0.28.0",
- "num_cpus",
- "polars",
- "rand 0.9.5",
- "rand_chacha",
- "rayon",
- "rust-htslib",
 ]
 
 [[package]]

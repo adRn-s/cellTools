@@ -18,7 +18,7 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use rayon::prelude::*;
-use scdeeptools_graph::graph::{knn_exact, umap_fuzzy, Knn};
+use celltools_graph::graph::{knn_exact, umap_fuzzy, Knn};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;

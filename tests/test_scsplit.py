@@ -3,7 +3,7 @@ import sys
 import pysam
 import pytest
 
-from scdeeptools.scsplit import _safe, main, read_clusters
+from cellTools.scsplit import _safe, main, read_clusters
 
 
 def _bam(path):
@@ -97,7 +97,7 @@ def _run_limited(tmp_path, soft, hard, n):
 
     frag, clus = _many_cluster_fixture(tmp_path, n)
     code = (
-        "import sys; from scdeeptools.scsplit import main; "
+        "import sys; from cellTools.scsplit import main; "
         f"main(['-i', r'{frag}', '-c', r'{clus}', '-o', r'{tmp_path / 'o'}'])"
     )
 

@@ -7,7 +7,7 @@ import anndata
 import pandas as pd
 import pytest
 
-from scdeeptools import scqc
+from cellTools import scqc
 
 CHROM_SIZES = "data/reference/GRCh38.chrom.sizes"
 FRAG = "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"

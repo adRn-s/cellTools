@@ -272,6 +272,67 @@ css = [
 ]
 
 [[package]]
+name = "celltools"
+source = { editable = "." }
+dependencies = [
+    { name = "mudata", version = "0.3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "mudata", version = "0.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pysam" },
+]
+
+[package.optional-dependencies]
+docs = [
+    { name = "igraph" },
+    { name = "ipykernel", version = "7.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "ipykernel", version = "7.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "jupyterlab" },
+    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "nbconvert" },
+    { name = "pybigwig" },
+    { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scanpy", version = "1.12.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scikit-learn", version = "1.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "snapatac2", version = "2.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "snapatac2", version = "2.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "umap-learn" },
+]
+snapatac2 = [
+    { name = "snapatac2", version = "2.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "snapatac2", version = "2.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+test = [
+    { name = "h5py" },
+    { name = "pybigwig" },
+    { name = "pytest" },
+    { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scanpy", version = "1.12.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "h5py", marker = "extra == 'test'" },
+    { name = "igraph", marker = "extra == 'docs'" },
+    { name = "ipykernel", marker = "extra == 'docs'" },
+    { name = "jupyterlab", marker = "extra == 'docs'" },
+    { name = "matplotlib", marker = "extra == 'docs'" },
+    { name = "mudata", specifier = ">=0.2.0" },
+    { name = "nbconvert", marker = "extra == 'docs'" },
+    { name = "pybigwig", marker = "extra == 'docs'" },
+    { name = "pybigwig", marker = "extra == 'test'" },
+    { name = "pysam", specifier = ">=0.22" },
+    { name = "pytest", marker = "extra == 'test'" },
+    { name = "scanpy", marker = "extra == 'docs'" },
+    { name = "scanpy", marker = "extra == 'test'" },
+    { name = "scikit-learn", marker = "extra == 'docs'" },
+    { name = "snapatac2", marker = "extra == 'docs'" },
+    { name = "snapatac2", marker = "extra == 'snapatac2'" },
+    { name = "umap-learn", marker = "extra == 'docs'" },
+]
+provides-extras = ["test", "snapatac2", "docs"]
+
+[[package]]
 name = "certifi"
 version = "2026.7.22"
 source = { registry = "https://pypi.org/simple" }
@@ -4499,67 +4560,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/04/87/ed936582014c002c3
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6f/5c/b8cd4faf65463e7ba3a78d8dd4f60dab9e1b330eb395bd8f654c3b194b63/scanpy-1.12.4-py3-none-any.whl", hash = "sha256:a12a7ca9500e4b247fbb5fb9318fb204907125e411183bad3e9c62e5b988f37c", size = 2157501, upload-time = "2026-08-27T11:58:45.953Z" },
 ]
-
-[[package]]
-name = "scdeeptools"
-source = { editable = "." }
-dependencies = [
-    { name = "mudata", version = "0.3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "mudata", version = "0.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pysam" },
-]
-
-[package.optional-dependencies]
-docs = [
-    { name = "igraph" },
-    { name = "ipykernel", version = "7.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "ipykernel", version = "7.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "jupyterlab" },
-    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "nbconvert" },
-    { name = "pybigwig" },
-    { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scanpy", version = "1.12.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scikit-learn", version = "1.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "snapatac2", version = "2.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "snapatac2", version = "2.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "umap-learn" },
-]
-snapatac2 = [
-    { name = "snapatac2", version = "2.9.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "snapatac2", version = "2.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-test = [
-    { name = "h5py" },
-    { name = "pybigwig" },
-    { name = "pytest" },
-    { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scanpy", version = "1.12.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "h5py", marker = "extra == 'test'" },
-    { name = "igraph", marker = "extra == 'docs'" },
-    { name = "ipykernel", marker = "extra == 'docs'" },
-    { name = "jupyterlab", marker = "extra == 'docs'" },
-    { name = "matplotlib", marker = "extra == 'docs'" },
-    { name = "mudata", specifier = ">=0.2.0" },
-    { name = "nbconvert", marker = "extra == 'docs'" },
-    { name = "pybigwig", marker = "extra == 'docs'" },
-    { name = "pybigwig", marker = "extra == 'test'" },
-    { name = "pysam", specifier = ">=0.22" },
-    { name = "pytest", marker = "extra == 'test'" },
-    { name = "scanpy", marker = "extra == 'docs'" },
-    { name = "scanpy", marker = "extra == 'test'" },
-    { name = "scikit-learn", marker = "extra == 'docs'" },
-    { name = "snapatac2", marker = "extra == 'docs'" },
-    { name = "snapatac2", marker = "extra == 'snapatac2'" },
-    { name = "umap-learn", marker = "extra == 'docs'" },
-]
-provides-extras = ["test", "snapatac2", "docs"]
 
 [[package]]
 name = "scikit-learn"
