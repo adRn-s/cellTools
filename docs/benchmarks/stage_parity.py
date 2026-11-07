@@ -84,23 +84,45 @@ def binsym(G):
     return ((G + G.T) > 0).astype(float)
 
 
-def ari_floor(Cref, Cours, seeds=3):
-    ref = [leiden(Cref, s) for s in range(seeds)]
-    ours = [leiden(Cours, s) for s in range(seeds)]
-    within = [adjusted_rand_score(ref[i], ref[j]) for i in range(seeds) for j in range(i + 1, seeds)]
-    cross = [adjusted_rand_score(r, o) for r in ref for o in ours]
-    return min(within), float(np.mean(cross)), min(cross)
+def modularity(C, labels):
+    """Newman-Girvan modularity of `labels` on the upper triangle of symmetric `C`."""
+    U = C.tocoo()
+    keep = U.row < U.col
+    r, c, w = U.row[keep], U.col[keep], U.data[keep].astype(float)
+    labels = np.asarray(labels)
+    m = w.sum()
+    inside = w[labels[r] == labels[c]].sum()
+    strength = np.bincount(r, weights=w, minlength=len(labels)) + np.bincount(c, weights=w, minlength=len(labels))
+    per_comm = np.bincount(np.unique(labels, return_inverse=True)[1], weights=strength)
+    return float(inside / m - ((per_comm / (2 * m)) ** 2).sum())
+
+
+def igraph_runs(C, seeds=10):
+    """`seeds` igraph Leiden labellings of `C` with their modularities: the noise floor ours must sit inside."""
+    runs = [leiden(C, s) for s in range(seeds)]
+    return runs, [modularity(C, r) for r in runs]
 
 
 def read_zarr(p):
     return ad.read_zarr(zarr.open_group(p, mode="r", use_consolidated=False))
 
 
-def stage_cluster_gate(label, lab_ref, lab_ours, Cref, Cours):
-    wmin, cmean, cmin = ari_floor(Cref, Cours)
-    stored = adjusted_rand_score(lab_ref, lab_ours)
-    print(f"  stored ARI {stored:.3f}; igraph floor: ref/ref min {wmin:.3f}, cross mean {cmean:.3f} min {cmin:.3f}")
-    gate(f"{label} stored ARI vs cross-graph floor min - 0.05", stored, cmin - 0.05)
+def stage_cluster_gate(label, lab_ref, lab_ours, Cours):
+    """Leiden labels are only defined up to seed noise, so compare to igraph on the same graph.
+
+    Q: ours must reach the best igraph modularity of 10 seeds on our graph (within 0.01).
+    ARI: ours vs the scverse labels must reach the lowest ARI vs the scverse labels over the same
+    10 igraph runs, i.e. ours must be at least as close to scverse as the worst igraph seed.
+    """
+    runs, qs = igraph_runs(Cours)
+    q_ours = modularity(Cours, lab_ours)
+    ari_ours = adjusted_rand_score(lab_ref, lab_ours)
+    aris = [adjusted_rand_score(lab_ref, r) for r in runs]
+    print(f"  clusters: scverse {len(set(lab_ref))}, ours {len(set(lab_ours))}, igraph {min(len(set(r)) for r in runs)}-{max(len(set(r)) for r in runs)}")
+    print(f"  Q on our graph: ours {q_ours:.4f}, igraph 10 seeds mean {np.mean(qs):.4f} max {max(qs):.4f}")
+    print(f"  ARI vs scverse: ours {ari_ours:.3f}, igraph 10 seeds min {min(aris):.3f} mean {np.mean(aris):.3f} max {max(aris):.3f}")
+    gate(f"{label} modularity vs igraph best-of-10 - 0.01", q_ours, max(qs) - 0.01)
+    gate(f"{label} ARI vs scverse vs lowest igraph-seed ARI", ari_ours, min(aris))
 
 
 def rna(sv_dir, ours_dir):
@@ -115,7 +137,7 @@ def rna(sv_dir, ours_dir):
     gate("kNN recall of ours vs exact on scverse PCs", recall(ex, rows(o.obsp["neighbors_distances"])), 0.95)
     gate("edge Jaccard of connectivities", edge_jaccard(a.obsp["connectivities"], o.obsp["neighbors_connectivities"]), 0.90)
     stage_cluster_gate("RNA", a.obs["leiden"].astype(str).values, o.obs["leiden"].astype(str).values,
-                       a.obsp["connectivities"], o.obsp["neighbors_connectivities"])
+                       o.obsp["neighbors_connectivities"])
 
 
 def atac(sv_dir, ours_dir):
@@ -130,8 +152,8 @@ def atac(sv_dir, ours_dir):
     gate("min canonical correlation of spectral subspaces", canon_corr_min(A[:, :k], B[:, :k]), 0.99)
     ex = exact_sets(A)
     gate("exact-kNN overlap of ours vs scverse embedding", recall(ex, exact_sets(B[:, :k])), 0.95)
-    Cs, Co = binsym(a.obsp["distances"]), binsym(o.obsp["neighbors_distances"])
-    stage_cluster_gate("ATAC", a.obs["leiden"].astype(str).values, o.obs["leiden"].astype(str).values, Cs, Co)
+    stage_cluster_gate("ATAC", a.obs["leiden"].astype(str).values, o.obs["leiden"].astype(str).values,
+                       o.obsp["neighbors_connectivities"])
 
 
 def wnn(sv_dir, ours_dir):
@@ -150,7 +172,7 @@ def wnn(sv_dir, ours_dir):
     ws = np.asarray(mu["obs/rna:mod_weight"][:])[ia]
     gate("RNA modality weight corr", float(np.corrcoef(ws, w.obs["rna_weight"].values[ib])[0, 1]), 0.92)
     lab_s = mu["obs/wnn_leiden/codes"][:][ia]
-    stage_cluster_gate("WNN", lab_s, w.obs["wnn_leiden"].astype(str).values[ib], Cs, Co)
+    stage_cluster_gate("WNN", lab_s, w.obs["wnn_leiden"].astype(str).values[ib], Co)
 
 
 if __name__ == "__main__":

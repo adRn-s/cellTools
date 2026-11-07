@@ -1,13 +1,68 @@
 //! Clustering agreement and embedding quality metrics.
 //!
-//! `ari` and `nmi` come from leiden-rs (`nmi` uses arithmetic-mean
-//! normalization, matching sklearn's default). `silhouette` is implemented here.
+//! `ari` and `nmi` (arithmetic-mean normalization, matching sklearn's default) and
+//! `silhouette` are implemented here.
 
 use rayon::prelude::*;
 use nalgebra_sparse::csr::CsrMatrix;
 use std::collections::{HashMap, BTreeMap};
 
-pub use leiden_rs::metrics::{ari, nmi};
+/// Contingency counts of two label vectors: `((a_label, b_label) -> n, a sizes, b sizes)`.
+/// Panics when lengths differ.
+fn contingency(a: &[usize], b: &[usize]) -> (HashMap<(usize, usize), f64>, HashMap<usize, f64>, HashMap<usize, f64>) {
+    assert_eq!(a.len(), b.len(), "partitions differ in length");
+    let mut joint: HashMap<(usize, usize), f64> = HashMap::new();
+    let mut sa: HashMap<usize, f64> = HashMap::new();
+    let mut sb: HashMap<usize, f64> = HashMap::new();
+    for (&x, &y) in a.iter().zip(b) {
+        *joint.entry((x, y)).or_default() += 1.0;
+        *sa.entry(x).or_default() += 1.0;
+        *sb.entry(y).or_default() += 1.0;
+    }
+    (joint, sa, sb)
+}
+
+/// Adjusted Rand index. 1.0 for identical partitions (also for empty input or a single
+/// cluster on both sides), ~0 for independent ones.
+pub fn ari(truth: &[usize], pred: &[usize]) -> f64 {
+    let n = truth.len() as f64;
+    let (joint, sa, sb) = contingency(truth, pred);
+    let comb2 = |x: f64| x * (x - 1.0) / 2.0;
+    let sum_n: f64 = joint.values().map(|&v| comb2(v)).sum();
+    let sum_a: f64 = sa.values().map(|&v| comb2(v)).sum();
+    let sum_b: f64 = sb.values().map(|&v| comb2(v)).sum();
+    let total = comb2(n);
+    if total == 0.0 {
+        return 1.0;
+    }
+    let expected = sum_a * sum_b / total;
+    let max_val = (sum_a + sum_b) / 2.0;
+    if (max_val - expected).abs() < 1e-10 {
+        return 1.0;
+    }
+    (sum_n - expected) / (max_val - expected)
+}
+
+/// Normalized mutual information, natural log, arithmetic-mean normalization (sklearn
+/// default). 1.0 for identical partitions or when both sides have zero entropy.
+pub fn nmi(truth: &[usize], pred: &[usize]) -> f64 {
+    let n = truth.len() as f64;
+    if truth.is_empty() {
+        return 1.0;
+    }
+    let (joint, sa, sb) = contingency(truth, pred);
+    let entropy = |s: &HashMap<usize, f64>| -> f64 { -s.values().map(|&c| (c / n) * (c / n).ln()).sum::<f64>() };
+    let (ha, hb) = (entropy(&sa), entropy(&sb));
+    let mi: f64 = joint
+        .iter()
+        .map(|(&(x, y), &c)| (c / n) * ((c * n) / (sa[&x] * sb[&y])).ln())
+        .sum();
+    let denom = (ha + hb) / 2.0;
+    if denom <= 0.0 {
+        return 1.0;
+    }
+    mi / denom
+}
 
 /// Exact euclidean silhouette. `x` is row-major n×d; `labels` are cluster ids.
 /// Cells in singleton clusters get silhouette 0 (sklearn convention).
@@ -263,5 +318,19 @@ mod tests {
         let labels = vec![0, 0, 1, 1];
         let (mean, _) = silhouette(&x, 4, 2, &labels);
         assert!(mean > 0.0);
+    }
+
+    #[test]
+    fn ari_nmi_match_sklearn_reference() {
+        // sklearn: adjusted_rand_score([0,0,1,1],[0,0,1,2]) = 0.5714285714285714
+        //          normalized_mutual_info_score([0,0,1,1],[0,0,1,2]) = 0.8
+        let (t, p) = ([0usize, 0, 1, 1], [0usize, 0, 1, 2]);
+        assert!((ari(&t, &p) - 0.5714285714285714).abs() < 1e-12);
+        assert!((nmi(&t, &p) - 0.8).abs() < 1e-12);
+        // label names are irrelevant; identical partitions score 1
+        assert!((ari(&[5, 5, 9, 9], &[0, 0, 1, 1]) - 1.0).abs() < 1e-12);
+        assert!((nmi(&[5, 5, 9, 9], &[0, 0, 1, 1]) - 1.0).abs() < 1e-12);
+        // independent partitions: sklearn ARI = -0.5
+        assert!((ari(&[0, 0, 1, 1], &[0, 1, 0, 1]) + 0.5).abs() < 1e-12);
     }
 }

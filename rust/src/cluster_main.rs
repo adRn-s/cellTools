@@ -5,7 +5,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::{IntoColumn, NamedFrom, Series};
-use celltools_graph::cluster::{leiden, leiden_hierarchical, resolution_sweep, parse_quality_type, dyn_csr_to_csr};
+use celltools_graph::cluster::{leiden, leiden_hierarchical, resolution_sweep, parse_quality_type, dyn_csr_to_csr, LeidenParams};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -23,8 +23,10 @@ struct Args {
     seed: u64,
     #[arg(long, default_value = "flat", help = "Cluster mode: flat | hierarchical | sweep")]
     mode: String,
-    #[arg(long, default_value = "modularity", help = "Quality type: modularity | rber | cpm | significance | surprise")]
+    #[arg(long, default_value = "modularity", help = "Quality type: modularity | cpm")]
     quality: String,
+    #[arg(long, default_value_t = 10, help = "Seeded Leiden runs (seed..seed+N-1); the highest-modularity labelling is kept")]
+    restarts: usize,
     #[arg(long, default_value_t = 10, help = "Minimum cluster size (0 = disable)")]
     min_cluster_size: usize,
     #[arg(long, default_value_t = 0.2, help = "Min resolution for sweep mode")]
@@ -44,7 +46,16 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
-    let quality_type = parse_quality_type(&a.quality)?;
+    if a.restarts == 0 {
+        bail!("--restarts must be >= 1");
+    }
+    let params = LeidenParams {
+        resolution: a.resolution,
+        quality: parse_quality_type(&a.quality)?,
+        seed: a.seed,
+        restarts: a.restarts,
+        min_cluster_size: a.min_cluster_size,
+    };
 
     if a.mode == "sweep" {
         let store = Zarr::open(&a.input).context("open zarr read")?;
@@ -54,15 +65,7 @@ fn run() -> Result<()> {
         let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let csr = dyn_csr_to_csr(dyn_csr)?;
 
-        let sweep_results = resolution_sweep(
-            &csr,
-            a.resolution_min,
-            a.resolution_max,
-            a.resolution_step,
-            a.seed,
-            a.min_cluster_size,
-            quality_type,
-        );
+        let sweep_results = resolution_sweep(&csr, a.resolution_min, a.resolution_max, a.resolution_step, &params);
 
         println!("resolution\tn_clusters\tmodularity");
         for (res, nc, mod_v) in sweep_results {
@@ -82,11 +85,11 @@ fn run() -> Result<()> {
 
     let (labels, hierarchy_json) = match a.mode.as_str() {
         "flat" => {
-            let labs = leiden(&csr, a.resolution, -1, a.seed, a.min_cluster_size, quality_type);
+            let labs = leiden(&csr, &params);
             (labs, None)
         }
         "hierarchical" => {
-            let (labs, tree) = leiden_hierarchical(&csr, a.resolution, -1, a.seed, a.min_cluster_size, quality_type);
+            let (labs, tree) = leiden_hierarchical(&csr, &params);
             (labs, Some(tree))
         }
         other => bail!("unsupported mode '{other}' (use flat, hierarchical, or sweep)"),

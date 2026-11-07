@@ -1,18 +1,41 @@
-//! Leiden community detection on a symmetric CSR graph via `leiden-rs`.
+//! Leiden community detection on a symmetric CSR graph via `single-clustering`.
+//!
+//! Every run is repeated `restarts` times with seeds `seed..seed+restarts`; the labelling
+//! with the highest modularity wins (ties go to the lowest seed).
 
-use leiden_rs::{GraphDataBuilder, Leiden, LeidenConfig, QualityType};
 use nalgebra_sparse::csr::CsrMatrix;
+use rayon::prelude::*;
 use serde_json::{json, Value};
+use single_clustering::community_search::leiden::{
+    leiden as run_leiden, modularity, LeidenConfig, ObjectiveKind,
+};
+use single_clustering::network::CSRNetwork;
 
-pub fn parse_quality_type(s: &str) -> Result<QualityType, anyhow::Error> {
+/// Passes per Leiden run; each continues from the previous partition (10 was within noise
+/// of 50 on brain10k RNA, 2 left modularity ~0.003 lower).
+const N_ITERATIONS: usize = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Quality {
+    Modularity,
+    Cpm,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LeidenParams {
+    pub resolution: f64,
+    pub quality: Quality,
+    pub seed: u64,
+    /// Number of seeded runs; must be >= 1.
+    pub restarts: usize,
+    pub min_cluster_size: usize,
+}
+
+pub fn parse_quality_type(s: &str) -> Result<Quality, anyhow::Error> {
     match s.to_lowercase().as_str() {
-        "modularity" => Ok(QualityType::Modularity),
-        "rbconfiguration" | "rb" => Ok(QualityType::RBConfiguration),
-        "rber" => Ok(QualityType::RBER),
-        "cpm" => Ok(QualityType::CPM),
-        "significance" => Ok(QualityType::RBConfiguration),
-        "surprise" => Ok(QualityType::RBConfiguration),
-        _ => anyhow::bail!("Unknown quality type: '{}'. Choose from modularity, rber, cpm, significance, surprise", s),
+        "modularity" => Ok(Quality::Modularity),
+        "cpm" => Ok(Quality::Cpm),
+        _ => anyhow::bail!("Unknown quality type: '{}'. Choose from modularity, cpm", s),
     }
 }
 
@@ -26,40 +49,62 @@ pub fn dyn_csr_to_csr(dyn_csr: anndata::data::DynCsrMatrix) -> Result<CsrMatrix<
     CsrMatrix::try_from_csr_data(nr, nc, offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
-/// Run Leiden on the upper triangle of `adj`.
-pub fn leiden(
-    adj: &CsrMatrix<f32>,
-    resolution: f64,
-    n_iterations: i32,
-    seed: u64,
-    min_cluster_size: usize,
-    quality: QualityType,
-) -> Vec<u32> {
-    let n = adj.nrows();
-    let mut builder = GraphDataBuilder::new(n);
-    for (i, row) in adj.row_iter().enumerate() {
-        for (&j, &w) in row.col_indices().iter().zip(row.values()) {
-            if j > i {
-                builder
-                    .add_edge(i, j, w as f64)
-                    .expect("valid edge from CSR");
+/// Graph on `indices` (local ids = position in `indices`) from the upper triangle of `adj`.
+fn build_graph(adj: &CsrMatrix<f32>, indices: &[usize]) -> Result<CSRNetwork, anyhow::Error> {
+    let mut global_to_local = vec![None; adj.nrows()];
+    for (local, &global) in indices.iter().enumerate() {
+        global_to_local[global] = Some(local);
+    }
+    let mut edges: Vec<(usize, usize, f64)> = Vec::new();
+    for (local_i, &global_i) in indices.iter().enumerate() {
+        let row = adj.row(global_i);
+        for (&global_j, &w) in row.col_indices().iter().zip(row.values()) {
+            if global_j > global_i {
+                if let Some(local_j) = global_to_local[global_j] {
+                    edges.push((local_i, local_j, w as f64));
+                }
             }
         }
     }
-    let graph = builder.build().expect("graph build");
-    let max_iterations = if n_iterations < 0 {
-        10_000
-    } else {
-        n_iterations as usize
+    Ok(CSRNetwork::from_edges(indices.len(), &edges)?)
+}
+
+/// Run `restarts` seeded Leiden runs on `g`; return the highest-modularity labelling.
+fn best_labels(g: &CSRNetwork, p: &LeidenParams) -> Result<Vec<usize>, anyhow::Error> {
+    assert!(p.restarts >= 1, "restarts must be >= 1");
+    let (objective, score_res) = match p.quality {
+        Quality::Modularity => (ObjectiveKind::Rb { resolution: p.resolution }, p.resolution),
+        Quality::Cpm => (ObjectiveKind::Cpm { resolution: p.resolution }, 1.0),
     };
-    let config = LeidenConfig::builder()
-        .resolution(resolution)
-        .seed(seed)
-        .quality(quality)
-        .max_iterations(max_iterations)
-        .build();
-    let out = Leiden::new(config).run(&graph).expect("leiden run");
-    relabel_by_size(out.partition.as_slice(), min_cluster_size)
+    let runs: Vec<Result<(f64, Vec<usize>), anyhow::Error>> = (0..p.restarts as u64)
+        .into_par_iter()
+        .map(|r| {
+            let cfg = LeidenConfig {
+                objective,
+                seed: Some(p.seed.wrapping_add(r)),
+                n_iterations: N_ITERATIONS,
+                ..LeidenConfig::default()
+            };
+            let labels = run_leiden(g, &cfg)?.labels().to_vec();
+            Ok((modularity(g, &labels, score_res), labels))
+        })
+        .collect();
+    let mut best: Option<(f64, Vec<usize>)> = None;
+    for run in runs {
+        let (q, labels) = run?;
+        if best.as_ref().map_or(true, |(bq, _)| q > *bq) {
+            best = Some((q, labels));
+        }
+    }
+    Ok(best.expect("restarts >= 1").1)
+}
+
+/// Run Leiden on the upper triangle of `adj`.
+pub fn leiden(adj: &CsrMatrix<f32>, p: &LeidenParams) -> Vec<u32> {
+    let all: Vec<usize> = (0..adj.nrows()).collect();
+    let graph = build_graph(adj, &all).expect("graph build");
+    let labels = best_labels(&graph, p).expect("leiden run");
+    relabel_by_size(&labels, p.min_cluster_size)
 }
 
 pub fn resolution_sweep(
@@ -67,14 +112,12 @@ pub fn resolution_sweep(
     min_res: f64,
     max_res: f64,
     step: f64,
-    seed: u64,
-    min_cluster_size: usize,
-    quality: QualityType,
+    p: &LeidenParams,
 ) -> Vec<(f64, usize, f64)> {
     let mut results = Vec::new();
     let mut res = min_res;
     while res <= max_res + 1e-9 {
-        let labels = leiden(adj, res, -1, seed, min_cluster_size, quality);
+        let labels = leiden(adj, &LeidenParams { resolution: res, ..*p });
         let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).map(|&l| l as usize).max().map_or(0, |m| m + 1);
         let mod_val = crate::metrics::modularity(adj, &labels);
         results.push((res, n_clusters, mod_val));
@@ -83,90 +126,36 @@ pub fn resolution_sweep(
     results
 }
 
-pub fn leiden_hierarchical(
-    adj: &CsrMatrix<f32>,
-    resolution: f64,
-    n_iterations: i32,
-    seed: u64,
-    min_cluster_size: usize,
-    quality: QualityType,
-) -> (Vec<u32>, Value) {
+pub fn leiden_hierarchical(adj: &CsrMatrix<f32>, p: &LeidenParams) -> (Vec<u32>, Value) {
     let n = adj.nrows();
     let all_indices: Vec<usize> = (0..n).collect();
     let mut leaf_labels = vec![u32::MAX; n];
     let mut next_leaf_id = 0u32;
 
+    fn leaf(indices: &[usize], leaf_labels: &mut [u32], next_leaf_id: &mut u32) -> Value {
+        let lid = *next_leaf_id;
+        *next_leaf_id += 1;
+        for &idx in indices {
+            leaf_labels[idx] = lid;
+        }
+        json!({ "cluster": lid, "cells": indices, "leaf": true })
+    }
+
     fn recurse(
         adj: &CsrMatrix<f32>,
         indices: &[usize],
-        resolution: f64,
-        n_iterations: i32,
-        seed: u64,
-        min_cluster_size: usize,
-        quality: QualityType,
+        p: &LeidenParams,
         leaf_labels: &mut [u32],
         next_leaf_id: &mut u32,
     ) -> Value {
-        if indices.len() < min_cluster_size {
-            let lid = *next_leaf_id;
-            *next_leaf_id += 1;
-            for &idx in indices {
-                leaf_labels[idx] = lid;
-            }
-            return json!({ "cluster": lid, "cells": indices, "leaf": true });
+        if indices.len() < p.min_cluster_size {
+            return leaf(indices, leaf_labels, next_leaf_id);
         }
 
-        let sub_n = indices.len();
-        let mut builder = GraphDataBuilder::new(sub_n);
-        let mut global_to_local = vec![None; adj.nrows()];
-        for (local_i, &global_i) in indices.iter().enumerate() {
-            global_to_local[global_i] = Some(local_i);
-        }
-
-        for (local_i, &global_i) in indices.iter().enumerate() {
-            let row = adj.row(global_i);
-            for (&global_j, &w) in row.col_indices().iter().zip(row.values()) {
-                if global_j > global_i {
-                    if let Some(local_j) = global_to_local[global_j] {
-                        builder.add_edge(local_i, local_j, w as f64).ok();
-                    }
-                }
-            }
-        }
-
-        let graph = match builder.build() {
-            Ok(g) => g,
-            Err(_) => {
-                let lid = *next_leaf_id;
-                *next_leaf_id += 1;
-                for &idx in indices {
-                    leaf_labels[idx] = lid;
-                }
-                return json!({ "cluster": lid, "cells": indices, "leaf": true });
-            }
+        let labels = match build_graph(adj, indices).and_then(|g| best_labels(&g, p)) {
+            Ok(l) => relabel_by_size(&l, 0),
+            Err(_) => return leaf(indices, leaf_labels, next_leaf_id),
         };
-
-        let max_iterations = if n_iterations < 0 { 10_000 } else { n_iterations as usize };
-        let config = LeidenConfig::builder()
-            .resolution(resolution)
-            .seed(seed)
-            .quality(quality)
-            .max_iterations(max_iterations)
-            .build();
-
-        let out = match Leiden::new(config).run(&graph) {
-            Ok(o) => o,
-            Err(_) => {
-                let lid = *next_leaf_id;
-                *next_leaf_id += 1;
-                for &idx in indices {
-                    leaf_labels[idx] = lid;
-                }
-                return json!({ "cluster": lid, "cells": indices, "leaf": true });
-            }
-        };
-
-        let labels = relabel_by_size(out.partition.as_slice(), 0);
         let mut sub_groups: std::collections::BTreeMap<u32, Vec<usize>> = Default::default();
         for (local_i, &l) in labels.iter().enumerate() {
             if l != u32::MAX {
@@ -175,27 +164,12 @@ pub fn leiden_hierarchical(
         }
 
         if sub_groups.len() <= 1 {
-            let lid = *next_leaf_id;
-            *next_leaf_id += 1;
-            for &idx in indices {
-                leaf_labels[idx] = lid;
-            }
-            return json!({ "cluster": lid, "cells": indices, "leaf": true });
+            return leaf(indices, leaf_labels, next_leaf_id);
         }
 
         let mut children_map = serde_json::Map::new();
         for (sub_id, sub_indices) in sub_groups {
-            let child_tree = recurse(
-                adj,
-                &sub_indices,
-                resolution,
-                n_iterations,
-                seed,
-                min_cluster_size,
-                quality,
-                leaf_labels,
-                next_leaf_id,
-            );
+            let child_tree = recurse(adj, &sub_indices, p, leaf_labels, next_leaf_id);
             children_map.insert(format!("cluster_{sub_id}"), child_tree);
         }
 
@@ -205,17 +179,7 @@ pub fn leiden_hierarchical(
         })
     }
 
-    let tree = recurse(
-        adj,
-        &all_indices,
-        resolution,
-        n_iterations,
-        seed,
-        min_cluster_size,
-        quality,
-        &mut leaf_labels,
-        &mut next_leaf_id,
-    );
+    let tree = recurse(adj, &all_indices, p, &mut leaf_labels, &mut next_leaf_id);
 
     (leaf_labels, tree)
 }
@@ -273,7 +237,10 @@ mod tests {
         let vals: Vec<f32> = trip.iter().map(|t| t.2).collect();
         let adj = CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).unwrap();
 
-        let labels = leiden(&adj, 1.0, -1, 0, 0, QualityType::RBConfiguration);
+        let labels = leiden(
+            &adj,
+            &LeidenParams { resolution: 1.0, quality: Quality::Modularity, seed: 0, restarts: 3, min_cluster_size: 0 },
+        );
         let distinct: std::collections::HashSet<u32> = labels.iter().copied().collect();
         assert_eq!(distinct.len(), 2, "labels {labels:?}");
         assert!(labels[..10].iter().all(|&l| l == labels[0]));
