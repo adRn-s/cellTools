@@ -6,7 +6,8 @@ use serde_json::{json, Value};
 
 pub fn parse_quality_type(s: &str) -> Result<QualityType, anyhow::Error> {
     match s.to_lowercase().as_str() {
-        "modularity" | "rbconfiguration" | "rb" => Ok(QualityType::RBConfiguration),
+        "modularity" => Ok(QualityType::Modularity),
+        "rbconfiguration" | "rb" => Ok(QualityType::RBConfiguration),
         "rber" => Ok(QualityType::RBER),
         "cpm" => Ok(QualityType::CPM),
         "significance" => Ok(QualityType::RBConfiguration),

@@ -269,6 +269,28 @@ pub fn knn_graph_unweighted(knn: &Knn) -> CsrMatrix<f32> {
     csr_from_triplets(n, &trip)
 }
 
+/// scanpy `distances` layout: directed kNN, k+1 stored entries per row (self at distance 0, then
+/// neighbours ascending by euclidean distance). Columns are sorted within each row.
+pub fn knn_distances(knn: &Knn) -> CsrMatrix<f32> {
+    let (n, k) = (knn.n(), knn.k);
+    let mut offsets = Vec::with_capacity(n + 1);
+    let mut cols = Vec::with_capacity(n * (k + 1));
+    let mut vals = Vec::with_capacity(n * (k + 1));
+    offsets.push(0);
+    for i in 0..n {
+        let mut row: Vec<(usize, f32)> = Vec::with_capacity(k + 1);
+        row.push((i, 0.0));
+        row.extend((0..k).map(|c| (knn.idx[i * k + c] as usize, knn.dist[i * k + c])));
+        row.sort_by_key(|&(j, _)| j);
+        for (j, d) in row {
+            cols.push(j);
+            vals.push(d);
+        }
+        offsets.push(cols.len());
+    }
+    CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).expect("valid CSR")
+}
+
 /// Build CSR from (row, col, value) triplets sorted by (row, col).
 fn csr_from_triplets(n: usize, trip: &[(usize, usize, f32)]) -> CsrMatrix<f32> {
     let mut offsets = vec![0usize; n + 1];
@@ -365,5 +387,18 @@ mod tests {
         let g = knn_graph_unweighted(&knn);
         assert_eq!(g.nnz(), 6);
         assert!(g.values().iter().all(|&v| v == 1.0));
+    }
+
+    #[test]
+    fn knn_distances_is_directed_with_real_values() {
+        let x = pts(&[[0.0, 0.0], [1.0, 0.0], [3.0, 0.0], [0.0, 2.0]]);
+        let knn = knn_exact(&x, 2, 1);
+        let g = knn_distances(&knn);
+        assert_eq!(g.nnz(), 4 * 3);
+        let r0 = g.row(0);
+        assert_eq!(r0.col_indices(), &[0, 1, 3]);
+        assert_eq!(r0.values(), &[0.0, 1.0, 2.0]);
+        // directed: 2's neighbours are {1,0}, so 3 is not in row 2
+        assert_eq!(g.row(2).col_indices(), &[0, 1, 2]);
     }
 }

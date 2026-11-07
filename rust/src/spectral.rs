@@ -6,7 +6,8 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
 
-/// Feature selection (snapatac2 `select_features`, max_iter=1).
+/// Feature selection (snapatac2 `select_features`, max_iter=1). Tiles are ranked by total fragment count
+/// over passing cells (snapatac2's `var['count']`), not by number of cells.
 pub fn select_features(counts: &CsrMatrix<u32>, pass: &[bool], n_features: usize, quantile: f64) -> Vec<usize> {
     let n_tiles = counts.ncols();
     let mut cell_count = vec![0u64; n_tiles];
@@ -14,8 +15,8 @@ pub fn select_features(counts: &CsrMatrix<u32>, pass: &[bool], n_features: usize
         if !pass[c] {
             continue;
         }
-        for &t in row.col_indices() {
-            cell_count[t] += 1;
+        for (&t, &v) in row.col_indices().iter().zip(row.values()) {
+            cell_count[t] += v as u64;
         }
     }
     let mut nz: Vec<usize> = (0..n_tiles).filter(|&t| cell_count[t] > 0).collect();
@@ -196,7 +197,8 @@ pub fn spectral_cosine(
     let evecs = eig.U();
 
     let mut order: Vec<usize> = (0..k).collect();
-    order.sort_by(|&a, &b| evals_ascending[b].total_cmp(&evals_ascending[a]));
+    // scipy eigsh(which='LM'): keep the n_comps largest by magnitude, then drop non-positive below.
+    order.sort_by(|&a, &b| evals_ascending[b].abs().total_cmp(&evals_ascending[a].abs()));
 
     let mut eigenvalues = Vec::new();
     let mut cols: Vec<Vec<f64>> = Vec::new();

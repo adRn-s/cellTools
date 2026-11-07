@@ -1,6 +1,7 @@
 //! scNeighbors-rs: kNN graph (exact or HNSW) + UMAP fuzzy connectivities from an obsm embedding.
 //! Writes obsp/{key}_connectivities and obsp/{key}_distances (n_obs x n_obs; rows of
-//! cells with a NaN embedding row are empty).
+//! cells with a NaN embedding row are empty). `_distances` follows scanpy: directed kNN with
+//! euclidean distances, self stored at 0 (k+1 entries per row).
 
 use anndata::data::DynCsrMatrix;
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
@@ -9,7 +10,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
-use celltools_graph::graph::{knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
+use celltools_graph::graph::{knn_distances, knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -109,7 +110,7 @@ fn run() -> Result<()> {
         "binary" => knn_graph_unweighted(&knn),
         w => bail!("--weights must be umap or binary, got '{w}'"),
     };
-    let dist = knn_graph_unweighted(&knn);
+    let dist = knn_distances(&knn);
 
     let as_dyn = |m: CsrMatrix<f32>| DynCsrMatrix::F32(m);
     ad.obsp().add(&format!("{}_connectivities", a.key), ArrayData::from(as_dyn(expand(&conn, &pass, n)?)))?;
