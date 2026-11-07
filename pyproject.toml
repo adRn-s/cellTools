@@ -12,7 +12,7 @@ dependencies = ["pysam>=0.22", "mudata>=0.2.0"]
 [project.optional-dependencies]
 test = ["pytest", "pyBigWig", "scanpy", "h5py"]
 snapatac2 = ["snapatac2"]
-docs = ["jupyterlab", "nbconvert", "ipykernel", "scanpy", "matplotlib", "pyBigWig", "igraph", "umap-learn", "scikit-learn", "snapatac2"]
+docs = ["jupyterlab", "nbconvert", "ipykernel", "scanpy", "matplotlib", "pyBigWig", "igraph", "umap-learn", "scikit-learn", "snapatac2", "hdf5plugin"]
 
 [project.scripts]
 scSplit = "cellTools.scsplit:main"
