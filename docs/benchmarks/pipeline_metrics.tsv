@@ -1,9 +1,9 @@
 repeat	analysis	embedding	cells	clusters	silhouette	ari_azimuth
-1	rna	rna_pca	10045	31	0.1248	0.1671
-1	atac	atac_spectral	9716	22	0.1488	0.1227
-1	multiome	atac_spectral	9509	23	0.1953	0.163
-1	multiome	rna_pca	9509	23	0.1054	0.163
-2	rna	rna_pca	10045	31	0.1248	0.1671
-2	atac	atac_spectral	9716	22	0.1488	0.1227
-2	multiome	atac_spectral	9509	23	0.1953	0.163
-2	multiome	rna_pca	9509	23	0.1054	0.163
+1	rna	rna_pca	10045	30	0.1242	0.1902
+1	atac	atac_spectral	9716	24	0.1516	0.1082
+1	multiome	atac_spectral	9509	27	0.1889	0.1458
+1	multiome	rna_pca	9509	27	0.12	0.1458
+2	rna	rna_pca	10045	30	0.1242	0.1902
+2	atac	atac_spectral	9716	24	0.1516	0.1082
+2	multiome	atac_spectral	9509	27	0.1889	0.1458
+2	multiome	rna_pca	9509	27	0.12	0.1458
