@@ -6,7 +6,7 @@ The WNN ATAC embedding differs (spectral vs TF-IDF LSI), so WNN failures are rep
 reference-affected and are not asserted here.
 
 Needs data/brain10k, the sc10k reference results (../sc10k/results/A) and cellTools zarr outputs
-(rna.zarr, atac.zarr, wnn.zarr) in $CELLTOOLS_WORK (default /tmp/s10/rep1). Skips when any is missing.
+(rna.zarr, atac.zarr, wnn.zarr) in $CELLTOOLS_WORK (a bench_pipeline.py --work/repN dir run with the default peaks features). Skips when unset or any is missing.
 """
 import importlib.util
 import os
@@ -18,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "brain10k"
 SCVERSE = ROOT.parent / "sc10k" / "results"
-WORK = Path(os.environ.get("CELLTOOLS_WORK", "/tmp/s10/rep1"))
+WORK = Path(os.environ.get("CELLTOOLS_WORK", "/nonexistent"))
 BENCH = ROOT / "docs" / "benchmarks"
 
 pytestmark = pytest.mark.skipif(
