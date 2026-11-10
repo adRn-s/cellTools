@@ -26,7 +26,7 @@ Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmark
 | `scAlignmentSieve` | Rust (`scAlignmentSieve-rs`). Barcode-aware BAM filter: MAPQ, SAM flags, fragment length, blacklist, barcode whitelist, ATAC shift (`--offset`), `--extend-reads`/`--center-reads`. Keeps CB tag and original CIGAR/SEQ. |
 | `scFragCoverage` | Rust (`scFragCoverage-rs`). Per-cluster bigWig/bedGraph from fragments. CPM/RPKM/None. |
 | `scRNA` | Rust (`scRNA-rs`). 10x `.h5` -> AnnData Zarr with QC, HVG (Seurat v3), scaling, PCA. |
-| `scSpectral` | Rust (`scSpectral-rs`). Spectral embedding of tile matrix (SnapATAC2 cosine path, block subspace iteration). |
+| `scSpectral` | Rust (`scSpectral-rs`). Spectral embedding of a peak or tile matrix (SnapATAC2 cosine path, block subspace iteration). |
 | `scNeighbors` | Rust (`scNeighbors-rs`). kNN (exact or HNSW) + UMAP connectivities on any `obsm`. |
 | `scWNN` | Rust (`scWNN-rs`). muon WNN port for two AnnData stores -> `wnn_connectivities`. |
 | `scCluster` | Rust (`scCluster-rs`). Leiden (`single-clustering`) on any `obsp` graph; `--restarts N` (default 10) keeps the highest-modularity run. |
