@@ -20,11 +20,11 @@ struct Args {
     min_fragments: f64,
     #[arg(long, default_value_t = 5.0)]
     min_tsse: f64,
-    #[arg(long, default_value_t = 100_000)]
+    #[arg(long, default_value_t = 50_000)]
     n_features: usize,
     #[arg(long, default_value_t = 0.005)]
     filter_quantile: f64,
-    #[arg(long, default_value_t = 30)]
+    #[arg(long, default_value_t = 50)]
     n_comps: usize,
     #[arg(long, default_value_t = 0)]
     seed: u64,
