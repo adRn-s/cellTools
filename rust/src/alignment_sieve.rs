@@ -3,11 +3,10 @@
 //! Uses hp crate's Alignmentfilters and covcalc::bam_pileup internally.
 
 use anyhow::{Context, Result};
-use hp::{filtering::{Alignmentfilters, BlacklistIndex}, covcalc, filehandler};
+use hp::{filtering::Alignmentfilters, filehandler};
 use rust_htslib::bam::{self, Format, Read as _};
 use rust_htslib::tpool::ThreadPool;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 /// Configuration for scAlignmentSieve
 pub struct SieveConfig {
