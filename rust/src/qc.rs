@@ -21,8 +21,6 @@ use rust_htslib::tbx::{self, Read};
 const WINDOW: i64 = 2000;
 const FLANK: i64 = 100;
 const HALF: i64 = 5;
-/// Fragment lengths below this go in a dense histogram, longer ones in a sorted overflow list.
-const HIST: usize = 1024;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -53,22 +51,14 @@ struct Acc {
     in_peak: u64,
     centre: u64,
     edge: u64,
-    hist: Vec<u32>,
-    long: Vec<u32>,
+    lens: Vec<u32>,
 }
 
 impl Acc {
     fn add_len(&mut self, len: u64) {
         self.n += 1;
         self.sum_len += len;
-        if (len as usize) < HIST {
-            if self.hist.is_empty() {
-                self.hist = vec![0; HIST];
-            }
-            self.hist[len as usize] += 1;
-        } else {
-            self.long.push(len as u32);
-        }
+        self.lens.push(len as u32);
     }
 
     fn merge(&mut self, o: Acc) {
@@ -77,45 +67,28 @@ impl Acc {
         self.in_peak += o.in_peak;
         self.centre += o.centre;
         self.edge += o.edge;
-        if self.hist.is_empty() {
-            self.hist = o.hist;
+        if self.lens.is_empty() {
+            self.lens = o.lens;
         } else {
-            for (a, b) in self.hist.iter_mut().zip(&o.hist) {
-                *a += b;
-            }
+            self.lens.extend(o.lens);
         }
-        self.long.extend(o.long);
-    }
-
-    /// `k`-th smallest length (0-based). `long` must be sorted.
-    fn kth(&self, k: u64) -> u32 {
-        let mut seen = 0u64;
-        for (len, &c) in self.hist.iter().enumerate() {
-            seen += c as u64;
-            if seen > k {
-                return len as u32;
-            }
-        }
-        self.long[(k - seen) as usize]
     }
 
     fn median(&mut self) -> f64 {
-        self.long.sort_unstable();
-        let (n, h) = (self.n, self.n / 2);
-        if n % 2 == 1 {
-            self.kth(h) as f64
+        let h = self.lens.len() / 2;
+        let (below, &mut mid, _) = self.lens.select_nth_unstable(h);
+        if self.n % 2 == 1 {
+            mid as f64
         } else {
-            (self.kth(h - 1) as f64 + self.kth(h) as f64) / 2.0
+            let lo = *below.iter().max().expect("even n >= 2");
+            (lo as f64 + mid as f64) / 2.0
         }
     }
 
     /// `sum(127 <= l <= 167) / max(1, sum(l < 127))`
     fn nucleosome_ratio(&self) -> f64 {
-        if self.hist.is_empty() {
-            return 0.0;
-        }
-        let short: u64 = self.hist[..127].iter().map(|&c| c as u64).sum();
-        let nuc: u64 = self.hist[127..=167].iter().map(|&c| c as u64).sum();
+        let short = self.lens.iter().filter(|&&l| l < 127).count() as u64;
+        let nuc = self.lens.iter().filter(|&&l| (127..=167).contains(&l)).count() as u64;
         nuc as f64 / short.max(1) as f64
     }
 }
@@ -346,10 +319,10 @@ mod tests {
     }
 
     #[test]
-    fn median_spans_histogram_and_overflow() {
+    fn median_of_mixed_lengths() {
         assert_eq!(acc(&[10, 30, 20]).median(), 20.0);
         assert_eq!(acc(&[10, 20]).median(), 15.0);
-        // even n whose two middle values straddle the HIST boundary
+        // even n straddling the 1024 bp mark
         assert_eq!(acc(&[5, 1023, 1024, 4000]).median(), 1023.5);
         assert_eq!(acc(&[1500, 3000, 2000]).median(), 2000.0);
     }
