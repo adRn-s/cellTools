@@ -25,7 +25,7 @@ import h5py
 import numpy as np
 import pandas as pd
 import zarr
-from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score, f1_score, silhouette_score
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "rust" / "target" / "release"
@@ -34,6 +34,7 @@ PFX = DATA / "10k_Human_Brain_MO_gemx_"
 REF = DATA / "reference"  # from docs/tutorials/make_brain10k_data.py
 AZIMUTH = DATA / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
 RNA_PCS = 30  # PCs used for the RNA kNN graph (sc10k setting); silhouette uses all 50
+BROAD_F1 = ["Glial", "Neuron", "Immune"]  # Azimuth broad classes scored by macro-F1 (rarer classes excluded)
 
 # scQC writes a TSV; scSpectral reads n_fragments and TSS_enrichment from the store's obs.
 MERGE_QC = """
@@ -66,8 +67,19 @@ def read(path):
     return ad.read_zarr(zarr.open_group(str(path), mode="r", use_consolidated=False))
 
 
+def ami_macro_f1(lab, az):
+    """AMI and macro-F1 vs Azimuth broad labels; `lab` and `az` are aligned, with `az` already non-NaN.
+    Each cluster takes its majority Azimuth class (Unassigned cells excluded); macro-F1 averages the F1 of
+    the BROAD_F1 classes with n >= 100 in Azimuth."""
+    ami = float(adjusted_mutual_info_score(az, lab))
+    keep = az != "Unassigned"
+    maj = pd.Series(az[keep]).groupby(lab[keep]).agg(lambda s: s.value_counts().index[0])
+    pred = maj.reindex(lab[keep]).to_numpy()
+    f1 = [f1_score(az[keep] == c, pred == c, zero_division=0) for c in BROAD_F1 if (az == c).sum() >= 100]
+    return ami, float(np.mean(f1))
+
 def metrics(w, azimuth, rep, sfx=""):
-    """Clusters, silhouette and ARI vs Azimuth per analysis; silhouette on the full embedding, as sc10k does."""
+    """Clusters, silhouette, ARI, AMI and macro-F1 vs Azimuth per analysis; silhouette on the full embedding, as sc10k does."""
     rna, atac, wnn = read(w / "rna.zarr"), read(w / "atac.zarr"), read(w / "wnn.zarr")
     out = []
 
@@ -77,9 +89,11 @@ def metrics(w, azimuth, rep, sfx=""):
         lab = np.asarray(labels).astype(str)[ok]
         az = azimuth.reindex(names[ok]).values
         have = pd.notna(az)
+        ami, mf1 = ami_macro_f1(lab[have], az[have])
         out.append({"repeat": rep, "analysis": analysis, "embedding": emb, "cells": int(ok.sum()), "clusters": len(set(lab)),
                     "silhouette": round(float(silhouette_score(x[ok], lab, random_state=0)), 4),
-                    "ari_azimuth": round(float(adjusted_rand_score(az[have], lab[have])), 4)})
+                    "ari_azimuth": round(float(adjusted_rand_score(az[have], lab[have])), 4),
+                    "ami_azimuth": round(ami, 4), "macro_f1_broad": round(mf1, 4)})
 
     add("rna", "rna_pca", rna.obs["leiden"], rna.obs_names, rna.obsm["X_pca"])
     add("atac" + sfx, "atac_spectral", atac.obs["leiden"], atac.obs_names, atac.obsm["X_spectral"])

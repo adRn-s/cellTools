@@ -46,7 +46,15 @@ import pandas as pd
 import zarr
 from anndata.io import read_elem
 from sklearn.metrics import adjusted_rand_score
+from bench_pipeline import AZIMUTH, ami_macro_f1
 from sklearn.neighbors import NearestNeighbors
+
+def azimuth_print(names, lab):
+    """AMI and macro-F1 vs Azimuth broad labels on the shared cells; printed, not gated."""
+    az = pd.read_csv(AZIMUTH, index_col="barcode")["broad_cell_type"].reindex(names).values
+    ok = pd.notna(az)
+    ami, mf1 = ami_macro_f1(np.asarray(lab).astype(str)[ok], az[ok].astype(str))
+    print(f"  vs Azimuth broad (not gated): AMI {ami:.4f}, macro-F1 {mf1:.4f}")
 
 FAILS = []
 REF_FAILS = []
@@ -178,6 +186,7 @@ def atac(sv, ours):
     print(f"  kNN overlap of our graph vs scverse n15 (k=15, not gated: spectral vs LSI embedding): "
           f"{recall(rows(Dref), rows(o.obsp['neighbors_distances'])):.4f}")
     stage_cluster_gate("ATAC", lab_ref, o.obs["leiden"].astype(str).values, o.obsp["neighbors_connectivities"])
+    azimuth_print(o.obs_names, o.obs["leiden"].astype(str).values)
 
 
 def wnn(sv, ours):
@@ -193,6 +202,7 @@ def wnn(sv, ours):
     ws = obs["rna:mod_weight"].to_numpy()[pos]
     gate("RNA modality weight corr", float(np.corrcoef(ws, o.obs["rna_weight"].to_numpy())[0, 1]), 0.92, True)
     stage_cluster_gate("WNN", lab_ref, o.obs["wnn_leiden"].astype(str).values, Co, ref_differs=True)
+    azimuth_print(o.obs_names, o.obs["wnn_leiden"].astype(str).values)
 
 
 if __name__ == "__main__":
