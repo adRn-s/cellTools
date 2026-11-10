@@ -48,6 +48,7 @@ fn numeric_column(df: &DataFrame, name: &str) -> Result<Vec<f64>> {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
     let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
     let n = ad.n_obs();
