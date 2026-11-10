@@ -6,7 +6,7 @@ use clap::{Parser, ValueEnum};
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use std::collections::HashMap;
-use std::io::BufRead;
+use std::io::{BufRead, Read};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -48,7 +48,7 @@ fn gtf_attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
             if before.is_empty() || before.ends_with(' ') || before.ends_with('\t') {
                 let after = &attr[pos + key.len()..].trim();
                 if after.starts_with('"') {
-                    if let Some(end_q) = after[1..].find('"') { return Some(&after[1..end_q]); }
+                    if let Some(end_q) = after[1..].find('"') { return Some(&after[1..1 + end_q]); }
                 }
             }
         }
@@ -59,7 +59,14 @@ fn gtf_attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
 struct GtfRec { chrom: String, start: i64, end: i64, strand: char, gene_id: String, gene_name: String }
 
 fn read_gtf(path: &PathBuf, id_type: IdType) -> Result<Vec<GtfRec>> {
-    let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    let mut text = String::new();
+    let file = std::fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
+    if path.extension().is_some_and(|e| e == "gz") {
+        flate2::read::MultiGzDecoder::new(file).read_to_string(&mut text)
+    } else {
+        std::io::BufReader::new(file).read_to_string(&mut text)
+    }
+    .with_context(|| format!("read {}", path.display()))?;
     let mut recs = Vec::new();
     let feature_type = if id_type == IdType::Gene { "gene" } else { "transcript" };
     let id_key = if id_type == IdType::Gene { "gene_id" } else { "transcript_id" };
@@ -262,9 +269,10 @@ fn main() -> Result<()> {
     let barcodes: Vec<String> = if args.input.extension().and_then(|s| s.to_str()) == Some("tsv") {
         read_barcodes(&args.input)?
     } else {
-        let text = std::fs::read_to_string(&args.input).with_context(|| format!("read {}", args.input.display()))?;
+        let file = std::fs::File::open(&args.input).with_context(|| format!("open {}", args.input.display()))?;
         let mut seen = HashMap::new();
-        for line in text.lines() {
+        for line in std::io::BufReader::new(flate2::read::MultiGzDecoder::new(file)).lines() {
+            let line = line?;
             if line.starts_with('#') { continue; }
             let parts: Vec<&str> = line.split('\t').collect();
             if parts.len() < 4 { continue; }
