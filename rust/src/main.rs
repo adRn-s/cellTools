@@ -66,10 +66,11 @@ struct Args {
     #[arg(long)]
     max_frag_size: Option<u64>,
     /// Counting rules: snapatac2 (default; `add_tile_matrix`/`make_peak_matrix`/`make_fragment_file`, paired-insertion:
-    /// 0-based tile index, a fragment counts once per tile or feature that holds both its ends) or archr (tiles
-    /// `trunc(pos/N)`, one count per Tn5 insertion). Sets the defaults of --exclude-chr, --min-frag-size,
-    /// --max-frag-size and --min-mapq
-    #[arg(long, default_value = "snapatac2", value_parser = ["archr", "snapatac2"])]
+    /// 0-based tile index, a fragment counts once per tile or feature that holds both its ends), archr (tiles
+    /// `trunc(pos/N)`, one count per Tn5 insertion) or cellranger (peaks only; one count per Tn5 insertion, so a
+    /// fragment inside a peak counts twice, as Cell Ranger ARC does). Sets the defaults of --exclude-chr,
+    /// --min-frag-size, --max-frag-size and --min-mapq
+    #[arg(long, default_value = "snapatac2", value_parser = ["archr", "snapatac2", "cellranger"])]
     standard: String,
     /// BAM input only: barcode tag (10x: CB). ArchR uses the read name instead; we use a tag
     #[arg(long, default_value = "CB")]
@@ -135,15 +136,18 @@ fn read_barcodes(path: &PathBuf) -> Result<Vec<String>> {
 fn main() -> Result<()> {
     let a = Args::parse();
     let snap = a.standard == "snapatac2";
-    let min_frag = a.min_frag_size.unwrap_or(if snap { 0 } else { 10 });
-    let max_frag = a.max_frag_size.unwrap_or(if snap { i64::MAX as u64 } else { 2000 });
+    let cellranger = a.standard == "cellranger";
+    // Defaults shared by snapatac2 and cellranger: no fragment-size window, chrM/chrY and their aliases excluded
+    let wide = a.standard != "archr";
+    let min_frag = a.min_frag_size.unwrap_or(if wide { 0 } else { 10 });
+    let max_frag = a.max_frag_size.unwrap_or(if wide { i64::MAX as u64 } else { 2000 });
     if min_frag > max_frag {
         bail!("need --min-frag-size <= --max-frag-size");
     }
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
 
     let exclude_list: Vec<String> = a.exclude_chr.clone().unwrap_or_else(|| {
-        let d: &[&str] = if snap { &["chrM", "chrY", "M", "Y"] } else { &["chrM", "chrY"] };
+        let d: &[&str] = if wide { &["chrM", "chrY", "M", "Y"] } else { &["chrM", "chrY"] };
         d.iter().map(|s| s.to_string()).collect()
     });
     let exclude: HashSet<&str> = exclude_list.iter().map(String::as_str).collect();
@@ -171,6 +175,9 @@ fn main() -> Result<()> {
         }
         _ => bail!("only one of --bins, --peaks, --tss may be given"),
     };
+    if cellranger && !matches!(kind, Kind::Peaks(..)) {
+        bail!("--standard cellranger only applies to --peaks");
+    }
     if let Kind::Tss(_, _, f) = &kind {
         if *f > u32::MAX as u64 {
             bail!("--flank must fit in 32 bits");
@@ -200,7 +207,7 @@ fn main() -> Result<()> {
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
 
-    let min_mapq = a.min_mapq.unwrap_or(if snap { 30 } else { 0 });
+    let min_mapq = a.min_mapq.unwrap_or(if wide { 30 } else { 0 });
     let p = Params {
         min_frag,
         max_frag,
