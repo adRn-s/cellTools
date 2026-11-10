@@ -50,6 +50,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    faer::set_global_parallelism(faer::Par::rayon(a.threads));
     let m = read_10x_h5(&a.input)?;
 
     // 1. Gene Expression only.
