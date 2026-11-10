@@ -102,6 +102,8 @@ struct Modality {
     /// 200-NN candidates, self excluded.
     multi: Knn,
     sigma: Vec<f64>,
+    /// Distance to the nearest neighbour (smallest positive entry of the 15-NN row).
+    nn: Vec<f64>,
 }
 
 /// Kernel bandwidth: mean Euclidean distance from each cell to `n_bw` cells drawn by a seeded
@@ -128,8 +130,9 @@ fn bandwidth(x: &Mat<f32>, n_bw: usize, seed: u64) -> Vec<f64> {
         .collect()
 }
 
-/// theta_i = exp(-||x_i - mean(x over graph neighbours)|| / sigma_i); nearest-neighbour distance is 0.
-fn theta(x: &Mat<f32>, graph: &Knn, sigma: &[f64], i: usize) -> f64 {
+/// theta_i = exp(-max(||x_i - mean(x over graph neighbours)|| - nn_i, 0) / (sigma_i - nn_i)), with nn_i the
+/// distance to the nearest neighbour of cell i in `x`'s own modality (muon `pp.neighbors`).
+fn theta(x: &Mat<f32>, graph: &Knn, sigma: &[f64], nn: &[f64], i: usize) -> f64 {
     let k = graph.k;
     let mut r = vec![0f64; x.ncols()];
     for &j in &graph.idx[i * k..(i + 1) * k] {
@@ -142,7 +145,7 @@ fn theta(x: &Mat<f32>, graph: &Knn, sigma: &[f64], i: usize) -> f64 {
         let d = x[(i, c)] as f64 - r[c] / k as f64;
         s += d * d;
     }
-    (-s.sqrt() / sigma[i].max(1e-12)).exp()
+    (-(s.sqrt() - nn[i]).max(0.0) / (sigma[i] - nn[i]).max(1e-12)).exp()
 }
 
 fn run() -> Result<()> {
@@ -184,7 +187,13 @@ fn run() -> Result<()> {
                 let knn = knn_exact(&x, a.n_neighbors, a.threads);
                 let multi = knn_exact(&x, a.n_multineighbors, a.threads);
                 let sigma = bandwidth(&x, a.n_bandwidth_neighbors, 0);
-                Modality { x, knn, multi, sigma }
+                let nn = (0..x.nrows())
+                    .map(|i| {
+                        knn.dist[i * knn.k..(i + 1) * knn.k].iter().map(|&d| d as f64).filter(|&d| d > 0.0).fold(f64::INFINITY, f64::min)
+                    })
+                    .map(|d| if d.is_finite() { d } else { 0.0 })
+                    .collect();
+                Modality { x, knn, multi, sigma, nn }
             })
             .collect()
     });
@@ -197,8 +206,8 @@ fn run() -> Result<()> {
             .map(|i| {
                 let mut ratio = [0f64; 2];
                 for m in 0..2 {
-                    let own = theta(&mods[m].x, &mods[m].knn, &mods[m].sigma, i);
-                    let other = theta(&mods[m].x, &mods[1 - m].knn, &mods[m].sigma, i);
+                    let own = theta(&mods[m].x, &mods[m].knn, &mods[m].sigma, &mods[m].nn, i);
+                    let other = theta(&mods[m].x, &mods[1 - m].knn, &mods[m].sigma, &mods[m].nn, i);
                     ratio[m] = own / (other + EPS);
                 }
                 let mx = ratio[0].max(ratio[1]);
