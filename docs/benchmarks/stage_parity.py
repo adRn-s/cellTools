@@ -18,15 +18,17 @@ Known differences, handled rather than failed:
   is made, so nothing is joined.
 - ATAC: scverse uses Cell Ranger peaks, cellTools uses 5 kb tiles. Only graph and label
   checks are made; features are not compared. The ATAC kNN overlap is printed, not gated.
-- RNA HVG flavor: scverse A uses flavor 'seurat', not 'seurat_v3'. Until sc10k A is rerun
-  with seurat_v3, expect low RNA kNN overlap and ARI (about 0.135 and 0.24). Gates against
-  scverse outputs built on that RNA preprocessing (RNA PCs, RNA graph, RNA cluster ARI,
-  WNN graph, WNN RNA weight, WNN cluster ARI) print FAIL with the reason
-  `reference preprocessing differs (HVG flavor)` when they fail, and do not set the exit
-  code. Thresholds are unchanged. Modularity gates on our own graph always count.
+- WNN: scverse WNN uses the peak-based ATAC embedding, cellTools the tile-based one, so the
+  WNN graph, the RNA modality weights and the WNN cluster ARI are not expected to match
+  tightly. These gates print FAIL with the reason `reference ATAC differs (peaks vs tiles)`
+  when they fail and do not set the exit code. Thresholds are unchanged. RNA gates and all
+  modularity gates always count.
+- RNA preprocessing: sc10k pipeline A must use HVG flavor 'seurat_v3' on counts and scale
+  clip 10 (sc10k commit fdcb016 onward); with the older flavor 'seurat' the RNA gates fail
+  (kNN overlap 0.135, ARI 0.24).
 
 Needs: anndata, zarr, pandas, scikit-learn, igraph, h5py, hdf5plugin (scverse h5ad uses blosc).
-Exit code 1 if any gate outside the HVG-affected list fails.
+Exit code 1 if any gate outside the peaks-vs-tiles-affected list fails.
 """
 import argparse
 import random
@@ -48,11 +50,11 @@ FAILS = []
 REF_FAILS = []
 
 
-def gate(name, value, minimum, ref_hvg=False):
+def gate(name, value, minimum, ref_differs=False):
     ok = value >= minimum
     print(f"  {'ok  ' if ok else 'FAIL'} {name}: {value:.4f} (min {minimum:.4f})")
-    if not ok and ref_hvg:
-        print("       reason: reference preprocessing differs (HVG flavor)")
+    if not ok and ref_differs:
+        print("       reason: reference ATAC differs (peaks vs tiles)")
         REF_FAILS.append(name)
     elif not ok:
         FAILS.append(name)
@@ -130,7 +132,7 @@ def align(ours, ref_index, cl, col):
     return ours[cells].copy(), ref_index.get_indexer(cells), lab.loc[cells].to_numpy().astype(int).astype(str)
 
 
-def stage_cluster_gate(label, lab_ref, lab_ours, Cours, ref_hvg=False):
+def stage_cluster_gate(label, lab_ref, lab_ours, Cours, ref_differs=False):
     """Leiden labels are only defined up to seed noise, so compare to igraph on the same graph.
 
     Q: ours must be no lower than the lowest igraph seed's modularity on our graph, minus 0.01.
@@ -145,7 +147,7 @@ def stage_cluster_gate(label, lab_ref, lab_ours, Cours, ref_hvg=False):
     print(f"  Q on our graph: ours {q_ours:.4f}, igraph 10 seeds min {min(qs):.4f} mean {np.mean(qs):.4f} max {max(qs):.4f}")
     print(f"  ARI vs scverse: ours {ari_ours:.3f}, igraph 10 seeds min {min(aris):.3f} mean {np.mean(aris):.3f} max {max(aris):.3f}")
     gate(f"{label} modularity vs igraph seed min - 0.01", q_ours, min(qs) - 0.01)
-    gate(f"{label} ARI vs scverse vs lowest igraph-seed ARI", ari_ours, min(aris), ref_hvg)
+    gate(f"{label} ARI vs scverse vs lowest igraph-seed ARI", ari_ours, min(aris), ref_differs)
 
 
 def rna(sv, ours):
@@ -155,13 +157,13 @@ def rna(sv, ours):
     o, pos, lab_ref = align(read_ours(ours / "rna.zarr", "leiden"), obs.index, cl, "rna_leiden_r1_k15")
     print(f"  cells shared: {o.n_obs}")
     A, B = obsm["X_pca"][pos], np.asarray(o.obsm["X_pca"])
-    gate("min per-PC |corr| (30 PCs)", min(abs(np.corrcoef(A[:, i], B[:, i])[0, 1]) for i in range(30)), 0.99, True)
+    gate("min per-PC |corr| (30 PCs)", min(abs(np.corrcoef(A[:, i], B[:, i])[0, 1]) for i in range(30)), 0.99)
     ex = exact_sets(A[:, :30])
-    gate("kNN recall of ours vs exact on scverse PCs", recall(ex, rows(o.obsp["neighbors_distances"])), 0.95, True)
+    gate("kNN recall of ours vs exact on scverse PCs", recall(ex, rows(o.obsp["neighbors_distances"])), 0.95)
     G = obsp["n15_connectivities"][pos][:, pos]
-    gate("edge Jaccard of connectivities", edge_jaccard(G, o.obsp["neighbors_connectivities"]), 0.90, True)
+    gate("edge Jaccard of connectivities", edge_jaccard(G, o.obsp["neighbors_connectivities"]), 0.90)
     stage_cluster_gate("RNA", lab_ref, o.obs["leiden"].astype(str).values,
-                       o.obsp["neighbors_connectivities"], ref_hvg=True)
+                       o.obsp["neighbors_connectivities"])
 
 
 def atac(sv, ours):
@@ -188,7 +190,7 @@ def wnn(sv, ours):
     gate("edge Jaccard of wnn_connectivities", edge_jaccard(Cs, Co), 0.83, True)
     ws = obs["rna:mod_weight"].to_numpy()[pos]
     gate("RNA modality weight corr", float(np.corrcoef(ws, o.obs["rna_weight"].to_numpy())[0, 1]), 0.92, True)
-    stage_cluster_gate("WNN", lab_ref, o.obs["wnn_leiden"].astype(str).values, Co, ref_hvg=True)
+    stage_cluster_gate("WNN", lab_ref, o.obs["wnn_leiden"].astype(str).values, Co, ref_differs=True)
 
 
 if __name__ == "__main__":
@@ -201,6 +203,6 @@ if __name__ == "__main__":
     for s in args.stages.split(","):
         {"rna": rna, "atac": atac, "wnn": wnn}[s](sv, args.ours)
     if REF_FAILS:
-        print("\nreference-affected FAIL (HVG flavor, not counted): " + ", ".join(REF_FAILS))
-    print("\nFAILED: " + ", ".join(FAILS) if FAILS else "\nall gates not affected by HVG flavor passed")
+        print("\nreference-affected FAIL (peaks vs tiles, not counted): " + ", ".join(REF_FAILS))
+    print("\nFAILED: " + ", ".join(FAILS) if FAILS else "\nall gates not affected by peaks vs tiles passed")
     sys.exit(1 if FAILS else 0)
