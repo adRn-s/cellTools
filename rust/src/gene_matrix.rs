@@ -32,7 +32,7 @@ struct Args {
     exclude_gene_body: bool,
     #[arg(long = "id-type", value_enum, ignore_case = true, default_value = "gene")]
     id_type: IdType,
-    #[arg(short = 'p', long = "threads", default_value = "1")]
+    #[arg(short = 'p', long = "threads", default_value = "4")]
     threads: usize,
 }
 

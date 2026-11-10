@@ -31,7 +31,7 @@ struct Args {
     graph: String,
     #[arg(short, long, help = "Output TSV (default: stdout)")]
     output: Option<PathBuf>,
-    #[arg(short = 'p', long, default_value_t = 1)]
+    #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
 

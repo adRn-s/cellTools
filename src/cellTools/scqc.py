@@ -50,7 +50,7 @@ def main(argv=None):
         default="transcript",
         help="GTF record type used as TSS (default transcript = SnapATAC2). Ignored for BED",
     )
-    p.add_argument("-n", "--threads", type=int, default=1, help="Threads (one contig per thread)")
+    p.add_argument("-n", "--threads", type=int, default=4, help="Threads (one contig per thread)")
     args = p.parse_args(argv)
 
     with tempfile.TemporaryDirectory() as tmp:

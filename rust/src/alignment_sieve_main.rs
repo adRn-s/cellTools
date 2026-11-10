@@ -49,7 +49,7 @@ struct Args {
     #[arg(long)]
     center_reads: bool,
     /// Threads: one shared htslib pool for the BAM reader and writer
-    #[arg(short = 'p', long, default_value_t = 1)]
+    #[arg(short = 'p', long, default_value_t = 4)]
     threads: u32,
 }
 

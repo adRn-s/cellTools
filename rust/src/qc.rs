@@ -39,7 +39,7 @@ struct Args {
     tss: Option<String>,
     #[arg(long, default_value = "transcript", help = "GTF record type used as TSS: gene | transcript")]
     tss_feature: String,
-    #[arg(short = 'p', long, default_value_t = 1, help = "threads")]
+    #[arg(short = 'p', long, default_value_t = 4, help = "threads")]
     threads: usize,
 }
 

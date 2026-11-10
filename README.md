@@ -6,6 +6,8 @@ Native format: AnnData (Zarr), MuData for multiome.
 Docs: [`docs/SPEC.md`](docs/SPEC.md) (what), [`docs/DATA.md`](docs/DATA.md) (test data), [`docs/GATE_C.md`](docs/GATE_C.md) (release timings).
 Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC chr21: counts -> QC -> filter -> Scanpy clusters -> per-cluster bigWigs). Install the extra with `uv pip install -e ".[docs]"`; the chr21 slice is downloaded from 10x Genomics by `docs/tutorials/make_tutorial_data.py`.
 
+Threads: every command takes `-p/--threads` (default 4). The tutorial and the benchmarks pass 16, the same as the sc10k (scverse) and r10k (Seurat/Signac) reference runs.
+
 Tutorial: [`docs/tutorials/brain10k_multiome.ipynb`](docs/tutorials/brain10k_multiome.ipynb) (10x GEM-X brain 10k, whole genome, about 3.6 GB download from 10x Genomics by `docs/tutorials/make_brain10k_data.py`: RNA, ATAC and WNN multiome with `scRNA`, `scSpectral`, `scNeighbors`, `scWNN`, `scCluster`, `scEval`; reference numbers in `docs/tutorials/brain10k_reference.tsv`).
 
 Benchmark: [`docs/benchmarks/brain10k_vs_scverse.ipynb`](docs/benchmarks/brain10k_vs_scverse.ipynb) (10x GEM-X brain 10k, whole genome, vs SnapATAC2, both at 16 threads: same FRiP/TSS values, ~10x faster, ~2.7x less peak memory; re-run with `docs/benchmarks/bench.py`).

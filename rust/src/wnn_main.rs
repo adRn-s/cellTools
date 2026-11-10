@@ -52,7 +52,7 @@ struct Args {
     n_bandwidth_neighbors: usize,
     #[arg(long, default_value_t = 200)]
     n_multineighbors: usize,
-    #[arg(short = 'p', long, default_value_t = 1)]
+    #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
 

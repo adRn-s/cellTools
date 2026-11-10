@@ -28,7 +28,7 @@ struct Args {
     n_comps: usize,
     #[arg(long, default_value_t = 0)]
     seed: u64,
-    #[arg(short = 'p', long, default_value_t = 1)]
+    #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
 

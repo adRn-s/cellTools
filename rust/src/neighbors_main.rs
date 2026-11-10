@@ -37,7 +37,7 @@ struct Args {
     hnsw_ef_construction: usize,
     #[arg(long, default_value_t = 64)]
     hnsw_ef_search: usize,
-    #[arg(short = 'p', long, default_value_t = 1)]
+    #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
 

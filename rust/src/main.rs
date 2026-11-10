@@ -90,7 +90,7 @@ struct Args {
     #[arg(long)]
     binarize: bool,
     /// Threads
-    #[arg(short = 'p', long, default_value_t = 1)]
+    #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
 
