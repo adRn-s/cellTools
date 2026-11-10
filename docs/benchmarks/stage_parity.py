@@ -16,11 +16,13 @@ Known differences, handled rather than failed:
   labelled by scverse. Our QC-failed cells (leiden == "-1") are dropped first.
 - Genes: scverse var_names are symbols, cellTools uses Ensembl ids. No gene-level check
   is made, so nothing is joined.
-- ATAC: scverse uses Cell Ranger peaks, cellTools uses 5 kb tiles. Only graph and label
-  checks are made; features are not compared. The ATAC kNN overlap is printed, not gated.
-- WNN: scverse WNN uses the peak-based ATAC embedding, cellTools the tile-based one, so the
-  WNN graph, the RNA modality weights and the WNN cluster ARI are not expected to match
-  tightly. These gates print FAIL with the reason `reference ATAC differs (peaks vs tiles)`
+- ATAC: both use the Cell Ranger peak set, but the embeddings differ: scverse TF-IDF + LSI
+  (components 2:30), cellTools cosine spectral (scSpectral). Only graph and label checks
+  are made; the embeddings are not compared. The ATAC kNN overlap is printed, not gated.
+- WNN: scverse WNN uses the LSI ATAC embedding, cellTools the spectral one, so the
+  WNN graph and the RNA modality weights are not expected to match tightly (peaks run:
+  edge Jaccard 0.25, weight corr 0.55; tiles run: 0.19, 0.56). These gates print FAIL
+  with the reason `reference ATAC embedding differs (spectral vs TF-IDF LSI)`
   when they fail and do not set the exit code. Thresholds are unchanged. RNA gates and all
   modularity gates always count.
 - RNA preprocessing: sc10k pipeline A must use HVG flavor 'seurat_v3' on counts and scale
@@ -28,7 +30,7 @@ Known differences, handled rather than failed:
   (kNN overlap 0.135, ARI 0.24).
 
 Needs: anndata, zarr, pandas, scikit-learn, igraph, h5py, hdf5plugin (scverse h5ad uses blosc).
-Exit code 1 if any gate outside the peaks-vs-tiles-affected list fails.
+Exit code 1 if any gate outside the embedding-affected list fails.
 """
 import argparse
 import random
@@ -54,7 +56,7 @@ def gate(name, value, minimum, ref_differs=False):
     ok = value >= minimum
     print(f"  {'ok  ' if ok else 'FAIL'} {name}: {value:.4f} (min {minimum:.4f})")
     if not ok and ref_differs:
-        print("       reason: reference ATAC differs (peaks vs tiles)")
+        print("       reason: reference ATAC embedding differs (spectral vs TF-IDF LSI)")
         REF_FAILS.append(name)
     elif not ok:
         FAILS.append(name)
@@ -173,7 +175,7 @@ def atac(sv, ours):
     o, pos, lab_ref = align(read_ours(ours / "atac.zarr", "leiden"), obs.index, cl, "atac_leiden_r1_k15")
     print(f"  cells shared: {o.n_obs}")
     Dref = obsp["n15_distances"][pos][:, pos]
-    print(f"  kNN overlap of our graph vs scverse n15 (k=15, not gated: peaks vs tiles): "
+    print(f"  kNN overlap of our graph vs scverse n15 (k=15, not gated: spectral vs LSI embedding): "
           f"{recall(rows(Dref), rows(o.obsp['neighbors_distances'])):.4f}")
     stage_cluster_gate("ATAC", lab_ref, o.obs["leiden"].astype(str).values, o.obsp["neighbors_connectivities"])
 
@@ -203,6 +205,6 @@ if __name__ == "__main__":
     for s in args.stages.split(","):
         {"rna": rna, "atac": atac, "wnn": wnn}[s](sv, args.ours)
     if REF_FAILS:
-        print("\nreference-affected FAIL (peaks vs tiles, not counted): " + ", ".join(REF_FAILS))
-    print("\nFAILED: " + ", ".join(FAILS) if FAILS else "\nall gates not affected by peaks vs tiles passed")
+        print("\nreference-affected FAIL (spectral vs LSI, not counted): " + ", ".join(REF_FAILS))
+    print("\nFAILED: " + ", ".join(FAILS) if FAILS else "\nall gates not affected by the ATAC embedding passed")
     sys.exit(1 if FAILS else 0)

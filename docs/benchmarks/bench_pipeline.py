@@ -4,7 +4,10 @@
 Every step runs under /usr/bin/time (wall, user+sys CPU, max RSS). After each repeat the
 cluster metrics are computed against the Azimuth broad labels.
 
-    uv run python docs/benchmarks/bench_pipeline.py --threads 16 --repeats 2
+    uv run python docs/benchmarks/bench_pipeline.py --threads 16 --repeats 2 [--atac-features tiles]
+
+ATAC features: peaks (default, the Cell Ranger peak set used by sc10k/r10k) or 5 kb tiles. Peak runs are
+analysis `atac`; tile runs are `atac_tiles`, so both can share one results file.
 
 Outputs (docs/benchmarks/): pipeline_results.tsv (per step and repeat) and
 pipeline_metrics.tsv (cells, clusters, silhouette, ARI per repeat).
@@ -63,7 +66,7 @@ def read(path):
     return ad.read_zarr(zarr.open_group(str(path), mode="r", use_consolidated=False))
 
 
-def metrics(w, azimuth, rep):
+def metrics(w, azimuth, rep, sfx=""):
     """Clusters, silhouette and ARI vs Azimuth per analysis; silhouette on the full embedding, as sc10k does."""
     rna, atac, wnn = read(w / "rna.zarr"), read(w / "atac.zarr"), read(w / "wnn.zarr")
     out = []
@@ -79,10 +82,10 @@ def metrics(w, azimuth, rep):
                     "ari_azimuth": round(float(adjusted_rand_score(az[have], lab[have])), 4)})
 
     add("rna", "rna_pca", rna.obs["leiden"], rna.obs_names, rna.obsm["X_pca"])
-    add("atac", "atac_spectral", atac.obs["leiden"], atac.obs_names, atac.obsm["X_spectral"])
+    add("atac" + sfx, "atac_spectral", atac.obs["leiden"], atac.obs_names, atac.obsm["X_spectral"])
     c = wnn.obs_names
-    add("multiome", "atac_spectral", wnn.obs["wnn_leiden"], c, atac[c].obsm["X_spectral"])
-    add("multiome", "rna_pca", wnn.obs["wnn_leiden"], c, rna[c].obsm["X_pca"])
+    add("multiome" + sfx, "atac_spectral", wnn.obs["wnn_leiden"], c, atac[c].obsm["X_spectral"])
+    add("multiome" + sfx, "rna_pca", wnn.obs["wnn_leiden"], c, rna[c].obsm["X_pca"])
     return out
 
 
@@ -90,10 +93,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--threads", type=int, default=16)
     ap.add_argument("--repeats", type=int, default=2)
+    ap.add_argument("--atac-features", choices=["peaks", "tiles"], default="peaks")
+    ap.add_argument("--bin-dir", type=Path, default=BIN, help="directory with the *-rs binaries")
     ap.add_argument("--work", type=Path, default=Path("/tmp/s3/bench"))
     ap.add_argument("--out", type=Path, default=Path(__file__).parent)
     a = ap.parse_args()
     t = a.threads
+    a.out.mkdir(parents=True, exist_ok=True)
     azimuth = pd.read_csv(AZIMUTH, index_col="barcode")["broad_cell_type"]
     a.work.mkdir(parents=True, exist_ok=True)
     barcodes = a.work / "gex_barcodes.txt"
@@ -105,30 +111,34 @@ def main():
         w = a.work / f"rep{rep}"
         shutil.rmtree(w, ignore_errors=True)
         w.mkdir(parents=True)
-        b = lambda n: BIN / f"{n}-rs"
+        b = lambda n: a.bin_dir / f"{n}-rs"
 
         # RNA
         run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.zarr", "-p", t])
         run(rows, "rna", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
         run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0, "-p", t])
 
-        # ATAC
-        run(rows, "atac", "scCountMatrix", rep, t, [b("scCountMatrix"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
-            "--chrom-sizes", REF / "GRCh38.chrom.sizes", "--bins", 5000, "--barcodes", barcodes, "-p", t])
-        run(rows, "atac", "scQC", rep, t, [b("scQC"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
+        # ATAC: peaks (default) or tiles; the rest of the chain is shared
+        if a.atac_features == "peaks":
+            sfx, feat = "", ["--peaks", f"{PFX}atac_peaks.bed"]
+        else:
+            sfx, feat = "_tiles", ["--bins", 5000]
+        run(rows, "atac" + sfx, "scCountMatrix", rep, t, [b("scCountMatrix"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
+            "--chrom-sizes", REF / "GRCh38.chrom.sizes", *feat, "--barcodes", barcodes, "-p", t])
+        run(rows, "atac" + sfx, "scQC", rep, t, [b("scQC"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
             "--peaks", f"{PFX}atac_peaks.bed", "--tss", REF / "gencode.v50.primary_assembly.annotation.gtf.gz", "-p", t])
-        run(rows, "atac", "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])
-        run(rows, "atac", "scSpectral", rep, t, [b("scSpectral"), "-i", w / "atac.zarr", "-p", t])
-        run(rows, "atac", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
-        run(rows, "atac", "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
+        run(rows, "atac" + sfx, "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])
+        run(rows, "atac" + sfx, "scSpectral", rep, t, [b("scSpectral"), "-i", w / "atac.zarr", "-p", t])
+        run(rows, "atac" + sfx, "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
+        run(rows, "atac" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
 
         # Multiome
-        run(rows, "multiome", "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
+        run(rows, "multiome" + sfx, "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
             "--n-dims1", RNA_PCS, "-o", w / "wnn.zarr", "-p", t])
-        run(rows, "multiome", "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
+        run(rows, "multiome" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
             "--key-added", "wnn_leiden", "--seed", 0, "-p", t])
 
-        mrows += metrics(w, azimuth, rep)
+        mrows += metrics(w, azimuth, rep, sfx)
         print(pd.DataFrame([m for m in mrows if m["repeat"] == rep]).to_string(index=False), flush=True)
 
     for name, data in (("pipeline_results.tsv", rows), ("pipeline_metrics.tsv", mrows)):
