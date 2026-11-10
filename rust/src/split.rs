@@ -16,7 +16,6 @@ use rust_htslib::tbx::{self, Read as TbxRead};
 use rust_htslib::tpool::ThreadPool;
 
 const FD_RESERVE: u64 = 64;
-const HTS_THREADS: u32 = 8;
 
 fn _safe(name: &str) -> String {
     name.chars()
@@ -95,6 +94,7 @@ fn split_bam(
     clusters: &HashMap<String, String>,
     outdir: &Path,
     tag: &str,
+    threads: u32,
 ) -> Result<HashMap<String, u64>> {
     std::fs::create_dir_all(outdir)?;
     let mut counts: HashMap<String, u64> = HashMap::new();
@@ -103,7 +103,7 @@ fn split_bam(
     let mut src = bam::Reader::from_path(bam_path).with_context(|| format!("open {}", bam_path.display()))?;
     let header_view = src.header();
     let header = Header::from_template(header_view);
-    let pool = ThreadPool::new(HTS_THREADS)?;
+    let pool = ThreadPool::new(threads)?;
     src.set_thread_pool(&pool)?;
 
     for read in src.records() {
@@ -143,12 +143,13 @@ fn split_fragments(
     frag_path: &Path,
     clusters: &HashMap<String, String>,
     outdir: &Path,
+    threads: u32,
 ) -> Result<HashMap<String, u64>> {
     std::fs::create_dir_all(outdir)?;
     let mut counts: HashMap<String, u64> = HashMap::new();
     let mut outs: HashMap<String, BgzfWriter> = HashMap::new();
 
-    let pool = ThreadPool::new(HTS_THREADS)?;
+    let pool = ThreadPool::new(threads)?;
     let mut src = tbx::Reader::from_path(frag_path).with_context(|| format!("open {}", frag_path.display()))?;
 
     // Fetch all contigs (like pysam.TabixFile.fetch() with no args)
@@ -211,6 +212,8 @@ struct Args {
     tag: String,
     #[arg(long, help = "fail if any output file already exists (default: overwrite)")]
     no_overwrite: bool,
+    #[arg(short = 'p', long = "threads", default_value_t = 4, help = "htslib threads: one shared pool for the reader and all writers")]
+    threads: u32,
 }
 
 fn main() -> Result<()> {
@@ -243,9 +246,9 @@ fn main() -> Result<()> {
     }
 
     let counts = if args.input.ends_with(".bam") {
-        split_bam(Path::new(&args.input), &clusters, Path::new(&args.outdir), &args.tag)?
+        split_bam(Path::new(&args.input), &clusters, Path::new(&args.outdir), &args.tag, args.threads.max(1))?
     } else {
-        split_fragments(Path::new(&args.input), &clusters, Path::new(&args.outdir))?
+        split_fragments(Path::new(&args.input), &clusters, Path::new(&args.outdir), args.threads.max(1))?
     };
 
     let mut sorted: Vec<_> = counts.into_iter().collect();
