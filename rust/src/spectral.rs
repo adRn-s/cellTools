@@ -36,6 +36,82 @@ pub struct Spectral {
     pub embedding: Mat<f64>,
 }
 
+/// Compressed sparse rows: row `r` holds `indices[indptr[r]..indptr[r+1]]` (sorted) and matching `data`.
+struct Csr {
+    indptr: Vec<usize>,
+    indices: Vec<u32>,
+    data: Vec<f64>,
+}
+
+impl Csr {
+    /// CSR of the transpose with `n_cols` rows. Within each output row, entries keep ascending original row order.
+    fn transpose(&self, n_cols: usize) -> Csr {
+        let mut indptr = vec![0usize; n_cols + 1];
+        for &j in &self.indices {
+            indptr[j as usize + 1] += 1;
+        }
+        for j in 0..n_cols {
+            indptr[j + 1] += indptr[j];
+        }
+        let mut next = indptr.clone();
+        let nnz = self.indices.len();
+        let mut indices = vec![0u32; nnz];
+        let mut data = vec![0.0f64; nnz];
+        for i in 0..self.indptr.len() - 1 {
+            for p in self.indptr[i]..self.indptr[i + 1] {
+                let j = self.indices[p] as usize;
+                indices[next[j]] = i as u32;
+                data[next[j]] = self.data[p];
+                next[j] += 1;
+            }
+        }
+        Csr { indptr, indices, data }
+    }
+}
+
+/// `out = Y Y^T q - D^-1 q` for row-major `n x k` blocks `q`, where `Y = diag(sqrt_dinv) X`.
+/// `x` is X in CSR (rows = cells), `xt` is X^T in CSR (rows = features). Each output element is produced
+/// by exactly one thread in a fixed summation order, so the result does not depend on the thread count.
+fn apply_block(x: &Csr, xt: &Csr, sqrt_dinv: &[f64], d_inv: &[f64], q: &[f64], k: usize) -> Vec<f64> {
+    let n = x.indptr.len() - 1;
+    let f = xt.indptr.len() - 1;
+    const FEAT_BLOCK: usize = 64;
+
+    // z = X^T (S q), f x k
+    let mut z = vec![0.0f64; f * k];
+    z.par_chunks_mut(k * FEAT_BLOCK).enumerate().for_each(|(b, zb)| {
+        for (jj, zj) in zb.chunks_exact_mut(k).enumerate() {
+            let j = b * FEAT_BLOCK + jj;
+            for p in xt.indptr[j]..xt.indptr[j + 1] {
+                let i = xt.indices[p] as usize;
+                let x_ij = xt.data[p];
+                let s = sqrt_dinv[i];
+                for (zc, &qc) in zj.iter_mut().zip(&q[i * k..(i + 1) * k]) {
+                    *zc += x_ij * (s * qc);
+                }
+            }
+        }
+    });
+
+    // out = S X z - D^-1 q, n x k
+    let mut out = vec![0.0f64; n * k];
+    out.par_chunks_mut(k).enumerate().for_each(|(i, oi)| {
+        for p in x.indptr[i]..x.indptr[i + 1] {
+            let j = x.indices[p] as usize;
+            let x_ij = x.data[p];
+            for (oc, &zc) in oi.iter_mut().zip(&z[j * k..(j + 1) * k]) {
+                *oc += x_ij * zc;
+            }
+        }
+        let s = sqrt_dinv[i];
+        let d = d_inv[i];
+        for (oc, &qc) in oi.iter_mut().zip(&q[i * k..(i + 1) * k]) {
+            *oc = s * *oc - d * qc;
+        }
+    });
+    out
+}
+
 pub fn spectral_cosine(
     counts: &CsrMatrix<u32>,
     rows: &[usize],
@@ -51,25 +127,33 @@ pub fn spectral_cosine(
         col_of[old] = new;
     }
 
-    let mut x_rows: Vec<Vec<(usize, f64)>> = Vec::with_capacity(n);
+    let mut indptr = Vec::with_capacity(n + 1);
+    indptr.push(0usize);
+    let mut indices: Vec<u32> = Vec::new();
+    let mut data: Vec<f64> = Vec::new();
+    let mut tmp: Vec<(u32, f64)> = Vec::new();
     for &c in rows {
         let row = counts.row(c);
-        let mut r: Vec<(usize, f64)> = row
-            .col_indices()
-            .iter()
-            .zip(row.values())
-            .filter(|(&t, _)| col_of[t] != usize::MAX)
-            .map(|(&t, &v)| (col_of[t], v as f64))
-            .collect();
-        r.sort_by_key(|x| x.0);
-        x_rows.push(r);
+        tmp.clear();
+        tmp.extend(
+            row.col_indices()
+                .iter()
+                .zip(row.values())
+                .filter(|(&t, _)| col_of[t] != usize::MAX)
+                .map(|(&t, &v)| (col_of[t] as u32, v as f64)),
+        );
+        tmp.sort_by_key(|x| x.0);
+        for &(j, v) in &tmp {
+            indices.push(j);
+            data.push(v);
+        }
+        indptr.push(indices.len());
     }
+    let mut x = Csr { indptr, indices, data };
 
     let mut nnz_cells = vec![0usize; f];
-    for r in &x_rows {
-        for &(j, _) in r {
-            nnz_cells[j] += 1;
-        }
+    for &j in &x.indices {
+        nnz_cells[j as usize] += 1;
     }
     let nf = n as f64;
     let idf: Vec<f64> = nnz_cells
@@ -82,109 +166,68 @@ pub fn spectral_cosine(
     let all_equal = idf.iter().all(|&w| (w - idf[0]).abs() < 1e-12);
     let w: Vec<f64> = if all_equal { vec![1.0; f] } else { idf };
 
-    x_rows.par_iter_mut().for_each(|r| {
+    for r in 0..n {
+        let range = x.indptr[r]..x.indptr[r + 1];
         let mut norm2 = 0.0;
-        for e in r.iter_mut() {
-            e.1 *= w[e.0];
-            norm2 += e.1 * e.1;
+        for p in range.clone() {
+            x.data[p] *= w[x.indices[p] as usize];
+            norm2 += x.data[p] * x.data[p];
         }
         let norm = norm2.sqrt();
         if norm > 0.0 {
-            for e in r.iter_mut() {
-                e.1 /= norm;
+            for p in range {
+                x.data[p] /= norm;
             }
         }
-    });
+    }
 
-    let col_sum = x_rows.par_iter().fold(
-        || vec![0.0; f],
-        |mut acc, r| {
-            for &(j, v) in r {
-                acc[j] += v;
-            }
-            acc
-        },
-    ).reduce(
-        || vec![0.0; f],
-        |mut a, b| {
-            for (ai, bi) in a.iter_mut().zip(&b) {
-                *ai += bi;
-            }
-            a
-        },
-    );
+    let xt = x.transpose(f);
+    let col_sum: Vec<f64> = (0..f)
+        .into_par_iter()
+        .map(|j| xt.data[xt.indptr[j]..xt.indptr[j + 1]].iter().sum())
+        .collect();
 
-    let d_inv: Vec<f64> = x_rows
-        .par_iter()
-        .map(|r| {
-            let d: f64 = r.iter().map(|&(j, v)| v * col_sum[j]).sum();
+    let d_inv: Vec<f64> = (0..n)
+        .into_par_iter()
+        .map(|i| {
+            let d: f64 = x.data[x.indptr[i]..x.indptr[i + 1]]
+                .iter()
+                .zip(&x.indices[x.indptr[i]..x.indptr[i + 1]])
+                .map(|(&v, &j)| v * col_sum[j as usize])
+                .sum();
             1.0 / (d - 1.0)
         })
         .collect();
     let sqrt_dinv: Vec<f64> = d_inv.iter().map(|&v| v.sqrt()).collect();
 
-    let apply_y = |v: &[f64]| -> Vec<f64> {
-        x_rows
-            .par_iter()
-            .enumerate()
-            .map(|(i, r)| {
-                sqrt_dinv[i] * r.iter().map(|&(j, x)| x * v[j]).sum::<f64>()
-            })
-            .collect()
-    };
-
-    let apply_yt = |u: &[f64]| -> Vec<f64> {
-        let chunk_size = (n / rayon::current_num_threads()).max(1);
-        x_rows
-            .par_chunks(chunk_size)
-            .enumerate()
-            .map(|(chunk_idx, chunk)| {
-                let mut local_out = vec![0.0; f];
-                let start_i = chunk_idx * chunk_size;
-                for (local_i, r) in chunk.iter().enumerate() {
-                    let i = start_i + local_i;
-                    let s = sqrt_dinv[i] * u[i];
-                    for &(j, x) in r {
-                        local_out[j] += x * s;
-                    }
-                }
-                local_out
-            })
-            .reduce(
-                || vec![0.0; f],
-                |mut a, b| {
-                    for (ai, bi) in a.iter_mut().zip(&b) {
-                        *ai += bi;
-                    }
-                    a
-                },
-            )
-    };
-
-    let op = |v: &[f64]| -> Vec<f64> {
-        let ytv = apply_yt(v);
-        let yyt = apply_y(&ytv);
-        (0..n).into_par_iter().map(|i| yyt[i] - d_inv[i] * v[i]).collect()
-    };
-
     let k = n_comps + 20;
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let mut q: Vec<Vec<f64>> = (0..k)
-        .map(|_| (0..n).map(|_| rng.random::<f64>() - 0.5).collect())
-        .collect();
-    orthonormalize(&mut q);
-    for _ in 0..30 {
-        q = q.iter().map(|col| op(col)).collect();
-        orthonormalize(&mut q);
-    }
-
-    let aq: Vec<Vec<f64>> = q.iter().map(|col| op(col)).collect();
-    let mut t = Mat::<f64>::zeros(k, k);
-    for i in 0..k {
-        for j in 0..k {
-            t[(i, j)] = dot(&q[i], &aq[j]);
+    // Same draw order as the column-major initialisation: column by column.
+    let mut q = vec![0.0f64; n * k];
+    for c in 0..k {
+        for i in 0..n {
+            q[i * k + c] = rng.random::<f64>() - 0.5;
         }
     }
+    orthonormalize(&mut q, k);
+    for _ in 0..30 {
+        q = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
+        orthonormalize(&mut q, k);
+    }
+
+    let aq = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
+    // t = Q^T AQ, accumulated in ascending row order.
+    let mut t_acc = vec![0.0f64; k * k];
+    for i in 0..n {
+        let qi = &q[i * k..(i + 1) * k];
+        let ai = &aq[i * k..(i + 1) * k];
+        for a in 0..k {
+            for b in 0..k {
+                t_acc[a * k + b] += qi[a] * ai[b];
+            }
+        }
+    }
+    let mut t = Mat::<f64>::from_fn(k, k, |a, b| t_acc[a * k + b]);
     for i in 0..k {
         for j in 0..i {
             let s = 0.5 * (t[(i, j)] + t[(j, i)]);
@@ -200,56 +243,67 @@ pub fn spectral_cosine(
     // scipy eigsh(which='LM'): keep the n_comps largest by magnitude, then drop non-positive below.
     order.sort_by(|&a, &b| evals_ascending[b].abs().total_cmp(&evals_ascending[a].abs()));
 
-    let mut eigenvalues = Vec::new();
-    let mut cols: Vec<Vec<f64>> = Vec::new();
-    for &o in order.iter().take(n_comps) {
-        let ev = evals_ascending[o];
-        let mut vec_n = vec![0f64; n];
-        for j in 0..k {
-            let s = evecs[(j, o)];
-            for i in 0..n {
-                vec_n[i] += q[j][i] * s;
+    let keep: Vec<usize> = order
+        .iter()
+        .take(n_comps)
+        .copied()
+        .filter(|&o| evals_ascending[o] > 0.0)
+        .collect();
+    let m = keep.len();
+    let eigenvalues: Vec<f64> = keep.iter().map(|&o| evals_ascending[o]).collect();
+    let scale: Vec<f64> = eigenvalues
+        .iter()
+        .map(|&ev| if weighted_by_sd { ev.sqrt() } else { 1.0 })
+        .collect();
+    // u[j * m + c] = evecs[(j, keep[c])]
+    let u: Vec<f64> = (0..k)
+        .flat_map(|j| keep.iter().map(move |&o| (j, o)))
+        .map(|(j, o)| evecs[(j, o)])
+        .collect();
+    let mut emb_rm = vec![0.0f64; n * m];
+    emb_rm.par_chunks_mut(m).enumerate().for_each(|(i, ri)| {
+        let qi = &q[i * k..(i + 1) * k];
+        for (j, &qj) in qi.iter().enumerate() {
+            for (rc, &uc) in ri.iter_mut().zip(&u[j * m..(j + 1) * m]) {
+                *rc += qj * uc;
             }
         }
-        eigenvalues.push(ev);
-        cols.push(vec_n);
-    }
-
-    let keep: Vec<usize> = (0..eigenvalues.len())
-        .filter(|&c| eigenvalues[c] > 0.0)
-        .collect();
-    let mut emb = Mat::<f64>::zeros(n, keep.len());
-    for (out_c, &c) in keep.iter().enumerate() {
-        let scale = if weighted_by_sd { eigenvalues[c].sqrt() } else { 1.0 };
-        for i in 0..n {
-            emb[(i, out_c)] = cols[c][i] * scale;
+        for (rc, &s) in ri.iter_mut().zip(&scale) {
+            *rc *= s;
         }
-    }
-    let kept_evals: Vec<f64> = keep.iter().map(|&c| eigenvalues[c]).collect();
-    Spectral {
-        eigenvalues: kept_evals,
-        embedding: emb,
-    }
+    });
+    let emb = Mat::<f64>::from_fn(n, m, |i, c| emb_rm[i * m + c]);
+    Spectral { eigenvalues, embedding: emb }
 }
 
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-fn orthonormalize(q: &mut [Vec<f64>]) {
-    for i in 0..q.len() {
+/// Modified Gram-Schmidt over the `k` columns of the row-major `n x k` matrix `q`, in place.
+fn orthonormalize(q: &mut [f64], k: usize) {
+    let n = q.len() / k;
+    let mut cols: Vec<Vec<f64>> = (0..k)
+        .map(|c| (0..n).map(|i| q[i * k + c]).collect())
+        .collect();
+    for i in 0..k {
         for j in 0..i {
-            let d = dot(&q[i], &q[j]);
-            let (left, right) = q.split_at_mut(i);
+            let d = dot(&cols[i], &cols[j]);
+            let (left, right) = cols.split_at_mut(i);
             for (a, b) in right[0].iter_mut().zip(&left[j]) {
                 *a -= d * b;
             }
         }
-        let norm = dot(&q[i], &q[i]).sqrt();
+        let norm = dot(&cols[i], &cols[i]).sqrt();
         if norm > 0.0 {
-            for a in q[i].iter_mut() {
+            for a in cols[i].iter_mut() {
                 *a /= norm;
             }
+        }
+    }
+    for (c, col) in cols.iter().enumerate() {
+        for (i, &v) in col.iter().enumerate() {
+            q[i * k + c] = v;
         }
     }
 }
