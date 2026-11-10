@@ -48,9 +48,9 @@ struct Args {
     /// Center reads
     #[arg(long)]
     center_reads: bool,
-    /// Threads
-    #[arg(short, long, default_value_t = num_cpus::get())]
-    threads: usize,
+    /// Threads: one shared htslib pool for the BAM reader and writer
+    #[arg(short = 'p', long, default_value_t = 1)]
+    threads: u32,
 }
 
 fn main() -> Result<()> {
@@ -78,7 +78,7 @@ fn main() -> Result<()> {
         extend_reads: if args.extend_reads { Some(true) } else { None },
         extend_reads_len: args.extend_reads_len,
         center_reads: if args.center_reads { Some(true) } else { None },
-        threads: args.threads,
+        threads: args.threads.max(1),
     };
     
     run_sieve(config)

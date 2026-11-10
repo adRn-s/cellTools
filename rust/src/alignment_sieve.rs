@@ -5,6 +5,7 @@
 use anyhow::{Context, Result};
 use hp::{filtering::{Alignmentfilters, BlacklistIndex}, covcalc, filehandler};
 use rust_htslib::bam::{self, Format, Read as _};
+use rust_htslib::tpool::ThreadPool;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -23,7 +24,7 @@ pub struct SieveConfig {
     pub extend_reads: Option<bool>,
     pub extend_reads_len: Option<u32>,
     pub center_reads: Option<bool>,
-    pub threads: usize,
+    pub threads: u32,
 }
 
 /// Run the alignment sieve on a CB-tagged BAM
@@ -64,8 +65,10 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     );
 
     // Open input BAM
+    let pool = ThreadPool::new(config.threads)?;
     let mut bam = bam::Reader::from_path(&config.input_bam)
         .with_context(|| format!("Failed to open BAM: {}", config.input_bam))?;
+    bam.set_thread_pool(&pool)?;
     let header_view = bam.header();
     let header = rust_htslib::bam::Header::from_template(header_view);
     // Pre-fetch chromosome names to avoid borrow conflict
@@ -76,6 +79,7 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     // Open output BAM
     let mut out_bam = bam::Writer::from_path(&config.output_bam, &header, Format::Bam)
         .with_context(|| format!("Failed to create output BAM: {}", config.output_bam))?;
+    out_bam.set_thread_pool(&pool)?;
 
     // Process records
     let mut record = bam::Record::new();
