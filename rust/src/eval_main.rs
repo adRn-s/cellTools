@@ -31,6 +31,8 @@ struct Args {
     graph: String,
     #[arg(short, long, help = "Output TSV (default: stdout)")]
     output: Option<PathBuf>,
+    #[arg(short = 'p', long, default_value_t = 1)]
+    threads: usize,
 }
 
 fn main() {
@@ -61,6 +63,7 @@ fn encode<'a>(it: impl Iterator<Item = &'a String>) -> Vec<usize> {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     let ad: AnnData<Zarr> = AnnData::open(Zarr::open_rw(&a.input).context("open zarr")?).context("open AnnData")?;
     let n = ad.n_obs();
 

@@ -35,6 +35,8 @@ struct Args {
     resolution_max: f64,
     #[arg(long, default_value_t = 0.2, help = "Resolution step for sweep mode")]
     resolution_step: f64,
+    #[arg(short = 'p', long, default_value_t = 1)]
+    threads: usize,
 }
 
 fn main() {
@@ -46,6 +48,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     if a.restarts == 0 {
         bail!("--restarts must be >= 1");
     }

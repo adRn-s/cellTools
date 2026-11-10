@@ -110,7 +110,7 @@ def main():
         # RNA
         run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.zarr", "-p", t])
         run(rows, "rna", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
-        run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0])
+        run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0, "-p", t])
 
         # ATAC
         run(rows, "atac", "scCountMatrix", rep, t, [b("scCountMatrix"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
@@ -120,13 +120,13 @@ def main():
         run(rows, "atac", "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])
         run(rows, "atac", "scSpectral", rep, t, [b("scSpectral"), "-i", w / "atac.zarr", "-p", t])
         run(rows, "atac", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
-        run(rows, "atac", "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0])
+        run(rows, "atac", "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
 
         # Multiome
         run(rows, "multiome", "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
             "--n-dims1", RNA_PCS, "-o", w / "wnn.zarr", "-p", t])
         run(rows, "multiome", "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
-            "--key-added", "wnn_leiden", "--seed", 0])
+            "--key-added", "wnn_leiden", "--seed", 0, "-p", t])
 
         mrows += metrics(w, azimuth, rep)
         print(pd.DataFrame([m for m in mrows if m["repeat"] == rep]).to_string(index=False), flush=True)
