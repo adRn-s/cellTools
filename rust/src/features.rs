@@ -115,6 +115,7 @@ pub fn read_tss(
         Box::new(file)
     };
     let ci = contig_index(contigs);
+    let mut seen: HashSet<String> = HashSet::new();
     let mut names = Vec::new();
     let mut per_contig: Vec<Vec<Feature>> = (0..contigs.len()).map(|_| Vec::new()).collect();
     let mut dropped = 0usize;
@@ -150,9 +151,12 @@ pub fn read_tss(
         let len = contigs[c].1;
         let lo = tss.saturating_sub(flank).max(1);
         let hi = tss.saturating_add(flank).min(len);
-        if lo >= hi {
+        if lo > hi {
             dropped += 1;
             continue;
+        }
+        if !seen.insert(gene_id.to_string()) {
+            bail!("{}:{lineno}: duplicate TSS name {gene_id}", path.display());
         }
         per_contig[c].push(Feature { start1: lo, end: hi, col: names.len() as u32 });
         names.push(gene_id.to_string());
@@ -179,6 +183,7 @@ pub fn read_tss_bed(
 ) -> Result<FeatureSet> {
     let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     let ci = contig_index(contigs);
+    let mut seen: HashSet<String> = HashSet::new();
     let mut names = Vec::new();
     let mut per_contig: Vec<Vec<Feature>> = (0..contigs.len()).map(|_| Vec::new()).collect();
     let mut extra = Vec::new();
@@ -196,6 +201,9 @@ pub fn read_tss_bed(
         let pos0: u64 = f[1].parse().with_context(|| format!("{}:{lineno}: bad pos", path.display()))?;
         let strand = if f.len() >= 3 && f[2] == "-" { "-" } else { "+" };
         let name = if f.len() >= 4 { f[3].to_string() } else { format!("{chrom}:{pos0}") };
+        if !seen.insert(name.clone()) {
+            bail!("{}:{lineno}: duplicate TSS name {name}", path.display());
+        }
         let Some(&idx) = ci.get(chrom) else {
             dropped += 1;
             continue;
@@ -235,5 +243,59 @@ pub fn read_tss_auto(
         read_tss_bed(path, contigs, flank)
     } else {
         read_tss(path, contigs, flank, record_type)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn tmp(name: &str, body: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("features_test_{}_{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join(name);
+        let mut f = std::fs::File::create(&p).unwrap();
+        f.write_all(body.as_bytes()).unwrap();
+        p
+    }
+
+    fn contigs() -> Vec<(String, u64)> {
+        vec![("chr1".to_string(), 1000)]
+    }
+
+    #[test]
+    fn gtf_tss_flank_zero_keeps_one_bp_window() {
+        let gtf = "chr1\tsrc\tgene\t101\t200\t.\t+\t.\tgene_id \"G1\";\n";
+        let p = tmp("flank0.gtf", gtf);
+        let fs = read_tss(&p, &contigs(), 0, "gene").unwrap();
+        assert_eq!(fs.names, vec!["G1".to_string()]);
+        assert_eq!((fs.per_contig[0][0].start1, fs.per_contig[0][0].end), (101, 101));
+    }
+
+    #[test]
+    fn gtf_duplicate_gene_id_is_rejected() {
+        let gtf = "chr1\tsrc\tgene\t101\t200\t.\t+\t.\tgene_id \"G1\";\n\
+                   chr1\tsrc\tgene\t301\t400\t.\t+\t.\tgene_id \"G1\";\n";
+        let p = tmp("dup.gtf", gtf);
+        let err = read_tss(&p, &contigs(), 0, "gene").err().expect("duplicate must fail");
+        assert!(err.to_string().contains("duplicate TSS name G1"), "{err}");
+    }
+
+    #[test]
+    fn bed_tss_duplicate_name_is_rejected() {
+        let bed = "chr1\t100\t+\tTSS1\nchr1\t300\t+\tTSS1\n";
+        let p = tmp("dup.bed", bed);
+        let err = read_tss_bed(&p, &contigs(), 0).err().expect("duplicate must fail");
+        assert!(err.to_string().contains("duplicate TSS name TSS1"), "{err}");
+    }
+
+    #[test]
+    fn bed_tss_flank_zero_keeps_one_bp_window() {
+        let bed = "chr1\t100\t+\tTSS1\n";
+        let p = tmp("flank0.bed", bed);
+        let fs = read_tss_bed(&p, &contigs(), 0).unwrap();
+        assert_eq!(fs.names, vec!["TSS1".to_string()]);
+        assert_eq!((fs.per_contig[0][0].start1, fs.per_contig[0][0].end), (101, 101));
     }
 }
