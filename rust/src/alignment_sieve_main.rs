@@ -39,13 +39,15 @@ struct Args {
     /// Tn5 offset as "plus,minus" (e.g., "4,-5")
     #[arg(long)]
     offset: Option<String>,
-    /// Extend reads to fragment length
+    /// Relocate reads to the fragment start: POS only; CIGAR becomes M=read_len; mpos/tlen/MAPQ
+    /// unchanged. Reads whose mate is unmapped or on another contig are not moved.
     #[arg(long)]
     extend_reads: bool,
-    /// Extend reads to fixed length
+    /// Like --extend-reads, but single-end reads use this fixed window length (paired reads use the
+    /// fragment length regardless).
     #[arg(long)]
     extend_reads_len: Option<u32>,
-    /// Center reads
+    /// Relocate reads to the fragment centre; same CIGAR/mate handling as --extend-reads.
     #[arg(long)]
     center_reads: bool,
     /// Threads: one shared htslib pool for the BAM reader and writer
@@ -63,14 +65,17 @@ fn parse_flag(s: &str) -> Result<u16, String> {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let offset = args.offset.as_ref().and_then(|s| {
-        let parts: Vec<&str> = s.split(',').collect();
-        if parts.len() == 2 {
-            Some((parts[0].parse().ok()?, parts[1].parse().ok()?))
-        } else {
-            None
+    let offset = match args.offset.as_ref() {
+        None => None,
+        Some(s) => {
+            let parts: Vec<&str> = s.split(',').collect();
+            let parsed = match parts.as_slice() {
+                [a, b] => a.trim().parse::<i32>().ok().zip(b.trim().parse::<i32>().ok()),
+                _ => None,
+            };
+            Some(parsed.ok_or_else(|| anyhow::anyhow!("--offset {s:?}: expected \"plus,minus\" as two integers, e.g. \"4,-5\""))?)
         }
-    });
+    };
     
     let config = SieveConfig {
         input_bam: args.input,

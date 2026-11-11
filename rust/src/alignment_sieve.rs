@@ -40,7 +40,14 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
 
     // Load blacklist regions if provided
     let blacklist_regions = if let Some(path) = &config.blacklist {
-        let chroms: HashMap<String, u32> = HashMap::new();
+        let chroms: HashMap<String, u32> = {
+            let hdr = bam::Reader::from_path(&config.input_bam)
+                .with_context(|| format!("Failed to open BAM: {}", config.input_bam))?;
+            let v = hdr.header();
+            v.target_names().iter().enumerate()
+                .map(|(t, n)| (String::from_utf8_lossy(n).into_owned(), v.target_len(t as u32).unwrap_or(0) as u32))
+                .collect()
+        };
         let (regions, _meta) = filehandler::read_bedfile(&path, false, &chroms);
         Some(regions)
     } else {
@@ -146,11 +153,13 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
             None => None,
         };
 
-        // Extension / centering (option A): place the record at the fragment window start,
-        // length = read length (CIGAR M=read_len, SEQ/QUAL unchanged).
+        // Extension / centering: relocate POS only. CIGAR becomes M=read_len; mpos/tlen are not
+        // updated. Reads whose mate is unmapped or on another contig are left in place.
         let extend = config.extend_reads == Some(true) || config.extend_reads_len.is_some();
         let centered = config.center_reads == Some(true);
-        let windowed: Option<bam::Record> = if extend || centered {
+        let mate_local = record.is_paired() && !record.is_unmapped() && !record.is_mate_unmapped()
+            && record.mtid() == record.tid();
+        let windowed: Option<bam::Record> = if (extend || centered) && mate_local {
             let base = shifted.as_ref().unwrap_or(&record);
             match fragment_window(base, config.extend_reads_len) {
                 Some((fs, fe)) if fe > fs => {
