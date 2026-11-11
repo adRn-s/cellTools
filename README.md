@@ -20,7 +20,7 @@ Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmark
 |---|---|
 | `scSplit` | BAM (`CB` tag) or 10x `fragments.tsv.gz` -> one file per cluster. Output feeds `bamCoverage` / `computeMatrix` / `plotHeatmap`. |
 | `scCountMatrix` | Rust. Fragments -> cells x tiles, peaks or TSS windows (AnnData Zarr). Tiles, peaks, TSS; fragments or BAM input. |
-| `scGeneMatrix` | Planned. RNA peak-count matrix from ATAC peaks and RNA BAM/fragments. |
+| `scGeneMatrix` | Gene activity matrix (cells x genes) from fragments + GTF; matches SnapATAC2 `make_gene_matrix` entry for entry. |
 | `scQC` | Rust (`scQC-rs`). Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP`, `TSS_enrichment` to `obs` of ATAC Zarr. |
 | `scMuData` | Python. Joins ATAC Zarr + RNA H5AD -> MuData H5MU (inner/outer join on barcodes). |
 | `scAlignmentSieve` | Rust (`scAlignmentSieve-rs`). Barcode-aware BAM filter: MAPQ, SAM flags, fragment length, blacklist, barcode whitelist, ATAC shift (`--offset`), `--extend-reads`/`--center-reads`. Keeps CB tag and original CIGAR/SEQ. |
