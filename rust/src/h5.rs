@@ -19,12 +19,12 @@ pub struct TenxMatrix {
 
 pub fn read_10x_h5(path: &Path) -> Result<TenxMatrix> {
     let f = hdf5::File::open(path).with_context(|| format!("open {}", path.display()))?;
-    let shape: Vec<i64> = f.dataset("matrix/shape")?.read_raw()?;
+    let shape: Vec<i32> = f.dataset("matrix/shape")?.read_raw()?;
     let (n_genes, n_cells) = (shape[0] as usize, shape[1] as usize);
-    let data: Vec<i64> = f.dataset("matrix/data")?.read_raw()?;
+    let data: Vec<i32> = f.dataset("matrix/data")?.read_raw()?;
     let indices: Vec<i64> = f.dataset("matrix/indices")?.read_raw()?;
     let indptr: Vec<i64> = f.dataset("matrix/indptr")?.read_raw()?;
-    let barcodes = ascii_column::<18>(&f, "matrix/barcodes")?;
+    let barcodes = barcode_column(&f, "matrix/barcodes")?;
     let gene_ids = ascii_column::<64>(&f, "matrix/features/id")?;
     let gene_names = ascii_column::<256>(&f, "matrix/features/name")?;
     let feature_types = ascii_column::<64>(&f, "matrix/features/feature_type")?;
@@ -67,6 +67,24 @@ pub fn read_10x_h5(path: &Path) -> Result<TenxMatrix> {
 
 fn ascii_column<const N: usize>(f: &hdf5::File, name: &str) -> Result<Vec<String>> {
     let raw: Vec<FixedAscii<N>> = f.dataset(name)?.read_raw()?;
+    Ok(raw.into_iter().map(|s| s.as_str().trim_end_matches('\0').to_string()).collect())
+}
+
+/// Barcodes read at their stored fixed width (`-10` aggr suffixes survive). Errors on any dtype
+/// that is not a supported ASCII string instead of truncating.
+fn barcode_column(f: &hdf5::File, name: &str) -> Result<Vec<String>> {
+    use hdf5::types::TypeDescriptor as TD;
+    let ds = f.dataset(name)?;
+    match ds.dtype()?.to_descriptor()? {
+        TD::FixedAscii(n) if n <= 32 => fixed_ascii_dyn::<32>(&ds),
+        TD::FixedAscii(n) if n <= 64 => fixed_ascii_dyn::<64>(&ds),
+        TD::FixedAscii(n) => anyhow::bail!("{name}: barcode width {n} exceeds 64 bytes"),
+        other => anyhow::bail!("{name}: barcode dtype {other:?} is not a fixed ASCII string"),
+    }
+}
+
+fn fixed_ascii_dyn<const N: usize>(ds: &hdf5::Dataset) -> Result<Vec<String>> {
+    let raw: Vec<FixedAscii<N>> = ds.read_raw()?;
     Ok(raw.into_iter().map(|s| s.as_str().trim_end_matches('\0').to_string()).collect())
 }
 
