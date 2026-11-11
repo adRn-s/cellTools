@@ -25,7 +25,12 @@ import h5py
 import numpy as np
 import pandas as pd
 import zarr
-from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score, f1_score, silhouette_score
+from sklearn.metrics import (
+    adjusted_mutual_info_score,
+    adjusted_rand_score,
+    f1_score,
+    silhouette_score,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = ROOT / "rust" / "target" / "release"
