@@ -3,6 +3,7 @@
 Runs the scQC-rs binary on the fragments file and appends its metrics to adata.obs of an AnnData Zarr store.
 """
 import argparse
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -58,7 +59,14 @@ def main(argv=None):
     for col in ("FRiP", "TSS_enrichment"):
         adata.obs[col] = qc[col].fillna(0.0) if col in qc else 0.0
 
-    adata.write_zarr(args.input)
+    # write beside the input and swap in only after success, so a failed write keeps the original store
+    src = Path(args.input)
+    tmp_store = src.with_name(src.name + ".scqc-tmp")
+    if tmp_store.exists():
+        shutil.rmtree(tmp_store)
+    adata.write_zarr(tmp_store)
+    shutil.rmtree(src)
+    tmp_store.rename(src)
     print(f"QC metrics appended to {args.input}")
 
 
