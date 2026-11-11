@@ -121,6 +121,12 @@ fn main() -> Result<()> {
     if !Path::new(&args.input).exists() {
         bail!("input not found: {}", args.input);
     }
+    let format = args.format.to_ascii_lowercase();
+    if format != "bigwig" && format != "bedgraph" {
+        bail!("--format must be bigwig or bedgraph, got {:?}", args.format);
+    }
+    let probe = File::create(&args.output).with_context(|| format!("create output {}", args.output))?;
+    drop(probe);
     let mut sizes = read_chrom_sizes(&args.chrom_sizes)?;
     if let Some(r) = &args.region {
         sizes.retain(|(c, _)| c == r);
@@ -166,7 +172,7 @@ fn main() -> Result<()> {
         }
     }
     let chromsizes: HashMap<String, u32> = sizes.iter().cloned().collect();
-    write_covfile(lines.into_iter(), &args.output, &args.format, chromsizes);
+    write_covfile(lines.into_iter(), &args.output, &format, chromsizes);
     eprintln!("{mapped} fragments, scale {scale}, wrote {}", args.output);
     Ok(())
 }
