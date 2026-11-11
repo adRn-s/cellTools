@@ -188,8 +188,9 @@ def test_min_mapq_out_of_range_rejected(bam, tmp_path):
     assert "invalid value" in r.stderr
 
 
-def test_malformed_offset_is_silently_ignored(bam, tmp_path):
-    # Pins current behaviour: '--offset 4' (no comma) parses to None, so no shift is applied.
-    out = tmp_path / "noshift.bam"
-    assert _run(bam, out, "--offset", "4").returncode == 0
-    assert _by_name(out)["pe1"][1] == 1000
+@pytest.mark.parametrize("value", ["4", "a,b", "4,"])
+def test_malformed_offset_rejected(bam, tmp_path, value):
+    out = tmp_path / "o.bam"
+    r = _run(bam, out, "--offset", value)
+    assert r.returncode != 0
+    assert not out.exists()

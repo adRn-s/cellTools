@@ -157,8 +157,8 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
         // updated. Reads whose mate is unmapped or on another contig are left in place.
         let extend = config.extend_reads == Some(true) || config.extend_reads_len.is_some();
         let centered = config.center_reads == Some(true);
-        let mate_local = record.is_paired() && !record.is_unmapped() && !record.is_mate_unmapped()
-            && record.mtid() == record.tid();
+        let mate_local = !record.is_paired()
+            || (!record.is_unmapped() && !record.is_mate_unmapped() && record.mtid() == record.tid());
         let windowed: Option<bam::Record> = if (extend || centered) && mate_local {
             let base = shifted.as_ref().unwrap_or(&record);
             match fragment_window(base, config.extend_reads_len) {
