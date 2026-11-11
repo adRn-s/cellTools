@@ -3,7 +3,7 @@
 
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::DataFrame;
 use celltools_graph::metrics::{ari, nmi, silhouette, modularity, davies_bouldin, calinski_harabasz};
@@ -46,7 +46,7 @@ fn column_labels(df: &DataFrame, name: &str) -> Result<Vec<Option<String>>> {
     let s = df.column(name).with_context(|| format!("obs column '{name}' not found"))?;
     Ok((0..s.len())
         .map(|i| match s.get(i) {
-            Ok(v) if !v.is_null() => Some(v.get_str().map(str::to_string).unwrap_or_else(|| v.to_string().trim_matches('"').to_string())),
+            Ok(v) if !v.is_null() && v.get_str() != Some("-1") => Some(v.get_str().map(str::to_string).unwrap_or_else(|| v.to_string().trim_matches('"').to_string())),
             _ => None,
         })
         .collect())
@@ -130,19 +130,21 @@ fn run() -> Result<()> {
     }
 
     if req_metrics.contains("modularity") {
-        if let Some(conn_elem) = ad.obsp().get(&a.graph) {
-            let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
-            let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-            let csr = dyn_csr_to_csr(dyn_csr)?;
-            let mod_val = modularity(&csr, &full_labels);
-            writeln!(out, "modularity\t{mod_val:.4}\tgraph {}", a.graph)?;
-        }
+        let conn_elem = ad.obsp().get(&a.graph).with_context(|| format!("modularity requires obsp key '{}' (set --graph)", a.graph))?;
+        let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
+        let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let csr = dyn_csr_to_csr(dyn_csr)?;
+        let mod_val = modularity(&csr, &full_labels);
+        writeln!(out, "modularity\t{mod_val:.4}\tgraph {}", a.graph)?;
     }
 
     if req_metrics.contains("ari") || req_metrics.contains("nmi") {
-        if let (Some(refl), Some(rname)) = (reference, a.reference.as_deref()) {
-            let both: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && refl[i].is_some()).collect();
-            if both.len() >= 2 {
+        let (refl, rname) = match (reference, a.reference.as_deref()) {
+            (Some(r), Some(name)) => (r, name),
+            _ => bail!("ari/nmi require --reference <obs column>"),
+        };
+        let both: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && refl[i].is_some()).collect();
+        if both.len() >= 2 {
                 let pred = encode(both.iter().map(|&i| lab[i].as_ref().unwrap()));
                 let truth = encode(both.iter().map(|&i| refl[i].as_ref().unwrap()));
                 if req_metrics.contains("ari") {
@@ -152,7 +154,6 @@ fn run() -> Result<()> {
                     writeln!(out, "nmi\t{:.4}\tvs {rname}, {} cells", nmi(&truth, &pred), both.len())?;
                 }
             }
-        }
     }
 
     Ok(())
