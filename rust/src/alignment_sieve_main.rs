@@ -24,11 +24,11 @@ struct Args {
     /// Minimum MAPQ
     #[arg(long)]
     min_mapq: Option<u8>,
-    /// SAM flag include (e.g., 0x2 for proper pair)
-    #[arg(long)]
+    /// SAM flag include, decimal or 0x hex (e.g., 0x2 for proper pair)
+    #[arg(long, value_parser = parse_flag)]
     sam_flag_include: Option<u16>,
-    /// SAM flag exclude (e.g., 0x400 for duplicate)
-    #[arg(long)]
+    /// SAM flag exclude, decimal or 0x hex (e.g., 0x400 for duplicate)
+    #[arg(long, value_parser = parse_flag)]
     sam_flag_exclude: Option<u16>,
     /// Minimum fragment length
     #[arg(long)]
@@ -51,6 +51,14 @@ struct Args {
     /// Threads: one shared htslib pool for the BAM reader and writer
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: u32,
+}
+
+fn parse_flag(s: &str) -> Result<u16, String> {
+    match s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        Some(h) => u16::from_str_radix(h, 16),
+        None => s.parse(),
+    }
+    .map_err(|e| format!("{e}: expected decimal or 0x hex SAM flag (0-65535)"))
 }
 
 fn main() -> Result<()> {

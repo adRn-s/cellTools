@@ -164,10 +164,6 @@ def test_deterministic_output(bam, tmp_path):
     assert _records(a) == _records(b)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG: extension rewrites POS without re-sorting, yet header keeps SO:coordinate",
-)
 def test_extended_output_is_coordinate_sorted(bam, tmp_path):
     out = tmp_path / "sorted.bam"
     assert _run(bam, out, "--extend-reads-len", "200").returncode == 0
@@ -181,10 +177,6 @@ def test_missing_input_fails_nonzero(tmp_path):
     assert "Failed to open BAM" in r.stderr
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="BUG: --sam-flag-exclude parses decimal only; help text example '0x400' is rejected",
-)
 def test_sam_flag_exclude_accepts_hex(bam, tmp_path):
     r = _run(bam, tmp_path / "hex.bam", "--sam-flag-exclude", "0x400")
     assert r.returncode == 0, r.stderr
