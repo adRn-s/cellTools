@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
         a = ad.read_zarr(zarr.open_group(str(store), mode="r", use_consolidated=False))
         for setting, (_, seeds) in SETTINGS.items():
             cols = [f"{setting}_{s}" for s in seeds]
-            keep = np.all([a.obs[c].astype(str).values != "-1" for c in cols], axis=0)  # QC-failed cells
+            keep = np.all([(a.obs[c].notna() & (a.obs[c].astype(str) != "-1")).values for c in cols], axis=0)  # QC-failed cells: null (or "-1" in old stores)
             lab = a.obs.loc[keep, cols].astype(str)
             pair = [ari(lab[x], lab[y]) for x, y in itertools.combinations(cols, 2)]
             row = {"modality": name, "setting": setting, "n_cells": int(keep.sum()), "n_pairs": len(pair),

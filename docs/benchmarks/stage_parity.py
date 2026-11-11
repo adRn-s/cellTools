@@ -119,9 +119,9 @@ def igraph_runs(C, seeds=10):
 
 
 def read_ours(path, lab):
-    """cellTools store. QC-failed cells keep leiden == "-1" with no edges and NaN embedding rows: drop them."""
+    """cellTools store. QC-failed cells have a null label (older stores: "-1"), no edges and NaN embedding rows: drop them."""
     a = ad.read_zarr(zarr.open_group(str(path), mode="r", use_consolidated=False))
-    return a[a.obs[lab].astype(str).values != "-1"].copy()
+    return a[(a.obs[lab].notna() & (a.obs[lab].astype(str) != "-1")).values].copy()
 
 
 def read_scverse(path, obsm=(), obsp=()):
