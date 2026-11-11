@@ -35,9 +35,13 @@ fn read_clusters(path: &Path) -> Result<HashMap<String, String>> {
     let mut rdr = ReaderBuilder::new()
         .delimiter(b'\t')
         .has_headers(false)
+        .flexible(true)
         .from_reader(BufReader::new(file));
     for result in rdr.records() {
         let record = result.with_context(|| format!("read {}", path.display()))?;
+        if record.get(0).is_some_and(|b| b.starts_with('#')) || record.iter().all(|f| f.trim().is_empty()) {
+            continue;
+        }
         if record.len() != 2 {
             return Err(anyhow!(
                 "{}: expected 2 columns, got {}: {:?}",
@@ -48,8 +52,16 @@ fn read_clusters(path: &Path) -> Result<HashMap<String, String>> {
         }
         let barcode = record.get(0).unwrap().to_string();
         let cluster = record.get(1).unwrap().to_string();
-        if barcode.starts_with('#') {
-            continue;
+        if let Some(prev) = out.get(&barcode) {
+            if *prev != cluster {
+                return Err(anyhow!(
+                    "{}: barcode {:?} assigned to two clusters ({:?} and {:?})",
+                    path.display(),
+                    barcode,
+                    prev,
+                    cluster
+                ));
+            }
         }
         out.insert(barcode, cluster);
     }
@@ -116,12 +128,16 @@ fn split_bam(
             Some(c) => c,
             None => continue,
         };
-        let writer = outs.entry(cl.clone()).or_insert_with(|| {
-            let out_path = outdir.join(format!("{}.bam", _safe(cl)));
-            let mut w = bam::Writer::from_path(&out_path, &header, Format::Bam).expect("create writer");
-            w.set_thread_pool(&pool).expect("attach thread pool");
-            w
-        });
+        let writer = match outs.entry(cl.clone()) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                let out_path = outdir.join(format!("{}.bam", _safe(cl)));
+                let mut w = bam::Writer::from_path(&out_path, &header, Format::Bam)
+                    .with_context(|| format!("create {}", out_path.display()))?;
+                w.set_thread_pool(&pool).context("attach thread pool")?;
+                e.insert(w)
+            }
+        };
         writer.write(&read).with_context(|| format!("write to {}", cl))?;
         *counts.entry(cl.clone()).or_insert(0) += 1;
     }
@@ -169,12 +185,16 @@ fn split_fragments(
                 Some(c) => c,
                 None => continue,
             };
-            let writer = outs.entry(cl.clone()).or_insert_with(|| {
-                let out_path = outdir.join(format!("{}.fragments.tsv.gz", _safe(cl)));
-                let mut w = BgzfWriter::from_path(&out_path).expect("create bgzf writer");
-                w.set_thread_pool(&pool).expect("attach thread pool");
-                w
-            });
+            let writer = match outs.entry(cl.clone()) {
+                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    let out_path = outdir.join(format!("{}.fragments.tsv.gz", _safe(cl)));
+                    let mut w = BgzfWriter::from_path(&out_path)
+                        .with_context(|| format!("create {}", out_path.display()))?;
+                    w.set_thread_pool(&pool).context("attach thread pool")?;
+                    e.insert(w)
+                }
+            };
             writer.write_all(line_str.as_bytes())?;
             writer.write_all(b"\n")?;
             *counts.entry(cl.clone()).or_insert(0) += 1;
