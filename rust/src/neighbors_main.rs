@@ -39,6 +39,8 @@ struct Args {
     hnsw_ef_search: usize,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[arg(long, help = "Also run exact kNN and report hnsw recall (hnsw only)")]
+    compare_exact: bool,
 }
 
 fn main() {
@@ -85,6 +87,9 @@ fn run() -> Result<()> {
     if pass.is_empty() {
         bail!("no cells with a finite embedding in '{}'", a.use_rep);
     }
+    if a.n_neighbors >= pass.len() {
+        bail!("--n-neighbors ({}) must be < number of cells with a finite embedding ({})", a.n_neighbors, pass.len());
+    }
     let mut mat = Mat::<f32>::zeros(pass.len(), d);
     for (r, &i) in pass.iter().enumerate() {
         for c in 0..d {
@@ -100,7 +105,7 @@ fn run() -> Result<()> {
         m => bail!("--method must be exact or hnsw, got '{m}'"),
     };
     let build_s = t0.elapsed().as_secs_f64();
-    if a.method == "hnsw" {
+    if a.method == "hnsw" && a.compare_exact {
         let (mean, _) = knn_recall(&knn, &knn_exact(&mat, a.n_neighbors, a.threads));
         eprintln!("scNeighbors: hnsw recall@{} = {:.4}", a.n_neighbors, mean);
     }

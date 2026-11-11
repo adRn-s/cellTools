@@ -118,6 +118,7 @@ pub fn knn_hnsw(
     let n = x.nrows();
     let d = x.ncols();
     let rows: Vec<Vec<f32>> = (0..n).map(|i| (0..d).map(|c| x[(i, c)]).collect()).collect();
+    assert!(rows.iter().all(|r| r.len() == d), "knn_hnsw: every row must have {d} dims");
     let tp = pool(threads);
     let hnsw: Hnsw<f32, DistL2> = Hnsw::new(m, n.max(1), 16, ef_construction, DistL2 {});
     let data: Vec<(&Vec<f32>, usize)> = rows.iter().zip(0..n).collect();

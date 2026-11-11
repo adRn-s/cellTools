@@ -60,10 +60,18 @@ fn run() -> Result<()> {
         min_cluster_size: a.min_cluster_size,
     };
 
+    // Accept the full obsp key or a bare name (neighbors|wnn) -> {name}_connectivities.
+    let graph_key = if a.graph.ends_with("_connectivities") { a.graph.clone() } else { format!("{}_connectivities", a.graph) };
     if a.mode == "sweep" {
+        if a.resolution_step <= 0.0 {
+            bail!("--resolution-step must be > 0 (got {})", a.resolution_step);
+        }
+        if a.resolution_min > a.resolution_max {
+            bail!("--resolution-min ({}) must be <= --resolution-max ({})", a.resolution_min, a.resolution_max);
+        }
         let store = Zarr::open(&a.input).context("open zarr read")?;
         let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
-        let conn_elem = ad.obsp().get(&a.graph).with_context(|| format!("obsp key '{}' not found", a.graph))?;
+        let conn_elem = ad.obsp().get(&graph_key).with_context(|| format!("obsp key '{}' not found", graph_key))?;
         let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
         let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let csr = dyn_csr_to_csr(dyn_csr)?;
@@ -81,7 +89,7 @@ fn run() -> Result<()> {
     let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
     let n = ad.n_obs();
 
-    let conn_elem = ad.obsp().get(&a.graph).with_context(|| format!("obsp key '{}' not found", a.graph))?;
+    let conn_elem = ad.obsp().get(&graph_key).with_context(|| format!("obsp key '{}' not found", graph_key))?;
     let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
     let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let csr = dyn_csr_to_csr(dyn_csr)?;
@@ -104,7 +112,7 @@ fn run() -> Result<()> {
         elem.data().context("read obs")?.clone()
     };
 
-    let cluster_str: Vec<String> = labels.iter().map(|&l| if l == u32::MAX { "-1".to_string() } else { l.to_string() }).collect();
+    let cluster_str: Vec<Option<String>> = labels.iter().map(|&l| if l == u32::MAX { None } else { Some(l.to_string()) }).collect();
     let mut obs_df = obs_df;
     let s: Series = Series::new(a.key_added.as_str().into(), cluster_str);
     obs_df.with_column(s.into_column()).context("add clusters")?;
