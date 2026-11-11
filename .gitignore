@@ -9,4 +9,3 @@ docs/tutorials/tutorial_work/
 .venv-dt/
 !docs/benchmarks/
 tutorial_work/
-!docs/slides/
