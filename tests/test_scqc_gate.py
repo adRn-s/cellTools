@@ -15,9 +15,9 @@ PEAKS = "data/pbmc_granulocyte_sorted_3k/pbmc_granulocyte_sorted_3k_atac_peaks.b
 GTF = "data/reference/gencode.v32.annotation.gtf.gz"
 REPO_ROOT = os.path.dirname(os.path.dirname(__file__))
 
-pytestmark = pytest.mark.skipif(
+needs_pbmc = pytest.mark.skipif(
     not all(os.path.exists(os.path.join(REPO_ROOT, p)) for p in (CHROM_SIZES, FRAG, PEAKS, GTF)),
-    reason="PBMC 3k chr21 data missing",
+    reason="PBMC 3k chr21 data missing (data/ is untracked)",
 )
 
 
@@ -55,6 +55,7 @@ def _build_zarr(zarr_out):
     ], check=True, cwd=REPO_ROOT)
 
 
+@needs_pbmc
 def test_scqc_full_pipeline(tmp_path):
     """End-to-end: scCountMatrix -> scQC -> verify obs columns and ranges."""
     zarr_out = tmp_path / "chr21.zarr"
@@ -95,6 +96,7 @@ def test_scqc_full_pipeline(tmp_path):
           f"n_frags median={adata.obs['n_fragments'].median():.0f}")
 
 
+@needs_pbmc
 def test_scqc_matches_snapatac2_fragments(tmp_path):
     """Compare n_fragments against SnapATAC2 import_fragments."""
     snap = pytest.importorskip("snapatac2")
@@ -223,6 +225,7 @@ def _assert_matches(mine, ref_series):
     assert 0.98 <= np.median(x / np.maximum(y, 1e-9)) <= 1.02
 
 
+@needs_pbmc
 def test_frip_matches_snapatac2(tmp_path):
     """FRiP vs SnapATAC2 `frip(count_as_insertion=True)` on the chr21 slice."""
     snap, a = _snap_chr21()
@@ -230,6 +233,7 @@ def test_frip_matches_snapatac2(tmp_path):
     _assert_matches(_run_qc(FRAG, tmp_path, peaks=PEAKS)["FRiP"], pd.Series(dict(zip(a.obs_names, a.obs["f"]))))
 
 
+@needs_pbmc
 def test_tss_enrichment_matches_snapatac2(tmp_path):
     """TSS enrichment vs SnapATAC2 `tsse` (same GTF) on the chr21 slice."""
     snap, a = _snap_chr21()
