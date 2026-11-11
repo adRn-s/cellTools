@@ -89,6 +89,9 @@ fn run() -> Result<()> {
     )
     .map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
+    if !(0.0..0.5).contains(&a.filter_quantile) {
+        bail!("--filter-quantile must be in [0, 0.5) (got {})", a.filter_quantile);
+    }
     let features = select_features(&counts, &pass, a.n_features, a.filter_quantile);
     let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed);
 

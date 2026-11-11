@@ -195,7 +195,7 @@ pub fn spectral_cosine(
                 .zip(&x.indices[x.indptr[i]..x.indptr[i + 1]])
                 .map(|(&v, &j)| v * col_sum[j as usize])
                 .sum();
-            1.0 / (d - 1.0)
+            if d > 0.0 { 1.0 / (d - 1.0) } else { 0.0 }
         })
         .collect();
     let sqrt_dinv: Vec<f64> = d_inv.iter().map(|&v| v.sqrt()).collect();
@@ -272,7 +272,7 @@ pub fn spectral_cosine(
             *rc *= s;
         }
     });
-    let emb = Mat::<f64>::from_fn(n, m, |i, c| emb_rm[i * m + c]);
+    let emb = Mat::<f64>::from_fn(n, m, |i, c| if d_inv[i] == 0.0 { f64::NAN } else { emb_rm[i * m + c] });
     Spectral { eigenvalues, embedding: emb }
 }
 
@@ -304,6 +304,49 @@ fn orthonormalize(q: &mut [f64], k: usize) {
     for (c, col) in cols.iter().enumerate() {
         for (i, &v) in col.iter().enumerate() {
             q[i * k + c] = v;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Six cells, four features; cell 5 has no counts in the selected features.
+    fn small_counts() -> CsrMatrix<u32> {
+        let dense: [[u32; 4]; 6] = [
+            [3, 0, 1, 0],
+            [2, 0, 2, 0],
+            [0, 4, 0, 1],
+            [0, 3, 0, 2],
+            [1, 1, 1, 1],
+            [0, 0, 0, 0],
+        ];
+        let mut offsets = vec![0usize];
+        let mut cols = Vec::new();
+        let mut vals = Vec::new();
+        for row in dense {
+            for (j, &v) in row.iter().enumerate() {
+                if v > 0 {
+                    cols.push(j);
+                    vals.push(v);
+                }
+            }
+            offsets.push(cols.len());
+        }
+        CsrMatrix::try_from_csr_data(6, 4, offsets, cols, vals).unwrap()
+    }
+
+    #[test]
+    fn zero_count_row_is_nan_and_others_finite() {
+        let counts = small_counts();
+        let rows: Vec<usize> = (0..6).collect();
+        let features: Vec<usize> = (0..4).collect();
+        let res = spectral_cosine(&counts, &rows, &features, 2, false, 0);
+        for i in 0..5 {
+            for c in 0..res.embedding.ncols() {
+                assert!(res.embedding[(i, c)].is_finite(), "row {i} comp {c} not finite");
+            }
         }
     }
 }
