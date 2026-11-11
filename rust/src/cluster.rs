@@ -7,7 +7,7 @@ use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use single_clustering::community_search::leiden::{
-    leiden as run_leiden, modularity, LeidenConfig, ObjectiveKind,
+    leiden as run_leiden, modularity, Cpm, LeidenConfig, Objective, ObjectiveKind, Partition,
 };
 use single_clustering::network::CSRNetwork;
 
@@ -72,9 +72,9 @@ fn build_graph(adj: &CsrMatrix<f32>, indices: &[usize]) -> Result<CSRNetwork, an
 /// Run `restarts` seeded Leiden runs on `g`; return the highest-modularity labelling.
 fn best_labels(g: &CSRNetwork, p: &LeidenParams) -> Result<Vec<usize>, anyhow::Error> {
     assert!(p.restarts >= 1, "restarts must be >= 1");
-    let (objective, score_res) = match p.quality {
-        Quality::Modularity => (ObjectiveKind::Rb { resolution: p.resolution }, p.resolution),
-        Quality::Cpm => (ObjectiveKind::Cpm { resolution: p.resolution }, 1.0),
+    let objective = match p.quality {
+        Quality::Modularity => ObjectiveKind::Rb { resolution: p.resolution },
+        Quality::Cpm => ObjectiveKind::Cpm { resolution: p.resolution },
     };
     let runs: Vec<Result<(f64, Vec<usize>), anyhow::Error>> = (0..p.restarts as u64)
         .into_par_iter()
@@ -86,7 +86,11 @@ fn best_labels(g: &CSRNetwork, p: &LeidenParams) -> Result<Vec<usize>, anyhow::E
                 ..LeidenConfig::default()
             };
             let labels = run_leiden(g, &cfg)?.labels().to_vec();
-            Ok((modularity(g, &labels, score_res), labels))
+            let score = match p.quality {
+                Quality::Modularity => modularity(g, &labels, p.resolution),
+                Quality::Cpm => Cpm::new(p.resolution).quality(&Partition::from_membership(g, &labels)),
+            };
+            Ok((score, labels))
         })
         .collect();
     let mut best: Option<(f64, Vec<usize>)> = None;
@@ -248,6 +252,41 @@ mod tests {
         assert_ne!(labels[0], labels[10]);
     }
 
+    #[test]
+    fn cpm_restarts_rank_by_cpm_quality_and_split_cliques() {
+        // Two K10 blocks, no bridge: CPM at gamma=0.5 must keep each clique whole and
+        // separate the blocks (joining two cliques lowers CPM quality).
+        let n = 20;
+        let mut trip: Vec<(usize, usize, f32)> = Vec::new();
+        for block in [0usize, 10] {
+            for i in block..block + 10 {
+                for j in block..block + 10 {
+                    if i != j {
+                        trip.push((i, j, 1.0));
+                    }
+                }
+            }
+        }
+        trip.sort_by_key(|t| (t.0, t.1));
+        let mut offsets = vec![0usize; n + 1];
+        for t in &trip {
+            offsets[t.0 + 1] += 1;
+        }
+        for i in 0..n {
+            offsets[i + 1] += offsets[i];
+        }
+        let cols: Vec<usize> = trip.iter().map(|t| t.1).collect();
+        let vals: Vec<f32> = trip.iter().map(|t| t.2).collect();
+        let adj = CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).unwrap();
+
+        let labels = leiden(
+            &adj,
+            &LeidenParams { resolution: 0.5, quality: Quality::Cpm, seed: 0, restarts: 3, min_cluster_size: 0 },
+        );
+        assert!(labels[..10].iter().all(|&l| l == labels[0]), "labels {labels:?}");
+        assert!(labels[10..].iter().all(|&l| l == labels[10]), "labels {labels:?}");
+        assert_ne!(labels[0], labels[10]);
+    }
     #[test]
     fn relabel_orders_by_size_and_drops_small() {
         let out = relabel_by_size(&[7, 7, 7, 2, 5, 5], 2);
