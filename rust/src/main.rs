@@ -321,7 +321,7 @@ fn main() -> Result<()> {
 
     let x = CsrMatrix::try_from_csr_data(nrows, ncols, indptr, indices, data)
         .map_err(|e| anyhow::anyhow!("invalid CSR: {e}"))?;
-    let _ = std::fs::remove_dir_all(&a.output);
+    celltools_graph::store::prepare_output(&a.output)?;
     let adata: AnnData<Zarr> = AnnData::new(&a.output)?;
     adata.set_x(ArrayData::from(DynCsrMatrix::from(x)))?;
     adata.set_obs_names(DataFrameIndex::from(row_names))?;

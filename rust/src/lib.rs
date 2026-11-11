@@ -5,3 +5,4 @@ pub mod graph;
 pub mod h5;
 pub mod metrics;
 pub mod spectral;
+pub mod store;

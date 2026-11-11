@@ -263,7 +263,7 @@ fn run() -> Result<()> {
     }
     let dist_csr = CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
-    let _ = std::fs::remove_dir_all(&a.output);
+    celltools_graph::store::prepare_output(&a.output)?;
     let out: AnnData<Zarr> = AnnData::new(&a.output).context("create output zarr")?;
     out.set_obs_names(DataFrameIndex::from(names))?;
     out.set_obs(DataFrame::new(

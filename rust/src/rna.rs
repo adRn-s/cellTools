@@ -183,7 +183,7 @@ fn run() -> Result<()> {
     let x = CsrMatrix::try_from_csr_data(n, g, csr_offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let raw = CsrMatrix::try_from_csr_data(n, g, raw_offsets, raw_cols, raw_vals).map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
-    let _ = std::fs::remove_dir_all(&a.output);
+    celltools_graph::store::prepare_output(&a.output)?;
     let ad: AnnData<Zarr> = AnnData::new(&a.output).context("create zarr")?;
     ad.set_x(ArrayData::from(DynCsrMatrix::from(x)))?;
     ad.layers().add("counts", ArrayData::from(DynCsrMatrix::from(raw)))?;

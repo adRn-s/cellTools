@@ -5,9 +5,12 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, ValueEnum};
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Read};
 use std::path::PathBuf;
+
+/// Columns a fragments line must have: chrom, start, end, barcode, count.
+const MIN_FRAG_COLS: usize = 5;
 
 #[derive(Parser)]
 #[command(
@@ -101,18 +104,6 @@ fn read_chrom_sizes(path: &PathBuf) -> Result<Vec<(String, u64)>> {
     Ok(out)
 }
 
-fn read_barcodes(path: &PathBuf) -> Result<Vec<String>> {
-    let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') { continue; }
-        out.push(line.to_string());
-    }
-    if out.is_empty() { bail!("barcode whitelist is empty"); }
-    Ok(out)
-}
-
 /// One window per transcript (SnapATAC2 make_gene_matrix semantics): 0-based half-open
 /// `[start, end)`, not clipped to chromosome length. `col` is the output column.
 struct Window { chrom: String, start: u64, end: u64, col: usize }
@@ -158,21 +149,18 @@ fn build_windows(recs: Vec<GtfRec>, id_type: &IdType, upstream: u64, downstream:
 /// insertions; a gene takes the maximum over its transcript windows (SnapATAC2).
 fn count_gene_matrix(
     frag_path: &PathBuf,
-    chrom_sizes: &[(String, u64)],
     barcodes: &[String],
     wins: &[Window],
     n_cols: usize,
-    threads: usize,
 ) -> Result<CsrMatrix<u32>> {
     use rayon::prelude::*;
     let n_cells = barcodes.len();
     let barcode_to_row: HashMap<_, _> = barcodes.iter().enumerate().map(|(i, b)| (b.as_str(), i)).collect();
-    let wanted: std::collections::HashSet<&str> = chrom_sizes.iter().map(|(c, _)| c.as_str()).collect();
 
     // windows per chrom sorted by start, with running max of ends for early stop
     let mut by_chrom: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, w) in wins.iter().enumerate() {
-        if wanted.contains(w.chrom.as_str()) { by_chrom.entry(w.chrom.as_str()).or_default().push(i); }
+        by_chrom.entry(w.chrom.as_str()).or_default().push(i);
     }
     for v in by_chrom.values_mut() { v.sort_by_key(|&i| wins[i].start); }
     let prefix_max: HashMap<&str, Vec<u64>> = by_chrom.iter().map(|(c, v)| {
@@ -185,45 +173,43 @@ fn count_gene_matrix(
         let line = line?;
         if line.starts_with('#') { continue; }
         let parts: Vec<&str> = line.split('\t').collect();
-        if parts.len() < 5 || !by_chrom.contains_key(parts[0]) { continue; }
+        if parts.len() < MIN_FRAG_COLS { bail!("{}: fragment line has {} columns, need {}", frag_path.display(), parts.len(), MIN_FRAG_COLS); }
+        if !by_chrom.contains_key(parts[0]) { continue; }
         let (Ok(start), Ok(end)) = (parts[1].parse::<u64>(), parts[2].parse::<u64>()) else { continue; };
         if let Some(&row) = barcode_to_row.get(parts[3]) {
             frags.entry(parts[0].to_string()).or_default().push((row, start, end));
         }
     }
 
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build()?;
     // per chrom: (row, window) hit counts
-    let hits: Vec<Vec<(usize, usize, u32)>> = pool.install(|| {
-        frags.par_iter().map(|(chrom, fr)| {
-            let order = &by_chrom[chrom.as_str()];
-            let pmax = &prefix_max[chrom.as_str()];
-            let mut raw: Vec<(usize, usize)> = Vec::new();
-            let mut hit: Vec<usize> = Vec::new();
-            for &(row, s, e) in fr {
-                hit.clear();
-                for pos in [s, e.saturating_sub(1)] {
-                    let mut k = order.partition_point(|&i| wins[i].start <= pos);
-                    while k > 0 && pmax[k - 1] > pos {
-                        k -= 1;
-                        if wins[order[k]].end > pos { hit.push(order[k]); }
-                    }
-                }
-                hit.sort_unstable();
-                hit.dedup();
-                raw.extend(hit.iter().map(|&w| (row, w)));
-            }
-            raw.sort_unstable();
-            let mut out: Vec<(usize, usize, u32)> = Vec::new();
-            for (row, w) in raw {
-                match out.last_mut() {
-                    Some(l) if l.0 == row && l.1 == w => l.2 += 1,
-                    _ => out.push((row, w, 1)),
+    let hits: Vec<Vec<(usize, usize, u32)>> = frags.par_iter().map(|(chrom, fr)| {
+        let order = &by_chrom[chrom.as_str()];
+        let pmax = &prefix_max[chrom.as_str()];
+        let mut raw: Vec<(usize, usize)> = Vec::new();
+        let mut hit: Vec<usize> = Vec::new();
+        for &(row, s, e) in fr {
+            hit.clear();
+            for pos in [s, e.saturating_sub(1)] {
+                let mut k = order.partition_point(|&i| wins[i].start <= pos);
+                while k > 0 && pmax[k - 1] > pos {
+                    k -= 1;
+                    if wins[order[k]].end > pos { hit.push(order[k]); }
                 }
             }
-            out
-        }).collect()
-    });
+            hit.sort_unstable();
+            hit.dedup();
+            raw.extend(hit.iter().map(|&w| (row, w)));
+        }
+        raw.sort_unstable();
+        let mut out: Vec<(usize, usize, u32)> = Vec::new();
+        for (row, w) in raw {
+            match out.last_mut() {
+                Some(l) if l.0 == row && l.1 == w => l.2 += 1,
+                _ => out.push((row, w, 1)),
+            }
+        }
+        out
+    }).collect();
 
     // gene value = max over its windows (windows of one gene may span chroms/duplicates)
     let mut per_row: Vec<HashMap<usize, u32>> = vec![HashMap::new(); n_cells];
@@ -254,32 +240,34 @@ fn main() -> Result<()> {
     rayon::ThreadPoolBuilder::new().num_threads(args.threads).build_global()?;
 
     let chrom_sizes = read_chrom_sizes(&args.chrom_sizes)?;
-    let recs = read_gtf(&args.genes)?;
+    let known: HashSet<&str> = chrom_sizes.iter().map(|(c, _)| c.as_str()).collect();
+    // genes on contigs absent from chrom sizes get no column (as scCountMatrix drops features)
+    let recs: Vec<GtfRec> = read_gtf(&args.genes)?.into_iter().filter(|r| known.contains(r.chrom.as_str())).collect();
     let (wins, feats) = build_windows(recs, &args.id_type, args.upstream, args.downstream, args.exclude_gene_body);
     let n_genes = feats.names.len();
     let Features { names: var_names, gene_names, gene_ids, chrom: gene_chroms, start: gene_starts, end: gene_ends, strand: gene_strands } = feats;
 
-    let barcodes: Vec<String> = if args.input.extension().and_then(|s| s.to_str()) == Some("tsv") {
-        read_barcodes(&args.input)?
-    } else {
-        let file = std::fs::File::open(&args.input).with_context(|| format!("open {}", args.input.display()))?;
-        let mut seen = HashMap::new();
-        for line in std::io::BufReader::new(flate2::read::MultiGzDecoder::new(file)).lines() {
-            let line = line?;
-            if line.starts_with('#') { continue; }
-            let parts: Vec<&str> = line.split('\t').collect();
-            if parts.len() < 4 { continue; }
-            seen.insert(parts[3].to_string(), ());
-        }
-        seen.keys().cloned().collect()
-    };
+    if args.input.extension().and_then(|s| s.to_str()) != Some("gz") {
+        bail!("{}: expects a gzipped fragments file (*.tsv.gz)", args.input.display());
+    }
+    // barcodes in first-seen order: deterministic row order
+    let mut barcodes: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let file = std::fs::File::open(&args.input).with_context(|| format!("open {}", args.input.display()))?;
+    for line in std::io::BufReader::new(flate2::read::MultiGzDecoder::new(file)).lines() {
+        let line = line?;
+        if line.starts_with('#') { continue; }
+        let parts: Vec<&str> = line.split('\t').collect();
+        if parts.len() < MIN_FRAG_COLS { bail!("{}: fragment line has {} columns, need {}", args.input.display(), parts.len(), MIN_FRAG_COLS); }
+        if seen.insert(parts[3].to_string()) { barcodes.push(parts[3].to_string()); }
+    }
 
-    let mat = count_gene_matrix(&args.input, &chrom_sizes, &barcodes, &wins, n_genes, args.threads)?;
+    let mat = count_gene_matrix(&args.input, &barcodes, &wins, n_genes)?;
+    let nnz = mat.nnz();
 
-    let _ = std::fs::remove_dir_all(&args.output);
+    celltools_graph::store::prepare_output(&args.output)?;
     let adata: AnnData<Zarr> = AnnData::new(&args.output)?;
-    let mat_for_write = mat.clone();
-    adata.set_x(ArrayData::from(DynCsrMatrix::from(mat_for_write)))?;
+    adata.set_x(ArrayData::from(DynCsrMatrix::from(mat)))?;
     adata.set_obs_names(DataFrameIndex::from(barcodes.clone()))?;
     adata.set_var_names(DataFrameIndex::from(var_names))?;
 
@@ -305,6 +293,6 @@ fn main() -> Result<()> {
     uns.add("feature_set", "gene".to_string())?;
     adata.close()?;
 
-    eprintln!("scGeneMatrix: {} cells x {} genes, {} nonzeros", barcodes.len(), n_genes, mat.nnz());
+    eprintln!("scGeneMatrix: {} cells x {} genes, {} nonzeros", barcodes.len(), n_genes, nnz);
     Ok(())
 }
