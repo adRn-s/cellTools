@@ -59,6 +59,9 @@ fn run() -> Result<()> {
     let gene_ids: Vec<String> = m.gene_ids.iter().zip(&keep_gex).filter(|(_, k)| **k).map(|(g, _)| g.clone()).collect();
     let gene_names: Vec<String> = m.gene_names.iter().zip(&keep_gex).filter(|(_, k)| **k).map(|(g, _)| g.clone()).collect();
     let is_mt: Vec<bool> = gene_names.iter().map(|g| g.starts_with(&a.mt_prefix)).collect();
+    if !is_mt.iter().any(|&m| m) {
+        eprintln!("scRNA: warning: --mt-prefix '{}' matches no genes (match is case-sensitive; mouse uses 'mt-')", a.mt_prefix);
+    }
     let n_cells_in = counts.nrows();
 
     // 2. Per-cell metrics, then cell filters, then gene filter (scanpy order).
@@ -161,7 +164,8 @@ fn run() -> Result<()> {
     let (scores, var_ratio) = pca(&dense, a.n_pcs);
 
     // 7. Write AnnData zarr.
-    let gene_names_kept: Vec<String> = kept_genes.iter().map(|&j| gene_ids[j].clone()).collect();
+    let gene_names_kept: Vec<String> = kept_genes.iter().map(|&j| gene_names[j].clone()).collect();
+    let gene_ids_kept: Vec<String> = kept_genes.iter().map(|&j| gene_ids[j].clone()).collect();
     let mut csr_offsets = vec![0usize; n + 1];
     let mut cols = Vec::new();
     let mut vals = Vec::new();
@@ -200,7 +204,7 @@ fn run() -> Result<()> {
     ad.set_var(DataFrame::new(
         g,
         vec![
-            Series::new("gene_ids".into(), gene_names_kept.clone()).into(),
+            Series::new("gene_ids".into(), gene_ids_kept.clone()).into(),
             Series::new("highly_variable".into(), hvg_rank.iter().map(|r| r.is_some()).collect::<Vec<_>>()).into(),
             Series::new("means".into(), stats.iter().map(|s| s.0).collect::<Vec<f64>>()).into(),
             Series::new("variances".into(), stats.iter().map(|s| s.1).collect::<Vec<f64>>()).into(),
