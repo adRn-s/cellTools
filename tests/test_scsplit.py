@@ -68,16 +68,16 @@ def test_barcode_suffix_is_not_normalised(tmp_path):
 
 
 def test_wrapper_passes_exit_code_and_stderr_through(tmp_path):
-    """Header line in --clusters is rejected by the binary; wrapper must surface that error and exit 1."""
+    """A malformed --clusters line is rejected by the binary; wrapper must surface that error and exit 1."""
     _bam(tmp_path / "x.bam")
-    (tmp_path / "c.tsv").write_text("# hdr\nAAA\tc1\n")
+    (tmp_path / "c.tsv").write_text("AAA\tc1\textra\n")
     r = subprocess.run(
         [sys.executable, "-m", "cellTools.scsplit", "-i", str(tmp_path / "x.bam"),
          "-c", str(tmp_path / "c.tsv"), "-o", str(tmp_path / "o")],
         capture_output=True, text=True, check=False,
     )
     assert r.returncode == 1
-    assert "expected 2 columns, got 1" in r.stderr
+    assert "expected 2 columns, got 3" in r.stderr
     assert "Error: " not in r.stdout
 
 
