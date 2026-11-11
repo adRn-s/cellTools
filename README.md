@@ -42,6 +42,8 @@ cargo build --release --manifest-path rust/Cargo.toml
 uv pip install -e ".[test]"
 ```
 
+The `sc*` commands are thin wrappers around the `*-rs` binaries. A wrapper looks for its binary in `$CELLTOOLS_BIN_DIR`, then on `PATH`, then in `rust/target/{release,debug}` of the source tree. A `pip install .` (non-editable) ships no binaries, so put them on `PATH` or set `CELLTOOLS_BIN_DIR`.
+
 ## Quick test
 
 ```bash
