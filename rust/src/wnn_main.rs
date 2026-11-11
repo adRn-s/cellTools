@@ -52,6 +52,8 @@ struct Args {
     n_bandwidth_neighbors: usize,
     #[arg(long, default_value_t = 200)]
     n_multineighbors: usize,
+    #[arg(long, default_value_t = 0, help = "Seed for the kernel bandwidth RNG")]
+    seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
@@ -186,7 +188,7 @@ fn run() -> Result<()> {
             .map(|x| {
                 let knn = knn_exact(&x, a.n_neighbors, a.threads);
                 let multi = knn_exact(&x, a.n_multineighbors, a.threads);
-                let sigma = bandwidth(&x, a.n_bandwidth_neighbors, 0);
+                let sigma = bandwidth(&x, a.n_bandwidth_neighbors, a.seed);
                 let nn = (0..x.nrows())
                     .map(|i| {
                         knn.dist[i * knn.k..(i + 1) * knn.k].iter().map(|&d| d as f64).filter(|&d| d > 0.0).fold(f64::INFINITY, f64::min)
@@ -229,9 +231,14 @@ fn run() -> Result<()> {
                 }
                 cand.sort_unstable();
                 cand.dedup();
+                // Self first at distance 0 (muon keeps self as the first neighbour); umap_fuzzy drops column 0.
+                cand.insert(0, i as u32);
                 let mut sc: Vec<(f64, u32)> = cand
                     .iter()
                     .map(|&j| {
+                        if j as usize == i {
+                            return (0.0, j);
+                        }
                         let mut s = 0f64;
                         for (m, w) in mods.iter().zip(weights[i]) {
                             s += (-euclid(&m.x, i, j as usize) / m.sigma[i]).exp() * w;
