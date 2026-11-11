@@ -3,7 +3,6 @@
 Runs the scQC-rs binary on the fragments file and appends its metrics to adata.obs of an AnnData Zarr store.
 """
 import argparse
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,27 +11,13 @@ from pathlib import Path
 import anndata
 import pandas as pd
 
+from cellTools._bin import find_binary
+
 METRICS = ["n_fragments", "mean_fragment_length", "median_fragment_length", "nucleosome_ratio"]
 
 
 def _find():
-    p = shutil.which("scQC-rs")
-    if p:
-        return p
-
-    root = Path(__file__).resolve().parents[2]
-    for path in [
-        root / "rust" / "target" / "release" / "scQC-rs",
-        root / "rust" / "target" / "debug" / "scQC-rs",
-    ]:
-        if path.exists():
-            return str(path)
-
-    sys.exit(
-        "Error: 'scQC-rs' binary not found. "
-        "Build it with 'cargo build --release --manifest-path rust/Cargo.toml'."
-    )
-
+    return find_binary("scQC-rs")
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="scQC", description="Cell-level QC for scATAC-seq.")

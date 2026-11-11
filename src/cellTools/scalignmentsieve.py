@@ -1,29 +1,12 @@
 """scAlignmentSieve: wrapper that locates and calls the Rust binary."""
-import shutil
 import subprocess
 import sys
-from pathlib import Path
+
+from cellTools._bin import find_binary
 
 
 def _find():
-    # 1. Check PATH
-    p = shutil.which("scAlignmentSieve-rs")
-    if p:
-        return p
-
-    # 2. Check local dev paths (relative to .../src/cellTools/)
-    root = Path(__file__).resolve().parents[2]
-    for path in [
-        root / "rust" / "target" / "release" / "scAlignmentSieve-rs",
-        root / "rust" / "target" / "debug" / "scAlignmentSieve-rs",
-    ]:
-        if path.exists():
-            return str(path)
-
-    sys.exit(
-        "Error: 'scAlignmentSieve-rs' binary not found. "
-        "Build it with 'cargo build --release --manifest-path rust/Cargo.toml'."
-    )
+    return find_binary("scAlignmentSieve-rs")
 
 
 def main():

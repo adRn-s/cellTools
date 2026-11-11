@@ -1,29 +1,13 @@
 """scCountMatrix: wrapper that locates and calls the Rust binary."""
-import shutil
 import subprocess
 import sys
-from pathlib import Path
+
+from cellTools._bin import find_binary
 
 
 def _find():
-    # 1. Check PATH
-    p = shutil.which("scCountMatrix-rs")
-    if p:
-        return p
-    
-    # 2. Check local dev paths (relative to .../src/cellTools/)
-    root = Path(__file__).resolve().parents[2]
-    for path in [
-        root / "rust" / "target" / "release" / "scCountMatrix-rs",
-        root / "rust" / "target" / "debug" / "scCountMatrix-rs",
-    ]:
-        if path.exists():
-            return str(path)
-    
-    sys.exit(
-        "Error: 'scCountMatrix-rs' binary not found. "
-        "Build it with 'cargo build --release --manifest-path rust/Cargo.toml'."
-    )
+    return find_binary("scCountMatrix-rs")
+
 
 def main():
     cmd = _find()

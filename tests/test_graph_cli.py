@@ -9,7 +9,6 @@ import scipy.sparse as sp
 import zarr
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 
-
 N = 300  # cells per blob
 
 
@@ -63,7 +62,7 @@ def test_neighbors_cluster_eval_recover_blobs(blobs):
 
 
 def test_neighbors_skips_nan_rows(blobs):
-    p, x, truth = blobs
+    p, x, _ = blobs
     a = _read(p)
     x = x.copy()
     x[:10] = np.nan
@@ -82,7 +81,7 @@ def test_eval_rejects_single_cluster(blobs):
     a.obs["one"] = "x"
     shutil.rmtree(p)
     a.write_zarr(str(p))
-    r = subprocess.run([_bin("scEval"), "-i", str(p), "--labels", "one"], capture_output=True, text=True)
+    r = subprocess.run([_bin("scEval"), "-i", str(p), "--labels", "one"], capture_output=True, text=True, check=False)
     assert r.returncode != 0
     assert "at least 2 clusters" in r.stderr
 
@@ -126,7 +125,7 @@ def test_cluster_hierarchical_and_sweep(blobs):
     assert "hierarchy" in a.uns
 
 def test_eval_extended_metrics(blobs):
-    p, _, truth = blobs
+    p, _, _ = blobs
     subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "15"], check=True)
     subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "0.02", "--seed", "0"], check=True)
     out = subprocess.run(
