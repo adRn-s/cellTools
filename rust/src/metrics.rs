@@ -127,20 +127,30 @@ pub fn modularity(adj: &CsrMatrix<f32>, labels: &[u32]) -> f64 {
         return 0.0;
     }
     let two_m = total_weight;
-    let mut inner_sum = 0.0;
+    // Newman Q = sum_ij A_ij d(c_i,c_j) / 2m - sum_c (deg_c / 2m)^2
+    // The first term sums stored intra-community entries; the null-model term is
+    // per community, so non-adjacent pairs are covered by the second term.
+    let max_label = labels.iter().filter(|&&l| l != u32::MAX).map(|&l| l as usize).max().unwrap_or(0);
+    let mut comm_deg = vec![0.0f64; max_label + 1];
+    for (i, &l) in labels.iter().enumerate() {
+        if l != u32::MAX {
+            comm_deg[l as usize] += degrees[i];
+        }
+    }
+    let mut intra = 0.0;
     for (i, row) in adj.row_iter().enumerate() {
         let li = labels[i];
         if li == u32::MAX {
             continue;
         }
         for (&j, &w) in row.col_indices().iter().zip(row.values()) {
-            let lj = labels[j];
-            if lj == li && lj != u32::MAX {
-                inner_sum += w as f64 - (degrees[i] * degrees[j]) / two_m;
+            if labels[j] == li {
+                intra += w as f64;
             }
         }
     }
-    inner_sum / two_m
+    let null: f64 = comm_deg.iter().map(|&d| (d / two_m) * (d / two_m)).sum();
+    intra / two_m - null
 }
 
 /// Davies-Bouldin index for embedding and labels.
@@ -332,5 +342,42 @@ mod tests {
         assert!((nmi(&[5, 5, 9, 9], &[0, 0, 1, 1]) - 1.0).abs() < 1e-12);
         // independent partitions: sklearn ARI = -0.5
         assert!((ari(&[0, 0, 1, 1], &[0, 1, 0, 1]) + 0.5).abs() < 1e-12);
+    }
+
+    /// Symmetric unweighted CSR from undirected edge list (both directions stored).
+    fn undirected_csr(n: usize, edges: &[(usize, usize)]) -> CsrMatrix<f32> {
+        let mut rows: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for &(a, b) in edges {
+            rows[a].push(b);
+            rows[b].push(a);
+        }
+        let mut offsets = vec![0usize];
+        let mut cols = Vec::new();
+        for r in rows.iter_mut() {
+            r.sort_unstable();
+            cols.extend_from_slice(r);
+            offsets.push(cols.len());
+        }
+        let vals = vec![1.0f32; cols.len()];
+        CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).unwrap()
+    }
+
+    #[test]
+    fn modularity_two_disjoint_cliques_is_half() {
+        // two disjoint K10 communities: Q = 2*(45/90 - (90/180)^2) = 0.5
+        let mut edges = Vec::new();
+        for base in [0usize, 10] {
+            for a in 0..10 {
+                for b in (a + 1)..10 {
+                    edges.push((base + a, base + b));
+                }
+            }
+        }
+        let adj = undirected_csr(20, &edges);
+        let labels: Vec<u32> = (0..20).map(|i| (i / 10) as u32).collect();
+        assert!((modularity(&adj, &labels) - 0.5).abs() < 1e-12);
+        // one community holding everything: Q = 0
+        let one = vec![0u32; 20];
+        assert!(modularity(&adj, &one).abs() < 1e-12);
     }
 }
