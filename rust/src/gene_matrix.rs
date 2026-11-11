@@ -239,10 +239,10 @@ fn main() -> Result<()> {
     let args = Args::parse();
     rayon::ThreadPoolBuilder::new().num_threads(args.threads).build_global()?;
 
-    let chrom_sizes = read_chrom_sizes(&args.chrom_sizes)?;
-    let known: HashSet<&str> = chrom_sizes.iter().map(|(c, _)| c.as_str()).collect();
-    // genes on contigs absent from chrom sizes get no column (as scCountMatrix drops features)
-    let recs: Vec<GtfRec> = read_gtf(&args.genes)?.into_iter().filter(|r| known.contains(r.chrom.as_str())).collect();
+    // --chrom-sizes is only validated (readable, well-formed); counting no longer restricts to these contigs
+    read_chrom_sizes(&args.chrom_sizes)?;
+    // all genes get a column, also those on contigs without fragments: matches SnapATAC2 make_gene_matrix
+    let recs: Vec<GtfRec> = read_gtf(&args.genes)?;
     let (wins, feats) = build_windows(recs, &args.id_type, args.upstream, args.downstream, args.exclude_gene_body);
     let n_genes = feats.names.len();
     let Features { names: var_names, gene_names, gene_ids, chrom: gene_chroms, start: gene_starts, end: gene_ends, strand: gene_strands } = feats;
