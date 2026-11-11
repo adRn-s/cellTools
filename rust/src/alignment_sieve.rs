@@ -87,6 +87,13 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     let mut shift_dropped = 0u64;
     let n_targets = bam.header().target_count();
     let chrom_sizes: Vec<u64> = (0..n_targets).map(|t| bam.header().target_len(t).unwrap_or(0)).collect();
+    // offset/extension/centering move POS; buffer one chromosome and sort it before writing
+    let reorder = config.offset.is_some()
+        || config.extend_reads == Some(true)
+        || config.extend_reads_len.is_some()
+        || config.center_reads == Some(true);
+    let mut pending: Vec<bam::Record> = Vec::new();
+    let mut pending_tid = -1i32;
     
     while let Some(r) = bam.read(&mut record) {
         r.with_context(|| "BAM read error")?;
@@ -164,14 +171,34 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
         };
 
         let final_rec = windowed.as_ref().or(shifted.as_ref()).unwrap_or(&record);
-        out_bam.write(final_rec)?;
+        if reorder {
+            if tid != pending_tid {
+                flush_sorted(&mut pending, &mut out_bam)?;
+                pending_tid = tid;
+            }
+            pending.push(final_rec.clone());
+        } else {
+            out_bam.write(final_rec)?;
+        }
         kept += 1;
     }
+    flush_sorted(&mut pending, &mut out_bam)?;
 
     if shift_dropped > 0 {
         eprintln!("WARNING: dropped {} reads whose shifted alignment would extend past the original aligned span (left/right extension is not supported; reads dropped)", shift_dropped);
     }
     eprintln!("Kept: {}, Filtered: {}", kept, filtered);
+    Ok(())
+}
+
+/// Write buffered records of one chromosome in POS order (stable). Unplaced reads keep input order.
+fn flush_sorted(pending: &mut Vec<bam::Record>, out: &mut bam::Writer) -> Result<()> {
+    if pending.first().is_some_and(|r| r.tid() >= 0) {
+        pending.sort_by_key(|r| r.pos());
+    }
+    for r in pending.drain(..) {
+        out.write(&r)?;
+    }
     Ok(())
 }
 
