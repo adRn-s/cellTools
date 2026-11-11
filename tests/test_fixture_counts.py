@@ -141,7 +141,6 @@ def test_gene_matrix_equals_bruteforce(tmp_path):
             assert got[bcs[bc], cols[name]] == ref.get((bc, name), 0), (bc, name)
 
 
-@pytest.mark.xfail(strict=False, reason="scGeneMatrix obs order differs between runs; fix is on a parallel branch (until merged)")
 def test_gene_matrix_obs_order_deterministic(tmp_path):
     orders = []
     for i in range(2):
