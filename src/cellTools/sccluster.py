@@ -1,14 +1,15 @@
-import sys
+"""scCluster: wrapper that locates and calls the Rust binary."""
 import subprocess
-from pathlib import Path
+import sys
 
-def main():
-    bin_path = Path(__file__).resolve().parents[2] / "rust" / "target" / "release" / "scCluster-rs"
-    if not bin_path.exists():
-        sys.stderr.write(f"Error: scCluster-rs binary not found at {bin_path}. Run cargo build --release first.\n")
-        sys.exit(1)
-    res = subprocess.run([str(bin_path)] + sys.argv[1:])
-    sys.exit(res.returncode)
+from cellTools._bin import find_binary
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    r = subprocess.run([find_binary("scCluster-rs"), *argv], check=False)
+    sys.exit(r.returncode)
+
 
 if __name__ == "__main__":
     main()

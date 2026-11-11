@@ -15,10 +15,10 @@ jobs:
         with:
           workspaces: rust
       - name: Lint
-        run: uvx ruff check src tests
+        run: uvx ruff@0.17.4 check src tests
       - name: Build Rust binaries
         run: cargo build --release --manifest-path rust/Cargo.toml
       - name: Rust unit tests
         run: cargo test --release --manifest-path rust/Cargo.toml
       - name: Fast tests
-        run: uv run --extra test pytest -q --ignore=tests/test_scmudata_gate.py --ignore=tests/test_sccountmatrix_gate.py
+        run: uv run --extra test pytest -q

@@ -12,27 +12,13 @@ from pathlib import Path
 import anndata
 import pandas as pd
 
+from cellTools._bin import find_binary
+
 METRICS = ["n_fragments", "mean_fragment_length", "median_fragment_length", "nucleosome_ratio"]
 
 
 def _find():
-    p = shutil.which("scQC-rs")
-    if p:
-        return p
-
-    root = Path(__file__).resolve().parents[2]
-    for path in [
-        root / "rust" / "target" / "release" / "scQC-rs",
-        root / "rust" / "target" / "debug" / "scQC-rs",
-    ]:
-        if path.exists():
-            return str(path)
-
-    sys.exit(
-        "Error: 'scQC-rs' binary not found. "
-        "Build it with 'cargo build --release --manifest-path rust/Cargo.toml'."
-    )
-
+    return find_binary("scQC-rs")
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="scQC", description="Cell-level QC for scATAC-seq.")
@@ -73,7 +59,14 @@ def main(argv=None):
     for col in ("FRiP", "TSS_enrichment"):
         adata.obs[col] = qc[col].fillna(0.0) if col in qc else 0.0
 
-    adata.write_zarr(args.input)
+    # write beside the input and swap in only after success, so a failed write keeps the original store
+    src = Path(args.input)
+    tmp_store = src.with_name(src.name + ".scqc-tmp")
+    if tmp_store.exists():
+        shutil.rmtree(tmp_store)
+    adata.write_zarr(tmp_store)
+    shutil.rmtree(src)
+    tmp_store.rename(src)
     print(f"QC metrics appended to {args.input}")
 
 

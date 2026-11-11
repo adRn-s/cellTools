@@ -15,34 +15,69 @@ import pandas as pd
 import scipy.sparse as sp
 
 
+def _take(arr, rows: np.ndarray, fill):
+    """Select ``rows`` along axis 0; rows equal to -1 become ``fill`` (0 for counts, NaN for embeddings)."""
+    missing = rows < 0
+    safe = np.where(missing, 0, rows)
+    if sp.issparse(arr):
+        out = arr.tocsr()[safe]
+        if missing.any():
+            out = out.tolil()
+            out[missing] = 0
+            out = out.tocsr()
+        return out
+    out = np.asarray(arr)[safe]
+    if missing.any():
+        if np.issubdtype(out.dtype, np.integer) or np.issubdtype(out.dtype, np.bool_):
+            out = out.astype(float)
+        out[missing] = fill
+    return out
+
+
 def _reindex(adata: anndata.AnnData, new_names: list[str]) -> anndata.AnnData:
-    """Reindex AnnData to new_names, adding zero rows for missing barcodes."""
+    """Reindex AnnData rows to new_names. Missing barcodes get zero counts (X, layers), NaN (obsm) and no obsp edges."""
     if list(adata.obs_names) == new_names:
         return adata.copy()
 
-    # Build X in new_names order
-    X_new = []
-    obs_new = []
-    for name in new_names:
-        if name in adata.obs_names:
-            idx = adata.obs_names.get_loc(name)
-            X_new.append(adata.X[idx])
-            obs_new.append(adata.obs.iloc[idx])
-        else:
-            X_new.append(sp.csr_matrix((1, adata.n_vars)) if sp.issparse(adata.X)
-                        else np.zeros(adata.n_vars, dtype=adata.X.dtype))
-            obs_new.append(pd.Series(dtype=object, name=name))
+    rows = np.array([adata.obs_names.get_loc(n) if n in adata.obs_names else -1 for n in new_names])
+    missing = rows < 0
 
-    if sp.issparse(adata.X):
-        X_stacked = sp.vstack(X_new, format="csr")
-    else:
-        X_stacked = np.vstack(X_new)
+    obs = adata.obs.iloc[np.where(missing, 0, rows)].copy()
+    obs.index = pd.Index(new_names, name="barcode")
+    if missing.any():
+        obs.iloc[np.where(missing)[0]] = np.nan
+        obs = obs.infer_objects()
+    obs.index.name = "barcode"
 
-    obs_df = pd.DataFrame(obs_new, index=new_names)
-    obs_df.index.name = "barcode"
+    safe = np.where(missing, 0, rows)
+    obsm = {k: _take(v, rows, np.nan) for k, v in adata.obsm.items()}
+    layers = {k: _take(v, rows, 0) for k, v in adata.layers.items()}
+    obsp = {}
+    for k, v in adata.obsp.items():
+        sub = v.tocsr()[safe][:, safe] if sp.issparse(v) else np.asarray(v)[np.ix_(safe, safe)]
+        if missing.any():
+            if sp.issparse(sub):
+                sub = sub.tolil()
+                sub[missing, :] = 0
+                sub[:, missing] = 0
+                sub = sub.tocsr()
+            else:
+                sub = sub.astype(float)
+                sub[missing, :] = np.nan
+                sub[:, missing] = np.nan
+        obsp[k] = sub
 
-    return anndata.AnnData(X=X_stacked, obs=obs_df, var=adata.var.copy(),
-                           uns=adata.uns.copy(), obsm=adata.obsm.copy())
+    out = anndata.AnnData(
+        X=_take(adata.X, rows, 0),
+        obs=obs,
+        var=adata.var.copy(),
+        uns=adata.uns.copy(),
+        obsm=obsm,
+        obsp=obsp,
+    )
+    for k, v in layers.items():
+        out.layers[k] = v
+    return out
 
 
 def _align(atac: anndata.AnnData, rna: anndata.AnnData, join: str) -> tuple[anndata.AnnData, anndata.AnnData, dict]:

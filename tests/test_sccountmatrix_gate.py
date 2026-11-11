@@ -46,7 +46,7 @@ def _got(out):
 
 
 def _sizes():
-    return [(n, int(l)) for n, l in (x.split("\t") for x in SIZES.read_text().splitlines())]
+    return [(n, int(sz)) for n, sz in (x.split("\t") for x in SIZES.read_text().splitlines())]
 
 
 def test_counts_equal_reference(tmp_path):
@@ -81,7 +81,7 @@ GTF = ROOT / "data/reference/gencode.v32.annotation.gtf.gz"
 
 def _chr21_peaks(tmp_path):
     p = tmp_path / "chr21_peaks.bed"
-    p.write_text("".join(l for l in PEAKS.read_text().splitlines(True) if l.startswith("chr21\t")))
+    p.write_text("".join(ln for ln in PEAKS.read_text().splitlines(True) if ln.startswith("chr21\t")))
     return p
 
 
@@ -392,10 +392,10 @@ def test_snapatac2_tiles_match(tmp_path):
     pos = {b: i for i, b in enumerate(a.obs_names)}
     rows = [pos[b] for b in ref.obs_names if b in pos]
     assert len(rows) > 0.99 * R.shape[0]
-    O = a.X.tocsr()[rows]
-    assert O.shape[1] == R.shape[1]
+    got_rows = a.X.tocsr()[rows]
+    assert got_rows.shape[1] == R.shape[1]
     R = R[[i for i, b in enumerate(ref.obs_names) if b in pos]]
-    x, y = np.asarray(O.sum(1)).ravel(), np.asarray(R.sum(1)).ravel()
+    x, y = np.asarray(got_rows.sum(1)).ravel(), np.asarray(R.sum(1)).ravel()
     assert np.corrcoef(x, y)[0, 1] >= 0.99
     assert 0.98 <= np.median(x / np.maximum(y, 1)) <= 1.02
-    assert (O != R).nnz == 0
+    assert (got_rows != R).nnz == 0

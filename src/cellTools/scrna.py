@@ -3,29 +3,14 @@
 Runs the scRNA-rs binary, which writes an AnnData Zarr store directly and a
 per-barcode QC table to ``<output>.qc.tsv``.
 """
-import shutil
 import subprocess
 import sys
-from pathlib import Path
+
+from cellTools._bin import find_binary
 
 
 def _find():
-    p = shutil.which("scRNA-rs")
-    if p:
-        return p
-
-    root = Path(__file__).resolve().parents[2]
-    for path in [
-        root / "rust" / "target" / "release" / "scRNA-rs",
-        root / "rust" / "target" / "debug" / "scRNA-rs",
-    ]:
-        if path.exists():
-            return str(path)
-
-    sys.exit(
-        "Error: 'scRNA-rs' binary not found. "
-        "Build it with 'cargo build --release --manifest-path rust/Cargo.toml'."
-    )
+    return find_binary("scRNA-rs")
 
 
 def main(argv=None):

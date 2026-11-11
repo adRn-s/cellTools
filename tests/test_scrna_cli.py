@@ -10,8 +10,9 @@ import h5py
 import numpy as np
 import pytest
 
-anndata = pytest.importorskip("anndata")
 from cellTools.scrna import _find
+
+anndata = pytest.importorskip("anndata")
 
 N_CELLS, N_GENES, N_MT = 50, 300, 5
 HIGH_MITO = {3, 17, 41}
