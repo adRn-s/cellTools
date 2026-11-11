@@ -119,7 +119,7 @@ ul{padding-left:1.2em}
     <tr><td><code>scSplit</code></td><td>Splits one big file into one file per cell group</td><td>BAM / fragments + cluster table → files</td></tr>
     <tr><td><code>scFragCoverage</code></td><td>Signal track per group, for a genome browser</td><td>fragments → bigWig / bedGraph</td></tr>
     <tr><td><code>scAlignmentSieve</code></td><td>deepTools' alignmentSieve, but keeps the cell barcode</td><td>BAM → BAM</td></tr>
-    <tr><td><code>scGeneMatrix</code></td><td>Counts ATAC signal per gene (gene-activity matrix)</td><td>fragments + GTF → Zarr</td></tr>
+    <tr><td><code>scGeneMatrix</code></td><td>Counts ATAC signal per gene (gene-activity matrix); matches SnapATAC2 entry for entry</td><td>fragments + GTF → Zarr</td></tr>
     <tr><td><code>scMuData</code></td><td>Joins ATAC and RNA stores into one multi-modal file</td><td>Zarr + H5AD → H5MU</td></tr>
   </table>
   <p class="mut">Every command: <code>--help</code> for options, <code>-p N</code> for threads (default 4).</p>
@@ -186,8 +186,9 @@ scWNN --input1 rna.zarr --input2 atac.zarr -o wnn.zarr -p 16</pre>
   <h2>Where we are</h2>
   <table>
     <tr><td><span class="tag done">working</span></td><td>RNA, ATAC, WNN pipeline end to end; QC; per-cluster tracks; BAM filter. Two tutorials, two benchmarks. Tested in CI.</td></tr>
+    <tr><td><span class="tag done">done</span></td><td><code>scGeneMatrix</code> finished: output equals SnapATAC2's gene matrix entry for entry (automated test). Full test suite passes (78 passed, 3 skipped).</td></tr>
     <tr><td><span class="tag done">done</span></td><td>Run-to-run stability study of the reference pipelines (Seurat/Signac and scanpy/SnapATAC2): results and scripts committed in the benchmark repos.</td></tr>
-    <tr><td><span class="tag wip">in progress</span></td><td><b>Polishing the current scenario</b> (RNA + ATAC + WNN on one sample): explain the ATAC instability (test LSI), measure the WNN noise floor, run the same 5-seed check on cellTools itself (main remaining check on our own package), finish <code>scGeneMatrix</code> (edits uncommitted, README still says "planned").</td></tr>
+    <tr><td><span class="tag wip">in progress</span></td><td><b>Polishing the current scenario</b> (RNA + ATAC + WNN on one sample): explain the ATAC instability (test LSI), measure the WNN noise floor, run the same 5-seed check on cellTools itself (main remaining check on our own package).</td></tr>
     <tr><td><span class="tag plan">not started</span></td><td>Cell-type annotation, doublet removal, batch integration (the deep-learning models scVI / PeakVI / MultiVI were only used as a reference in benchmarks).</td></tr>
   </table>
   <p class="mut">Scope so far: scATAC first, multiome second, human data tested only.</p>
