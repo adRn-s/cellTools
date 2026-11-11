@@ -45,9 +45,10 @@ import numpy as np
 import pandas as pd
 import zarr
 from anndata.io import read_elem
-from sklearn.metrics import adjusted_rand_score
 from bench_pipeline import AZIMUTH, ami_macro_f1
+from sklearn.metrics import adjusted_rand_score
 from sklearn.neighbors import NearestNeighbors
+
 
 def azimuth_print(names, lab):
     """AMI and macro-F1 vs Azimuth broad labels on the shared cells; printed, not gated."""

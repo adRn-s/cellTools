@@ -17,7 +17,7 @@ jobs:
         with:
           workspaces: rust
       - name: Lint notebooks and tutorial scripts
-        run: uvx ruff check docs
+        run: uvx ruff@0.17.4 check docs
       - name: Build Rust binaries
         run: cargo build --release --manifest-path rust/Cargo.toml
 
