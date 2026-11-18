@@ -8,6 +8,9 @@
 //! bandwidth from the 20 least-overlapping Jaccard neighbours (Euclidean tie-break),
 //! cross-modality affinity ratios -> softmax weights, union of both 200-NN candidate
 //! sets, weighted exp kernel, keep the n_neighbors+1 smallest, UMAP fuzzy connectivities.
+//!
+//! Unlike muon, each modality row is L2-normalised first by default (Seurat l2.norm=TRUE);
+//! `--no-l2-norm` restores the muon behaviour.
 
 use anndata::data::{DataFrameIndex, DynCsrMatrix};
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
@@ -40,6 +43,8 @@ struct Args {
     n_dims1: Option<usize>,
     #[arg(long, help = "Use only the first N dims of rep2 (default: all)")]
     n_dims2: Option<usize>,
+    #[arg(long, help = "Do not L2-normalise each cell's embedding row per modality (default: normalise, as Seurat l2.norm=TRUE; use for muon parity)")]
+    no_l2_norm: bool,
     #[arg(long, default_value = "rna", help = "Name used for the weight column of modality 1")]
     name1: String,
     #[arg(long, default_value = "atac", help = "Name used for the weight column of modality 2")]
@@ -94,6 +99,19 @@ fn euclid(x: &Mat<f32>, a: usize, b: usize) -> f64 {
         s += d * d;
     }
     s.sqrt()
+}
+
+/// Scale every row to unit L2 norm in place (f64 accumulation). All-zero rows stay zero.
+fn l2_normalize_rows(x: &mut Mat<f32>) {
+    for r in 0..x.nrows() {
+        let ss: f64 = (0..x.ncols()).map(|c| (x[(r, c)] as f64).powi(2)).sum();
+        if ss > 0.0 {
+            let inv = (1.0 / ss.sqrt()) as f32;
+            for c in 0..x.ncols() {
+                x[(r, c)] *= inv;
+            }
+        }
+    }
 }
 
 /// Per-modality state.
@@ -172,6 +190,7 @@ fn run() -> Result<()> {
         bail!("only {n} shared barcodes; need more than --n-multineighbors ({})", a.n_multineighbors);
     }
     eprintln!("scWNN: {} / {} RNA and {} ATAC cells shared", n, s1.names.len(), s2.names.len());
+    let l2 = !a.no_l2_norm;
 
     let subset = |m: &Mat<f32>, rows: &[usize]| {
         let mut o = Mat::<f32>::zeros(rows.len(), m.ncols());
@@ -185,7 +204,10 @@ fn run() -> Result<()> {
     let mods: Vec<Modality> = pool.install(|| {
         [subset(&s1.rep, &rows1), subset(&s2.rep, &rows2)]
             .into_iter()
-            .map(|x| {
+            .map(|mut x| {
+                if l2 {
+                    l2_normalize_rows(&mut x);
+                }
                 let knn = knn_exact(&x, a.n_neighbors, a.threads);
                 let multi = knn_exact(&x, a.n_multineighbors, a.threads);
                 let sigma = bandwidth(&x, a.n_bandwidth_neighbors, a.seed);
@@ -287,6 +309,31 @@ fn run() -> Result<()> {
     out.obsp().add("wnn_connectivities", ArrayData::from(DynCsrMatrix::F32(conn)))?;
     out.obsp().add("wnn_distances", ArrayData::from(DynCsrMatrix::F32(dist_csr)))?;
 
-    eprintln!("scWNN: {} cells, k={}, total {:.1}s", n, a.n_neighbors, t0.elapsed().as_secs_f64());
+    eprintln!(
+        "scWNN: {} cells, k={}, l2_norm={}, total {:.1}s",
+        n,
+        a.n_neighbors,
+        if l2 { "on" } else { "off" },
+        t0.elapsed().as_secs_f64()
+    );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l2_normalize_rows_unit_norm_zero_row_stays_zero() {
+        let mut m = Mat::<f32>::zeros(3, 2);
+        m[(0, 0)] = 3.0;
+        m[(0, 1)] = 4.0;
+        m[(2, 0)] = -2.0;
+        m[(2, 1)] = 1e-3;
+        l2_normalize_rows(&mut m);
+        assert!((m[(0, 0)] - 0.6).abs() < 1e-6 && (m[(0, 1)] - 0.8).abs() < 1e-6);
+        assert_eq!((m[(1, 0)], m[(1, 1)]), (0.0, 0.0));
+        let n2: f64 = (0..2).map(|c| (m[(2, c)] as f64).powi(2)).sum();
+        assert!((n2 - 1.0).abs() < 1e-6);
+    }
 }
