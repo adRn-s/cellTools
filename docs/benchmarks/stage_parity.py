@@ -23,8 +23,9 @@ Known differences, handled rather than failed:
   WNN graph and the RNA modality weights are not expected to match tightly (peaks run:
   edge Jaccard 0.25, weight corr 0.55; tiles run: 0.19, 0.56). These gates print FAIL
   with the reason `reference ATAC embedding differs (spectral vs TF-IDF LSI)`
-  when they fail and do not set the exit code. Thresholds are unchanged. RNA gates and all
-  modularity gates always count.
+  when they fail and do not set the exit code. RNA gates and all modularity gates always
+  count. `--stages wnn_seurat` instead exercises a strict Seurat WNN check on sc10k A's
+  matching RNA PCA and TF-IDF LSI embeddings; it is not a pipeline-output gate.
 - RNA preprocessing: sc10k pipeline A must use HVG flavor 'seurat_v3' on counts and scale
   clip 10 (sc10k commit fdcb016 onward); with the older flavor 'seurat' the RNA gates fail
   (kNN overlap 0.135, ARI 0.24).
@@ -46,8 +47,11 @@ import pandas as pd
 import zarr
 from anndata.io import read_elem
 from bench_pipeline import AZIMUTH, ami_macro_f1
+from scipy.sparse import csr_matrix
 from sklearn.metrics import adjusted_rand_score
 from sklearn.neighbors import NearestNeighbors
+
+RESULTS_R10K = Path("/scratch/local/nano/home/bioinfo/r10k/results")  # Seurat WNN reference (k=15)
 
 
 def azimuth_print(names, lab):
@@ -205,6 +209,55 @@ def wnn(sv, ours):
     stage_cluster_gate("WNN", lab_ref, o.obs["wnn_leiden"].astype(str).values, Co, ref_differs=True)
     azimuth_print(o.obs_names, o.obs["wnn_leiden"].astype(str).values)
 
+def wnn_seurat(sv, ours):
+    """WNN vs Seurat (r10k) on the sc10k A embeddings (RNA PCA + TF-IDF LSI), k=15, L2 default.
+
+    `ours/wnn.zarr` must come from scWNN run on the sc10k A embeddings, not on the pipeline's
+    spectral ATAC embedding (that one differs from Seurat's, see module docstring). The
+    r10k Seurat results are read from RESULTS_R10K.
+
+    Measured (L2 default, sc10k A embeddings, 9630 cells): edge Jaccard 0.690, RNA weight
+    corr 0.837, ARI 0.676. Floors sit below those. The same graph without L2 gives 0.411 /
+    0.332, so these gates pin the L2 default. Seurat is deterministic here, so the margin
+    only absorbs Leiden seed noise.
+    """
+    print("WNN vs Seurat (sc10k A embeddings)")
+    seurat_idx = pd.read_csv(RESULTS_R10K / "wnn_k15_nn_idx.tsv.gz", sep="\t", index_col=0) - 1  # file is 1-indexed
+    seurat_weights = pd.read_csv(RESULTS_R10K / "wnn_weights.tsv.gz", sep="\t", index_col=0)
+    seurat_cl = pd.read_csv(RESULTS_R10K / "clusters.tsv.gz", sep="\t", index_col=0)["wnn_leiden_r1_k15"].astype(str)
+
+    o = read_ours(ours / "wnn.zarr", "wnn_leiden")
+    common = np.intersect1d(o.obs_names, seurat_idx.index)
+    print(f"  cells shared: {len(common)}")
+
+    pos_o = [o.obs_names.get_loc(c) for c in common]
+    pos_s = [seurat_idx.index.get_loc(c) for c in common]
+
+    # Build Seurat connectivity from k=15 nn_idx (symmetrized)
+    n = len(seurat_idx)
+    rows = np.repeat(np.arange(n), 15)
+    cols = seurat_idx.values.ravel()
+    C_seurat = csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    C_seurat = (C_seurat + C_seurat.T) > 0
+    C_seurat = C_seurat.astype(np.float32)
+
+    Co = o.obsp["wnn_connectivities"]
+    E1 = set(zip(*C_seurat[pos_s][:, pos_s].nonzero()))
+    E2 = set(zip(*Co[pos_o][:, pos_o].nonzero()))
+    jaccard = len(E1 & E2) / len(E1 | E2)
+    gate("WNN-Seurat edge Jaccard", jaccard, 0.60)
+
+    # RNA weight correlation (k=15 column)
+    w1 = seurat_weights.loc[common, "RNA.weight_k15"].values
+    w2 = o.obs.iloc[pos_o]["rna_weight"].values
+    gate("WNN-Seurat RNA weight corr", float(np.corrcoef(w1, w2)[0, 1]), 0.75)
+
+    # ARI vs Seurat clusters
+    ari = adjusted_rand_score(o.obs.iloc[pos_o]["wnn_leiden"].astype(str).values,
+                              seurat_cl.loc[common].values)
+    gate("WNN-Seurat ARI", ari, 0.55)
+
+    azimuth_print(o.obs_names, o.obs["wnn_leiden"].astype(str).values)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -214,7 +267,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
     sv = args.scverse / "A"
     for s in args.stages.split(","):
-        {"rna": rna, "atac": atac, "wnn": wnn}[s](sv, args.ours)
+        {"rna": rna, "atac": atac, "wnn": wnn, "wnn_seurat": wnn_seurat}[s](sv, args.ours)
     if REF_FAILS:
         print("\nreference-affected FAIL (spectral vs LSI, not counted): " + ", ".join(REF_FAILS))
     print("\nFAILED: " + ", ".join(FAILS) if FAILS else "\nall gates not affected by the ATAC embedding passed")
