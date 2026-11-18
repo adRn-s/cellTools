@@ -91,6 +91,7 @@ def test_wnn_downweights_noise_modality(tmp_path):
     rng = np.random.default_rng(1)
     truth = np.array(["a"] * 250 + ["b"] * 250)
     sig = rng.normal(size=(500, 10))
+    sig[:250, 0] -= 8.0  # blobs on opposite sides of the origin so they stay separable after per-cell L2 norm
     sig[250:, 0] += 8.0
     noise = rng.normal(size=(500, 10))
     _store(tmp_path / "m1.zarr", {"X_pca": sig}, truth)
