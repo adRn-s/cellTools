@@ -9,7 +9,6 @@ from pathlib import Path
 
 import anndata
 import numpy as np
-import pytest
 import scipy.sparse as sp
 from reference_counts import reference_counts, reference_peak_counts, reference_tss_counts
 
