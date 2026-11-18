@@ -5,6 +5,7 @@ on:
     paths: ['docs/**', 'src/**', 'rust/**', 'pyproject.toml', '.github/workflows/notebooks.yml']
   pull_request:
     paths: ['docs/**', 'src/**', 'rust/**', 'pyproject.toml', '.github/workflows/notebooks.yml']
+  workflow_dispatch:
 
 jobs:
   notebooks:
