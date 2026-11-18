@@ -143,7 +143,7 @@ for v in ("A", "own"):
         out = fresh(W / f"{v}_wnn_k{k}.zarr")
         cmd = [bin_("scWNN"), "--input1", store[(v, "rna")], "--input2", store[(v, "atac")],
                "--rep1", REP[v]["rna"][0], "--rep2", REP[v]["atac"][0], "--name1", "rna", "--name2", "atac",
-               "-k", k, "-o", out, "-p", T]
+               "-k", k, "--no-l2-norm", "-o", out, "-p", T]  # like-for-like with muon
         if REP[v]["rna"][1]:
             cmd += ["--n-dims1", REP[v]["rna"][1]]
         run(*cmd)

@@ -28,7 +28,7 @@ Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmark
 | `scRNA` | Rust (`scRNA-rs`). 10x `.h5` -> AnnData Zarr with QC, HVG (Seurat v3), scaling, PCA. |
 | `scSpectral` | Rust (`scSpectral-rs`). Spectral embedding of a peak or tile matrix (SnapATAC2 cosine path, block subspace iteration). |
 | `scNeighbors` | Rust (`scNeighbors-rs`). kNN (exact or HNSW) + UMAP connectivities on any `obsm`. |
-| `scWNN` | Rust (`scWNN-rs`). muon WNN port for two AnnData stores -> `wnn_connectivities`. |
+| `scWNN` | Rust (`scWNN-rs`). muon WNN port for two AnnData stores -> `wnn_connectivities`. Each modality's rows are L2-normalised by default (Seurat `l2.norm=TRUE`); `--no-l2-norm` for muon parity. |
 | `scCluster` | Rust (`scCluster-rs`). Leiden (`single-clustering`) on any `obsp` graph; `--restarts N` (default 10) keeps the highest-modularity run. |
 | `scEval` | Rust (`scEval-rs`). Silhouette, ARI, NMI on embeddings vs reference labels. |
 
