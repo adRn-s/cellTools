@@ -35,6 +35,8 @@ struct Args {
     resolution_max: f64,
     #[arg(long, default_value_t = 0.2, help = "Resolution step for sweep mode")]
     resolution_step: f64,
+    #[arg(long, help = "Ignore edge weights (every stored edge counts 1), like Seurat's leidenalg path; default uses the weights, like scanpy")]
+    unweighted: bool,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
@@ -74,7 +76,10 @@ fn run() -> Result<()> {
         let conn_elem = ad.obsp().get(&graph_key).with_context(|| format!("obsp key '{}' not found", graph_key))?;
         let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
         let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-        let csr = dyn_csr_to_csr(dyn_csr)?;
+        let mut csr = dyn_csr_to_csr(dyn_csr)?;
+        if a.unweighted {
+            csr.values_mut().iter_mut().for_each(|v| *v = 1.0);
+        }
 
         let sweep_results = resolution_sweep(&csr, a.resolution_min, a.resolution_max, a.resolution_step, &params);
 
@@ -92,7 +97,10 @@ fn run() -> Result<()> {
     let conn_elem = ad.obsp().get(&graph_key).with_context(|| format!("obsp key '{}' not found", graph_key))?;
     let conn_data: ArrayData = conn_elem.lock().as_mut().context("connectivities missing")?.data().context("read connectivities data")?;
     let dyn_csr: anndata::data::DynCsrMatrix = conn_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let csr = dyn_csr_to_csr(dyn_csr)?;
+    let mut csr = dyn_csr_to_csr(dyn_csr)?;
+    if a.unweighted {
+        csr.values_mut().iter_mut().for_each(|v| *v = 1.0);
+    }
 
     let (labels, hierarchy_json) = match a.mode.as_str() {
         "flat" => {

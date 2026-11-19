@@ -61,6 +61,27 @@ def test_neighbors_cluster_eval_recover_blobs(blobs):
     assert float(m["ari"]) > 0.99
 
 
+def test_cluster_unweighted_ignores_edge_weights(tmp_path):
+    # two 20-cell cliques (weight 1) joined by every cross edge at weight 0.001.
+    # Weighted: two clusters. Unweighted: a complete graph, where no split has positive modularity gain.
+    n = 20
+    w = np.full((2 * n, 2 * n), 0.001)
+    w[:n, :n] = 1.0
+    w[n:, n:] = 1.0
+    np.fill_diagonal(w, 0.0)
+    p = tmp_path / "g.zarr"
+    a = ad.AnnData(X=sp.csr_matrix((2 * n, 1), dtype=np.float32))
+    a.obs_names = [f"c{i}" for i in range(2 * n)]
+    a.obsp["g_connectivities"] = sp.csr_matrix(w.astype(np.float32))
+    a.write_zarr(str(p))
+    base = [_bin("scCluster"), "-i", str(p), "--graph", "g", "--seed", "0"]
+    subprocess.run([*base, "--key-added", "wtd"], check=True)
+    subprocess.run([*base, "--key-added", "unw", "--unweighted"], check=True)
+    g = _read(p)
+    assert g.obs["wtd"].nunique() == 2
+    assert g.obs["unw"].nunique() == 1
+
+
 def test_neighbors_skips_nan_rows(blobs):
     p, x, _ = blobs
     a = _read(p)
