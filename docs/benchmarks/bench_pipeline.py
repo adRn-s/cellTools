@@ -116,6 +116,8 @@ def main():
     ap.add_argument("--bin-dir", type=Path, default=BIN, help="directory with the *-rs binaries")
     ap.add_argument("--work", type=Path, default=Path("/tmp/s3/bench"))
     ap.add_argument("--out", type=Path, default=Path(__file__).parent)
+    ap.add_argument("--wnn-mode", choices=["seurat", "muon"], default="seurat",
+                    help="scWNN kernels: seurat (defaults: L2 + Seurat kernels) or muon (--no-l2-norm --muon, muon parity)")
     a = ap.parse_args()
     t = a.threads
     a.out.mkdir(parents=True, exist_ok=True)
@@ -152,8 +154,9 @@ def main():
         run(rows, "atac" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
 
         # Multiome
+        wnn_flags = ["--no-l2-norm", "--muon"] if a.wnn_mode == "muon" else []
         run(rows, "multiome" + sfx, "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
-            "--n-dims1", RNA_PCS, "--no-l2-norm", "--muon", "-o", w / "wnn.zarr", "-p", t])  # muon parity: muon does not L2-normalise
+            "--n-dims1", RNA_PCS, *wnn_flags, "-o", w / "wnn.zarr", "-p", t])
         run(rows, "multiome" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
             "--key-added", "wnn_leiden", "--seed", 0, "-p", t])
 
