@@ -69,3 +69,11 @@ def test_no_l2_norm_is_sensitive_to_per_cell_scale(tmp_path):
     scaled, _ = _wnn(tmp_path, "scaled", rna * scale, atac, "--no-l2-norm")
     assert "l2_norm=off" in err
     assert _edges(base) != _edges(scaled)
+
+
+def test_seurat_flag_runs_and_stays_scale_invariant(tmp_path):
+    rna, atac, scale = _data()
+    base, _ = _wnn(tmp_path, "sbase", rna, atac, "--seurat")
+    scaled, _ = _wnn(tmp_path, "sscaled", rna * scale, atac, "--seurat")
+    assert base.nnz > 0
+    assert _edges(base) == _edges(scaled)
