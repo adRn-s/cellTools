@@ -210,16 +210,16 @@ def wnn(sv, ours):
     azimuth_print(o.obs_names, o.obs["wnn_leiden"].astype(str).values)
 
 def wnn_seurat(sv, ours):
-    """WNN vs Seurat (r10k) on the sc10k A embeddings (RNA PCA + TF-IDF LSI), k=15, L2 default.
+    """WNN vs Seurat (r10k) on the sc10k A embeddings (RNA PCA + TF-IDF LSI), k=15, Seurat kernels + L2 (defaults).
 
     `ours/wnn.zarr` must come from scWNN run on the sc10k A embeddings, not on the pipeline's
     spectral ATAC embedding (that one differs from Seurat's, see module docstring). The
     r10k Seurat results are read from RESULTS_R10K.
 
-    Measured (L2 default, sc10k A embeddings, 9630 cells): edge Jaccard 0.690, RNA weight
-    corr 0.837, ARI 0.676. Floors sit below those. The same graph without L2 gives 0.411 /
-    0.332, so these gates pin the L2 default. Seurat is deterministic here, so the margin
-    only absorbs Leiden seed noise.
+    Measured (defaults, sc10k A embeddings, 9630 cells): edge Jaccard 0.914, RNA weight
+    corr 0.972, ARI 0.615 (28 Leiden clusters). Floors sit below those. `--muon --no-l2-norm`
+    gives about 0.41 / 0.33. Seurat is deterministic here, so the margin only absorbs Leiden
+    seed noise; annoy vs exact kNN alone caps edge Jaccard near 0.93.
     """
     print("WNN vs Seurat (sc10k A embeddings)")
     seurat_idx = pd.read_csv(RESULTS_R10K / "wnn_k15_nn_idx.tsv.gz", sep="\t", index_col=0) - 1  # file is 1-indexed
@@ -245,12 +245,12 @@ def wnn_seurat(sv, ours):
     E1 = set(zip(*C_seurat[pos_s][:, pos_s].nonzero()))
     E2 = set(zip(*Co[pos_o][:, pos_o].nonzero()))
     jaccard = len(E1 & E2) / len(E1 | E2)
-    gate("WNN-Seurat edge Jaccard", jaccard, 0.60)
+    gate("WNN-Seurat edge Jaccard", jaccard, 0.85)
 
     # RNA weight correlation (k=15 column)
     w1 = seurat_weights.loc[common, "RNA.weight_k15"].values
     w2 = o.obs.iloc[pos_o]["rna_weight"].values
-    gate("WNN-Seurat RNA weight corr", float(np.corrcoef(w1, w2)[0, 1]), 0.75)
+    gate("WNN-Seurat RNA weight corr", float(np.corrcoef(w1, w2)[0, 1]), 0.93)
 
     # ARI vs Seurat clusters
     ari = adjusted_rand_score(o.obs.iloc[pos_o]["wnn_leiden"].astype(str).values,

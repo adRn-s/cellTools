@@ -1,4 +1,4 @@
-"""scWNN per-cell L2 normalisation: on by default (Seurat l2.norm=TRUE), off with --no-l2-norm."""
+"""scWNN defaults match Seurat: per-cell L2 normalisation (off with --no-l2-norm) and Seurat kernels (muon kernels with --muon)."""
 import shutil
 import subprocess
 
@@ -71,9 +71,9 @@ def test_no_l2_norm_is_sensitive_to_per_cell_scale(tmp_path):
     assert _edges(base) != _edges(scaled)
 
 
-def test_seurat_flag_runs_and_stays_scale_invariant(tmp_path):
+def test_muon_flag_runs_and_stays_scale_invariant(tmp_path):
     rna, atac, scale = _data()
-    base, _ = _wnn(tmp_path, "sbase", rna, atac, "--seurat")
-    scaled, _ = _wnn(tmp_path, "sscaled", rna * scale, atac, "--seurat")
+    base, _ = _wnn(tmp_path, "mbase", rna, atac, "--muon")
+    scaled, _ = _wnn(tmp_path, "mscaled", rna * scale, atac, "--muon")
     assert base.nnz > 0
     assert _edges(base) == _edges(scaled)

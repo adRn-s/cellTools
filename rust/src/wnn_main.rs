@@ -45,8 +45,8 @@ struct Args {
     n_dims2: Option<usize>,
     #[arg(long, help = "Do not L2-normalise each cell's embedding row per modality (default: normalise, as Seurat l2.norm=TRUE; use for muon parity)")]
     no_l2_norm: bool,
-    #[arg(long, help = "Seurat FindMultiModalNeighbors kernels: SNN far-neighbour bandwidth, nearest-distance offset in the final kernel, weight ratio clipped to [0,200] (default: muon-style)")]
-    seurat: bool,
+    #[arg(long, help = "muon-style kernels instead of Seurat's: random-cell bandwidth, no nearest-distance offset, no ratio clip (default: Seurat FindMultiModalNeighbors kernels; combine with --no-l2-norm for muon parity)")]
+    muon: bool,
     #[arg(long, default_value = "rna", help = "Name used for the weight column of modality 1")]
     name1: String,
     #[arg(long, default_value = "atac", help = "Name used for the weight column of modality 2")]
@@ -210,6 +210,7 @@ fn theta(x: &Mat<f32>, graph: &Knn, sigma: &[f64], nn: &[f64], i: usize, seurat:
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let seurat = !a.muon;
     let t0 = Instant::now();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(a.threads.max(1)).build()?;
 
@@ -248,7 +249,7 @@ fn run() -> Result<()> {
                 if l2 {
                     l2_normalize_rows(&mut x);
                 }
-                let knn = knn_exact(&x, if a.seurat { a.n_neighbors - 1 } else { a.n_neighbors }, a.threads);
+                let knn = knn_exact(&x, if seurat { a.n_neighbors - 1 } else { a.n_neighbors }, a.threads);
                 let multi = knn_exact(&x, a.n_multineighbors, a.threads);
                 let nn: Vec<f64> = (0..x.nrows())
                     .map(|i| {
@@ -256,7 +257,7 @@ fn run() -> Result<()> {
                     })
                     .map(|d| if d.is_finite() { d } else { 0.0 })
                     .collect();
-                let sigma = if a.seurat { seurat_sigma(&x, &knn, &nn, a.n_neighbors) } else { bandwidth(&x, a.n_bandwidth_neighbors, a.seed) };
+                let sigma = if seurat { seurat_sigma(&x, &knn, &nn, a.n_neighbors) } else { bandwidth(&x, a.n_bandwidth_neighbors, a.seed) };
                 Modality { x, knn, multi, sigma, nn }
             })
             .collect()
@@ -270,10 +271,10 @@ fn run() -> Result<()> {
             .map(|i| {
                 let mut ratio = [0f64; 2];
                 for m in 0..2 {
-                    let own = theta(&mods[m].x, &mods[m].knn, &mods[m].sigma, &mods[m].nn, i, a.seurat);
-                    let other = theta(&mods[m].x, &mods[1 - m].knn, &mods[m].sigma, &mods[m].nn, i, a.seurat);
+                    let own = theta(&mods[m].x, &mods[m].knn, &mods[m].sigma, &mods[m].nn, i, seurat);
+                    let other = theta(&mods[m].x, &mods[1 - m].knn, &mods[m].sigma, &mods[m].nn, i, seurat);
                     ratio[m] = own / (other + EPS);
-                    if a.seurat {
+                    if seurat {
                         ratio[m] = ratio[m].clamp(0.0, 200.0);
                     }
                 }
@@ -306,7 +307,7 @@ fn run() -> Result<()> {
                         }
                         let mut s = 0f64;
                         for (m, w) in mods.iter().zip(weights[i]) {
-                            let d = if a.seurat { (euclid(&m.x, i, j as usize) - m.nn[i]).max(0.0) } else { euclid(&m.x, i, j as usize) };
+                            let d = if seurat { (euclid(&m.x, i, j as usize) - m.nn[i]).max(0.0) } else { euclid(&m.x, i, j as usize) };
                             s += (-d / m.sigma[i]).exp() * w;
                         }
                         ((0.5 * (1.0 - s)).max(0.0).sqrt(), j)

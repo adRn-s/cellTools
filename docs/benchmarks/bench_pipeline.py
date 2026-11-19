@@ -153,7 +153,7 @@ def main():
 
         # Multiome
         run(rows, "multiome" + sfx, "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
-            "--n-dims1", RNA_PCS, "--no-l2-norm", "-o", w / "wnn.zarr", "-p", t])  # muon parity: muon does not L2-normalise
+            "--n-dims1", RNA_PCS, "--no-l2-norm", "--muon", "-o", w / "wnn.zarr", "-p", t])  # muon parity: muon does not L2-normalise
         run(rows, "multiome" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
             "--key-added", "wnn_leiden", "--seed", 0, "-p", t])
 
