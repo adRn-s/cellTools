@@ -1,4 +1,4 @@
-//! scCountMatrix: fragments.tsv.gz -> cells x features AnnData (Zarr). See docs/SPEC.md.
+//! scCountMatrix: fragments.tsv.gz -> cells x features AnnData (Zarr). See SPEC.md in the internal docs repo.
 //!
 //! Feature set, exactly one of: `--bins N` (fixed tiles, default 500), `--peaks FILE` (BED3+),
 //! `--tss FILE` (GTF gene TSS windows, `--flank N`). All three share one counting and CSR path.

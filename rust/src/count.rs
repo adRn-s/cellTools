@@ -5,7 +5,7 @@
 //! both fragment ends are Tn5 insertions.
 //! Tile counting bins the two ends with `trunc(pos / tile)`. Peak and TSS counting asks which
 //! features contain each insertion. Rules follow ArchR (`CreateArrow.R`, `MatrixTiles.R`,
-//! `MatrixFeatures.R`); see docs/SPEC.md.
+//! `MatrixFeatures.R`); see SPEC.md in the internal docs repo.
 
 use anyhow::{Context, Result};
 use rust_htslib::bam::{self, Read as _};
