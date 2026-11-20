@@ -271,25 +271,25 @@ pub fn knn_graph_unweighted(knn: &Knn) -> CsrMatrix<f32> {
 }
 
 /// scanpy `distances` layout: directed kNN, k+1 stored entries per row (self at distance 0, then
-/// neighbours ascending by euclidean distance). Columns are sorted within each row.
-pub fn knn_distances(knn: &Knn) -> CsrMatrix<f32> {
+/// neighbours ascending by euclidean distance). Rows keep this distance order, so column indices
+/// are NOT sorted (same as scanpy; scipy reports `has_sorted_indices == False`). Returns raw CSR
+/// parts `(offsets, cols, vals)`; they do not fit `CsrMatrix`, which needs sorted columns.
+pub fn knn_distances(knn: &Knn) -> (Vec<usize>, Vec<usize>, Vec<f32>) {
     let (n, k) = (knn.n(), knn.k);
     let mut offsets = Vec::with_capacity(n + 1);
     let mut cols = Vec::with_capacity(n * (k + 1));
     let mut vals = Vec::with_capacity(n * (k + 1));
     offsets.push(0);
     for i in 0..n {
-        let mut row: Vec<(usize, f32)> = Vec::with_capacity(k + 1);
-        row.push((i, 0.0));
-        row.extend((0..k).map(|c| (knn.idx[i * k + c] as usize, knn.dist[i * k + c])));
-        row.sort_by_key(|&(j, _)| j);
-        for (j, d) in row {
-            cols.push(j);
-            vals.push(d);
+        cols.push(i);
+        vals.push(0.0);
+        for c in 0..k {
+            cols.push(knn.idx[i * k + c] as usize);
+            vals.push(knn.dist[i * k + c]);
         }
         offsets.push(cols.len());
     }
-    CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).expect("valid CSR")
+    (offsets, cols, vals)
 }
 
 /// Build CSR from (row, col, value) triplets sorted by (row, col).
@@ -391,15 +391,18 @@ mod tests {
     }
 
     #[test]
-    fn knn_distances_is_directed_with_real_values() {
+    fn knn_distances_keeps_distance_order_self_first() {
         let x = pts(&[[0.0, 0.0], [1.0, 0.0], [3.0, 0.0], [0.0, 2.0]]);
         let knn = knn_exact(&x, 2, 1);
-        let g = knn_distances(&knn);
-        assert_eq!(g.nnz(), 4 * 3);
-        let r0 = g.row(0);
-        assert_eq!(r0.col_indices(), &[0, 1, 3]);
-        assert_eq!(r0.values(), &[0.0, 1.0, 2.0]);
-        // directed: 2's neighbours are {1,0}, so 3 is not in row 2
-        assert_eq!(g.row(2).col_indices(), &[0, 1, 2]);
+        let (off, cols, vals) = knn_distances(&knn);
+        assert_eq!(off, vec![0, 3, 6, 9, 12]);
+        // row 0: self, then 1 (d=1), then 3 (d=2): ascending distance, columns unsorted
+        assert_eq!(&cols[0..3], &[0, 1, 3]);
+        assert_eq!(&vals[0..3], &[0.0, 1.0, 2.0]);
+        // row 3: self first, then ascending distance
+        assert_eq!(cols[9], 3);
+        assert!(vals[9..12].windows(2).all(|w| w[0] <= w[1]));
+        // row 2 directed: {1 (d=2), 0 (d=3)}, so column 0 comes after column 1
+        assert_eq!(&cols[6..9], &[2, 1, 0]);
     }
 }

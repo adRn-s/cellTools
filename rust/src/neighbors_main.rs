@@ -1,9 +1,11 @@
 //! scNeighbors-rs: kNN graph (exact or HNSW) + UMAP fuzzy connectivities from an obsm embedding.
 //! Writes obsp/{key}_connectivities and obsp/{key}_distances (n_obs x n_obs; rows of
 //! cells with a NaN embedding row are empty). `_distances` follows scanpy: directed kNN with
-//! euclidean distances, self stored at 0 (k+1 entries per row).
+//! euclidean distances, self stored at 0 first, then neighbours ascending by distance (k+1 entries
+//! per row, columns unsorted, written as non-canonical CSR). `-k` counts non-self neighbours, so
+//! scanpy `n_neighbors=15` equals `-k 14`.
 
-use anndata::data::DynCsrMatrix;
+use anndata::data::{CsrNonCanonical, DynCsrMatrix, DynCsrNonCanonical};
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
@@ -70,6 +72,27 @@ fn expand(sub: &CsrMatrix<f32>, pass: &[usize], n: usize) -> Result<CsrMatrix<f3
     CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))
 }
 
+/// Embed `(offsets, cols, vals)` rows of the passing cells into an n x n non-canonical CSR, keeping
+/// each row's order (scanpy `distances` layout); other rows are empty.
+fn expand_dist(sub: (Vec<usize>, Vec<usize>, Vec<f32>), pass: &[usize], n: usize) -> CsrNonCanonical<f32> {
+    let (off, scols, svals) = sub;
+    let mut offsets = vec![0usize; n + 1];
+    let mut cols = Vec::with_capacity(scols.len());
+    let mut vals = Vec::with_capacity(svals.len());
+    let mut next = 0usize;
+    for i in 0..n {
+        if next < pass.len() && pass[next] == i {
+            for p in off[next]..off[next + 1] {
+                cols.push(pass[scols[p]]);
+                vals.push(svals[p]);
+            }
+            next += 1;
+        }
+        offsets[i + 1] = cols.len();
+    }
+    CsrNonCanonical::from_csr_data(n, n, offsets, cols, vals)
+}
+
 fn run() -> Result<()> {
     let a = Args::parse();
     let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
@@ -119,7 +142,7 @@ fn run() -> Result<()> {
 
     let as_dyn = |m: CsrMatrix<f32>| DynCsrMatrix::F32(m);
     ad.obsp().add(&format!("{}_connectivities", a.key), ArrayData::from(as_dyn(expand(&conn, &pass, n)?)))?;
-    ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(as_dyn(expand(&dist, &pass, n)?)))?;
+    ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(DynCsrNonCanonical::F32(expand_dist(dist, &pass, n))))?;
 
     eprintln!("scNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), a.n_neighbors, d, build_s);
     Ok(())

@@ -27,7 +27,7 @@ Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmark
 | `scFragCoverage` | Rust (`scFragCoverage-rs`). Per-cluster bigWig/bedGraph from fragments. CPM/RPKM/None. |
 | `scRNA` | Rust (`scRNA-rs`). 10x `.h5` -> AnnData Zarr with QC, HVG (Seurat v3), scaling, PCA. |
 | `scSpectral` | Rust (`scSpectral-rs`). Spectral embedding of a peak or tile matrix (SnapATAC2 cosine path, block subspace iteration). |
-| `scNeighbors` | Rust (`scNeighbors-rs`). kNN (exact or HNSW) + UMAP connectivities on any `obsm`. |
+| `scNeighbors` | Rust (`scNeighbors-rs`). kNN (exact or HNSW) + UMAP connectivities on any `obsm`. `-k` counts non-self neighbours; scanpy counts the cell itself, so scanpy `n_neighbors=15` equals `-k 14` (edge Jaccard 0.991 on 9840 ATAC cells). `obsp/<key>_distances` uses scanpy's row order: self at 0 first, then neighbours ascending by distance. |
 | `scWNN` | Rust (`scWNN-rs`). WNN for two AnnData stores -> `wnn_connectivities`. Defaults follow Seurat `FindMultiModalNeighbors`: per-cell L2 normalisation (`--no-l2-norm` off), SNN far-neighbour bandwidth, nearest-distance offset, weight ratio clipped to [0,200] (`--muon` for muon's kernels; `--muon --no-l2-norm` is muon parity). |
 | `scCluster` | Rust (`scCluster-rs`). Leiden (`single-clustering`) on any `obsp` graph; `--restarts N` (default 10) keeps the highest-modularity run; `--unweighted` ignores edge weights (Seurat-like; default is weighted, scanpy-like). |
 | `scEval` | Rust (`scEval-rs`). Silhouette, ARI, NMI on embeddings vs reference labels. |
