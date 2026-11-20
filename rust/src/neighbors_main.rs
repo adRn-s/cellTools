@@ -25,7 +25,7 @@ struct Args {
     use_rep: String,
     #[arg(long, help = "Use only the first N dimensions (default: all)")]
     n_dims: Option<usize>,
-    #[arg(short = 'k', long, default_value_t = 15)]
+    #[arg(short = 'k', long, default_value_t = 15, help = "Non-self neighbours per cell. scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
     n_neighbors: usize,
     #[arg(long, default_value = "exact", help = "exact or hnsw")]
     method: String,
