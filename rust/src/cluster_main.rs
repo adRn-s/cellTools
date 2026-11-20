@@ -134,5 +134,7 @@ fn run() -> Result<()> {
 
     let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).max().copied().map(|v| v + 1).unwrap_or(0);
     eprintln!("scCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, a.resolution, n);
+    drop(ad);
+    celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())
 }

@@ -61,6 +61,17 @@ def test_neighbors_cluster_eval_recover_blobs(blobs):
     assert float(m["ari"]) > 0.99
 
 
+def test_writers_leave_store_readable_by_plain_read_zarr(blobs):
+    # anndata.write_zarr stores consolidated metadata; zarr 3 readers trust it, so keys added by the
+    # Rust writers vanish unless the stale block is dropped.
+    p, _, _ = blobs
+    subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "15"], check=True)
+    subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "0.02", "--seed", "0"], check=True)
+    a = ad.read_zarr(str(p))
+    assert "neighbors_connectivities" in a.obsp and "neighbors_distances" in a.obsp
+    assert "leiden" in a.obs
+
+
 def test_cluster_unweighted_ignores_edge_weights(tmp_path):
     # two 20-cell cliques (weight 1) joined by every cross edge at weight 0.001.
     # Weighted: two clusters. Unweighted: a complete graph, where no split has positive modularity gain.

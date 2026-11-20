@@ -114,5 +114,7 @@ fn run() -> Result<()> {
         writeln!(f, "{}\t{:.6}\t{:.6}", c + 1, res.eigenvalues[c], res.eigenvalues[c] - next)?;
     }
     eprintln!("scSpectral: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
+    drop(ad);
+    celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())
 }

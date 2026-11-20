@@ -145,5 +145,7 @@ fn run() -> Result<()> {
     ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(DynCsrNonCanonical::F32(expand_dist(dist, &pass, n))))?;
 
     eprintln!("scNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), a.n_neighbors, d, build_s);
+    drop(ad);
+    celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())
 }
