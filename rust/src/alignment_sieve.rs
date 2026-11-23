@@ -156,14 +156,17 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
             || (!record.is_unmapped() && !record.is_mate_unmapped() && record.mtid() == record.tid());
         let windowed: Option<bam::Record> = if (extend || centered) && mate_local {
             let base = shifted.as_ref().unwrap_or(&record);
-            match fragment_window(base, config.extend_reads_len) {
+            // Read length comes from the original record: apply_shift drops SEQ, so base.seq_len() is 0.
+            let read_len = record.seq_len() as u32;
+            let ext_len = config.extend_reads_len.unwrap_or(read_len);
+            match fragment_window(base, ext_len) {
                 Some((fs, fe)) if fe > fs => {
                     let start = if centered {
-                        fs + (fe - fs) / 2 - base.seq_len() as i64 / 2
+                        fs + (fe - fs) / 2 - read_len as i64 / 2
                     } else {
                         fs
                     };
-                    Some(with_position(base, start.max(0)))
+                    Some(with_position(base, start.max(0), read_len))
                 }
                 _ => {
                     filtered += 1;
@@ -204,9 +207,9 @@ fn flush_sorted(pending: &mut Vec<bam::Record>, out: &mut bam::Writer) -> Result
 }
 
 /// Fragment interval [start, end) from the record's coordinates. Paired forward: start to
-/// start+|tlen|. Paired reverse: mate start to alignment end. Single-end: `ext_len`
-/// (or read length) from the 5' end.
-fn fragment_window(record: &bam::Record, ext_len: Option<u32>) -> Option<(i64, i64)> {
+/// start+|tlen|. Paired reverse: mate start to alignment end. Single-end: `ext_len` from the
+/// 5' end.
+fn fragment_window(record: &bam::Record, ext_len: u32) -> Option<(i64, i64)> {
     let start = record.pos();
     let end = record.cigar().end_pos();
     if record.is_paired() {
@@ -216,7 +219,7 @@ fn fragment_window(record: &bam::Record, ext_len: Option<u32>) -> Option<(i64, i
             Some((start, start + record.insert_size().abs()))
         }
     } else {
-        let len = ext_len.map(i64::from).unwrap_or(record.seq_len() as i64);
+        let len = i64::from(ext_len);
         if record.is_reverse() {
             Some((end - len, end))
         } else {
@@ -225,10 +228,10 @@ fn fragment_window(record: &bam::Record, ext_len: Option<u32>) -> Option<(i64, i
     }
 }
 
-/// Copy of `record` with CIGAR M=read_len at `new_start`; SEQ, QUAL and tags unchanged.
-fn with_position(record: &bam::Record, new_start: i64) -> bam::Record {
+/// Copy of `record` with CIGAR M=`read_len` at `new_start`; SEQ, QUAL and tags unchanged.
+fn with_position(record: &bam::Record, new_start: i64, read_len: u32) -> bam::Record {
     let mut out = record.clone();
-    let cigar = bam::record::CigarString(vec![bam::record::Cigar::Match(record.seq_len() as u32)]);
+    let cigar = bam::record::CigarString(vec![bam::record::Cigar::Match(read_len)]);
     out.set(record.qname(), Some(&cigar), &record.seq().as_bytes(), record.qual());
     out.set_pos(new_start);
     out
@@ -258,26 +261,25 @@ mod fragment_window_tests {
     #[test]
     fn se_forward_window_starts_at_pos() {
         let r = rec(false, false, 1000, 0, -1);
-        assert_eq!(fragment_window(&r, Some(200)), Some((1000, 1200)));
+        assert_eq!(fragment_window(&r, 200), Some((1000, 1200)));
     }
 
     #[test]
     fn se_reverse_window_ends_at_align_end() {
         let r = rec(false, true, 1000, 0, -1);
-        assert_eq!(fragment_window(&r, Some(200)), Some((850, 1050)));
-        assert_eq!(fragment_window(&r, None), Some((1000, 1050)));
-        assert_eq!(fragment_window(&r, Some(200)), Some((850, 1050)));
+        assert_eq!(fragment_window(&r, 200), Some((850, 1050)));
+        assert_eq!(fragment_window(&r, 50), Some((1000, 1050)));
     }
 
     #[test]
     fn pe_forward_window_uses_abs_tlen() {
         let r = rec(true, false, 1000, 300, 1250);
-        assert_eq!(fragment_window(&r, None), Some((1000, 1300)));
+        assert_eq!(fragment_window(&r, 50), Some((1000, 1300)));
     }
 
     #[test]
     fn pe_reverse_window_starts_at_mate() {
         let r = rec(true, true, 1250, -300, 1000);
-        assert_eq!(fragment_window(&r, None), Some((1000, 1300)));
+        assert_eq!(fragment_window(&r, 50), Some((1000, 1300)));
     }
 }

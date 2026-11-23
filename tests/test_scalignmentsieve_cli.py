@@ -119,6 +119,24 @@ def test_center_reads_centers_window_on_read(bam, tmp_path):
     assert got["se_r"][1] == 975
 
 
+def test_offset_with_center_and_extend_keeps_read_length(bam, tmp_path):
+    # apply_shift drops SEQ; windowing must still use the original read length (50), not 0.
+    ctr = tmp_path / "ctr_off.bam"
+    r = _run(bam, ctr, "--offset", "4,-5", "--center-reads")
+    assert r.returncode == 0, r.stderr
+    got = _by_name(ctr)
+    for name in ("pe1", "pe2"):
+        assert got[name][2] == "50M"
+        assert got[name][1] == 1129  # window starts 1004, centre 1154, minus 25
+    ext = tmp_path / "ext_off.bam"
+    r = _run(bam, ext, "--offset", "4,-5", "--extend-reads")
+    assert r.returncode == 0, r.stderr
+    got = _by_name(ext)
+    for name in ("pe1", "pe2"):
+        assert got[name][2] == "50M"
+        assert got[name][1] == 1004
+
+
 def test_offset_shifts_both_mates_and_keeps_cb(bam, tmp_path):
     out = tmp_path / "shift.bam"
     r = _run(bam, out, "--offset", "4,-5")
