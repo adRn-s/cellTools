@@ -8,7 +8,7 @@ use bigtools::Value;
 use clap::Parser;
 use flate2::read::MultiGzDecoder;
 use hp::filehandler::write_covfile;
-use hp::normalization::scale_factor;
+use hp::normalization::{scale_factor, Normalization};
 use rust_htslib::bam::{self, Read};
 
 #[derive(Parser, Debug)]
@@ -140,7 +140,7 @@ fn main() -> Result<()> {
     }
     let scale = match args.normalize.as_str() {
         "None" => 1.0,
-        m @ ("CPM" | "RPKM") => scale_factor(m, mapped, args.bin_size, 0, 0.0, 0.0, 1.0, &false),
+        m @ ("CPM" | "RPKM") => scale_factor(m.parse::<Normalization>()?, mapped, args.bin_size, 0, 0.0, None)?,
         other => bail!("unsupported --normalize {other} (use CPM, RPKM or None)"),
     };
 

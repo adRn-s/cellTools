@@ -62,7 +62,7 @@ def _records(path):
         return [
             (r.query_name, r.reference_start, r.cigarstring,
              r.get_tag("CB") if r.has_tag("CB") else None,
-             r.query_sequence, r.query_qualities.tolist())
+             r.query_sequence, r.query_qualities.tolist() if r.query_qualities is not None else None)
             for r in f
         ]
 
@@ -119,17 +119,17 @@ def test_center_reads_centers_window_on_read(bam, tmp_path):
     assert got["se_r"][1] == 975
 
 
-def test_offset_shifts_read1_forward_and_drops_left_extension(bam, tmp_path):
+def test_offset_shifts_both_mates_and_keeps_cb(bam, tmp_path):
     out = tmp_path / "shift.bam"
     r = _run(bam, out, "--offset", "4,-5")
     assert r.returncode == 0, r.stderr
-    assert "dropped 1 reads" in r.stderr
     got = _by_name(out)
-    assert "pe2" not in got  # read2 reverse would extend past its original span
     assert got["pe1"][1] == 1004  # + plus offset
-    assert got["pe1"][2] == "4S46M"  # leading bases trimmed from CIGAR
-    assert got["pe1"][4] == SEQ  # SEQ untouched by the shift
-    assert got["pe1"][3] == "AAA"
+    assert got["pe1"][2] == "46M"  # CIGAR collapsed to the shifted span
+    assert got["pe1"][3] == "AAA"  # CB kept
+    assert got["pe2"][1] == 1250  # reverse read2: end moves, start stays
+    assert got["pe2"][2] == "55M"
+    assert got["pe2"][3] == "AAA"
 
 
 def test_barcode_whitelist_keeps_listed_cells_only(bam, tmp_path):

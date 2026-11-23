@@ -91,7 +91,6 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     let mut record = bam::Record::new();
     let mut kept = 0u64;
     let mut filtered = 0u64;
-    let mut shift_dropped = 0u64;
     let n_targets = bam.header().target_count();
     let chrom_sizes: Vec<u64> = (0..n_targets).map(|t| bam.header().target_len(t).unwrap_or(0)).collect();
     // offset/extension/centering move POS; buffer one chromosome and sort it before writing
@@ -138,12 +137,8 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
             Some((plus, minus)) => {
                 let shift = [plus, -minus, minus, -plus];
                 let chrom_len = chrom_sizes.get(tid as usize).copied().unwrap_or(0);
-                match hp::alignmentsieve::apply_shift(&record, &shift, chrom_len) {
+                match hp::alignmentsieve::apply_shift(&record, &shift, chrom_len, &[*b"CB"]) {
                     Ok(s) => Some(s),
-                    Err(hp::alignmentsieve::ShiftRefusal::LeftExtension) => {
-                        shift_dropped += 1;
-                        continue;
-                    }
                     Err(_) => {
                         filtered += 1;
                         continue;
@@ -193,9 +188,6 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     }
     flush_sorted(&mut pending, &mut out_bam)?;
 
-    if shift_dropped > 0 {
-        eprintln!("WARNING: dropped {} reads whose shifted alignment would extend past the original aligned span (left/right extension is not supported; reads dropped)", shift_dropped);
-    }
     eprintln!("Kept: {}, Filtered: {}", kept, filtered);
     Ok(())
 }
