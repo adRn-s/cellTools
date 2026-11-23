@@ -23,7 +23,7 @@ Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmark
 | `scGeneMatrix` | Gene activity matrix (cells x genes) from fragments + GTF; matches SnapATAC2 `make_gene_matrix` entry for entry. |
 | `scQC` | Rust (`scQC-rs`). Appends `n_fragments`, fragment length stats, `nucleosome_ratio`, `FRiP`, `TSS_enrichment` to `obs` of ATAC Zarr. |
 | `scMuData` | Python. Joins ATAC Zarr + RNA H5AD -> MuData H5MU (inner/outer join on barcodes). |
-| `scAlignmentSieve` | Rust (`scAlignmentSieve-rs`). Barcode-aware BAM filter: MAPQ, SAM flags, fragment length, blacklist, barcode whitelist, ATAC shift (`--offset`), `--extend-reads`/`--center-reads`. Keeps CB tag and original CIGAR/SEQ. |
+| `scAlignmentSieve` | Rust (`scAlignmentSieve-rs`). Barcode-aware BAM filter: MAPQ, SAM flags, fragment length, blacklist, barcode whitelist, ATAC shift (`--offset`), `--extend-reads`/`--center-reads`. With `--offset`, keeps the CB tag only: SEQ and QUAL are dropped and the CIGAR is collapsed to one `M` (deepTools PR 1510 `apply_shift`). |
 | `scFragCoverage` | Rust (`scFragCoverage-rs`). Per-cluster bigWig/bedGraph from fragments. CPM/RPKM/None. |
 | `scRNA` | Rust (`scRNA-rs`). 10x `.h5` -> AnnData Zarr with QC, HVG (Seurat v3), scaling, PCA. |
 | `scSpectral` | Rust (`scSpectral-rs`). Spectral embedding of a peak or tile matrix (SnapATAC2 cosine path, block subspace iteration). |
