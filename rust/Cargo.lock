@@ -1005,7 +1005,7 @@ checksum = "7eed2c4702fa172d1ce21078faa7c5203e69f5394d48cc436d25928394a867a2"
 [[package]]
 name = "deeptools-core"
 version = "4.1.0"
-source = "git+https://github.com/deeptools/deeptools?rev=6368f17e101c702c2adc07acc23bf276f568f5a7#6368f17e101c702c2adc07acc23bf276f568f5a7"
+source = "git+https://github.com/adRn-s/deepTools?tag=celltools-pin-1510#6368f17e101c702c2adc07acc23bf276f568f5a7"
 dependencies = [
  "bigtools",
  "flate2",
