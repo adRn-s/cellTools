@@ -48,6 +48,10 @@ path = "src/wnn_main.rs"
 name = "scCluster-rs"
 path = "src/cluster_main.rs"
 
+[[bin]]
+name = "scPeakCall-rs"
+path = "src/peakcall.rs"
+
 [dependencies]
 anndata = "0.7.0"
 anndata-zarr = "0.2.0"
