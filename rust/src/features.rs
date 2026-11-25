@@ -34,9 +34,16 @@ fn contig_index(contigs: &[(String, u64)]) -> HashMap<&str, usize> {
     contigs.iter().enumerate().map(|(i, (n, _))| (n.as_str(), i)).collect()
 }
 
+/// Stderr note for dropped records, with the total read as denominator.
+fn dropped_note(dropped: usize, kept: usize, what: &str) -> Option<String> {
+    (dropped > 0).then(|| {
+        format!("note: {dropped} of {} {what} dropped (contig not in --chrom-sizes or excluded)", dropped + kept)
+    })
+}
+
 fn finish(names: Vec<String>, mut per_contig: Vec<Vec<Feature>>, dropped: usize, what: &str) -> Result<FeatureSet> {
-    if dropped > 0 {
-        eprintln!("note: {dropped} {what} dropped (contig not in --chrom-sizes or excluded)");
+    if let Some(msg) = dropped_note(dropped, names.len(), what) {
+        eprintln!("{msg}");
     }
     if names.is_empty() {
         bail!("no {what} left after filtering");
@@ -262,6 +269,22 @@ mod tests {
 
     fn contigs() -> Vec<(String, u64)> {
         vec![("chr1".to_string(), 1000)]
+    }
+
+    #[test]
+    fn dropped_note_reports_dropped_of_total() {
+        assert_eq!(
+            dropped_note(79, 371_262, "peaks").unwrap(),
+            "note: 79 of 371341 peaks dropped (contig not in --chrom-sizes or excluded)"
+        );
+        assert_eq!(dropped_note(0, 10, "peaks"), None);
+    }
+
+    #[test]
+    fn peaks_on_unknown_contigs_are_dropped_and_not_named() {
+        let p = tmp("mixed.bed", "chr1\t10\t20\nchrUn_x\t5\t9\nchrUn_x\t30\t40\nchr1\t50\t60\n");
+        let fs = read_peaks(&p, &contigs()).unwrap();
+        assert_eq!(fs.names, vec!["chr1:10-20".to_string(), "chr1:50-60".to_string()]);
     }
 
     #[test]

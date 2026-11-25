@@ -224,7 +224,7 @@ def test_peak_on_unknown_contig_dropped_with_message(tmp_path):
     out = tmp_path / "o.zarr"
     r = subprocess.run([str(BIN), "-i", str(frag), "-o", str(out), "--chrom-sizes", str(_tiny_sizes(tmp_path)),
                         "--peaks", str(peaks), "--min-frag-size", "1"], check=True, capture_output=True, text=True)
-    assert "2 peaks dropped" in r.stderr
+    assert "2 of 3 peaks dropped" in r.stderr
     a, _ = _got_feat(out)
     assert list(a.var_names) == ["chr1:1000-1100"]
 
