@@ -104,46 +104,108 @@ impl Csr {
     }
 }
 
+/// Columns of `q` handled per pass. The accumulator for one strip lives in registers while a whole CSR row is scanned.
+const STRIP: usize = 24;
+
+/// `sum_p val[p] * src[idx[p]]` over `STRIP`-wide rows of `src`, accumulated in ascending `p` from 0.0,
+/// the same order and operations (separate multiply and add, no FMA) as a plain scalar loop.
+#[inline(always)]
+fn gather_strip(idx: &[u32], val: &[f64], src: &[f64]) -> [f64; STRIP] {
+    let mut acc = [0.0f64; STRIP];
+    for (&j, &x) in idx.iter().zip(val) {
+        let r: &[f64; STRIP] = src[j as usize * STRIP..][..STRIP].try_into().unwrap();
+        for c in 0..STRIP {
+            acc[c] += x * r[c];
+        }
+    }
+    acc
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn gather_strip_avx2(idx: &[u32], val: &[f64], src: &[f64]) -> [f64; STRIP] {
+    gather_strip(idx, val, src)
+}
+
+/// AVX2 is used when present. FMA is deliberately not enabled: fused rounding would change the result.
+fn gather(avx2: bool, idx: &[u32], val: &[f64], src: &[f64]) -> [f64; STRIP] {
+    #[cfg(target_arch = "x86_64")]
+    if avx2 {
+        // SAFETY: `avx2` is only true when `is_x86_feature_detected!("avx2")` returned true.
+        return unsafe { gather_strip_avx2(idx, val, src) };
+    }
+    let _ = avx2;
+    gather_strip(idx, val, src)
+}
+
+fn has_avx2() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        is_x86_feature_detected!("avx2")
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
+
 /// `out = Y Y^T q - D^-1 q` for row-major `n x k` blocks `q`, where `Y = diag(sqrt_dinv) X`.
 /// `x` is X in CSR (rows = cells), `xt` is X^T in CSR (rows = features). Each output element is produced
 /// by exactly one thread in a fixed summation order, so the result does not depend on the thread count.
+/// The `k` columns are processed in strips of `STRIP`; intermediates are stored strip-major so that one pass
+/// gathers from one contiguous slab. The arithmetic per element is identical to the straightforward loops.
 fn apply_block(x: &Csr, xt: &Csr, sqrt_dinv: &[f64], d_inv: &[f64], q: &[f64], k: usize) -> Vec<f64> {
     let n = x.indptr.len() - 1;
     let f = xt.indptr.len() - 1;
     const FEAT_BLOCK: usize = 64;
+    const ROW_BLOCK: usize = 16;
+    let nstrips = k.div_ceil(STRIP);
+    let avx2 = has_avx2();
 
-    // z = X^T (S q), f x k
-    let mut z = vec![0.0f64; f * k];
-    z.par_chunks_mut(k * FEAT_BLOCK).enumerate().for_each(|(b, zb)| {
-        for (jj, zj) in zb.chunks_exact_mut(k).enumerate() {
-            let j = b * FEAT_BLOCK + jj;
-            for p in xt.indptr[j]..xt.indptr[j + 1] {
-                let i = xt.indices[p] as usize;
-                let x_ij = xt.data[p];
-                let s = sqrt_dinv[i];
-                for (zc, &qc) in zj.iter_mut().zip(&q[i * k..(i + 1) * k]) {
-                    *zc += x_ij * (s * qc);
+    // qs[s][i][c] = sqrt_dinv[i] * q[i][s*STRIP + c] (zero beyond k)
+    let mut qs = vec![0.0f64; nstrips * n * STRIP];
+    for (s, slab) in qs.chunks_exact_mut(n * STRIP).enumerate() {
+        slab.par_chunks_mut(STRIP).enumerate().for_each(|(i, r)| {
+            for (c, rc) in r.iter_mut().enumerate() {
+                let col = s * STRIP + c;
+                if col < k {
+                    *rc = sqrt_dinv[i] * q[i * k + col];
                 }
             }
-        }
-    });
+        });
+    }
+
+    // z[s][j][c] = sum_i X[i][j] * qs[s][i][c], i ascending
+    let mut z = vec![0.0f64; nstrips * f * STRIP];
+    for (qs_s, z_s) in qs.chunks_exact(n * STRIP).zip(z.chunks_exact_mut(f * STRIP)) {
+        z_s.par_chunks_mut(STRIP * FEAT_BLOCK).enumerate().for_each(|(b, zb)| {
+            for (jj, zj) in zb.chunks_exact_mut(STRIP).enumerate() {
+                let j = b * FEAT_BLOCK + jj;
+                let r = xt.indptr[j]..xt.indptr[j + 1];
+                zj.copy_from_slice(&gather(avx2, &xt.indices[r.clone()], &xt.data[r], qs_s));
+            }
+        });
+    }
+    drop(qs);
 
     // out = S X z - D^-1 q, n x k
     let mut out = vec![0.0f64; n * k];
-    out.par_chunks_mut(k).enumerate().for_each(|(i, oi)| {
-        for p in x.indptr[i]..x.indptr[i + 1] {
-            let j = x.indices[p] as usize;
-            let x_ij = x.data[p];
-            for (oc, &zc) in oi.iter_mut().zip(&z[j * k..(j + 1) * k]) {
-                *oc += x_ij * zc;
+    for (s, z_s) in z.chunks_exact(f * STRIP).enumerate() {
+        out.par_chunks_mut(k * ROW_BLOCK).enumerate().for_each(|(b, ob)| {
+            for (ii, oi) in ob.chunks_exact_mut(k).enumerate() {
+                let i = b * ROW_BLOCK + ii;
+                let r = x.indptr[i]..x.indptr[i + 1];
+                let acc = gather(avx2, &x.indices[r.clone()], &x.data[r], z_s);
+                let (sd, d) = (sqrt_dinv[i], d_inv[i]);
+                for (c, &a) in acc.iter().enumerate() {
+                    let col = s * STRIP + c;
+                    if col < k {
+                        oi[col] = sd * a - d * q[i * k + col];
+                    }
+                }
             }
-        }
-        let s = sqrt_dinv[i];
-        let d = d_inv[i];
-        for (oc, &qc) in oi.iter_mut().zip(&q[i * k..(i + 1) * k]) {
-            *oc = s * *oc - d * qc;
-        }
-    });
+        });
+    }
     out
 }
 
@@ -457,6 +519,58 @@ mod tests {
         assert_eq!(par.data.len(), ser.data.len());
         for (a, b) in par.data.iter().zip(&ser.data) {
             assert_eq!(a.to_bits(), b.to_bits());
+        }
+    }
+
+    /// The pre-strip implementation: plain per-element loops, ascending order, separate multiply and add.
+    fn naive_apply_block(x: &Csr, xt: &Csr, sqrt_dinv: &[f64], d_inv: &[f64], q: &[f64], k: usize) -> Vec<f64> {
+        let n = x.indptr.len() - 1;
+        let f = xt.indptr.len() - 1;
+        let mut z = vec![0.0f64; f * k];
+        for j in 0..f {
+            for p in xt.indptr[j]..xt.indptr[j + 1] {
+                let i = xt.indices[p] as usize;
+                for c in 0..k {
+                    z[j * k + c] += xt.data[p] * (sqrt_dinv[i] * q[i * k + c]);
+                }
+            }
+        }
+        let mut out = vec![0.0f64; n * k];
+        for i in 0..n {
+            for p in x.indptr[i]..x.indptr[i + 1] {
+                let j = x.indices[p] as usize;
+                for c in 0..k {
+                    out[i * k + c] += x.data[p] * z[j * k + c];
+                }
+            }
+            for c in 0..k {
+                out[i * k + c] = sqrt_dinv[i] * out[i * k + c] - d_inv[i] * q[i * k + c];
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn apply_block_matches_naive_reference_bitwise() {
+        let (n, f) = (131, 173);
+        let x = random_csr(n, f, 7);
+        let xt = serial_transpose(&x, f);
+        let mut state = 99u64;
+        let mut rnd = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 11) as f64 / (1u64 << 53) as f64) - 0.5
+        };
+        let sqrt_dinv: Vec<f64> = (0..n).map(|_| rnd().abs() + 0.1).collect();
+        let d_inv: Vec<f64> = sqrt_dinv.iter().map(|s| s * s).collect();
+        // k below, equal to, between and above multiples of STRIP.
+        for k in [1, STRIP - 1, STRIP, STRIP + 1, 2 * STRIP + 5] {
+            let q: Vec<f64> = (0..n * k).map(|_| rnd()).collect();
+            let got = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
+            let want = naive_apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
+            assert_eq!(got.len(), want.len());
+            for (a, b) in got.iter().zip(&want) {
+                assert_eq!(a.to_bits(), b.to_bits(), "k={k}");
+            }
         }
     }
 }
