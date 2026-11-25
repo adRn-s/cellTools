@@ -53,18 +53,53 @@ impl Csr {
         for j in 0..n_cols {
             indptr[j + 1] += indptr[j];
         }
-        let mut next = indptr.clone();
         let nnz = self.indices.len();
+        let n_rows = self.indptr.len() - 1;
+        // Contiguous source-row chunks. Counting per (chunk, column) and prefix-summing over chunks gives each chunk
+        // a disjoint slice of every output column, so filling chunk by chunk keeps source rows ascending per column.
+        let n_chunks = rayon::current_num_threads().max(1).min(n_rows.max(1));
+        let rows_per = n_rows.div_ceil(n_chunks).max(1);
+        let chunk_ranges: Vec<std::ops::Range<usize>> = (0..n_chunks)
+            .map(|c| (c * rows_per).min(n_rows)..((c + 1) * rows_per).min(n_rows))
+            .collect();
+        let counts: Vec<Vec<usize>> = chunk_ranges
+            .par_iter()
+            .map(|rr| {
+                let mut cnt = vec![0usize; n_cols];
+                for p in self.indptr[rr.start]..self.indptr[rr.end] {
+                    cnt[self.indices[p] as usize] += 1;
+                }
+                cnt
+            })
+            .collect();
         let mut indices = vec![0u32; nnz];
         let mut data = vec![0.0f64; nnz];
-        for i in 0..self.indptr.len() - 1 {
-            for p in self.indptr[i]..self.indptr[i + 1] {
-                let j = self.indices[p] as usize;
-                indices[next[j]] = i as u32;
-                data[next[j]] = self.data[p];
-                next[j] += 1;
+        // Per chunk, one (index, data) slice per output column, in column order.
+        let mut per_chunk: Vec<Vec<(&mut [u32], &mut [f64])>> =
+            (0..n_chunks).map(|_| Vec::with_capacity(n_cols)).collect();
+        let mut idx_rest: &mut [u32] = &mut indices;
+        let mut dat_rest: &mut [f64] = &mut data;
+        for j in 0..n_cols {
+            for c in 0..n_chunks {
+                let len = counts[c][j];
+                let (ih, it) = idx_rest.split_at_mut(len);
+                let (dh, dt) = dat_rest.split_at_mut(len);
+                per_chunk[c].push((ih, dh));
+                idx_rest = it;
+                dat_rest = dt;
             }
         }
+        per_chunk.into_par_iter().zip(chunk_ranges.into_par_iter()).for_each(|(mut slots, rr)| {
+            let mut cur = vec![0usize; n_cols];
+            for i in rr {
+                for p in self.indptr[i]..self.indptr[i + 1] {
+                    let j = self.indices[p] as usize;
+                    slots[j].0[cur[j]] = i as u32;
+                    slots[j].1[cur[j]] = self.data[p];
+                    cur[j] += 1;
+                }
+            }
+        });
         Csr { indptr, indices, data }
     }
 }
@@ -129,21 +164,27 @@ pub fn spectral_cosine(
 
     let mut indptr = Vec::with_capacity(n + 1);
     indptr.push(0usize);
-    let mut indices: Vec<u32> = Vec::new();
-    let mut data: Vec<f64> = Vec::new();
-    let mut tmp: Vec<(u32, f64)> = Vec::new();
-    for &c in rows {
-        let row = counts.row(c);
-        tmp.clear();
-        tmp.extend(
-            row.col_indices()
+    // Each row is independent: build and sort it in parallel, then concatenate in row order.
+    let row_entries: Vec<Vec<(u32, f64)>> = rows
+        .par_iter()
+        .map(|&c| {
+            let row = counts.row(c);
+            let mut tmp: Vec<(u32, f64)> = row
+                .col_indices()
                 .iter()
                 .zip(row.values())
                 .filter(|(&t, _)| col_of[t] != usize::MAX)
-                .map(|(&t, &v)| (col_of[t] as u32, v as f64)),
-        );
-        tmp.sort_by_key(|x| x.0);
-        for &(j, v) in &tmp {
+                .map(|(&t, &v)| (col_of[t] as u32, v as f64))
+                .collect();
+            tmp.sort_by_key(|x| x.0);
+            tmp
+        })
+        .collect();
+    let nnz: usize = row_entries.iter().map(Vec::len).sum();
+    let mut indices: Vec<u32> = Vec::with_capacity(nnz);
+    let mut data: Vec<f64> = Vec::with_capacity(nnz);
+    for entries in &row_entries {
+        for &(j, v) in entries {
             indices.push(j);
             data.push(v);
         }
@@ -166,20 +207,31 @@ pub fn spectral_cosine(
     let all_equal = idf.iter().all(|&w| (w - idf[0]).abs() < 1e-12);
     let w: Vec<f64> = if all_equal { vec![1.0; f] } else { idf };
 
+    // One task per row; each row keeps ascending-position order, so results are bitwise identical to the serial loop.
+    let indptr = &x.indptr;
+    let indices = &x.indices;
+    let w = &w;
+    let mut rows_data: Vec<&mut [f64]> = Vec::with_capacity(n);
+    let mut rest: &mut [f64] = &mut x.data;
     for r in 0..n {
-        let range = x.indptr[r]..x.indptr[r + 1];
+        let (head, tail) = rest.split_at_mut(indptr[r + 1] - indptr[r]);
+        rows_data.push(head);
+        rest = tail;
+    }
+    rows_data.into_par_iter().enumerate().for_each(|(r, drow)| {
+        let base = indptr[r];
         let mut norm2 = 0.0;
-        for p in range.clone() {
-            x.data[p] *= w[x.indices[p] as usize];
-            norm2 += x.data[p] * x.data[p];
+        for (q, v) in drow.iter_mut().enumerate() {
+            *v *= w[indices[base + q] as usize];
+            norm2 += *v * *v;
         }
         let norm = norm2.sqrt();
         if norm > 0.0 {
-            for p in range {
-                x.data[p] /= norm;
+            for v in drow.iter_mut() {
+                *v /= norm;
             }
         }
-    }
+    });
 
     let xt = x.transpose(f);
     let col_sum: Vec<f64> = (0..f)
@@ -347,6 +399,64 @@ mod tests {
             for c in 0..res.embedding.ncols() {
                 assert!(res.embedding[(i, c)].is_finite(), "row {i} comp {c} not finite");
             }
+        }
+    }
+
+    /// Plain serial transpose used as the reference: row-major scan, ascending source row per output row.
+    fn serial_transpose(x: &Csr, n_cols: usize) -> Csr {
+        let mut indptr = vec![0usize; n_cols + 1];
+        for &j in &x.indices {
+            indptr[j as usize + 1] += 1;
+        }
+        for j in 0..n_cols {
+            indptr[j + 1] += indptr[j];
+        }
+        let mut next = indptr.clone();
+        let mut indices = vec![0u32; x.indices.len()];
+        let mut data = vec![0.0f64; x.indices.len()];
+        for i in 0..x.indptr.len() - 1 {
+            for p in x.indptr[i]..x.indptr[i + 1] {
+                let j = x.indices[p] as usize;
+                indices[next[j]] = i as u32;
+                data[next[j]] = x.data[p];
+                next[j] += 1;
+            }
+        }
+        Csr { indptr, indices, data }
+    }
+
+    /// Random sparse matrix (LCG-seeded, fixed) with nonzero counts; large enough to span several parallel chunks.
+    fn random_csr(n_rows: usize, n_cols: usize, seed: u64) -> Csr {
+        let mut state = seed;
+        let mut next = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) as u64
+        };
+        let mut indptr = vec![0usize];
+        let mut indices = Vec::new();
+        let mut data = Vec::new();
+        for _ in 0..n_rows {
+            for j in 0..n_cols {
+                if next() % 5 == 0 {
+                    indices.push(j as u32);
+                    data.push((next() % 1000) as f64 / 7.0 + 0.5);
+                }
+            }
+            indptr.push(indices.len());
+        }
+        Csr { indptr, indices, data }
+    }
+
+    #[test]
+    fn parallel_transpose_matches_serial_reference() {
+        let x = random_csr(997, 131, 42);
+        let par = x.transpose(131);
+        let ser = serial_transpose(&x, 131);
+        assert_eq!(par.indptr, ser.indptr);
+        assert_eq!(par.indices, ser.indices);
+        assert_eq!(par.data.len(), ser.data.len());
+        for (a, b) in par.data.iter().zip(&ser.data) {
+            assert_eq!(a.to_bits(), b.to_bits());
         }
     }
 }
