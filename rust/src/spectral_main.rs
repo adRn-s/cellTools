@@ -46,6 +46,15 @@ fn numeric_column(df: &DataFrame, name: &str) -> Result<Vec<f64>> {
     Ok(ca.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect())
 }
 
+/// Re-types CSR values to u32 counts. The index and pointer buffers move without copying.
+fn into_counts<T: Copy>(m: CsrMatrix<T>, conv: impl Fn(T) -> u32) -> Result<CsrMatrix<u32>> {
+    let nrows = m.nrows();
+    let ncols = m.ncols();
+    let (row_offsets, col_indices, values) = m.disassemble();
+    let values: Vec<u32> = values.into_iter().map(conv).collect();
+    CsrMatrix::try_from_csr_data(nrows, ncols, row_offsets, col_indices, values).map_err(|e| anyhow::anyhow!("{e:?}"))
+}
+
 fn run() -> Result<()> {
     let a = Args::parse();
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
@@ -72,22 +81,14 @@ fn run() -> Result<()> {
         elem.data().context("read X")?
     };
     let dyn_x: DynCsrMatrix = x_data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    
-    let (nrows, ncols, row_offsets, col_indices, values) = match dyn_x {
-        DynCsrMatrix::F32(m) => (m.nrows(), m.ncols(), m.row_offsets().to_vec(), m.col_indices().to_vec(), m.values().to_vec()),
-        DynCsrMatrix::F64(m) => (m.nrows(), m.ncols(), m.row_offsets().to_vec(), m.col_indices().to_vec(), m.values().iter().map(|&v| v as f32).collect()),
-        DynCsrMatrix::U32(m) => (m.nrows(), m.ncols(), m.row_offsets().to_vec(), m.col_indices().to_vec(), m.values().iter().map(|&v| v as f32).collect()),
+
+    // Consumes the matrix: index buffers move without copies. Values keep the original f32 rounding path.
+    let counts: CsrMatrix<u32> = match dyn_x {
+        DynCsrMatrix::F32(m) => into_counts(m, |v| v.round().max(0.0) as u32)?,
+        DynCsrMatrix::F64(m) => into_counts(m, |v| (v as f32).round().max(0.0) as u32)?,
+        DynCsrMatrix::U32(m) => into_counts(m, |v| (v as f32).round().max(0.0) as u32)?,
         _ => bail!("unsupported X matrix type in Zarr"),
     };
-
-    let counts = CsrMatrix::try_from_csr_data(
-        nrows,
-        ncols,
-        row_offsets,
-        col_indices,
-        values.iter().map(|&v| v.round().max(0.0) as u32).collect(),
-    )
-    .map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
     if !(0.0..0.5).contains(&a.filter_quantile) {
         bail!("--filter-quantile must be in [0, 0.5) (got {})", a.filter_quantile);
