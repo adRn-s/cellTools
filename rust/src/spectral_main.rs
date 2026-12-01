@@ -6,6 +6,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
+use celltools_graph::metrics::mad_lower_bound;
 use polars::prelude::DataFrame;
 use celltools_graph::spectral::{select_features, spectral_cosine};
 use std::io::Write;
@@ -16,10 +17,14 @@ use std::path::PathBuf;
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
-    #[arg(long, default_value_t = 1000.0)]
-    min_fragments: f64,
-    #[arg(long, default_value_t = 5.0)]
-    min_tsse: f64,
+    /// Cell filter: n_fragments >= this. "auto" derives it from the data
+    /// (MAD lower bound on log1p n_fragments, k=3).
+    #[arg(long, default_value = "1000")]
+    min_fragments: String,
+    /// Cell filter: TSS_enrichment >= this. "auto" derives it from the data
+    /// (MAD lower bound on log1p TSS_enrichment, k=3).
+    #[arg(long, default_value = "5")]
+    min_tsse: String,
     #[arg(long, default_value_t = 50_000)]
     n_features: usize,
     #[arg(long, default_value_t = 0.005)]
@@ -69,10 +74,27 @@ fn run() -> Result<()> {
     };
     let n_frag = numeric_column(&obs_df, "n_fragments")?;
     let tsse = numeric_column(&obs_df, "TSS_enrichment")?;
-    let pass: Vec<bool> = (0..n).map(|i| n_frag[i] >= a.min_fragments && tsse[i] >= a.min_tsse).collect();
+    let log_nf: Vec<f64> = n_frag.iter().map(|&x| x.max(0.0).ln_1p()).collect();
+    let log_tsse: Vec<f64> = tsse.iter().map(|&x| x.max(0.0).ln_1p()).collect();
+    // Gate in log space: "auto" is the MAD lower bound (no round-trip, no clamp needed).
+    let log_min_fragments = if a.min_fragments == "auto" {
+        let t = mad_lower_bound(&log_nf, 3.0);
+        eprintln!("scSpectral: auto min_fragments = {:.1} (MAD lower bound on log1p n_fragments)", t.exp_m1().max(0.0));
+        t
+    } else {
+        a.min_fragments.parse::<f64>().with_context(|| format!("invalid --min-fragments '{}' (number or 'auto')", a.min_fragments))?.max(0.0).ln_1p()
+    };
+    let log_min_tsse = if a.min_tsse == "auto" {
+        let t = mad_lower_bound(&log_tsse, 3.0);
+        eprintln!("scSpectral: auto min_tsse = {:.2} (MAD lower bound on log1p TSS_enrichment)", t.exp_m1().max(0.0));
+        t
+    } else {
+        a.min_tsse.parse::<f64>().with_context(|| format!("invalid --min-tsse '{}' (number or 'auto')", a.min_tsse))?.max(0.0).ln_1p()
+    };
+    let pass: Vec<bool> = (0..n).map(|i| log_nf[i] >= log_min_fragments && log_tsse[i] >= log_min_tsse).collect();
     let passing_rows: Vec<usize> = (0..n).filter(|&i| pass[i]).collect();
     if passing_rows.is_empty() {
-        bail!("no cells pass QC (min_fragments={}, min_tsse={})", a.min_fragments, a.min_tsse);
+        bail!("no cells pass QC (min_fragments={}, min_tsse={})", log_min_fragments.exp_m1(), log_min_tsse.exp_m1());
     }
 
     let x_data = {

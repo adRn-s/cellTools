@@ -170,3 +170,34 @@ def test_non_numeric_arg_rejected(store):
     )
     assert r.returncode == 2
     assert "invalid value" in r.stderr
+
+
+def test_auto_thresholds_pass_all_default_cells(store):
+    """--min-fragments auto/--min-tsse auto: constant metrics -> bound below value, all cells pass."""
+    p, _ = store
+    r = _run(p, "--n-features", "300", "--n-comps", "5", "--min-fragments", "auto", "--min-tsse", "auto")
+    assert r.returncode == 0, r.stderr
+    assert "auto min_fragments" in r.stderr and "auto min_tsse" in r.stderr
+    assert "200 of 200 cells pass QC" in r.stderr
+
+
+def test_auto_thresholds_drop_low_outliers(tmp_path):
+    """n_fragments lognormal bulk with 5 extreme low outliers: MAD bound sits in the bulk, above the outliers."""
+    x, _ = _counts()
+    rng = np.random.default_rng(1)
+    n_frag = rng.lognormal(8.5, 0.3, 2 * N_PER)  # bulk around ~5k
+    n_frag[:5] = 10.0
+    p = _store(tmp_path / "auto.zarr", x, n_frag=n_frag)
+    r = _run(p, "--min-fragments", "auto", "--n-comps", "5")
+    assert r.returncode == 0, r.stderr
+    assert "195 of 200 cells pass QC" in r.stderr
+    emb = _read(p).obsm["X_spectral"]
+    assert np.isnan(emb[:5]).all()
+    assert not np.isnan(emb[5:]).any()
+
+
+def test_invalid_threshold_rejected(store):
+    p, _ = store
+    r = _run(p, "--min-tsse", "bogus")
+    assert r.returncode == 1
+    assert "invalid --min-tsse" in r.stderr

@@ -70,3 +70,40 @@ def test_scrna_flags_mito_cells_and_writes_pca(tmp_path):
 
     ad = anndata.read_zarr(out)
     assert ad.obsm["X_pca"].shape == (N_CELLS - len(HIGH_MITO), 10)
+
+
+def test_scrna_auto_thresholds_flag_same_cells(tmp_path):
+    """--min-genes auto/--max-pct-mt auto must pick the 3 high-mito cells out."""
+    rng = np.random.default_rng(0)
+    h5 = tmp_path / "toy.h5"
+    _write_h5(h5, rng)
+    out = tmp_path / "rna_auto.zarr"
+    r = subprocess.run(
+        [_find(), "-i", str(h5), "-o", str(out), "--n-pcs", "10", "--n-hvg", "100",
+         "--min-genes", "auto", "--max-pct-mt", "auto", "-p", "2"],
+        check=False, capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    assert "auto min_genes" in r.stderr and "auto max_pct_mt" in r.stderr
+
+    qc = {
+        line.split("\t")[0]: line.rstrip("\n").split("\t")
+        for line in (tmp_path / "rna_auto.qc.tsv").read_text().splitlines()[1:]
+    }
+    failed = {bc for bc, row in qc.items() if row[4] == "false"}
+    assert failed == {f"CELL{c:03d}-1" for c in HIGH_MITO}
+
+    ad = anndata.read_zarr(out)
+    assert ad.n_obs == N_CELLS - len(HIGH_MITO)
+
+
+def test_scrna_invalid_threshold_rejected(tmp_path):
+    rng = np.random.default_rng(0)
+    h5 = tmp_path / "toy.h5"
+    _write_h5(h5, rng)
+    r = subprocess.run(
+        [_find(), "-i", str(h5), "-o", str(tmp_path / "x.zarr"), "--min-genes", "bogus"],
+        check=False, capture_output=True, text=True,
+    )
+    assert r.returncode == 1
+    assert "invalid --min-genes" in r.stderr

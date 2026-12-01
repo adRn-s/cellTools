@@ -317,6 +317,49 @@ pub fn cluster_sizes(labels: &[u32]) -> HashMap<u32, usize> {
     }
     sizes
 }
+/// Median of `xs` (copy, sorted; NaN skipped). Empty input -> NaN.
+pub fn median(xs: &[f64]) -> f64 {
+    let mut v: Vec<f64> = xs.iter().copied().filter(|x| x.is_finite()).collect();
+    if v.is_empty() {
+        return f64::NAN;
+    }
+    v.sort_by(|a, b| a.total_cmp(b));
+    let m = v.len() / 2;
+    if v.len() % 2 == 1 { v[m] } else { 0.5 * (v[m - 1] + v[m]) }
+}
+
+/// MAD-based lower outlier bound on `xs`: `median - k * 1.4826 * MAD`.
+/// Returns NaN for empty input. Applied to already-transformed values
+/// (caller does log1p). Zero MAD (no spread) returns the minimum so that
+/// no cell is excluded by float rounding.
+pub fn mad_lower_bound(xs: &[f64], k: f64) -> f64 {
+    let med = median(xs);
+    if !med.is_finite() {
+        return f64::NAN;
+    }
+    let mad = median(&xs.iter().map(|x| (x - med).abs()).collect::<Vec<_>>());
+    if mad == 0.0 {
+        // No spread in the middle half: the median itself is the inlier level.
+        // Callers nudge the bound down by a relative epsilon to survive the
+        // log1p/exp_m1 round-trip at a >= gate.
+        return med;
+    }
+    med - k * 1.4826 * mad
+}
+
+/// MAD-based upper outlier bound on `xs`: `median + k * 1.4826 * MAD`.
+/// Zero MAD (no spread) returns +inf so that a strict `<` gate excludes nobody.
+pub fn mad_upper_bound(xs: &[f64], k: f64) -> f64 {
+    let med = median(xs);
+    if !med.is_finite() {
+        return f64::NAN;
+    }
+    let mad = median(&xs.iter().map(|x| (x - med).abs()).collect::<Vec<_>>());
+    if mad == 0.0 {
+        return f64::INFINITY;
+    }
+    med + k * 1.4826 * mad
+}
 
 #[cfg(test)]
 mod tests {
@@ -379,5 +422,24 @@ mod tests {
         // one community holding everything: Q = 0
         let one = vec![0u32; 20];
         assert!(modularity(&adj, &one).abs() < 1e-12);
+    }
+    #[test]
+    fn median_skips_nan_and_sorts() {
+        assert_eq!(median(&[3.0, f64::NAN, 1.0, 2.0]), 2.0);
+        assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), 2.5);
+        assert!(median(&[]).is_nan());
+        assert!(median(&[f64::NAN]).is_nan());
+    }
+
+    #[test]
+    fn mad_bounds_on_symmetric_sample() {
+        // 1..=19: median 10, MAD 5 -> bounds 10 +/- k*1.4826*5
+        let xs: Vec<f64> = (1..=19).map(|i| i as f64).collect();
+        assert!((mad_lower_bound(&xs, 3.0) - (10.0 - 3.0 * 1.4826 * 5.0)).abs() < 1e-12);
+        assert!((mad_upper_bound(&xs, 3.0) - (10.0 + 3.0 * 1.4826 * 5.0)).abs() < 1e-12);
+        // zero MAD (constant input): lower bound = min, upper = max -> nothing excluded
+        let c = vec![7.0; 10];
+        assert_eq!(mad_lower_bound(&c, 3.0), 7.0);
+        assert!(mad_upper_bound(&c, 3.0) == f64::INFINITY);
     }
 }
