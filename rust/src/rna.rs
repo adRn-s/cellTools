@@ -10,6 +10,7 @@ use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use celltools_graph::h5::read_10x_h5;
 use celltools_graph::metrics::mad_lower_bound;
+use celltools_graph::rna_core::{pca, scale_columns};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -463,47 +464,3 @@ fn solve3(a: [[f64; 3]; 3], b: [f64; 3]) -> [f64; 3] {
     }
     x
 }
-
-/// Center each column, scale to unit variance (ddof=1), clip to ±scale_max.
-fn scale_columns(x: &mut Mat<f32>, scale_max: f32) {
-    let (n, g) = (x.nrows(), x.ncols());
-    for j in 0..g {
-        let mean: f64 = (0..n).map(|i| x[(i, j)] as f64).sum::<f64>() / n as f64;
-        let var: f64 = (0..n).map(|i| (x[(i, j)] as f64 - mean).powi(2)).sum::<f64>() / (n as f64 - 1.0);
-        let sd = var.sqrt();
-        for i in 0..n {
-            let z = if sd > 0.0 { (x[(i, j)] as f64 - mean) / sd } else { 0.0 };
-            x[(i, j)] = z.clamp(-scale_max as f64, scale_max as f64) as f32;
-        }
-    }
-}
-
-/// Thin SVD PCA. Returns (scores n×k as row-major Vec of columns, explained variance ratio).
-fn pca(x: &Mat<f32>, k: usize) -> (ndarray::Array2<f64>, Vec<f64>) {
-    let n = x.nrows();
-    let svd = x.thin_svd().expect("svd");
-    let s = svd.S();
-    let u = svd.U();
-    let sv = s;
-    let total: f64 = (0..sv.dim()).map(|i| (sv[i] as f64).powi(2)).sum();
-    let mut scores = ndarray::Array2::<f64>::zeros((n, k));
-    let mut ratio = Vec::with_capacity(k);
-    for c in 0..k {
-        // svd_flip (sklearn u-based): largest-|u| entry of each left singular vector is positive.
-        let sign = {
-            let mut bi = 0usize;
-            for i in 0..u.nrows() {
-                if (u[(i, c)] as f64).abs() > (u[(bi, c)] as f64).abs() {
-                    bi = i;
-                }
-            }
-            if u[(bi, c)] < 0.0 { -1.0 } else { 1.0 }
-        };
-        for i in 0..n {
-            scores[[i, c]] = sign * u[(i, c)] as f64 * s[c] as f64;
-        }
-        ratio.push((s[c] as f64).powi(2) / total);
-    }
-    (scores, ratio)
-}
-
