@@ -54,3 +54,8 @@ uv run --extra test pytest -q --ignore=tests/test_scmudata_gate.py --ignore=test
 # Gate tests (need data/ directory)
 uv run --extra test pytest -q tests/test_scqc_gate.py
 ```
+
+## Roadmap
+
+- `scDoublet` (RNA): Scrublet-style doublet scoring, in progress. Flagged cells are dropped from the main Zarr and written to a second Zarr for inspection.
+- ATAC doublet detection: planned after the RNA command. The approach is open (AMULET-style overlapping-fragment counts, or simulated doublets in the spectral embedding as in scDblFinder or ArchR).
