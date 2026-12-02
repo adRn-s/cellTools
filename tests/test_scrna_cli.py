@@ -73,18 +73,18 @@ def test_scrna_flags_mito_cells_and_writes_pca(tmp_path):
 
 
 def test_scrna_auto_thresholds_flag_same_cells(tmp_path):
-    """--min-genes auto/--max-pct-mt auto must pick the 3 high-mito cells out."""
+    """--min-genes auto must still drop the 3 high-mito cells (default --max-pct-mt 20)."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
     out = tmp_path / "rna_auto.zarr"
     r = subprocess.run(
         [_find(), "-i", str(h5), "-o", str(out), "--n-pcs", "10", "--n-hvg", "100",
-         "--min-genes", "auto", "--max-pct-mt", "auto", "-p", "2"],
+         "--min-genes", "auto", "-p", "2"],
         check=False, capture_output=True, text=True,
     )
     assert r.returncode == 0, r.stderr
-    assert "auto min_genes" in r.stderr and "auto max_pct_mt" in r.stderr
+    assert "auto min_genes" in r.stderr
 
     qc = {
         line.split("\t")[0]: line.rstrip("\n").split("\t")

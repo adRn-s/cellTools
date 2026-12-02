@@ -9,7 +9,7 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use celltools_graph::h5::read_10x_h5;
-use celltools_graph::metrics::{mad_lower_bound, mad_upper_bound};
+use celltools_graph::metrics::mad_lower_bound;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -24,10 +24,9 @@ struct Args {
     /// (MAD lower bound on log1p n_genes, k=3).
     #[arg(long, default_value = "200")]
     min_genes: String,
-    /// RNA cell filter: pct_mt < this. "auto" derives it from the data
-    /// (MAD upper bound on pct_mt, k=3).
-    #[arg(long, default_value = "20")]
-    max_pct_mt: String,
+    /// RNA cell filter: pct_mt < this. Numeric only (no `auto`: pct_mt is near zero in nuclei).
+    #[arg(long, default_value_t = 20.0)]
+    max_pct_mt: f64,
     #[arg(long, default_value = "MT-")]
     mt_prefix: String,
     #[arg(long, default_value_t = 3)]
@@ -95,15 +94,8 @@ fn run() -> Result<()> {
     } else {
         a.min_genes.parse::<f64>().with_context(|| format!("invalid --min-genes '{}' (number or 'auto')", a.min_genes))?.max(0.0).ln_1p()
     };
-    let max_pct_mt = if a.max_pct_mt == "auto" {
-        let t = mad_upper_bound(&pct_mt, 3.0);
-        eprintln!("scRNA: auto max_pct_mt = {t:.2} (MAD upper bound on pct_mt)");
-        t
-    } else {
-        a.max_pct_mt.parse::<f64>().with_context(|| format!("invalid --max-pct-mt '{}' (number or 'auto')", a.max_pct_mt))?
-    };
     let pass_cell: Vec<bool> = (0..n_cells_in)
-        .map(|c| log_ng[c] >= log_min_genes && pct_mt[c] < max_pct_mt)
+        .map(|c| log_ng[c] >= log_min_genes && pct_mt[c] < a.max_pct_mt)
         .collect();
 
     // Per-barcode QC table covers every input barcode.
@@ -111,7 +103,7 @@ fn run() -> Result<()> {
 
     let kept_cells: Vec<usize> = (0..n_cells_in).filter(|&c| pass_cell[c]).collect();
     if kept_cells.is_empty() {
-        eprintln!("scRNA: no cells pass QC (min_genes={:.1}, max_pct_mt={max_pct_mt})", log_min_genes.exp_m1());
+        eprintln!("scRNA: no cells pass QC (min_genes={:.1}, max_pct_mt={})", log_min_genes.exp_m1(), a.max_pct_mt);
         std::process::exit(2);
     }
 

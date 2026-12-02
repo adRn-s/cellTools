@@ -347,20 +347,6 @@ pub fn mad_lower_bound(xs: &[f64], k: f64) -> f64 {
     med - k * 1.4826 * mad
 }
 
-/// MAD-based upper outlier bound on `xs`: `median + k * 1.4826 * MAD`.
-/// Zero MAD (no spread) returns +inf so that a strict `<` gate excludes nobody.
-pub fn mad_upper_bound(xs: &[f64], k: f64) -> f64 {
-    let med = median(xs);
-    if !med.is_finite() {
-        return f64::NAN;
-    }
-    let mad = median(&xs.iter().map(|x| (x - med).abs()).collect::<Vec<_>>());
-    if mad == 0.0 {
-        return f64::INFINITY;
-    }
-    med + k * 1.4826 * mad
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,13 +419,11 @@ mod tests {
 
     #[test]
     fn mad_bounds_on_symmetric_sample() {
-        // 1..=19: median 10, MAD 5 -> bounds 10 +/- k*1.4826*5
+        // 1..=19: median 10, MAD 5 -> lower bound 10 - k*1.4826*5
         let xs: Vec<f64> = (1..=19).map(|i| i as f64).collect();
         assert!((mad_lower_bound(&xs, 3.0) - (10.0 - 3.0 * 1.4826 * 5.0)).abs() < 1e-12);
-        assert!((mad_upper_bound(&xs, 3.0) - (10.0 + 3.0 * 1.4826 * 5.0)).abs() < 1e-12);
-        // zero MAD (constant input): lower bound = min, upper = max -> nothing excluded
+        // zero MAD (constant input): bound = median -> only cells below it are excluded
         let c = vec![7.0; 10];
         assert_eq!(mad_lower_bound(&c, 3.0), 7.0);
-        assert!(mad_upper_bound(&c, 3.0) == f64::INFINITY);
     }
 }
