@@ -2,6 +2,7 @@
 
 pub mod cluster;
 pub mod graph;
+pub mod doublet;
 pub mod h5;
 pub mod metrics;
 pub mod rna_core;

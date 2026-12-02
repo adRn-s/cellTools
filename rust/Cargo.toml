@@ -86,3 +86,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "scGeneMatrix-rs"
 path = "src/gene_matrix.rs"
+
+[[bin]]
+name = "scDoublet-rs"
+path = "src/doublet_main.rs"
