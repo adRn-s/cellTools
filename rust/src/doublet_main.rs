@@ -6,8 +6,8 @@
 //! simulated neighbours (Scrublet's Bayesian adjustment). Cells above the threshold are written to
 //! `<output>.doublets.zarr`, the rest to `<output>`.
 
-use anndata::data::{DynCsrMatrix, SelectInfoElem};
-use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
+use anndata::data::{Data, DynCsrMatrix, SelectInfoElem, Selectable};
+use anndata::{AnnData, AnnDataOp, ArrayData, ArrayElemOp, AxisArraysOp, Backend, ElemCollectionOp};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use celltools_graph::doublet::{
@@ -292,6 +292,10 @@ fn run() -> Result<()> {
     write_scores_tsv(&sidecar(&a.output, "doublet_scores.tsv"), &names, &obs_score, &predicted)?;
     write_hist_tsv(&sidecar(&a.output, "doublet_hist.tsv"), &obs_score, &sim_score, threshold)?;
 
+    let graphs = ad.obsp().keys();
+    if !graphs.is_empty() {
+        eprintln!("scDoublet: warning: obsp {:?} not carried to the outputs (graphs over a cell subset are stale); rerun scNeighbors on the kept store", graphs);
+    }
     let kept: Vec<usize> = (0..n).filter(|&i| !predicted[i]).collect();
     let removed: Vec<usize> = (0..n).filter(|&i| predicted[i]).collect();
     write_subset(&ad, &kept, &a.output, &obs_score, &predicted)?;
@@ -372,18 +376,34 @@ fn write_hist_tsv(path: &Path, obs: &[f64], sim: &[f64], threshold: f64) -> Resu
     Ok(())
 }
 
-/// Write the cells `idx` of `ad` (X, layers, obsm, var, uns) to a fresh store with the
-/// `doublet_score` / `predicted_doublet` obs columns appended.
+/// Write the cells `idx` of `ad` (X, layers, obsm, var, varm, varp, uns) to a fresh store with the
+/// `doublet_score` / `predicted_doublet` obs columns appended. `obsp` is not carried over: a kNN
+/// graph restricted to a cell subset is no longer a kNN graph (and scNeighbors' non-canonical
+/// `*_distances` cannot be row-sliced), so it has to be recomputed on the kept cells.
 fn write_subset(ad: &AnnData<Zarr>, idx: &[usize], path: &Path, score: &[f64], pred: &[bool]) -> Result<()> {
     celltools_graph::store::prepare_output(path)?;
-    let sel = [SelectInfoElem::from(idx), SelectInfoElem::full()];
-    ad.write_select::<Zarr, _, _>(sel, path).with_context(|| format!("write {}", path.display()))?;
-    let out: AnnData<Zarr> = AnnData::open(Zarr::open_rw(path)?)?;
-    let mut obs = out.read_obs()?;
+    let sel = SelectInfoElem::from(idx);
+    let full = SelectInfoElem::full();
+    let rows = [sel.clone(), full.clone()];
+    let out: AnnData<Zarr> = AnnData::new(path).with_context(|| format!("create {}", path.display()))?;
+    out.set_n_obs(idx.len())?;
+    out.set_n_vars(ad.n_vars())?;
+    out.set_obs_names(ad.obs_names().select(&sel))?;
+    let mut obs = Selectable::select_axis(&ad.read_obs()?, 0, &sel);
     obs.with_column(Series::new("doublet_score".into(), idx.iter().map(|&i| score[i]).collect::<Vec<f64>>()).into())?;
     obs.with_column(Series::new("predicted_doublet".into(), idx.iter().map(|&i| pred[i]).collect::<Vec<bool>>()).into())?;
     out.set_obs(obs)?;
-    drop(out);
+    out.set_var_names(ad.var_names())?;
+    out.set_var(ad.read_var()?)?;
+    if let Some(x) = ad.x().slice::<ArrayData, _>(&rows)? {
+        out.set_x(x)?;
+    }
+    out.set_obsm(ad.obsm().iter_item_slice::<ArrayData, _>(&rows))?;
+    out.set_varm(ad.varm().iter_item_slice::<ArrayData, _>(&[full.clone(), full.clone()]))?;
+    out.set_varp(ad.varp().iter_item_slice::<ArrayData, _>(&[full.clone(), full]))?;
+    out.set_uns(ad.uns().iter_item::<Data>())?;
+    out.set_layers(ad.layers().iter_item_slice::<ArrayData, _>(&rows))?;
+    out.close()?;
     celltools_graph::store::drop_consolidated(path)?;
     Ok(())
 }

@@ -165,3 +165,23 @@ def test_help_documents_rates():
     r = subprocess.run([find_doublet(), "--help"], capture_output=True, text=True, check=False)
     assert r.returncode == 0
     assert "--expected-doublet-rate" in r.stdout and "--sim-ratio" in r.stdout
+
+
+def test_input_graphs_are_not_carried_over(store, tmp_path):
+    """A store that went through scNeighbors (non-canonical obsp) still works; obsp is dropped."""
+    import shutil
+
+    from cellTools._bin import find_binary
+
+    inp, names = store
+    withg = tmp_path / "withg.zarr"
+    shutil.copytree(inp, withg)
+    r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(withg), "-k", "10", "-p", "2"],
+                       check=False, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out = tmp_path / "o.zarr"
+    r = _run(withg, out, "--seed", "3")
+    assert r.returncode == 0, r.stderr
+    assert "obsp" in r.stderr
+    kept = anndata.read_zarr(out)
+    assert len(kept.obsp) == 0 and kept.n_obs + anndata.read_zarr(tmp_path / "o.doublets.zarr").n_obs == len(names)
