@@ -137,3 +137,71 @@ def test_bad_hvg_flag_combinations_are_rejected(h5, tmp_path, extra, msg):
     r = _run(h5, tmp_path / "x.zarr", *extra, check=False)
     assert r.returncode != 0
     assert msg in r.stderr
+
+
+def _batch_file(path, n_batches=2, header=True, drop=None):
+    lines = ["barcode\tbatch"] if header else []
+    for c in range(N_CELLS):
+        if c == drop:
+            continue
+        lines.append(f"CELL{c:03d}-1\tB{c * n_batches // N_CELLS}")
+    path.write_text("\n".join(lines) + "\n")
+
+
+@pytest.mark.parametrize("extra", [[], ["--hvg-preset", "cell_ranger"], ["--hvg-preset", "pearson_residuals"]])
+def test_batched_selection_records_batches_and_finds_planted_genes(h5, tmp_path, extra):
+    bf = tmp_path / "batches.tsv"
+    _batch_file(bf)
+    _run(h5, tmp_path / "b.zarr", "--hvg-batch-file", str(bf), *extra)
+    ad = anndata.read_zarr(tmp_path / "b.zarr")
+    assert set(ad.obs["hvg_batch"]) == {"B0", "B1"}
+    assert int(ad.uns["hvg"]["n_batches"]) == 2
+    nb = ad.var["highly_variable_nbatches"].values
+    assert nb.max() == 2 and ad.var["highly_variable"].sum() == 40
+    assert _planted_found(ad) >= 15
+    # genes selected come first by number of batches that picked them
+    assert nb[ad.var["highly_variable"].values].mean() > 1.0
+
+
+def test_batch_file_errors(h5, tmp_path):
+    bf = tmp_path / "missing.tsv"
+    _batch_file(bf, drop=7)
+    r = _run(h5, tmp_path / "x.zarr", "--hvg-batch-file", str(bf), check=False)
+    assert r.returncode != 0 and "no batch label" in r.stderr
+    ok = tmp_path / "ok.tsv"
+    _batch_file(ok)
+    r = _run(h5, tmp_path / "y.zarr", "--hvg-batch-file", str(ok), "--hvg-preset", "seurat", "--hvg-min-disp", "1", check=False)
+    assert r.returncode != 0 and "cutoff" in r.stderr
+    tiny = tmp_path / "tiny.tsv"
+    _batch_file(tiny, n_batches=60)  # 5 cells per batch
+    r = _run(h5, tmp_path / "z.zarr", "--hvg-batch-file", str(tiny), check=False)
+    assert r.returncode != 0 and "need at least 10 for per-batch" in r.stderr
+
+
+def test_pca_input_pearson_residuals_separates_groups_and_is_recorded(h5, tmp_path):
+    _run(h5, tmp_path / "d.zarr")
+    _run(h5, tmp_path / "p.zarr", "--pca-input", "pearson_residuals", "--pca-theta", "50")
+    d = anndata.read_zarr(tmp_path / "d.zarr")
+    p = anndata.read_zarr(tmp_path / "p.zarr")
+    group = (np.arange(N_CELLS) % 2).astype(float)
+    for ad in (d, p):
+        pc1 = ad.obsm["X_pca"][:, 0]
+        assert abs(np.corrcoef(pc1, group)[0, 1]) > 0.8
+    assert not np.allclose(np.abs(d.obsm["X_pca"][:, :3]), np.abs(p.obsm["X_pca"][:, :3]))
+    assert str(p.uns["pca_input"]) == "pearson_residuals" and float(p.uns["pca_theta"]) == 50.0
+    assert "pca_input" not in d.uns
+    # X and the HVG selection are unchanged
+    assert (d.var["highly_variable"].values == p.var["highly_variable"].values).all()
+    assert abs(d.X - p.X).sum() == 0
+
+
+def test_hvg_max_genes_caps_cutoff_mode_and_needs_a_cutoff(h5, tmp_path):
+    r = _run(h5, tmp_path / "c.zarr", "--hvg-preset", "seurat", "--hvg-min-disp", "0.2", "--hvg-max-genes", "30")
+    assert "cutoff mode selected 30 HVGs" in r.stderr
+    ad = anndata.read_zarr(tmp_path / "c.zarr")
+    assert ad.var["highly_variable"].sum() == 30
+    assert int(ad.uns["hvg"]["max_genes"]) == 30
+    bad = _run(h5, tmp_path / "d.zarr", "--hvg-max-genes", "30", check=False)
+    assert bad.returncode != 0 and "does not apply" in bad.stderr
+    bad2 = _run(h5, tmp_path / "e.zarr", "--hvg-preset", "seurat", "--hvg-max-genes", "30", check=False)
+    assert bad2.returncode != 0 and "caps the cutoff mode" in bad2.stderr

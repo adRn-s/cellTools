@@ -144,9 +144,21 @@ pub struct HvgArgs {
     /// binned_dispersion cutoff mode: keep genes with normalized dispersion > this (default 0.5).
     #[arg(long, help_heading = "HVG selection")]
     pub hvg_min_disp: Option<f64>,
+    /// binned_dispersion cutoff mode: keep at most this many genes (best normalized dispersion
+    /// first). The cutoffs alone can select thousands of genes, and PCA time grows with the square
+    /// of that number.
+    #[arg(long, help_heading = "HVG selection")]
+    pub hvg_max_genes: Option<usize>,
     /// pearson_residuals: negative-binomial overdispersion theta (inf = Poisson) [default: 100].
     #[arg(long, help_heading = "HVG selection")]
     pub hvg_theta: Option<f64>,
+    /// Per-batch HVG selection: TSV `barcode<TAB>batch` (optional header line starting with
+    /// `barcode`; every kept cell needs a label). Each batch is scored on its own, then genes are
+    /// ordered by the number of batches that select them and by median per-batch rank (scanpy's
+    /// batch_key rule for seurat_v3), and the top --n-hvg are kept. Not combinable with cutoff
+    /// mode. The labels are written to obs/hvg_batch.
+    #[arg(long, help_heading = "HVG selection")]
+    pub hvg_batch_file: Option<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -162,6 +174,8 @@ pub struct Cutoffs {
     pub min_mean: f64,
     pub max_mean: f64,
     pub min_disp: f64,
+    /// keep at most this many genes (best normalized dispersion first)
+    pub max_genes: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -176,6 +190,7 @@ pub enum Spec {
 pub struct Resolved {
     pub spec: Spec,
     pub explicit: bool,
+    pub batch_file: Option<std::path::PathBuf>,
 }
 
 impl Spec {
@@ -209,7 +224,8 @@ impl HvgArgs {
 
         let used_loess = self.hvg_span.is_some();
         let used_disp = self.hvg_n_bins.is_some() || self.hvg_binning.is_some() || self.hvg_disp_norm.is_some() || self.hvg_scale.is_some();
-        let used_cut = self.hvg_min_mean.is_some() || self.hvg_max_mean.is_some() || self.hvg_min_disp.is_some();
+        let cutoff_given = self.hvg_min_mean.is_some() || self.hvg_max_mean.is_some() || self.hvg_min_disp.is_some();
+        let used_cut = cutoff_given || self.hvg_max_genes.is_some();
         let used_pearson = self.hvg_theta.is_some();
         let wrong = |flag: &str, m: &str| -> Result<()> { bail!("{flag} does not apply to --hvg-method {m}") };
         match method {
@@ -251,10 +267,17 @@ impl HvgArgs {
                 if p.n_bins < 1 {
                     bail!("--hvg-n-bins must be >= 1");
                 }
+                if self.hvg_max_genes.is_some() && !cutoff_given {
+                    bail!("--hvg-max-genes caps the cutoff mode: give at least one of --hvg-min-mean/--hvg-max-mean/--hvg-min-disp");
+                }
+                if self.hvg_max_genes == Some(0) {
+                    bail!("--hvg-max-genes must be >= 1");
+                }
                 let cutoffs = used_cut.then(|| Cutoffs {
                     min_mean: self.hvg_min_mean.unwrap_or(DEFAULT_MIN_MEAN),
                     max_mean: self.hvg_max_mean.unwrap_or(DEFAULT_MAX_MEAN),
                     min_disp: self.hvg_min_disp.unwrap_or(DEFAULT_MIN_DISP),
+                    max_genes: self.hvg_max_genes,
                 });
                 Spec::BinnedDispersion { p, cutoffs }
             }
@@ -266,8 +289,11 @@ impl HvgArgs {
                 Spec::PearsonResiduals { theta }
             }
         };
-        let explicit = self.hvg_preset.is_some() || self.hvg_method.is_some() || used_loess || used_disp || used_cut || used_pearson;
-        Ok(Resolved { spec, explicit })
+        let explicit = self.hvg_preset.is_some() || self.hvg_method.is_some() || used_loess || used_disp || used_cut || used_pearson || self.hvg_batch_file.is_some();
+        if self.hvg_batch_file.is_some() && matches!(spec, Spec::BinnedDispersion { cutoffs: Some(_), .. }) {
+            bail!("--hvg-batch-file cannot be combined with the --hvg-min-mean/--hvg-max-mean/--hvg-min-disp cutoff mode");
+        }
+        Ok(Resolved { spec, explicit, batch_file: self.hvg_batch_file.clone() })
     }
 }
 
@@ -282,6 +308,10 @@ pub struct Selection {
     pub variances_norm: Option<Vec<f64>>,
     /// Further per-gene columns of the method (name, values), written to `var`.
     pub columns: Vec<(&'static str, Vec<f64>)>,
+    /// The per-gene value the ranking is based on (higher = more variable; NaN never ranks).
+    pub score: Vec<f64>,
+    /// Number of batches that selected each gene (batched selection only).
+    pub n_batches_selected: Option<Vec<usize>>,
 }
 
 /// Run the resolved method. `totals` are per-cell total counts and `target_sum` the library size
@@ -300,7 +330,7 @@ pub fn select(
         Spec::LoessVariance { span } => {
             let stats = gene_stats(rows, g);
             let nv = loess_variance(rows, &stats, n, *span);
-            Ok(Selection { rank: rank_top(&nv, n_top), variances_norm: Some(nv), columns: vec![] })
+            Ok(Selection { rank: rank_top(&nv, n_top), score: nv.clone(), variances_norm: Some(nv), columns: vec![], n_batches_selected: None })
         }
         Spec::BinnedDispersion { p, cutoffs } => {
             let stats = normalized_mean_var(rows, totals, target_sum, g, p.scale == Scale::Linear);
@@ -311,19 +341,139 @@ pub fn select(
             };
             Ok(Selection {
                 rank,
+                score: d.dispersion_norm.clone(),
                 variances_norm: None,
                 columns: vec![("dispersions", d.dispersion), ("dispersions_norm", d.dispersion_norm)],
+                n_batches_selected: None,
             })
         }
         Spec::PearsonResiduals { theta } => {
             let rv = pearson_residual_variance(rows, g, *theta, threads)?;
-            Ok(Selection { rank: rank_top(&rv, n_top), variances_norm: None, columns: vec![("residual_variances", rv)] })
+            Ok(Selection { rank: rank_top(&rv, n_top), score: rv.clone(), variances_norm: None, columns: vec![("residual_variances", rv)], n_batches_selected: None })
         }
     }
 }
 
+/// Read `barcode<TAB>batch` labels and return (batch index per entry of `barcodes`, batch names
+/// in order of first appearance among `barcodes`).
+pub fn read_batch_file(path: &std::path::Path, barcodes: &[String]) -> Result<(Vec<usize>, Vec<String>)> {
+    use std::collections::HashMap;
+    let txt = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let mut label: HashMap<&str, &str> = HashMap::new();
+    for (ln, line) in txt.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let mut f = line.split('\t');
+        let (bc, b) = match (f.next(), f.next()) {
+            (Some(bc), Some(b)) => (bc.trim(), b.trim()),
+            _ => bail!("{}:{}: expected barcode<TAB>batch", path.display(), ln + 1),
+        };
+        if ln == 0 && bc == "barcode" {
+            continue;
+        }
+        if label.insert(bc, b).is_some() {
+            bail!("{}:{}: barcode '{bc}' listed twice", path.display(), ln + 1);
+        }
+    }
+    let mut names: Vec<String> = Vec::new();
+    let mut idx = Vec::with_capacity(barcodes.len());
+    for bc in barcodes {
+        let b = label.get(bc.as_str()).ok_or_else(|| anyhow::anyhow!("{}: no batch label for barcode '{bc}'", path.display()))?;
+        let k = match names.iter().position(|x| x == b) {
+            Some(k) => k,
+            None => {
+                names.push(b.to_string());
+                names.len() - 1
+            }
+        };
+        idx.push(k);
+    }
+    Ok((idx, names))
+}
+
+/// Merge per-batch scores (one vector per batch, higher = more variable) the way scanpy's
+/// seurat_v3 `batch_key` does: rank genes within each batch (0 = best, NaN scores unranked),
+/// count in how many batches a gene is in the top `n_top`, then order genes by that count
+/// (descending) and by the median per-batch rank (ascending); the first `n_top` are selected.
+/// Returns (rank, number of batches that selected each gene, median per-batch rank).
+pub fn merge_batches(scores: &[Vec<f64>], n_top: usize) -> (Vec<Option<usize>>, Vec<usize>, Vec<f64>) {
+    let g = scores[0].len();
+    let ranks: Vec<Vec<Option<usize>>> = scores.iter().map(|s| rank_top(s, usize::MAX)).collect();
+    let mut nb = vec![0usize; g];
+    let mut med = vec![f64::NAN; g];
+    for j in 0..g {
+        let mut r: Vec<f64> = Vec::new();
+        for b in &ranks {
+            if let Some(x) = b[j] {
+                r.push(x as f64);
+                if x < n_top {
+                    nb[j] += 1;
+                }
+            }
+        }
+        if !r.is_empty() {
+            med[j] = median(&mut r);
+        }
+    }
+    let mut order: Vec<usize> = (0..g).filter(|&j| med[j].is_finite()).collect();
+    order.sort_by(|&a, &b| nb[b].cmp(&nb[a]).then(med[a].total_cmp(&med[b])).then(a.cmp(&b)));
+    let mut rank = vec![None; g];
+    for (r, &j) in order.iter().take(n_top).enumerate() {
+        rank[j] = Some(r);
+    }
+    (rank, nb, med)
+}
+
+/// Batch-aware [`select`]: every batch (`batch[i]` = batch of cell i, `0..n_batches`) is scored
+/// on its own cells, then merged with [`merge_batches`]. `variances_norm` / method columns are the
+/// mean over batches (NaN ignored). Cutoff mode is not supported.
+pub fn select_batched(
+    spec: &Spec,
+    rows: &Rows,
+    totals: &[f64],
+    target_sum: f64,
+    g: usize,
+    n_top: usize,
+    threads: usize,
+    batch: &[usize],
+    n_batches: usize,
+) -> Result<Selection> {
+    if matches!(spec, Spec::BinnedDispersion { cutoffs: Some(_), .. }) {
+        bail!("batched selection does not support cutoff mode");
+    }
+    let mut scores = Vec::new();
+    let mut sels: Vec<Selection> = Vec::new();
+    for b in 0..n_batches {
+        let ids: Vec<usize> = (0..rows.len()).filter(|&i| batch[i] == b).collect();
+        if ids.len() < 10 {
+            bail!("batch {b} has only {} cells (need at least 10 for per-batch HVG selection)", ids.len());
+        }
+        let sub: Vec<Vec<(usize, f32)>> = ids.iter().map(|&i| rows[i].clone()).collect();
+        let tot: Vec<f64> = ids.iter().map(|&i| totals[i]).collect();
+        let s = select(spec, &sub, &tot, target_sum, g, n_top, threads)?;
+        scores.push(s.score.clone());
+        sels.push(s);
+    }
+    let (rank, nb, _med) = merge_batches(&scores, n_top);
+    let mean_cols = |get: &dyn Fn(&Selection) -> &Vec<f64>| -> Vec<f64> {
+        (0..g)
+            .map(|j| {
+                let v: Vec<f64> = sels.iter().map(|s| get(s)[j]).filter(|x| x.is_finite()).collect();
+                if v.is_empty() { f64::NAN } else { v.iter().sum::<f64>() / v.len() as f64 }
+            })
+            .collect()
+    };
+    let variances_norm = sels[0].variances_norm.as_ref().map(|_| mean_cols(&|s: &Selection| s.variances_norm.as_ref().unwrap()));
+    let columns: Vec<(&'static str, Vec<f64>)> = (0..sels[0].columns.len())
+        .map(|c| (sels[0].columns[c].0, mean_cols(&|s: &Selection| &s.columns[c].1)))
+        .collect();
+    let score = mean_cols(&|s: &Selection| &s.score);
+    Ok(Selection { rank, variances_norm, columns, score, n_batches_selected: Some(nb) })
+}
+
 /// Parameters of the run, for `uns/hvg` (strings and numbers only).
-pub fn params_mapping(spec: &Spec, n_hvg: usize) -> anndata::data::Mapping {
+pub fn params_mapping(spec: &Spec, n_hvg: usize, n_batches: Option<usize>) -> anndata::data::Mapping {
     use anndata::Data;
     use std::collections::HashMap;
     let mut m: HashMap<String, Data> = HashMap::new();
@@ -342,6 +492,9 @@ pub fn params_mapping(spec: &Spec, n_hvg: usize) -> anndata::data::Mapping {
                 m.insert("min_mean".into(), Data::from(c.min_mean));
                 m.insert("max_mean".into(), Data::from(c.max_mean));
                 m.insert("min_disp".into(), Data::from(c.min_disp));
+                if let Some(mg) = c.max_genes {
+                    m.insert("max_genes".into(), Data::from(mg as u64));
+                }
             }
         }
         Spec::PearsonResiduals { theta } => {
@@ -352,6 +505,9 @@ pub fn params_mapping(spec: &Spec, n_hvg: usize) -> anndata::data::Mapping {
     m.insert("selection".into(), s(if cutoff_mode { "cutoffs" } else { "top_n" }));
     if !cutoff_mode {
         m.insert("n_top_genes".into(), Data::from(n_hvg as u64));
+    }
+    if let Some(nb) = n_batches {
+        m.insert("n_batches".into(), Data::from(nb as u64));
     }
     anndata::data::Mapping::from(m)
 }
@@ -549,7 +705,7 @@ pub fn select_by_cutoffs(d: &Dispersion, c: &Cutoffs) -> Vec<Option<usize>> {
     let mut order = pass;
     order.sort_by(|&a, &b| d.dispersion_norm[b].total_cmp(&d.dispersion_norm[a]).then(a.cmp(&b)));
     let mut out = vec![None; g];
-    for (rank, &j) in order.iter().enumerate() {
+    for (rank, &j) in order.iter().take(c.max_genes.unwrap_or(usize::MAX)).enumerate() {
         out[j] = Some(rank);
     }
     out
@@ -561,6 +717,73 @@ pub fn select_by_cutoffs(d: &Dispersion, c: &Cutoffs) -> Vec<Option<usize>> {
 /// Variance (ddof=0) over cells of the analytic Pearson residuals
 /// `(x - mu) / sqrt(mu + mu^2/theta)`, `mu = cell_total * gene_total / grand_total`,
 /// clipped to +-sqrt(n_cells) (scanpy `flavor='pearson_residuals'`). Zero entries are included.
+/// What PCA is computed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum PcaInput {
+    /// log-normalized HVG columns, centered, unit variance, clipped (scanpy `scale` + `pca`)
+    #[value(name = "scaled_log1p")]
+    ScaledLog1p,
+    /// analytic Pearson residuals of the HVG counts (cell and gene sums over the HVGs only, as in
+    /// scanpy's `recipe_pearson_residuals`), clipped at +-sqrt(n_cells) and column-centered
+    #[value(name = "pearson_residuals")]
+    PearsonResiduals,
+}
+
+/// Dense cells x `cols.len()` matrix of Pearson residuals of the counts restricted to the genes
+/// `cols` (indices into the gene axis, ascending), with columns centered (PCA input).
+pub fn pearson_residual_matrix(rows: &Rows, cols: &[usize], theta: f64) -> Result<faer::Mat<f32>> {
+    let n = rows.len();
+    let h = cols.len();
+    if n == 0 || h == 0 {
+        bail!("pearson residuals: empty matrix");
+    }
+    let mut pos = std::collections::HashMap::with_capacity(h);
+    for (c, &j) in cols.iter().enumerate() {
+        pos.insert(j, c);
+    }
+    let mut gene_sum = vec![0f64; h];
+    let mut cell_sum = vec![0f64; n];
+    for (i, r) in rows.iter().enumerate() {
+        for &(j, v) in r {
+            if let Some(&c) = pos.get(&j) {
+                gene_sum[c] += v as f64;
+                cell_sum[i] += v as f64;
+            }
+        }
+    }
+    let grand: f64 = gene_sum.iter().sum();
+    if grand <= 0.0 {
+        bail!("pearson residuals: the HVG columns have no counts");
+    }
+    let clip = (n as f64).sqrt();
+    let inv_theta = 1.0 / theta;
+    let resid = |x: f64, mu: f64| -> f64 {
+        if mu <= 0.0 {
+            return 0.0;
+        }
+        ((x - mu) / (mu + mu * mu * inv_theta).sqrt()).clamp(-clip, clip)
+    };
+    let mut m = faer::Mat::<f32>::zeros(n, h);
+    for (i, r) in rows.iter().enumerate() {
+        let ci = cell_sum[i];
+        for c in 0..h {
+            m[(i, c)] = resid(0.0, ci * gene_sum[c] / grand) as f32;
+        }
+        for &(j, v) in r {
+            if let Some(&c) = pos.get(&j) {
+                m[(i, c)] = resid(v as f64, ci * gene_sum[c] / grand) as f32;
+            }
+        }
+    }
+    for c in 0..h {
+        let mean = (0..n).map(|i| m[(i, c)] as f64).sum::<f64>() / n as f64;
+        for i in 0..n {
+            m[(i, c)] -= mean as f32;
+        }
+    }
+    Ok(m)
+}
+
 pub fn pearson_residual_variance(rows: &Rows, g: usize, theta: f64, threads: usize) -> Result<Vec<f64>> {
     let n = rows.len();
     if n == 0 {
@@ -935,14 +1158,94 @@ mod tests {
     }
 
     #[test]
+    fn merge_batches_orders_by_batch_count_then_median_rank() {
+        // 5 genes, 2 batches, n_top = 2.
+        // batch0 scores: g0 9, g1 8, g2 7, g3 1, g4 NaN  -> ranks g0 0, g1 1, g2 2, g3 3
+        // batch1 scores: g0 1, g1 9, g2 8, g3 7, g4 6    -> ranks g1 0, g2 1, g3 2, g4 3, g0 4
+        let b0 = vec![9.0, 8.0, 7.0, 1.0, f64::NAN];
+        let b1 = vec![1.0, 9.0, 8.0, 7.0, 6.0];
+        let (rank, nb, med) = merge_batches(&[b0, b1], 2);
+        assert_eq!(nb, vec![1, 2, 1, 0, 0]); // g1 is in the top 2 of both batches
+        assert_eq!(med[0], 2.0); // median of {0, 4}
+        assert_eq!(med[1], 0.5); // {1, 0}
+        assert_eq!(med[3], 2.5); // {3, 2}
+        assert!(med[4] == 3.0); // only batch1 ranks g4
+        // order: g1 (2 batches), then g0 (1 batch, med 2.0) and g2 (1 batch, med 1.5) -> g2 first
+        assert_eq!(rank, vec![None, Some(0), Some(1), None, None]);
+    }
+
+    #[test]
+    fn single_batch_merge_equals_plain_top_n() {
+        let s = vec![3.0, 9.0, f64::NAN, 5.0, 7.0];
+        let (rank, nb, _) = merge_batches(&[s.clone()], 3);
+        assert_eq!(rank, rank_top(&s, 3));
+        assert_eq!(nb, vec![0, 1, 0, 1, 1]);
+    }
+
+    #[test]
+    fn batch_file_is_parsed_with_optional_header_and_missing_labels_fail() {
+        let dir = std::env::temp_dir().join(format!("hvg_batch_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("b.tsv");
+        std::fs::write(&f, "barcode\tbatch\nA\tx\nB\ty\nC\tx\n").unwrap();
+        let bcs: Vec<String> = ["C", "A", "B"].iter().map(|s| s.to_string()).collect();
+        let (idx, names) = read_batch_file(&f, &bcs).unwrap();
+        assert_eq!((idx, names), (vec![0, 0, 1], vec!["x".to_string(), "y".to_string()]));
+        let more: Vec<String> = ["A", "Z"].iter().map(|s| s.to_string()).collect();
+        assert!(read_batch_file(&f, &more).is_err());
+        std::fs::write(&f, "A\tx\nA\ty\n").unwrap();
+        assert!(read_batch_file(&f, &bcs[1..2]).is_err(), "duplicate barcode");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn batched_selection_on_reference_matrix_with_one_batch_matches_plain() {
+        let r = load_ref();
+        let spec = Spec::PearsonResiduals { theta: 100.0 };
+        let plain = select(&spec, &r.rows, &totals(&r), 1e4, r.g, 60, 1).unwrap();
+        let batch = vec![0usize; r.rows.len()];
+        let b = select_batched(&spec, &r.rows, &totals(&r), 1e4, r.g, 60, 1, &batch, 1).unwrap();
+        assert_eq!(selected(&plain.rank), selected(&b.rank));
+        assert_eq!(b.n_batches_selected.as_ref().unwrap().iter().filter(|&&x| x == 1).count(), 60);
+    }
+
+    #[test]
+    fn pearson_residual_matrix_hand_computed_and_centered() {
+        // [[2,0],[0,2]] over both genes: residuals +-1/sqrt(1.01); already column-centered.
+        let rows: Vec<Vec<(usize, f32)>> = vec![vec![(0, 2.0)], vec![(1, 2.0)]];
+        let m = pearson_residual_matrix(&rows, &[0, 1], 100.0).unwrap();
+        let a = (1.0f64 / 1.01f64.sqrt()) as f32;
+        assert!((m[(0, 0)] - a).abs() < 1e-6 && (m[(1, 0)] + a).abs() < 1e-6);
+        assert!((m[(0, 1)] + a).abs() < 1e-6 && (m[(1, 1)] - a).abs() < 1e-6);
+        // restricting to gene 1 only: sums come from that gene alone, columns still centered
+        let m1 = pearson_residual_matrix(&rows, &[1], 100.0).unwrap();
+        let mean: f32 = (0..2).map(|i| m1[(i, 0)]).sum::<f32>() / 2.0;
+        assert!(mean.abs() < 1e-6);
+    }
+
+    #[test]
+    fn pearson_residual_matrix_matches_scanpy_reference_variances() {
+        // variance (ddof=0) of the matrix columns over all genes equals the residual variances
+        // used for selection (centering does not change it).
+        let r = load_ref();
+        let all: Vec<usize> = (0..r.g).collect();
+        let m = pearson_residual_matrix(&r.rows, &all, 100.0).unwrap();
+        let n = r.rows.len() as f64;
+        let var: Vec<f64> = (0..r.g).map(|c| (0..r.rows.len()).map(|i| (m[(i, c)] as f64).powi(2)).sum::<f64>() / n).collect();
+        assert_close("matrix col var", &var, &r.cols["pearson_residual_variances"], 1e-4);
+    }
+
+    #[test]
     fn cutoffs_rank_by_normalized_dispersion() {
         let d = Dispersion {
             mean: vec![0.5, 0.5, 5.0, 0.001],
             dispersion: vec![0.0; 4],
             dispersion_norm: vec![1.0, 2.0, 9.0, 9.0],
         };
-        let r = select_by_cutoffs(&d, &Cutoffs { min_mean: 0.0125, max_mean: 3.0, min_disp: 0.5 });
+        let r = select_by_cutoffs(&d, &Cutoffs { min_mean: 0.0125, max_mean: 3.0, min_disp: 0.5, max_genes: None });
         assert_eq!(r, vec![Some(1), Some(0), None, None]);
+        let capped = select_by_cutoffs(&d, &Cutoffs { min_mean: 0.0125, max_mean: 3.0, min_disp: 0.5, max_genes: Some(1) });
+        assert_eq!(capped, vec![None, Some(0), None, None]);
     }
 
     // ---- scanpy 1.12.5 reference (rust/testdata/make_hvg_ref.py) ----

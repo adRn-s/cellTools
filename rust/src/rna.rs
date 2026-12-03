@@ -40,6 +40,13 @@ struct Args {
     n_hvg: usize,
     #[command(flatten)]
     hvg: hvg::HvgArgs,
+    /// PCA input: scaled log-normalized HVGs (default), or analytic Pearson residuals of the HVG
+    /// counts (centered, clipped at sqrt(n_cells); --scale-max is then unused). X stays log-normalized.
+    #[arg(long, value_enum, default_value = "scaled_log1p")]
+    pca_input: hvg::PcaInput,
+    /// --pca-input pearson_residuals: negative-binomial overdispersion theta.
+    #[arg(long, default_value_t = 100.0)]
+    pca_theta: f64,
     #[arg(long, default_value_t = 50)]
     n_pcs: usize,
     #[arg(long, default_value_t = 10.0)]
@@ -175,8 +182,19 @@ fn run() -> Result<()> {
 
     // 4. HVG selection (default: loess_variance = seurat_v3 on counts; see --hvg-preset).
     let stats = hvg::gene_stats(&raw_rows, g);
-    let sel = hvg::select(&hvg_spec.spec, &raw_rows, &cell_total, a.target_sum, g, a.n_hvg, a.threads)?;
+    let batch = match &hvg_spec.batch_file {
+        Some(f) => Some(hvg::read_batch_file(f, &kept_barcodes(&m.barcodes, &kept_cells))?),
+        None => None,
+    };
+    let sel = match &batch {
+        Some((idx, names)) => hvg::select_batched(&hvg_spec.spec, &raw_rows, &cell_total, a.target_sum, g, a.n_hvg, a.threads, idx, names.len())?,
+        None => hvg::select(&hvg_spec.spec, &raw_rows, &cell_total, a.target_sum, g, a.n_hvg, a.threads)?,
+    };
     let hvg_rank = sel.rank;
+    if matches!(hvg_spec.spec, hvg::Spec::BinnedDispersion { cutoffs: Some(_), .. }) {
+        let k = hvg_rank.iter().filter(|r| r.is_some()).count();
+        eprintln!("scRNA: cutoff mode selected {k} HVGs (PCA cost grows with the square of this; cap it with --hvg-max-genes)");
+    }
     let hvg_idx: Vec<usize> = (0..g).filter(|&j| hvg_rank[j].is_some()).collect();
     let n_hvg = hvg_idx.len();
     if n_hvg < 2 || a.n_pcs >= n.min(n_hvg) {
@@ -196,7 +214,11 @@ fn run() -> Result<()> {
             }
         }
     }
-    scale_columns(&mut dense, a.scale_max as f32);
+    if a.pca_input == hvg::PcaInput::PearsonResiduals {
+        dense = hvg::pearson_residual_matrix(&raw_rows, &hvg_idx, a.pca_theta)?;
+    } else {
+        scale_columns(&mut dense, a.scale_max as f32);
+    }
 
     // 6. PCA via thin SVD, svd_flip sign convention (largest-|value| entry positive per component).
     let (scores, var_ratio) = pca(&dense, a.n_pcs);
@@ -239,14 +261,15 @@ fn run() -> Result<()> {
     ad.layers().add("counts", ArrayData::from(DynCsrMatrix::from(raw)))?;
     ad.set_obs_names(DataFrameIndex::from(kept_barcodes(&m.barcodes, &kept_cells)))?;
     ad.set_var_names(DataFrameIndex::from(gene_names_kept.clone()))?;
-    ad.set_obs(DataFrame::new(
-        n,
-        vec![
-            Series::new("total_counts".into(), cell_total.clone()).into(),
-            Series::new("n_genes_by_counts".into(), kept_cells.iter().map(|&c| n_genes[c] as u64).collect::<Vec<_>>()).into(),
-            Series::new("pct_counts_mt".into(), kept_cells.iter().map(|&c| pct_mt[c]).collect::<Vec<_>>()).into(),
-        ],
-    )?)?;
+    let mut obs_cols: Vec<polars::prelude::Column> = vec![
+        Series::new("total_counts".into(), cell_total.clone()).into(),
+        Series::new("n_genes_by_counts".into(), kept_cells.iter().map(|&c| n_genes[c] as u64).collect::<Vec<_>>()).into(),
+        Series::new("pct_counts_mt".into(), kept_cells.iter().map(|&c| pct_mt[c]).collect::<Vec<_>>()).into(),
+    ];
+    if let Some((idx, names)) = &batch {
+        obs_cols.push(Series::new("hvg_batch".into(), idx.iter().map(|&k| names[k].clone()).collect::<Vec<String>>()).into());
+    }
+    ad.set_obs(DataFrame::new(n, obs_cols)?)?;
     let mut var_cols: Vec<polars::prelude::Column> = vec![
         Series::new("gene_ids".into(), gene_ids_kept.clone()).into(),
         Series::new("highly_variable".into(), hvg_rank.iter().map(|r| r.is_some()).collect::<Vec<_>>()).into(),
@@ -259,12 +282,20 @@ fn run() -> Result<()> {
     for (name, vals) in sel.columns {
         var_cols.push(Series::new(name.into(), vals).into());
     }
+    if let Some(nb) = sel.n_batches_selected {
+        var_cols.push(Series::new("highly_variable_nbatches".into(), nb.iter().map(|&x| x as u64).collect::<Vec<_>>()).into());
+    }
     var_cols.push(Series::new("highly_variable_rank".into(), hvg_rank.iter().map(|r| r.map(|x| x as f64).unwrap_or(f64::NAN)).collect::<Vec<f64>>()).into());
     ad.set_var(DataFrame::new(g, var_cols)?)?;
     ad.obsm().add("X_pca", ArrayData::from(scores))?;
     ad.uns().add("pca_variance_ratio", ArrayData::from(ndarray::Array1::from(var_ratio)))?;
+    if a.pca_input == hvg::PcaInput::PearsonResiduals {
+        let pi = ad.uns();
+        pi.add("pca_input", "pearson_residuals".to_string())?;
+        pi.add("pca_theta", a.pca_theta)?;
+    }
     if hvg_spec.explicit {
-        ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg))?;
+        ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg, batch.as_ref().map(|b| b.1.len())))?;
     }
     if let Some(s) = pc_sel {
         if let Some(e) = s.elbow {
