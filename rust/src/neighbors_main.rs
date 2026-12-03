@@ -23,8 +23,8 @@ struct Args {
     input: PathBuf,
     #[arg(long, default_value = "X_pca", help = "Input obsm key")]
     use_rep: String,
-    #[arg(long, help = "Use only the first N dimensions (default: all)")]
-    n_dims: Option<usize>,
+    #[arg(long, help = "Use only the first N dimensions (default: all), or auto-elbow / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
+    n_dims: Option<String>,
     #[arg(short = 'k', long, default_value_t = 15, help = "Non-self neighbours per cell. scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
     n_neighbors: usize,
     #[arg(long, default_value = "exact", help = "exact or hnsw")]
@@ -104,7 +104,7 @@ fn run() -> Result<()> {
         let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
         data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?
     };
-    let d = a.n_dims.unwrap_or(arr.shape()[1]).min(arr.shape()[1]);
+    let d = celltools_graph::npcs::resolve_n_dims(&ad, &a.use_rep, a.n_dims.as_deref(), arr.shape()[1])?;
     // Cells that failed QC upstream carry NaN rows; they are excluded from the graph.
     let pass: Vec<usize> = (0..n).filter(|&i| (0..d).all(|c| arr[[i, c]].is_finite())).collect();
     if pass.is_empty() {

@@ -44,6 +44,24 @@ struct Args {
     n_pcs: usize,
     #[arg(long, default_value_t = 10.0)]
     scale_max: f64,
+    /// Choose how many of the `--n-pcs` PCs to use downstream: none (default), elbow, jackstraw or
+    /// both. `X_pca` always keeps all `--n-pcs` columns; the choice goes to
+    /// `uns/pca_n_pcs_elbow` / `uns/pca_n_pcs_jackstraw` and `<output>.pca_stats.tsv`, and
+    /// scNeighbors/scEval/scWNN pick it up with `--n-dims auto-elbow|auto-jackstraw`.
+    /// The elbow is the maximum distance to the chord of the singular-value curve over the
+    /// `--n-pcs` fitted PCs (so it depends on that window); JackStraw keeps the leading PCs with
+    /// KS p < `--jackstraw-alpha`.
+    #[arg(long, default_value = "none", value_parser = ["none", "elbow", "jackstraw", "both"])]
+    select_pcs: String,
+    /// JackStraw: number of permutation replicates.
+    #[arg(long, default_value_t = 100)]
+    jackstraw_replicates: usize,
+    /// JackStraw: fraction of the HVGs permuted in each replicate.
+    #[arg(long, default_value_t = 0.01)]
+    jackstraw_prop: f64,
+    /// JackStraw: per-PC significance cut-off.
+    #[arg(long, default_value_t = 0.05)]
+    jackstraw_alpha: f64,
     #[arg(long, default_value_t = 0)]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
@@ -183,6 +201,14 @@ fn run() -> Result<()> {
     // 6. PCA via thin SVD, svd_flip sign convention (largest-|value| entry positive per component).
     let (scores, var_ratio) = pca(&dense, a.n_pcs);
 
+    // 6b. Optional choice of the number of PCs (npcs.rs). Off by default: nothing below changes.
+    let sel = if a.select_pcs == "none" {
+        None
+    } else {
+        Some(select_pcs(&a, &dense, &var_ratio)?)
+    };
+    drop(dense);
+
     // 7. Write AnnData zarr.
     let gene_names_kept: Vec<String> = kept_genes.iter().map(|&j| gene_names[j].clone()).collect();
     let gene_ids_kept: Vec<String> = kept_genes.iter().map(|&j| gene_ids[j].clone()).collect();
@@ -240,7 +266,57 @@ fn run() -> Result<()> {
     if hvg_spec.explicit {
         ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg))?;
     }
+    if let Some(s) = sel {
+        if let Some(e) = s.elbow {
+            ad.uns().add("pca_n_pcs_elbow", e as u32)?;
+        }
+        if let Some(j) = s.jackstraw {
+            ad.uns().add("pca_n_pcs_jackstraw", j as u32)?;
+        }
+    }
     Ok(())
+}
+
+struct PcSelection {
+    elbow: Option<usize>,
+    jackstraw: Option<usize>,
+}
+
+/// Elbow and/or JackStraw on the scaled HVG matrix; prints a summary and writes
+/// `<output>.pca_stats.tsv` (pc, variance_ratio, cum_variance_ratio, is_elbow, jackstraw_p,
+/// jackstraw_stat, selected_jackstraw; `NA` for a method that was not run).
+fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelection> {
+    use celltools_graph::npcs;
+    let k = var_ratio.len();
+    let want_e = a.select_pcs == "elbow" || a.select_pcs == "both";
+    let want_j = a.select_pcs == "jackstraw" || a.select_pcs == "both";
+    let elbow = want_e.then(|| npcs::elbow(var_ratio));
+    let t0 = std::time::Instant::now();
+    let js = if want_j {
+        Some(npcs::jackstraw(dense, k, a.jackstraw_replicates, a.jackstraw_prop, a.seed)?)
+    } else {
+        None
+    };
+    let js_secs = t0.elapsed().as_secs_f64();
+    let n_js = js.as_ref().map(|j| npcs::selected_prefix(&j.p, a.jackstraw_alpha));
+    let path = PathBuf::from(format!("{}.pca_stats.tsv", a.output.display()));
+    npcs::write_stats_tsv(&path, var_ratio, elbow, js.as_ref(), n_js)?;
+    if let Some(e) = elbow {
+        eprintln!("scRNA: elbow: {e} of {k} PCs (max distance to the chord of the singular-value curve)");
+    }
+    if let Some(n) = n_js {
+        eprintln!(
+            "scRNA: JackStraw: {n} of {k} PCs with KS p < {} ({} replicates, {:.0}% of HVGs permuted, {js_secs:.1} s)",
+            a.jackstraw_alpha,
+            a.jackstraw_replicates,
+            a.jackstraw_prop * 100.0
+        );
+        if n == 0 {
+            eprintln!("scRNA: JackStraw: PC1 is not significant; downstream --n-dims auto-jackstraw will refuse");
+        }
+    }
+    eprintln!("scRNA: PC selection table: {}", path.display());
+    Ok(PcSelection { elbow, jackstraw: n_js })
 }
 
 fn kept_barcodes(all: &[String], kept: &[usize]) -> Vec<String> {

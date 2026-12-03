@@ -8,6 +8,7 @@ pub mod lsi;
 pub mod h5;
 pub mod hvg;
 pub mod metrics;
+pub mod npcs;
 pub mod rna_core;
 pub mod spectral;
 pub mod store;

@@ -46,8 +46,16 @@ struct Args {
     /// fails if they are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value_t = 30, help = "principal components for the kNN space")]
-    n_pcs: usize,
+    #[arg(long, default_value = "30", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
+    n_pcs: String,
+    #[arg(long, default_value_t = 50, help = "PCs fitted before cutting at the auto choice (auto modes only; clamped to min(n_cells, n_hvg) - 1)")]
+    max_pcs: usize,
+    #[arg(long, default_value_t = 100, help = "JackStraw permutation replicates (--n-pcs auto-jackstraw)")]
+    jackstraw_replicates: usize,
+    #[arg(long, default_value_t = 0.01, help = "JackStraw: fraction of HVGs permuted per replicate")]
+    jackstraw_prop: f64,
+    #[arg(long, default_value_t = 0.05, help = "JackStraw: per-PC significance cut-off")]
+    jackstraw_alpha: f64,
     #[arg(long, help = "normalisation target sum of the store [default: inferred from X and layers/counts]")]
     target_sum: Option<f64>,
     #[arg(long, default_value_t = 10.0)]
@@ -116,8 +124,13 @@ fn run() -> Result<()> {
     // HVG columns of the observed cells (the store's `highly_variable`).
     let hv_idx: Vec<usize> = (0..g).filter(|&j| hvg[j]).collect();
     let h = hv_idx.len();
-    if h < 2 || a.n_pcs >= n.min(h) {
-        bail!("--n-pcs ({}) must be < min(n_cells, n_hvg) = {}", a.n_pcs, n.min(h));
+    let spec = celltools_graph::npcs::parse_dims(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
+    let fit_k = match spec {
+        celltools_graph::npcs::DimsSpec::Fixed(k) => k,
+        _ => a.max_pcs.min(n.min(h).saturating_sub(1)),
+    };
+    if h < 2 || fit_k == 0 || fit_k >= n.min(h) {
+        bail!("--n-pcs ({fit_k}) must be in 1..min(n_cells, n_hvg) = {}", n.min(h));
     }
     let mut hv_col = vec![usize::MAX; g];
     for (c, &j) in hv_idx.iter().enumerate() {
@@ -141,9 +154,27 @@ fn run() -> Result<()> {
     }
     let stats = column_mean_sd(&dense);
     scale_columns(&mut dense, a.scale_max as f32);
-    let fit = pca_fit(&dense, a.n_pcs);
+    let fit = pca_fit(&dense, fit_k);
+    let k_pc = match spec {
+        celltools_graph::npcs::DimsSpec::Fixed(k) => k,
+        auto => {
+            use celltools_graph::npcs;
+            let (e, js) = if auto == npcs::DimsSpec::AutoElbow {
+                (Some(npcs::elbow(&fit.ratio)), None)
+            } else {
+                (None, Some(npcs::jackstraw(&dense, fit_k, a.jackstraw_replicates, a.jackstraw_prop, a.seed)?))
+            };
+            let n_js = js.as_ref().map(|j| npcs::selected_prefix(&j.p, a.jackstraw_alpha));
+            let k = e.or(n_js).unwrap_or(0);
+            npcs::write_stats_tsv(&sidecar(&a.output, "pca_stats.tsv"), &fit.ratio, e, js.as_ref(), n_js)?;
+            eprintln!("scDoublet: --n-pcs {}: using {k} of {fit_k} fitted PCs", a.n_pcs);
+            if k == 0 {
+                bail!("--n-pcs {}: no PC is significant; give a number instead", a.n_pcs);
+            }
+            k
+        }
+    };
     drop(dense);
-    let k_pc = a.n_pcs;
 
     // ---- simulate doublets and project ----------------------------------------------------------
     let n_sim = ((a.sim_ratio * n as f64).round() as usize).max(1);

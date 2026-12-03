@@ -39,10 +39,10 @@ struct Args {
     rep1: String,
     #[arg(long, default_value = "X_spectral")]
     rep2: String,
-    #[arg(long, help = "Use only the first N dims of rep1 (default: all)")]
-    n_dims1: Option<usize>,
-    #[arg(long, help = "Use only the first N dims of rep2 (default: all)")]
-    n_dims2: Option<usize>,
+    #[arg(long, help = "Use only the first N dims of rep1 (default: all), or auto-elbow / auto-jackstraw for an X_pca rep1 (see scNeighbors --n-dims)")]
+    n_dims1: Option<String>,
+    #[arg(long, help = "Use only the first N dims of rep2 (default: all), or auto-elbow / auto-jackstraw for an X_pca rep2")]
+    n_dims2: Option<String>,
     #[arg(long, help = "Do not L2-normalise each cell's embedding row per modality (default: normalise, as Seurat l2.norm=TRUE; use for muon parity)")]
     no_l2_norm: bool,
     #[arg(long, help = "muon-style kernels instead of Seurat's: random-cell bandwidth, no nearest-distance offset, no ratio clip (default: Seurat FindMultiModalNeighbors kernels; combine with --no-l2-norm for muon parity)")]
@@ -77,14 +77,14 @@ struct Store {
     rep: Mat<f32>,
 }
 
-fn read_store(path: &PathBuf, rep: &str, n_dims: Option<usize>) -> Result<Store> {
+fn read_store(path: &PathBuf, rep: &str, n_dims: Option<&str>) -> Result<Store> {
     let ad: AnnData<Zarr> = AnnData::open(Zarr::open_rw(path).with_context(|| format!("open {}", path.display()))?)
         .context("open AnnData")?;
     let names = ad.obs_names().into_vec();
     let elem = ad.obsm().get(rep).with_context(|| format!("obsm key '{rep}' not found in {}", path.display()))?;
     let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
     let arr: ndarray::ArrayD<f64> = data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let (n, d) = (arr.shape()[0], n_dims.unwrap_or(arr.shape()[1]).min(arr.shape()[1]));
+    let (n, d) = (arr.shape()[0], celltools_graph::npcs::resolve_n_dims(&ad, rep, n_dims, arr.shape()[1])?);
     let mut m = Mat::<f32>::zeros(n, d);
     for i in 0..n {
         for j in 0..d {
@@ -214,8 +214,8 @@ fn run() -> Result<()> {
     let t0 = Instant::now();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(a.threads.max(1)).build()?;
 
-    let s1 = read_store(&a.input1, &a.rep1, a.n_dims1)?;
-    let s2 = read_store(&a.input2, &a.rep2, a.n_dims2)?;
+    let s1 = read_store(&a.input1, &a.rep1, a.n_dims1.as_deref())?;
+    let s2 = read_store(&a.input2, &a.rep2, a.n_dims2.as_deref())?;
     let pos2: HashMap<&str, usize> = s2.names.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
     let (mut rows1, mut rows2, mut names) = (Vec::new(), Vec::new(), Vec::new());
     for (i, b) in s1.names.iter().enumerate() {

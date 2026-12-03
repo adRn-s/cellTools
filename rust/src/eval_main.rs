@@ -21,8 +21,8 @@ struct Args {
     labels: String,
     #[arg(long, default_value = "X_pca", help = "obsm embedding for silhouette, db, ch")]
     use_rep: String,
-    #[arg(long, help = "Use only the first N dims of the embedding")]
-    n_dims: Option<usize>,
+    #[arg(long, help = "Use only the first N dims of the embedding, or auto-elbow / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
+    n_dims: Option<String>,
     #[arg(long, help = "obs column with reference labels (adds ARI and NMI)")]
     reference: Option<String>,
     #[arg(long, default_value = "silhouette,ari,nmi", help = "Comma-separated metrics to compute")]
@@ -106,7 +106,7 @@ fn run() -> Result<()> {
             let data: ArrayData = elem.lock().as_mut().context("obsm missing")?.data().context("read obsm")?;
             data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?
         };
-        let d = a.n_dims.unwrap_or(emb.shape()[1]).min(emb.shape()[1]);
+        let d = celltools_graph::npcs::resolve_n_dims(&ad, &a.use_rep, a.n_dims.as_deref(), emb.shape()[1])?;
 
         let keep: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && (0..d).all(|c| emb[[i, c]].is_finite())).collect();
         if keep.len() >= 2 {
