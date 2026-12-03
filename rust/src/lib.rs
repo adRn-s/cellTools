@@ -3,6 +3,7 @@
 pub mod cluster;
 pub mod graph;
 pub mod doublet;
+pub mod amulet;
 pub mod doublet_io;
 pub mod lsi;
 pub mod h5;
