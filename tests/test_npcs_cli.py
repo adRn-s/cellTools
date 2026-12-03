@@ -9,7 +9,7 @@ import h5py
 import numpy as np
 import pytest
 
-from cellTools.scdoublet import _find as find_doublet
+from cellTools.scdoublet_rna import _find as find_doublet
 from cellTools._bin import find_binary
 from cellTools.scrna import _find as find_rna
 

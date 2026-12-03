@@ -202,7 +202,7 @@ fn run() -> Result<()> {
     let (scores, var_ratio) = pca(&dense, a.n_pcs);
 
     // 6b. Optional choice of the number of PCs (npcs.rs). Off by default: nothing below changes.
-    let sel = if a.select_pcs == "none" {
+    let pc_sel = if a.select_pcs == "none" {
         None
     } else {
         Some(select_pcs(&a, &dense, &var_ratio)?)
@@ -266,7 +266,7 @@ fn run() -> Result<()> {
     if hvg_spec.explicit {
         ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg))?;
     }
-    if let Some(s) = sel {
+    if let Some(s) = pc_sel {
         if let Some(e) = s.elbow {
             ad.uns().add("pca_n_pcs_elbow", e as u32)?;
         }
