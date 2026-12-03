@@ -1,4 +1,4 @@
-//! scRNA-rs: RNA QC → normalize → seurat_v3 HVG → scale → PCA, written to an AnnData zarr.
+//! scRNA-rs: RNA QC → normalize → HVG (default seurat_v3-style, see `hvg.rs`) → scale → PCA, written to an AnnData zarr.
 
 use anndata::data::{DataFrameIndex, DynCsrMatrix};
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, ElemCollectionOp};
@@ -9,6 +9,7 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use celltools_graph::h5::read_10x_h5;
+use celltools_graph::hvg;
 use celltools_graph::metrics::mad_lower_bound;
 use celltools_graph::rna_core::{pca, scale_columns};
 use std::io::Write;
@@ -34,8 +35,11 @@ struct Args {
     min_cells: usize,
     #[arg(long, default_value_t = 1e4)]
     target_sum: f64,
+    /// Number of highly variable genes (top n of the HVG score; ignored in --hvg-min-* cutoff mode).
     #[arg(long, default_value_t = 2000)]
     n_hvg: usize,
+    #[command(flatten)]
+    hvg: hvg::HvgArgs,
     #[arg(long, default_value_t = 50)]
     n_pcs: usize,
     #[arg(long, default_value_t = 10.0)]
@@ -55,6 +59,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let hvg_spec = a.hvg.resolve()?;
     faer::set_global_parallelism(faer::Par::rayon(a.threads));
     let m = read_10x_h5(&a.input)?;
 
@@ -150,10 +155,10 @@ fn run() -> Result<()> {
         })
         .collect();
 
-    // 4. seurat_v3 HVG on counts.
-    let stats = gene_stats(&raw_rows, g);
-    let norm_var = seurat_v3_norm_var(&raw_rows, &stats, n);
-    let hvg_rank = rank_top(&norm_var, a.n_hvg);
+    // 4. HVG selection (default: loess_variance = seurat_v3 on counts; see --hvg-preset).
+    let stats = hvg::gene_stats(&raw_rows, g);
+    let sel = hvg::select(&hvg_spec.spec, &raw_rows, &cell_total, a.target_sum, g, a.n_hvg, a.threads)?;
+    let hvg_rank = sel.rank;
     let hvg_idx: Vec<usize> = (0..g).filter(|&j| hvg_rank[j].is_some()).collect();
     let n_hvg = hvg_idx.len();
     if n_hvg < 2 || a.n_pcs >= n.min(n_hvg) {
@@ -216,19 +221,25 @@ fn run() -> Result<()> {
             Series::new("pct_counts_mt".into(), kept_cells.iter().map(|&c| pct_mt[c]).collect::<Vec<_>>()).into(),
         ],
     )?)?;
-    ad.set_var(DataFrame::new(
-        g,
-        vec![
-            Series::new("gene_ids".into(), gene_ids_kept.clone()).into(),
-            Series::new("highly_variable".into(), hvg_rank.iter().map(|r| r.is_some()).collect::<Vec<_>>()).into(),
-            Series::new("means".into(), stats.iter().map(|s| s.0).collect::<Vec<f64>>()).into(),
-            Series::new("variances".into(), stats.iter().map(|s| s.1).collect::<Vec<f64>>()).into(),
-            Series::new("variances_norm".into(), norm_var.clone()).into(),
-            Series::new("highly_variable_rank".into(), hvg_rank.iter().map(|r| r.map(|x| x as f64).unwrap_or(f64::NAN)).collect::<Vec<f64>>()).into(),
-        ],
-    )?)?;
+    let mut var_cols: Vec<polars::prelude::Column> = vec![
+        Series::new("gene_ids".into(), gene_ids_kept.clone()).into(),
+        Series::new("highly_variable".into(), hvg_rank.iter().map(|r| r.is_some()).collect::<Vec<_>>()).into(),
+        Series::new("means".into(), stats.iter().map(|s| s.0).collect::<Vec<f64>>()).into(),
+        Series::new("variances".into(), stats.iter().map(|s| s.1).collect::<Vec<f64>>()).into(),
+    ];
+    if let Some(nv) = sel.variances_norm {
+        var_cols.push(Series::new("variances_norm".into(), nv).into());
+    }
+    for (name, vals) in sel.columns {
+        var_cols.push(Series::new(name.into(), vals).into());
+    }
+    var_cols.push(Series::new("highly_variable_rank".into(), hvg_rank.iter().map(|r| r.map(|x| x as f64).unwrap_or(f64::NAN)).collect::<Vec<f64>>()).into());
+    ad.set_var(DataFrame::new(g, var_cols)?)?;
     ad.obsm().add("X_pca", ArrayData::from(scores))?;
     ad.uns().add("pca_variance_ratio", ArrayData::from(ndarray::Array1::from(var_ratio)))?;
+    if hvg_spec.explicit {
+        ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg))?;
+    }
     Ok(())
 }
 
@@ -267,200 +278,3 @@ fn filter_genes_by_mask(m: &CsrMatrix<u32>, keep: &[bool]) -> CsrMatrix<u32> {
     CsrMatrix::try_from_csr_data(m.nrows(), n_keep, offsets, cols, vals).expect("valid CSR")
 }
 
-/// Per-gene (mean, variance with ddof=1) over all kept cells, zeros included.
-fn gene_stats(rows: &[Vec<(usize, f32)>], g: usize) -> Vec<(f64, f64)> {
-    let n = rows.len() as f64;
-    let mut s1 = vec![0f64; g];
-    let mut s2 = vec![0f64; g];
-    for r in rows {
-        for &(j, v) in r {
-            s1[j] += v as f64;
-            s2[j] += (v as f64) * (v as f64);
-        }
-    }
-    (0..g)
-        .map(|j| {
-            let mean = s1[j] / n;
-            let var = if n > 1.0 { (s2[j] - n * mean * mean) / (n - 1.0) } else { 0.0 };
-            (mean, var.max(0.0))
-        })
-        .collect()
-}
-
-/// seurat_v3 normalized variance per gene (scanpy `_highly_variable_genes_single_batch`).
-fn seurat_v3_norm_var(rows: &[Vec<(usize, f32)>], stats: &[(f64, f64)], n: usize) -> Vec<f64> {
-    let g = stats.len();
-    // Loess of log10(var) on log10(mean) over genes with var > 0.
-    let pts: Vec<(f64, f64)> = (0..g)
-        .filter(|&j| stats[j].1 > 0.0 && stats[j].0 > 0.0)
-        .map(|j| (stats[j].0.log10(), stats[j].1.log10()))
-        .collect();
-    let kd = loess_interpolate(&pts, 0.3);
-    let nf = n as f64;
-    let mut reg_std = vec![0f64; g];
-    for j in 0..g {
-        let (mean, _) = stats[j];
-        let lm = if mean > 0.0 { mean.log10() } else { f64::NEG_INFINITY };
-        let est = if mean > 0.0 { fit_at(&kd, lm) } else { f64::NAN };
-        reg_std[j] = if est.is_finite() { 10f64.powf(est / 2.0) } else { 0.0 };
-    }
-    // Per-gene clip and sums of clipped counts.
-    let mut sum_clip = vec![0f64; g];
-    let mut sum_clip_sq = vec![0f64; g];
-    for r in rows {
-        for &(j, v) in r {
-            let (mean, _) = stats[j];
-            let clip = reg_std[j] * nf.sqrt() + mean;
-            let c = (v as f64).min(clip);
-            sum_clip[j] += c;
-            sum_clip_sq[j] += c * c;
-        }
-    }
-    (0..g)
-        .map(|j| {
-            let (mean, _) = stats[j];
-            // Zero-count cells contribute 0 to sum_clip, so only nonzeros are accumulated above.
-            if reg_std[j] == 0.0 {
-                return f64::NAN;
-            }
-            let num = nf * mean * mean + sum_clip_sq[j] - 2.0 * mean * sum_clip[j];
-            (num / (nf - 1.0)) / (reg_std[j] * reg_std[j])
-        })
-        .collect()
-}
-
-/// Rank by value descending; top `n` get Some(rank), NaN never ranks.
-fn rank_top(values: &[f64], n: usize) -> Vec<Option<usize>> {
-    let mut order: Vec<usize> = (0..values.len()).filter(|&j| values[j].is_finite()).collect();
-    order.sort_by(|&a, &b| values[b].total_cmp(&values[a]).then(a.cmp(&b)));
-    let mut out = vec![None; values.len()];
-    for (rank, &j) in order.iter().take(n).enumerate() {
-        out[j] = Some(rank);
-    }
-    out
-}
-
-/// skmisc/loess `surface='interpolate'` for one predictor (Cleveland kd-tree + cubic Hermite blend).
-///
-/// Bounding box = data range expanded by 0.005·range per side (loessf.f ehg126).
-/// Cells split at the median point until a cell holds ≤ fc = floor(n·span·0.2) points
-/// (loessc.c nf/cell). Each cell vertex gets the local quadratic fit value and slope;
-/// evaluation is the cubic Hermite blend between the two bracketing vertices (ehg128).
-struct Kd {
-    /// sorted vertex positions
-    v: Vec<f64>,
-    /// fitted value at each vertex
-    val: Vec<f64>,
-    /// slope at each vertex
-    slope: Vec<f64>,
-}
-
-fn loess_interpolate(pts: &[(f64, f64)], span: f64) -> Kd {
-    let n = pts.len();
-    let mut xs: Vec<f64> = pts.iter().map(|p| p.0).collect();
-    xs.sort_by(|a, b| a.total_cmp(b));
-    let (lo, hi) = (xs[0], xs[n - 1]);
-    let margin = 0.005 * (hi - lo).max(1e-12);
-    let fc = ((n as f64) * span * 0.2).floor().max(1.0) as usize;
-
-    // Build split points recursively over the sorted data.
-    let mut cuts: Vec<f64> = vec![lo - margin, hi + margin];
-    fn split(xs: &[f64], fc: usize, cuts: &mut Vec<f64>) {
-        if xs.len() <= fc || xs.len() < 2 {
-            return;
-        }
-        let m = xs.len() / 2;
-        let mut sp = (xs[m - 1] + xs[m]) / 2.0;
-        if xs[m - 1] == xs[m] {
-            sp = xs[m];
-        }
-        cuts.push(sp);
-        split(&xs[..m], fc, cuts);
-        split(&xs[m..], fc, cuts);
-    }
-    split(&xs, fc, &mut cuts);
-    cuts.sort_by(|a, b| a.total_cmp(b));
-    cuts.dedup();
-
-    // Vertex value and slope = local quadratic fit at each vertex.
-    let val: Vec<f64> = cuts.iter().map(|&x0| local_quadratic_value(pts, x0, span)).collect();
-    let slope: Vec<f64> = cuts.iter().map(|&x0| local_quadratic_slope(pts, x0, span)).collect();
-    Kd { v: cuts, val, slope }
-}
-
-fn fit_at(kd: &Kd, x: f64) -> f64 {
-    let n = kd.v.len();
-    let x = x.clamp(kd.v[0], kd.v[n - 1]);
-    let i = kd.v.partition_point(|&v| v <= x).clamp(1, n - 1);
-    let (x0, x1) = (kd.v[i - 1], kd.v[i]);
-    let h = (x - x0) / (x1 - x0);
-    let d = x1 - x0;
-    let phi0 = (1.0 - h).powi(2) * (1.0 + 2.0 * h);
-    let phi1 = h * h * (3.0 - 2.0 * h);
-    let psi0 = h * (1.0 - h).powi(2);
-    let psi1 = h * h * (h - 1.0);
-    phi0 * kd.val[i - 1] + phi1 * kd.val[i] + (psi0 * kd.slope[i - 1] + psi1 * kd.slope[i]) * d
-}
-
-/// Weighted local quadratic at x0 (tricube, q = floor(n·span) nearest points).
-/// Returns (value, slope) at x0.
-fn local_quadratic_fit(pts: &[(f64, f64)], x0: f64, span: f64) -> (f64, f64) {
-    let n = pts.len();
-    let q = ((span * n as f64).floor() as usize).clamp(3, n);
-    let mut dist: Vec<f64> = pts.iter().map(|p| (p.0 - x0).abs()).collect();
-    let mut sorted = dist.clone();
-    sorted.sort_by(|a, b| a.total_cmp(b));
-    let h = sorted[q - 1].max(1e-12);
-    let mut s = [[0f64; 3]; 3];
-    let mut t = [0f64; 3];
-    for (p, di) in pts.iter().zip(dist.iter_mut()) {
-        let u = (*di / h).min(1.0);
-        let w = (1.0 - u * u * u).powi(3);
-        let dx = p.0 - x0;
-        let basis = [1.0, dx, dx * dx];
-        for r in 0..3 {
-            t[r] += w * basis[r] * p.1;
-            for c in 0..3 {
-                s[r][c] += w * basis[r] * basis[c];
-            }
-        }
-    }
-    let b = solve3(s, t);
-    (b[0], b[1])
-}
-
-fn local_quadratic_value(pts: &[(f64, f64)], x0: f64, span: f64) -> f64 {
-    local_quadratic_fit(pts, x0, span).0
-}
-
-fn local_quadratic_slope(pts: &[(f64, f64)], x0: f64, span: f64) -> f64 {
-    local_quadratic_fit(pts, x0, span).1
-}
-
-fn solve3(a: [[f64; 3]; 3], b: [f64; 3]) -> [f64; 3] {
-    // Gaussian elimination with partial pivoting; singular → zeros (falls back to 0 intercept).
-    let mut m = [[0f64; 4]; 3];
-    for r in 0..3 {
-        m[r][..3].copy_from_slice(&a[r]);
-        m[r][3] = b[r];
-    }
-    for col in 0..3 {
-        let piv = (col..3).max_by(|&i, &j| m[i][col].abs().total_cmp(&m[j][col].abs())).unwrap();
-        m.swap(col, piv);
-        if m[col][col].abs() < 1e-300 {
-            return [0.0; 3];
-        }
-        for r in col + 1..3 {
-            let f = m[r][col] / m[col][col];
-            for c in col..4 {
-                m[r][c] -= f * m[col][c];
-            }
-        }
-    }
-    let mut x = [0f64; 3];
-    for r in (0..3).rev() {
-        let s: f64 = (r + 1..3).map(|c| m[r][c] * x[c]).sum();
-        x[r] = (m[r][3] - s) / m[r][r];
-    }
-    x
-}

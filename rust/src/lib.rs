@@ -6,6 +6,7 @@ pub mod doublet;
 pub mod doublet_io;
 pub mod lsi;
 pub mod h5;
+pub mod hvg;
 pub mod metrics;
 pub mod rna_core;
 pub mod spectral;
