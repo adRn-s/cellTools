@@ -9,7 +9,7 @@ use anndata::{AnnData, AnnDataOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use celltools_graph::doublet::{adjusted_k, default_n_neighbors, knn_scores, simulate_pairs};
-use celltools_graph::doublet_io::{parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
+use celltools_graph::doublet_io::{parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs, Threshold};
 use celltools_graph::graph::knn_exact;
 use celltools_graph::lsi::Lsi;
 use celltools_graph::spectral::select_features;
@@ -168,7 +168,7 @@ fn run() -> Result<()> {
     eprintln!(
         "scDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
         threshold,
-        a.threshold.as_str(),
+        match thr_mode { Threshold::Auto => "auto", Threshold::Expected => "expected rate", Threshold::Fixed(_) => "user" },
         n_dbl,
         nf,
         100.0 * n_dbl as f64 / nf as f64,
