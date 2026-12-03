@@ -185,3 +185,23 @@ def test_input_graphs_are_not_carried_over(store, tmp_path):
     assert "obsp" in r.stderr
     kept = anndata.read_zarr(out)
     assert len(kept.obsp) == 0 and kept.n_obs + anndata.read_zarr(tmp_path / "o.doublets.zarr").n_obs == len(names)
+
+
+def test_hvg_reselection_with_store_parameters_reproduces_store_scores(store, tmp_path):
+    inp, names = store
+    a = _run(inp, tmp_path / "a.zarr", "--seed", "3", "--threshold", "0.3")
+    b = _run(inp, tmp_path / "b.zarr", "--seed", "3", "--threshold", "0.3", "--n-hvg", "200", "--hvg-preset", "seurat_v3")
+    assert a.returncode == 0 and b.returncode == 0, a.stderr + b.stderr
+    assert "re-selected 200 HVGs with loess_variance" in b.stderr
+    sa = _scores(tmp_path / "a.doublet_scores.tsv")
+    sb = _scores(tmp_path / "b.doublet_scores.tsv")
+    assert sa == sb
+
+
+def test_hvg_reselection_with_other_method_runs_and_bad_flags_fail(store, tmp_path):
+    inp, _ = store
+    r = _run(inp, tmp_path / "c.zarr", "--seed", "3", "--threshold", "0.3", "--n-hvg", "150", "--hvg-preset", "pearson_residuals")
+    assert r.returncode == 0, r.stderr
+    assert "re-selected 150 HVGs with pearson_residuals" in r.stderr
+    bad = _run(inp, tmp_path / "d.zarr", "--hvg-theta", "5")
+    assert bad.returncode != 0 and "does not apply" in bad.stderr

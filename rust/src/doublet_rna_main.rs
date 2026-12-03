@@ -12,6 +12,7 @@ use anyhow::{bail, Context, Result};
 use celltools_graph::doublet::{adjusted_k, default_n_neighbors, knn_scores, simulate_pairs};
 use celltools_graph::doublet_io::{parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs, Threshold};
 use celltools_graph::graph::knn_exact;
+use celltools_graph::hvg;
 use celltools_graph::rna_core::{column_mean_sd, pca_fit, scale_columns, scale_value};
 use clap::Parser;
 use faer::Mat;
@@ -62,6 +63,12 @@ struct Args {
     scale_max: f64,
     #[arg(long, default_value_t = 0, help = "seed for the doublet pair simulation")]
     seed: u64,
+    /// Re-select this many HVGs from layers/counts instead of using the store's var/highly_variable
+    /// (setting this or any --hvg-* flag; default method loess_variance, 2000 genes).
+    #[arg(long)]
+    n_hvg: Option<usize>,
+    #[command(flatten)]
+    hvg: hvg::HvgArgs,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
 }
@@ -100,7 +107,7 @@ fn run() -> Result<()> {
         let s = obs.column("total_counts").context("obs column 'total_counts' missing (not an scRNA store?)")?.cast(&polars::prelude::DataType::Float64)?;
         s.f64()?.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect()
     };
-    let hvg: Vec<bool> = {
+    let mut hvg: Vec<bool> = {
         let s = var.column("highly_variable").context("var column 'highly_variable' missing (not an scRNA store?)")?;
         s.bool()?.into_iter().map(|v| v.unwrap_or(false)).collect()
     };
@@ -121,7 +128,26 @@ fn run() -> Result<()> {
         bail!("need at least 10 cells (got {n})");
     }
 
-    // HVG columns of the observed cells (the store's `highly_variable`).
+    let target = match a.target_sum {
+        Some(t) => t,
+        None => infer_target_sum(&x, &counts, &total)?,
+    };
+
+    // Optional re-selection of the HVGs from layers/counts (same methods as scRNA).
+    let hvg_spec = a.hvg.resolve()?;
+    if hvg_spec.explicit || a.n_hvg.is_some() {
+        let rows: Vec<Vec<(usize, f32)>> = (0..n)
+            .map(|i| {
+                let r = counts.row(i);
+                r.col_indices().iter().copied().zip(r.values().iter().copied()).collect()
+            })
+            .collect();
+        let sel = hvg::select(&hvg_spec.spec, &rows, &total, target, g, a.n_hvg.unwrap_or(2000), a.threads)?;
+        hvg = sel.rank.iter().map(|r| r.is_some()).collect();
+        eprintln!("scDoublet-rna: re-selected {} HVGs with {} (store column ignored)", hvg.iter().filter(|&&b| b).count(), hvg_spec.spec.method_name());
+    }
+
+    // HVG columns of the observed cells (the store's `highly_variable` unless re-selected).
     let hv_idx: Vec<usize> = (0..g).filter(|&j| hvg[j]).collect();
     let h = hv_idx.len();
     let spec = celltools_graph::npcs::parse_dims(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
@@ -136,11 +162,6 @@ fn run() -> Result<()> {
     for (c, &j) in hv_idx.iter().enumerate() {
         hv_col[j] = c;
     }
-
-    let target = match a.target_sum {
-        Some(t) => t,
-        None => infer_target_sum(&x, &counts, &total)?,
-    };
 
     // ---- observed matrix: scaled HVGs, PCA ---------------------------------------------------
     let mut dense = Mat::<f32>::zeros(n, h);
