@@ -94,3 +94,7 @@ path = "src/doublet_rna_main.rs"
 [[bin]]
 name = "scDoublet-atac-rs"
 path = "src/doublet_atac_main.rs"
+
+[[bin]]
+name = "scDoublet-multiome-rs"
+path = "src/doublet_multiome_main.rs"
