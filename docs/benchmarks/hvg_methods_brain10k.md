@@ -23,7 +23,9 @@ closest at 0.48). The wall time of every 2000-gene run was 14 to 16 s; the uncap
 selected 6023 genes and took 73 s (thin SVD of a cells x HVG matrix).
 
 These numbers describe how different the choices are, not which one is best: there is no ground
-truth in this table. The `loess_variance` implementation differs from scanpy/skmisc by up to 1.3 %
-in `variances_norm` on a 299-gene matrix (same selected set) and by 1.7e-4 in log10 variance on the
-32,847 genes of brain10k (the kd-tree cell layout of skmisc's loess is not a plain median split and
-is not reproduced exactly).
+truth in this table. `loess_variance` reproduces scanpy's `seurat_v3` (skmisc loess, kd-tree cut at
+the data value of the median element, shifted past ties): `variances_norm` agrees with scanpy to
+5e-10 relative on the 32,847 genes of brain10k and the same 2000 genes are selected. Earlier
+versions cut at midpoints and differed by up to 4e-4 (1.3 % on a 299-gene test matrix); that
+changed `var/variances_norm` and `highly_variable_rank` slightly, but not `highly_variable`, `X`
+or `X_pca` on brain10k.

@@ -915,22 +915,44 @@ fn loess_interpolate(pts: &[(f64, f64)], span: f64) -> Kd {
     let margin = 0.005 * (hi - lo).max(1e-12);
     let fc = ((n as f64) * span * 0.2).floor().max(1.0) as usize;
 
-    // Build split points recursively over the sorted data.
+    // Build split points recursively over the sorted data (loessf.f ehg124, d = 1).
+    // A cell holding more than fc points is cut at the data value x(m) of the median element
+    // m = (l + u) / 2 (1-based), moved by the smallest offset 0, +1, -1, +2, -2, ... that does not
+    // separate equal values (ties never straddle a cut unless no such offset exists in the cell).
+    // The cell [l, m] goes below the cut, [m + 1, u] above. A cut on a cell boundary makes a leaf.
     let mut cuts: Vec<f64> = vec![lo - margin, hi + margin];
-    fn split(xs: &[f64], fc: usize, cuts: &mut Vec<f64>) {
-        if xs.len() <= fc || xs.len() < 2 {
+    fn split(a: &[f64], cl: f64, ch: f64, fc: usize, cuts: &mut Vec<f64>) {
+        let n = a.len();
+        if n <= fc || n < 2 {
             return;
         }
-        let m = xs.len() / 2;
-        let mut sp = (xs[m - 1] + xs[m]) / 2.0;
-        if xs[m - 1] == xs[m] {
-            sp = xs[m];
+        let (l, u) = (1i64, n as i64);
+        let mut m = (l + u) / 2;
+        let mut off = 0i64;
+        loop {
+            if m + off >= u || m + off < l {
+                break;
+            }
+            if a[(m + off - 1) as usize] == a[(m + off) as usize] {
+                off = -off;
+                if off >= 0 {
+                    off += 1;
+                }
+                continue;
+            }
+            m += off;
+            break;
         }
-        cuts.push(sp);
-        split(&xs[..m], fc, cuts);
-        split(&xs[m..], fc, cuts);
+        let mu = m as usize;
+        let t = a[mu - 1];
+        if t == cl || t == ch {
+            return;
+        }
+        cuts.push(t);
+        split(&a[..mu], cl, t, fc, cuts);
+        split(&a[mu..], t, ch, fc, cuts);
     }
-    split(&xs, fc, &mut cuts);
+    split(&xs, lo - margin, hi + margin, fc, &mut cuts);
     cuts.sort_by(|a, b| a.total_cmp(b));
     cuts.dedup();
 
@@ -1312,9 +1334,9 @@ mod tests {
         let got = sel.variances_norm.unwrap();
         let want = &r.cols["v3_variances_norm"];
         let worst = got.iter().zip(want).filter(|(a, b)| a.is_finite() && b.is_finite()).map(|(a, b)| (a - b).abs() / b.abs()).fold(0.0, f64::max);
-        // The kd-tree/interpolation port of skmisc loess is approximate on small inputs (299 genes
-        // here): measured worst relative difference 1.3 %. The selected set must still agree.
-        assert!(worst < 0.02, "worst relative difference {worst}");
+        // The kd-tree (tie-aware median cuts at data values) reproduces skmisc loess; what is left
+        // is the float32 storage of scanpy's variances_norm.
+        assert!(worst < 1e-5, "worst relative difference {worst}");
         assert_eq!(selected(&sel.rank), r.sets["v3_top"]);
     }
 
