@@ -66,6 +66,8 @@ def _run(h5, out, *extra, check=True):
 
 
 def _planted_found(ad):
+    # scDoublet-rna reads this column: it must stay boolean for every method
+    assert ad.var["highly_variable"].dtype == bool
     hv = ad.var["highly_variable"].values
     names = ad.var_names[hv]
     return sum(f"G{i}" in set(names) for i in range(N_PLANTED))
