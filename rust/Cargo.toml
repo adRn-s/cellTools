@@ -88,5 +88,9 @@ name = "scGeneMatrix-rs"
 path = "src/gene_matrix.rs"
 
 [[bin]]
-name = "scDoublet-rs"
-path = "src/doublet_main.rs"
+name = "scDoublet-rna-rs"
+path = "src/doublet_rna_main.rs"
+
+[[bin]]
+name = "scDoublet-atac-rs"
+path = "src/doublet_atac_main.rs"

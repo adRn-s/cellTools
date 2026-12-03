@@ -1,7 +1,7 @@
-"""scDoublet CLI on a synthetic store: two well separated populations plus planted doublets.
+"""scDoublet-rna CLI on a synthetic store: two well separated populations plus planted doublets.
 
 Builds a 10x-style h5 (population A, population B, and doublets that are the exact sum of one A
-and one B cell), runs scRNA-rs to make the store, then scDoublet-rs on it.
+and one B cell), runs scRNA-rs to make the store, then scDoublet-rna-rs on it.
 """
 import subprocess
 
@@ -9,7 +9,7 @@ import h5py
 import numpy as np
 import pytest
 
-from cellTools.scdoublet import _find as find_doublet
+from cellTools.scdoublet_rna import _find as find_doublet
 from cellTools.scrna import _find as find_rna
 
 anndata = pytest.importorskip("anndata")

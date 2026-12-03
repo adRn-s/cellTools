@@ -1,4 +1,4 @@
-//! RNA scaling and PCA shared by scRNA-rs and scDoublet-rs.
+//! RNA scaling and PCA shared by scRNA-rs and scDoublet-rna-rs.
 
 use faer::Mat;
 

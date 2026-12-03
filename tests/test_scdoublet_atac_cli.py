@@ -1,0 +1,127 @@
+"""scDoublet-atac CLI on a synthetic tile store: two accessibility profiles plus planted doublets.
+
+Doublets are the exact sum of one population-A and one population-B cell. A few very shallow cells
+check that cells below --min-counts are kept and left unscored.
+"""
+import subprocess
+
+import numpy as np
+import pytest
+import scipy.sparse as sp
+
+from cellTools.scdoublet_atac import _find as find_doublet
+
+anndata = pytest.importorskip("anndata")
+
+N_TILES = 3000
+N_PER_POP = 400
+N_PLANTED = 60
+N_SHALLOW = 12
+
+
+def _make_store(path):
+    rng = np.random.default_rng(2)
+    base = rng.gamma(0.4, 1.0, size=N_TILES)
+    prof_a, prof_b = base.copy(), base.copy()
+    prof_a[:300] *= 20.0
+    prof_b[300:600] *= 20.0
+    prof_a, prof_b = prof_a / prof_a.sum(), prof_b / prof_b.sum()
+
+    def cells(prof, n, lo=3000, hi=6000):
+        return np.stack([rng.multinomial(d, prof) for d in rng.integers(lo, hi, size=n)])
+
+    a, b = cells(prof_a, N_PER_POP), cells(prof_b, N_PER_POP)
+    ia = rng.choice(N_PER_POP, N_PLANTED, replace=False)
+    ib = rng.choice(N_PER_POP, N_PLANTED, replace=False)
+    shallow = cells(prof_a, N_SHALLOW, 20, 60)
+    counts = np.vstack([a, b, a[ia] + b[ib], shallow])
+    names = (
+        [f"A{i:04d}-1" for i in range(N_PER_POP)]
+        + [f"B{i:04d}-1" for i in range(N_PER_POP)]
+        + [f"DBL{i:03d}-1" for i in range(N_PLANTED)]
+        + [f"LOW{i:03d}-1" for i in range(N_SHALLOW)]
+    )
+    ad = anndata.AnnData(X=sp.csr_matrix(counts.astype(np.float32)))
+    ad.obs_names = names
+    ad.var_names = [f"tile{i}" for i in range(N_TILES)]
+    ad.write_zarr(path)
+    return names
+
+
+@pytest.fixture(scope="module")
+def store(tmp_path_factory):
+    d = tmp_path_factory.mktemp("scdoublet_atac")
+    names = _make_store(d / "atac.zarr")
+    return d / "atac.zarr", names
+
+
+def _run(inp, out, *extra, threads="2"):
+    return subprocess.run(
+        [find_doublet(), "-i", str(inp), "-o", str(out), "-p", threads, "--n-pcs", "10", *extra],
+        check=False, capture_output=True, text=True,
+    )
+
+
+def _scores(path):
+    rows = [ln.split("\t") for ln in path.read_text().splitlines()[1:]]
+    return {r[0]: (float(r[1]), r[2] == "true") for r in rows}
+
+
+def test_planted_doublets_flagged_and_stores_partition_input(store, tmp_path):
+    inp, names = store
+    out = tmp_path / "nodbl.zarr"
+    r = _run(inp, out, "--seed", "3")
+    assert r.returncode == 0, r.stderr
+    assert "predicted doublets" in r.stderr
+
+    sc = _scores(tmp_path / "nodbl.doublet_scores.tsv")
+    assert set(sc) == set(names)
+    planted = [n for n in names if n.startswith("DBL")]
+    singlets = [n for n in names if n[0] in "AB" and not n.startswith("DBL")]
+    recall = np.mean([sc[n][1] for n in planted])
+    fp = np.mean([sc[n][1] for n in singlets])
+    assert recall >= 0.8, f"recall {recall}\n{r.stderr}"
+    assert fp <= 0.03, f"false-positive rate {fp}\n{r.stderr}"
+
+    kept = anndata.read_zarr(out)
+    dbl = anndata.read_zarr(tmp_path / "nodbl.doublets.zarr")
+    assert kept.n_obs + dbl.n_obs == len(names)
+    assert set(kept.obs_names) | set(dbl.obs_names) == set(names)
+    assert not set(kept.obs_names) & set(dbl.obs_names)
+    assert not kept.obs["predicted_doublet"].any()
+    assert dbl.obs["predicted_doublet"].all()
+
+
+def test_shallow_cells_are_kept_and_unscored(store, tmp_path):
+    inp, names = store
+    out = tmp_path / "o.zarr"
+    r = _run(inp, out, "--seed", "3")
+    assert r.returncode == 0, r.stderr
+    sc = _scores(tmp_path / "o.doublet_scores.tsv")
+    low = [n for n in names if n.startswith("LOW")]
+    assert all(np.isnan(sc[n][0]) and not sc[n][1] for n in low)
+    assert set(low) <= set(anndata.read_zarr(out).obs_names)
+    assert f"{N_SHALLOW} cells below --min-counts" in r.stderr
+
+
+def test_deterministic_for_fixed_seed(store, tmp_path):
+    inp, _ = store
+    for tag in "ab":
+        assert _run(inp, tmp_path / f"{tag}.zarr", "--seed", "5").returncode == 0
+    assert (tmp_path / "a.doublet_scores.tsv").read_text() == (tmp_path / "b.doublet_scores.tsv").read_text()
+
+
+def test_fixed_threshold_above_max_flags_nothing_and_writes_empty_store(store, tmp_path):
+    inp, names = store
+    out = tmp_path / "none.zarr"
+    r = _run(inp, out, "--threshold", "0.99")
+    assert r.returncode == 0, r.stderr
+    assert anndata.read_zarr(tmp_path / "none.doublets.zarr").n_obs == 0
+    assert anndata.read_zarr(out).n_obs == len(names)
+
+
+def test_input_equal_to_output_is_refused(store):
+    inp, _ = store
+    r = _run(inp, inp)
+    assert r.returncode != 0
+    assert "must differ" in r.stderr
