@@ -125,3 +125,14 @@ def test_input_equal_to_output_is_refused(store):
     r = _run(inp, inp)
     assert r.returncode != 0
     assert "must differ" in r.stderr
+
+
+def test_expected_threshold_flags_top_fraction(store, tmp_path):
+    inp, _ = store
+    r = _run(inp, tmp_path / "e.zarr", "--threshold", "expected", "--expected-doublet-rate", "0.05")
+    assert r.returncode == 0, r.stderr
+    sc = _scores(tmp_path / "e.doublet_scores.tsv")
+    scored = [v for v in sc.values() if not np.isnan(v[0])]
+    flagged = sum(v[1] for v in scored)
+    # cells tied at the cut are not flagged, so this is an upper bound
+    assert 0 < flagged <= round(0.05 * len(scored)), (flagged, len(scored))

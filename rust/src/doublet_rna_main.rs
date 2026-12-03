@@ -42,8 +42,8 @@ struct Args {
     /// Neighbours per observed cell before the simulated-ratio adjustment [default: round(0.5*sqrt(n_cells))].
     #[arg(long)]
     n_neighbors: Option<usize>,
-    /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated
-    /// scores; fails if they are not bimodal) or a number. Cells with score > threshold are doublets.
+    /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
+    /// fails if they are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
     #[arg(long, default_value_t = 30, help = "principal components for the kNN space")]
@@ -214,12 +214,12 @@ fn run() -> Result<()> {
     let (obs_score, sim_score) = knn_scores(&knn, n, a.expected_doublet_rate);
 
     // ---- threshold ---------------------------------------------------------------------------
-    let threshold = resolve_threshold(&thr_mode, &obs_score, &sim_score)?;
+    let threshold = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate)?;
     let n_dbl = obs_score.iter().filter(|&&s| s > threshold).count();
     eprintln!(
         "scDoublet-rna: threshold = {:.4} ({}); {} predicted doublets of {} cells ({:.2}%, expected {:.2}%); k={} (adjusted {}), {} simulated, {} PCs, target_sum={}",
         threshold,
-        if matches!(thr_mode, Threshold::Auto) { "auto" } else { "user" },
+        match thr_mode { Threshold::Auto => "auto", Threshold::Expected => "expected rate", Threshold::Fixed(_) => "user" },
         n_dbl,
         n,
         100.0 * n_dbl as f64 / n as f64,

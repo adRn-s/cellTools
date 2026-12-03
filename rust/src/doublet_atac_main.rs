@@ -44,8 +44,8 @@ struct Args {
     /// Neighbours per observed cell before the simulated-ratio adjustment [default: round(0.5*sqrt(n_cells))].
     #[arg(long)]
     n_neighbors: Option<usize>,
-    /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated
-    /// scores; fails if they are not bimodal) or a number. Cells with score > threshold are doublets.
+    /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
+    /// fails if they are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
     #[arg(long, default_value_t = 30, help = "LSI components (after dropping the first) for the kNN space")]
@@ -163,12 +163,12 @@ fn run() -> Result<()> {
     }
 
     // ---- threshold and outputs --------------------------------------------------------------------
-    let threshold = resolve_threshold(&thr_mode, &fit_score, &sim_score)?;
+    let threshold = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate)?;
     let n_dbl = fit_score.iter().filter(|&&s| s > threshold).count();
     eprintln!(
         "scDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
         threshold,
-        if a.threshold == "auto" { "auto" } else { "user" },
+        a.threshold.as_str(),
         n_dbl,
         nf,
         100.0 * n_dbl as f64 / nf as f64,

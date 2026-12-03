@@ -12,23 +12,28 @@ use std::path::{Path, PathBuf};
 
 pub enum Threshold {
     Auto,
+    Expected,
     Fixed(f64),
 }
 
 pub fn parse_threshold(s: &str) -> Result<Threshold> {
+    if s == "expected" {
+        return Ok(Threshold::Expected);
+    }
     if s == "auto" {
         return Ok(Threshold::Auto);
     }
     match s.parse::<f64>() {
         Ok(v) if v.is_finite() => Ok(Threshold::Fixed(v)),
-        _ => bail!("invalid --threshold '{s}' (number or 'auto')"),
+        _ => bail!("invalid --threshold '{s}' (number, 'auto' or 'expected')"),
     }
 }
 
 /// The score cut-off: the user's number, or the minimum between the two modes of the simulated scores.
-pub fn resolve_threshold(mode: &Threshold, obs: &[f64], sim: &[f64]) -> Result<f64> {
+pub fn resolve_threshold(mode: &Threshold, obs: &[f64], sim: &[f64], rate: f64) -> Result<f64> {
     match mode {
         Threshold::Fixed(t) => Ok(*t),
+        Threshold::Expected => expected_threshold(obs, rate),
         Threshold::Auto => threshold_minimum(sim).map_err(|e| {
             anyhow::anyhow!(
                 "--threshold auto failed: {e}\n{}\nRe-run with a numeric --threshold, or check --expected-doublet-rate / --sim-ratio / --n-neighbors",
@@ -159,4 +164,28 @@ pub fn write_outputs(ad: &AnnData<Zarr>, output: &Path, names: &[String], score:
         eprintln!("{tool}: no doublets predicted; {} is a valid store with zero cells", doublets_out.display());
     }
     Ok(())
+}
+
+/// Cut-off that flags the top `rate` fraction of the finite scores (ties at the cut are not flagged).
+pub fn expected_threshold(obs: &[f64], rate: f64) -> Result<f64> {
+    let mut s: Vec<f64> = obs.iter().copied().filter(|x| x.is_finite()).collect();
+    let m = (rate * s.len() as f64).round() as usize;
+    if m == 0 || m >= s.len() {
+        bail!("--threshold expected: rate {rate} of {} scored cells flags {m} cells", s.len());
+    }
+    s.sort_by(|a, b| b.total_cmp(a));
+    Ok(s[m])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expected_threshold_flags_top_fraction() {
+        let s: Vec<f64> = (0..100).map(|i| i as f64 / 100.0).collect();
+        let t = expected_threshold(&s, 0.06).unwrap();
+        assert_eq!(s.iter().filter(|&&x| x > t).count(), 6);
+        assert!(expected_threshold(&s, 0.001).is_err());
+    }
 }
