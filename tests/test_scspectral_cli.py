@@ -140,6 +140,9 @@ def test_failed_qc_cells_get_nan_rows(tmp_path):
     assert np.isnan(emb[-10:]).all()
     assert not np.isnan(emb[:-10]).any()
     assert "190 of 200 cells pass QC" in r.stderr
+    pass_qc = _read(p).obs["pass_qc"].to_numpy()
+    assert pass_qc.dtype == bool
+    assert not pass_qc[-10:].any() and pass_qc[:-10].all()
 
 
 def test_no_cells_passing_qc_fails(store):

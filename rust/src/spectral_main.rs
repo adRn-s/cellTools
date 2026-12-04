@@ -126,6 +126,9 @@ fn run() -> Result<()> {
         }
     }
     ad.obsm().add("X_spectral", ArrayData::from(full))?;
+    let mut obs_out = obs_df.clone();
+    obs_out.with_column({ use polars::prelude::NamedFrom; polars::prelude::Column::from(polars::prelude::Series::new("pass_qc".into(), pass.clone())) })?;
+    ad.set_obs(obs_out)?;
     ad.uns()
         .add("spectral_eigenvalue", ArrayData::from(ndarray::Array1::from(res.eigenvalues.clone())))?;
 

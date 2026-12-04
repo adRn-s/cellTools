@@ -73,6 +73,11 @@ struct Args {
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    /// Also write `<output stem>.removed.zarr` with the cells that fail the QC gate: raw counts
+    /// (in `X` and `layers/counts`), the kept-gene `var`, and `obs` QC metrics with `pass_qc` = false.
+    /// No normalization, HVG or PCA (fitted on the kept cells only).
+    #[arg(long)]
+    write_removed: bool,
 }
 
 fn main() {
@@ -305,6 +310,12 @@ fn run() -> Result<()> {
             ad.uns().add("pca_n_pcs_jackstraw", j as u32)?;
         }
     }
+    if a.write_removed {
+        let removed: Vec<usize> = (0..n_cells_in).filter(|&c| !pass_cell[c]).collect();
+        let path = a.output.with_extension("removed.zarr");
+        write_removed(&path, &counts, &removed, &keep_gene, &gene_new, g, &m.barcodes, &gene_names_kept, &gene_ids_kept, &total, &n_genes, &pct_mt)?;
+        eprintln!("scRNA: {} cells failed QC, written to {}", removed.len(), path.display());
+    }
     Ok(())
 }
 
@@ -352,6 +363,62 @@ fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelecti
 
 fn kept_barcodes(all: &[String], kept: &[usize]) -> Vec<String> {
     kept.iter().map(|&c| all[c].clone()).collect()
+}
+
+/// Raw-count store for the cells that failed the QC gate, over the same genes as the kept store.
+#[allow(clippy::too_many_arguments)]
+fn write_removed(
+    path: &std::path::Path,
+    counts: &CsrMatrix<u32>,
+    removed: &[usize],
+    keep_gene: &[bool],
+    gene_new: &[usize],
+    n_vars: usize,
+    barcodes: &[String],
+    gene_names: &[String],
+    gene_ids: &[String],
+    total: &[f64],
+    n_genes: &[usize],
+    pct_mt: &[f64],
+) -> Result<()> {
+    let n = removed.len();
+    let mut offsets = vec![0usize; n + 1];
+    let mut cols = Vec::new();
+    let mut vals = Vec::new();
+    for (i, &c) in removed.iter().enumerate() {
+        let row = counts.row(c);
+        let mut r: Vec<(usize, u32)> = row
+            .col_indices()
+            .iter()
+            .zip(row.values())
+            .filter(|(&gi, _)| keep_gene[gi])
+            .map(|(&gi, &v)| (gene_new[gi], v))
+            .collect();
+        r.sort_by_key(|x| x.0);
+        for (j, v) in r {
+            cols.push(j);
+            vals.push(v);
+        }
+        offsets[i + 1] = cols.len();
+    }
+    let raw = CsrMatrix::try_from_csr_data(n, n_vars, offsets, cols, vals).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    celltools_graph::store::prepare_output(path)?;
+    let ad: AnnData<Zarr> = AnnData::new(path).context("create removed zarr")?;
+    ad.set_x(ArrayData::from(DynCsrMatrix::from(raw.clone())))?;
+    ad.layers().add("counts", ArrayData::from(DynCsrMatrix::from(raw)))?;
+    ad.set_obs_names(DataFrameIndex::from(kept_barcodes(barcodes, removed)))?;
+    ad.set_var_names(DataFrameIndex::from(gene_names.to_vec()))?;
+    let obs_cols: Vec<polars::prelude::Column> = vec![
+        Series::new("total_counts".into(), removed.iter().map(|&c| total[c]).collect::<Vec<_>>()).into(),
+        Series::new("n_genes_by_counts".into(), removed.iter().map(|&c| n_genes[c] as u64).collect::<Vec<_>>()).into(),
+        Series::new("pct_counts_mt".into(), removed.iter().map(|&c| pct_mt[c]).collect::<Vec<_>>()).into(),
+        Series::new("pass_qc".into(), vec![false; n]).into(),
+    ];
+    ad.set_obs(DataFrame::new(n, obs_cols)?)?;
+    ad.set_var(DataFrame::new(n_vars, vec![Series::new("gene_ids".into(), gene_ids.to_vec()).into()])?)?;
+    ad.close()?;
+    celltools_graph::store::drop_consolidated(path)?;
+    Ok(())
 }
 
 fn write_qc_tsv(out: &PathBuf, barcodes: &[String], total: &[f64], n_genes: &[usize], pct_mt: &[f64], pass: &[bool]) -> Result<()> {

@@ -107,3 +107,30 @@ def test_scrna_invalid_threshold_rejected(tmp_path):
     )
     assert r.returncode == 1
     assert "invalid --min-genes" in r.stderr
+
+
+def test_scrna_write_removed_stores_failed_cells(tmp_path):
+    """--write-removed writes the 3 high-mito cells' raw counts; default writes no such file."""
+    rng = np.random.default_rng(0)
+    h5 = tmp_path / "toy.h5"
+    _write_h5(h5, rng)
+    base = ["-i", str(h5), "--n-pcs", "10", "--n-hvg", "100", "-p", "2"]
+    r = subprocess.run([_find(), *base, "-o", str(tmp_path / "plain.zarr")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert not (tmp_path / "plain.removed.zarr").exists()
+
+    out = tmp_path / "rna.zarr"
+    r = subprocess.run([_find(), *base, "-o", str(out), "--write-removed"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    kept = anndata.read_zarr(out)
+    removed = anndata.read_zarr(tmp_path / "rna.removed.zarr")
+    assert set(removed.obs_names) == {f"CELL{c:03d}-1" for c in HIGH_MITO}
+    assert not set(removed.obs_names) & set(kept.obs_names)
+    assert list(removed.var_names) == list(kept.var_names)
+    assert not removed.obs["pass_qc"].any()
+    assert (removed.obs["pct_counts_mt"] > 20).all()
+    # raw counts: integers, row sums equal total_counts restricted to kept genes
+    x = removed.layers["counts"].toarray()
+    assert np.array_equal(x, np.round(x))
+    assert (x.sum(axis=1) <= removed.obs["total_counts"].to_numpy() + 1e-6).all()
+    assert (removed.X.toarray() == x).all()
