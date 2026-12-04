@@ -37,7 +37,7 @@ struct Args {
     output: PathBuf,
     /// Simulated doublets per scored cell: a number, or "auto" (the smallest ratio from 1 to 4 whose scores reach
     /// --sim-reliability by split halves of the simulated doublets).
-    #[arg(long, default_value = "2")]
+    #[arg(long, default_value = "auto")]
     sim_ratio: String,
     #[arg(long, default_value_t = 0.95, help = "--sim-ratio auto: target split-half reliability (Spearman-Brown) of the observed scores")]
     sim_reliability: f64,
@@ -45,7 +45,7 @@ struct Args {
     #[arg(long, default_value_t = 0.06)]
     expected_doublet_rate: f64,
     /// Neighbours per observed cell before the simulated-ratio adjustment: a number, or "auto" [default: round(0.5*sqrt(n_cells))].
-    #[arg(long, help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
+    #[arg(long, default_value = "auto", help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
     n_neighbors: Option<String>,
     #[arg(long, default_value = "logloss", help = "--n-neighbors auto: how a candidate k is judged: logloss (leave-one-out log-loss of the observed-vs-simulated label), auc (held-out separation of simulated from observed scores), aic or bic (in-sample deviance + penalty on the kNN's N/k effective parameters)")]
     k_criterion: String,
@@ -54,13 +54,13 @@ struct Args {
     /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value = "30", help = "LSI components (after dropping the first) for the kNN space: a number, auto-elbow (chord elbow of the scree) or auto-asymptote[:TAU] (first component within TAU, default 0.1, of the scree plateau; both fit --max-pcs components)")]
+    #[arg(long, default_value = "auto-asymptote", help = "LSI components (after dropping the first) for the kNN space: a number, auto-elbow (chord elbow of the scree) or auto-asymptote[:TAU] (first component within TAU, default 0.1, of the scree plateau; both fit --max-pcs components)")]
     n_pcs: String,
     #[arg(long, default_value_t = 50, help = "components fitted before cutting at the auto choice (auto modes only)")]
     max_pcs: usize,
     #[arg(long, default_value_t = 1000.0, help = "cells with a row sum of X below this are not scored")]
     min_counts: f64,
-    #[arg(long, default_value = "50000", help = "features for the LSI: a number, or auto[:F] (those detected in at least a fraction F, default 0.005, of the scored cells, between 10000 and 1000000)")]
+    #[arg(long, default_value = "auto", help = "features for the LSI: a number, or auto[:F] (those detected in at least a fraction F, default 0.005, of the scored cells, between 10000 and 1000000)")]
     n_features: String,
     #[arg(long, default_value_t = 0.005, help = "drop this fraction of the least and most accessible features")]
     filter_quantile: f64,

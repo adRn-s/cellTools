@@ -35,7 +35,7 @@ struct Args {
     output: PathBuf,
     /// Simulated doublets per observed cell: a number, or "auto" (the smallest ratio from 1 to 4 whose scores reach
     /// --sim-reliability by split halves of the simulated doublets).
-    #[arg(long, default_value = "2")]
+    #[arg(long, default_value = "auto")]
     sim_ratio: String,
     #[arg(long, default_value_t = 0.95, help = "--sim-ratio auto: target split-half reliability (Spearman-Brown) of the observed scores")]
     sim_reliability: f64,
@@ -43,7 +43,7 @@ struct Args {
     #[arg(long, default_value_t = 0.06)]
     expected_doublet_rate: f64,
     /// Neighbours per observed cell before the simulated-ratio adjustment: a number, or "auto" [default: round(0.5*sqrt(n_cells))].
-    #[arg(long, help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
+    #[arg(long, default_value = "auto", help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
     n_neighbors: Option<String>,
     #[arg(long, default_value = "logloss", help = "--n-neighbors auto: how a candidate k is judged: logloss (leave-one-out log-loss of the observed-vs-simulated label), auc (held-out separation of simulated from observed scores), aic or bic (in-sample deviance + penalty on the kNN's N/k effective parameters)")]
     k_criterion: String,
@@ -52,7 +52,7 @@ struct Args {
     /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value = "30", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit), auto-asymptote[:TAU] (first PC within TAU, default 0.1, of the scree plateau) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
+    #[arg(long, default_value = "auto-asymptote", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit), auto-asymptote[:TAU] (first PC within TAU, default 0.1, of the scree plateau) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
     n_pcs: String,
     #[arg(long, default_value_t = 50, help = "PCs fitted before cutting at the auto choice (auto modes only; clamped to min(n_cells, n_hvg) - 1)")]
     max_pcs: usize,

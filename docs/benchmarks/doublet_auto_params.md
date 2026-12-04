@@ -195,3 +195,24 @@ tell their doublets apart, and the autos are neutral there.
 
 Defaults are unchanged: the autos are opt-in. The evidence above says the defaults (30 PCs, 50000 features) are worse on these data; switching
 them is a decision about reproducing earlier runs (brain10k matrix ATAC at `--threshold 0.2` flags 349 with the old defaults).
+
+## 5. Autos are now the defaults; species-mix check
+
+Decision: `--n-pcs auto-asymptote`, `--sim-ratio auto`, `--n-features auto` (ATAC) and `--n-neighbors auto` are the defaults of `scDoublet-atac-rs`
+and `scDoublet-rna-rs`. The old values (`--n-pcs 30 --n-features 50000 --sim-ratio 2`, `--n-neighbors` = round(0.5 sqrt(n))) still work as explicit
+arguments. `scDoublet-amulet --min-fragments` stays 500 (auto moves 0-5 calls per dataset, no labelled gain). Unit tests that plant doublets in a
+two-population toy store pin `--n-pcs 10` and `--n-neighbors`: on that store the scree is one dominant component and noise, `auto-asymptote` keeps
+3 PCs and recall falls from 0.97 (10 PCs) to 0.82; this is the underfit noted in section 4, accepted because the labelled stores prefer it.
+
+Species mixes as ground truth (SHARE GM3T3 and K562; the stores hold hg19 and mm10 tiles, so each cell has a human and a mouse fragment share;
+`minor` = min share; labels used only to score). Among the scored cells (>= 1000 fragments) only 3 (GM3T3) and 6 (K562) have minor >= 0.2: the
+data are almost free of cross-species doublets, so AP is not defined usefully. What the calls look like (SHARE tools, defaults old -> new):
+
+| store | old defaults | new defaults |
+|---|---|---|
+| GM3T3 (2278 scored) | no valley, expected-rate fallback: 133 flagged, 3 with minor >= 0.1 (median minor 0.008) | valley found: 6 flagged, all 3 cross-species cells among them |
+| K562 (2062 scored) | valley: 2 flagged, both cross-species | valley: 3 flagged, all cross-species |
+
+The old GM3T3 run flagged 130 single-species cells; the new one flags none of that kind except 3 low-minor calls.
+
+Not folded in: DOGMA (no genotype labels and fragments need a tabix index) and BMMC (no fragments, no labels): neither can give doublet truth.
