@@ -2,22 +2,26 @@
 
 Inventory of the datasets available locally under `data/`. Everything here except this file is git-ignored (see `.gitignore`). The repo-root `README.md` documents the tools; this file only lists data.
 
-Numbers marked "from the paper/GEO" were not recounted locally; the SHARE-seq barcode counts were.
+The data physically lives in the master checkout (`/scratch/local/nano/home/bioinfo/scdeeptools/data/`). Worktrees reach it through symlinks (`data/<name>` -> master's `data/<name>`).
+
+Cell counts below were counted locally from the downloaded files, except where marked "from the paper/GEO".
 
 ## Overview
 
-| Directory | Dataset | Organism / tissue | Platform | Modalities | Accession | Published |
-|---|---|---|---|---|---|---|
-| `brain10k/` | 10x GEM-X Multiome 10k human brain | Human, brain | 10x Genomics (droplet) | RNA + ATAC | none (10x public dataset) | no |
-| `shareseq/` | SHARE-seq | Mouse skin, brain, lung; human and mouse cell lines | Plate-based split-pool indexing (not droplet) | RNA + ATAC | GEO GSE140203 | yes |
-| `bmmc/` | NeurIPS 2021 BMMC multiome | Human, bone marrow mononuclear cells | 10x Genomics Multiome (droplet), multi-site and multi-donor | RNA + ATAC (processed) | GEO GSE194122 | yes (conference paper) |
-| `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based (droplet), modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | yes |
-| `auto_qc_runs/` | Outputs of `scDoublet` test runs | n/a | n/a | n/a | n/a | n/a |
+| Directory | Dataset | Organism / tissue | Platform | Modalities | Accession | Doublet labels | Published |
+|---|---|---|---|---|---|---|---|
+| `brain10k/` | 10x GEM-X Multiome 10k human brain | Human, brain | 10x Genomics (droplet) | RNA + ATAC | none (10x public dataset) | no | no |
+| `shareseq/` | SHARE-seq | Mouse skin, brain, lung; human and mouse cell lines | Plate-based split-pool indexing (not droplet) | RNA + ATAC | GEO GSE140203 | only via human/mouse species mixes | yes |
+| `bmmc/` | NeurIPS 2021 BMMC multiome | Human, bone marrow mononuclear cells | 10x Genomics Multiome, 4 sites, 10 donors | RNA + ATAC (processed) | GEO GSE194122 | no | yes (conference paper) |
+| `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
+| `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype) | yes |
+| `haec_multiome/` | HAEC multiome, lane 3 of 7 | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype) | yes |
+| `auto_qc_runs/` | Outputs of `scDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## brain10k/
 
 - Source: 10x Genomics public dataset `10k_Human_Brain_MO_gemx` (cell-arc 2.2.0), `https://cf.10xgenomics.com/samples/cell-arc/2.2.0/10k_Human_Brain_MO_gemx/`. Downloaded by `docs/tutorials/make_brain10k_data.py` (about 3.6 GB).
-- Locally only `md5sums.txt` is present (checksums of the 19 files of the 10x release); the data files themselves are not in this checkout.
+- `md5sums.txt` lists the 19 files of the 10x release (checksums).
 - Formats: `filtered_feature_bc_matrix.h5` (RNA), `atac_fragments.tsv.gz` + `.tbi` (tabix-indexed fragments), `atac_peaks.bed`, `per_barcode_metrics.csv`, BAMs, cloupe.
 - Not published in a paper.
 
@@ -25,7 +29,9 @@ Numbers marked "from the paper/GEO" were not recounted locally; the SHARE-seq ba
 
 - Paper: Ma S, et al. Chromatin potential identified by shared single-cell profiling of RNA and chromatin. Cell 2020. DOI 10.1016/j.cell.2020.09.056, PMID 33098772.
 - GEO: GSE140203 (public Oct 2020; BioProject PRJNA588784, SRA SRP229493). Platforms GPL21626, GPL21697, GPL24247, GPL24676.
-- Layout: `GSE140203_RAW.tar` (7.9 GB, as downloaded; size matches GEO) and `raw/` (its 52 extracted files, 5.1 GB). GEO's own file list is `filelist.txt`. The tar duplicates `raw/` and can be deleted.
+- Layout:
+  - `GSE140203_RAW.tar` (7.9 GB as downloaded; size matches GEO) and `raw/` (its 52 extracted files, 5.1 GB). The tar duplicates `raw/` and can be deleted. GEO's file list is `filelist.txt`.
+  - `bl/` (`hg19.bed`, `mm10.bed`: blacklists), `frag/` (`hg19.bed.gz`, `mm10.bed.gz`: fragments prepared from `raw/`), `zarr/` (per-sample count-matrix stores: `brain`, `lung`, `skin`, `K562`, `GM3T3`, `3T3_hg19`, `3T3_mm10`) and `out/` (`scDoublet` results). These four folders were made by our ATAC doublet test runs, not downloaded.
 - Technology: SHARE-seq, split-pool combinatorial barcoding in plates. Not droplet-based. Barcode = four rounds (R1, R2, R3, P1).
 - Reference genomes: mouse samples mm10; human cell lines hg19; the species-mix samples are split into one hg19 and one mm10 file set.
 
@@ -56,21 +62,64 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 ## bmmc/
 
 - Source: GEO GSE194122, NeurIPS 2021 Multimodal Single-Cell Data Integration competition (OpenProblems). Paper: Luecken MD, et al. A sandbox for prediction and integration of DNA, RNA, and proteins in single cells. NeurIPS 2021 Datasets and Benchmarks Track. No DOI.
-- File: `GSE194122_openproblems_neurips2021_multiome_BMMC_processed.h5ad.gz` (2.7 GB gzipped AnnData). The CITE-seq counterpart (`..._cite_BMMC_processed.h5ad.gz`, 587 MB) is not downloaded.
-- Technology: 10x Genomics Multiome, human bone marrow, several donors across several sequencing sites (the point of the dataset: batch and site variation). Donor, site and cell-type labels are in `obs`.
-- Peculiarity: processed AnnData with RNA and ATAC peak counts, no fragments file. Fragments-based tools (e.g. AMULET, TSS enrichment) cannot run on it. Cell and donor counts: to be filled in after extraction.
+- Files: `GSE194122_openproblems_neurips2021_multiome_BMMC_processed.h5ad` (3.1 GB, decompressed) and the original `.h5ad.gz` (2.9 GB; can be deleted). The CITE-seq counterpart (`..._cite_BMMC_processed.h5ad.gz`, 587 MB) is not downloaded.
+- Content: 69,249 cells x 129,921 features (13,431 gene expression + 116,490 ATAC peaks), human, GRCh38 (`uns/genome`).
+- `X` is normalised; raw counts are in `layers['counts']`. `obsm` has `ATAC_lsi_full`, `ATAC_lsi_red`, `ATAC_gene_activity`, `ATAC_umap`, `GEX_X_pca`, `GEX_X_umap`.
+- `obs`: `cell_type` (22 types), `batch` (13), `Site` (4: site1 17,243 / site2 15,226 / site3 14,556 / site4 22,224 cells), `DonorID` (10 donors), plus donor age, sex, BMI, blood type and per-modality QC columns (`ATAC_atac_fragments`, `ATAC_blacklist_fraction`, `GEX_n_counts`, ...).
+- Technology: 10x Genomics Multiome, 10 healthy donors over 4 sequencing sites (the point of the dataset: batch and site variation).
+- Peculiarity: processed AnnData, no fragments file. Fragments-based tools (AMULET, TSS enrichment) cannot run on it, only the peak matrix.
 
 ## dogma/
 
 - Paper: Mimitou EP, Lareau CA, et al. Scalable, multimodal profiling of chromatin accessibility, gene expression and protein levels in single cells. Nat Biotechnol 2021. DOI 10.1038/s41587-021-00927-2.
-- GEO: GSE166188 (BioProject PRJNA699556, SRA SRP304750). `GSE156478` is the companion ASAP-seq / CITE-seq series, 19 GB, not downloaded.
-- File: `GSE166188_RAW.tar` (6.27 GB) and `filelist.txt`. To be extracted into `raw/` and checked.
-- Samples: human PBMC, two preparations, LLL and DIG (lysis protocols), each control (CTRL) and stimulated with anti-CD3/CD28 (STIM): GSM5065524 to GSM5065535. Per sample: `*_fragments.tsv.gz` (10x-style fragments), `*_per_barcode_metrics.csv.gz`, `*_GExp_ATAC_filtered_{barcodes,features,matrix}` (RNA + ATAC joint matrix, MatrixMarket), `*_ADT_allCounts.{barcodes,proteins,mtx}` (protein counts, 210-antibody panel).
-- Peculiarity: the fragments files are `.tsv.gz` with no `.tbi` in the GEO tar; index them before tools that need random access.
+- GEO: GSE166188 (BioProject PRJNA699556, SRA SRP304750). `GSE156478` is the companion ASAP-seq / CITE-seq series (19 GB), not downloaded.
+- Layout: `GSE166188_RAW.tar` (6.27 GB; size matches GEO; can be deleted) and `raw/` (its 32 files, extracted, all pass `gzip -t`). `filelist.txt` is GEO's file list.
+- Samples: human PBMC, two preparations, LLL and DIG (lysis protocols), each control (CTRL) and stimulated with anti-CD3/CD28 (STIM): GSM5065524 to GSM5065535.
+
+| Sample | Joint RNA+ATAC cells |
+|---|---|
+| LLL CTRL | 8,591 |
+| LLL STIM | 7,264 |
+| DIG CTRL | 11,868 |
+| DIG STIM | 11,651 |
+
+- Per sample: `*_fragments.tsv.gz` (10x-style, `chr`-prefixed), `*_per_barcode_metrics.csv.gz`, `*_GExp_ATAC_filtered_{barcodes,features,matrix}` (RNA + ATAC joint matrix, MatrixMarket, cellranger-arc 1.0.0; 36,601 genes + 84,846 peaks), `*_ADT_allCounts.{barcodes,proteins,mtx}` (protein counts, 210-antibody panel).
+- Genome: GRCh38 (gene coordinates, e.g. MIR1302-2HG at chr1:29,553).
+- Peculiarities: the fragments files have no `.tbi` in the GEO tar (index them before tools that need random access). The ADT barcode lists (683k to 732k barcodes) include non-cell barcodes; restrict them to the filtered cells.
+
+## archr_celllines/
+
+- Paper: Granja JM, et al. ArchR: an integrative and scalable software package for single-cell chromatin accessibility analysis. Nat Genet 2021, PMID 33633365.
+- GEO: GSE162690 (BioProject PRJNA682619, SRA SRP295963). Only samples GSM4957261 (high loading) and GSM4957262 (low loading) are kept; the `.rds` matrices and bulk ATAC samples are not downloaded.
+- Technology: 10x scATAC (cellranger-atac 1.0.0), ten human cell lines mixed in one library: K562, Jurkat, THP1, GM12878, MCF7, MCF10A, HeLa, HT1080, T24, 293T. Genome hg19 (GEO processing notes), `chr`-prefixed contigs, 24 per library.
+- Files (in `archr_celllines/`):
+  - `GSE162690_CellLine_HighLoading.fragments.tsv.gz` (1.5 GB) and `GSE162690_CellLine_LowLoading.fragments.tsv.gz` (0.8 GB), bgzip; the `.tbi` indexes were built locally with pysam (GEO provides none).
+  - `GSE162690_demuxlet_CellLineHigh_mergedBAMs.best.txt.gz` and `..._CellLineLow_...best.txt.gz`: demuxlet output (22 columns; `BEST` starts with `SNG`, `DBL` or `AMB`).
+- Doublet labels: genotype (demuxlet against bulk-ATAC cell-line genotypes). The high-loading library is deliberately doublet-rich. No homotypic doublets by design (a doublet of two cells of the same line looks like a singlet), so recall against these labels is a lower bound.
+- The label files list every barcode, not only cells (High 75,964 rows, Low 54,871, mostly `AMB`). There is no cell list: choose a minimum fragment count. Calls among barcodes by fragment count:
+
+| Library | >=1000 fragments | >=3000 | >=5000 |
+|---|---|---|---|
+| Low | 12,857 (2,701 DBL) | 8,197 (2,060 DBL) | 5,216 (1,539 DBL) |
+| High | 20,846 (6,016 DBL) | 13,753 (4,657 DBL) | 9,282 (3,517 DBL) |
+
+  A stricter cut-off raises the doublet fraction, since doublets have more fragments.
+- Barcodes carry `-1` suffixes in both the fragments and the label files.
+
+## haec_multiome/
+
+- GEO: GSE228428 (BioProject PRJNA949674; PMIDs 37066416, 38578680). Human aortic endothelial cells (HAECs), treated with and without EndMT-promoting perturbations, six genotyped donors pooled per lane, 7 lanes in the tar. Platform: 10x Multiome. Genome: hg38 per the donor VCF (not checked against the fragments).
+- Only lane 3 is kept (`haec_multiome/lane3/`): fetched from the 11.7 GB `GSE228428_RAW.tar` with HTTP range requests, not the whole tar. The other lanes (and the donor VCFs) are not downloaded.
+- Files (in `lane3/`):
+  - ATAC: `GSM7120594_CR74-75_1_atac_fragments.tsv.gz` (0.8 GB) and `.tbi` (the GEO `.tbi.gz` is double-compressed; `.tbi` is the unpacked index, the `.tbi.gz` can be ignored).
+  - RNA: `GSM7120593_lane3_filtered_feature_bc_matrix.h5`, `_barcodes.tsv.gz` (6,582 cells), `_features.tsv.gz`. The redundant `matrix.mtx.gz` was skipped.
+  - Labels: `GSM7120593_CR74-75_1.demuxlet.concat.best.gz` (91,025 barcodes; same 22-column demuxlet format as above).
+- Doublet labels among the 6,582 filtered cells: 4,271 singlets (`SNG`), 2,310 doublets (`DBL`), 1 ambiguous (`AMB`), i.e. 35% doublets.
+- Caveats: 35% is far above what a multiome lane normally gives, so either the lane was heavily overloaded or demuxlet over-calls doublets here; not verified. With 6 donors about 17% of true doublets are same-donor, so they are unlabelled and look like singlets; any method that finds them scores false positives.
 
 ## auto_qc_runs/
 
-Output of `scDoublet` threshold and AMULET test runs (`scDoublet/`: `.doublets.zarr`, score and histogram TSVs, `run.log`). Produced by us, 2.6 GB, not a source dataset.
+Output of `scDoublet` threshold and AMULET test runs (`scDoublet/`: `.doublets.zarr`, score and histogram TSVs, `run.log`). Produced by us, 2.8 GB in the worktree copy at `scdoublet-rna/data/auto_qc_runs/`, not a source dataset. The master checkout has its own `auto_qc_runs/`.
 
 ## Peculiarities
 
@@ -81,3 +130,5 @@ Output of `scDoublet` threshold and AMULET test runs (`scDoublet/`: `.doublets.z
 - SHARE-seq fragments are not tabix-indexed and not 10x-formatted; check against `src/doublet_io.rs` before running.
 - GSM numbers skip 598 and 609 in GSE140203.
 - BMMC has no fragments (see above).
+- Genotype (demuxlet) labels cover every barcode in the library, mostly empty or low-coverage `AMB`; restrict to cells before computing doublet rates.
+- GEO delivers some indexes unusably: GSE162690 has no `.tbi`, DOGMA has none, GSE228428's are `.tbi.gz` (double-compressed).
