@@ -82,16 +82,22 @@ pub fn nb_sf(k: u64, mu: f64, phi: f64) -> f64 {
     sum.min(1.0)
 }
 
-/// Moment estimate of the NB dispersion `phi` over the entries with `use_[i]` (0 when under-dispersed).
+/// Robust moment estimate of the NB dispersion `phi` over the entries with `use_[i]`: `sum((o-mu)^2 - mu) /
+/// sum(mu^2)` over the 90% of cells with the lowest Pearson residual, so surviving doublets do not inflate it.
+/// A slight underestimate by construction. 0 when under-dispersed.
 pub fn nb_dispersion(o: &[f64], mu: &[f64], use_: &[bool]) -> f64 {
-    let (mut num, mut den) = (0.0, 0.0);
-    for i in 0..o.len() {
-        if use_[i] && mu[i] > 0.0 {
-            num += (o[i] - mu[i]).powi(2) - mu[i];
-            den += mu[i] * mu[i];
-        }
+    let mut z: Vec<(f64, usize)> = (0..o.len()).filter(|&i| use_[i] && mu[i] > 0.0).map(|i| ((o[i] - mu[i]) / mu[i].sqrt(), i)).collect();
+    if z.is_empty() {
+        return 0.0;
     }
-    if den > 0.0 { (num / den).max(0.0) } else { 0.0 }
+    z.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let keep = ((z.len() as f64 * 0.9).ceil() as usize).max(1);
+    let (mut num, mut den) = (0.0, 0.0);
+    for &(_, i) in &z[..keep] {
+        num += (o[i] - mu[i]).powi(2) - mu[i];
+        den += mu[i] * mu[i];
+    }
+    (num / den).max(0.0)
 }
 
 /// Poisson regression `ln(mu_i) = a + b ln(n_i)` by IRLS over the entries with `use_[i]`.
