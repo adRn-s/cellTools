@@ -8,9 +8,8 @@
 use anndata::{AnnData, AnnDataOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use celltools_graph::doublet::{adjusted_k, default_n_neighbors, knn_scores, simulate_pairs};
-use celltools_graph::doublet_io::{parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs, Threshold};
-use celltools_graph::graph::knn_exact;
+use celltools_graph::doublet::simulate_pairs;
+use celltools_graph::doublet_io::{neighbor_scores, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
 use celltools_graph::lsi::Lsi;
 use celltools_graph::spectral::select_features;
 use clap::Parser;
@@ -41,11 +40,12 @@ struct Args {
     /// Expected fraction of doublets among the scored cells (Scrublet's expected_doublet_rate).
     #[arg(long, default_value_t = 0.06)]
     expected_doublet_rate: f64,
-    /// Neighbours per observed cell before the simulated-ratio adjustment [default: round(0.5*sqrt(n_cells))].
-    #[arg(long)]
-    n_neighbors: Option<usize>,
+    /// Neighbours per observed cell before the simulated-ratio adjustment: a number, or "auto" [default: round(0.5*sqrt(n_cells))].
+    #[arg(long, help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
+    n_neighbors: Option<String>,
     /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
-    /// fails if they are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
+    /// the "expected" rule, with a note on stderr, when there is none), "valley" (the minimum only: fails when the
+    /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
     #[arg(long, default_value_t = 30, help = "LSI components (after dropping the first) for the kNN space")]
@@ -87,6 +87,7 @@ fn run() -> Result<()> {
         bail!("--filter-quantile must be in [0, 0.5) (got {})", a.filter_quantile);
     }
     let thr_mode = parse_threshold(&a.threshold)?;
+    let nb_spec = parse_neighbors(a.n_neighbors.as_deref())?;
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
         bail!("--input must differ from the output stores");
@@ -139,11 +140,6 @@ fn run() -> Result<()> {
     });
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let k = a.n_neighbors.unwrap_or_else(|| default_n_neighbors(nf));
-    let k_adj = adjusted_k(k, nf, n_sim);
-    if k < 1 || k_adj >= nf + n_sim {
-        bail!("--n-neighbors {k} (adjusted {k_adj}) is too large for {nf} observed + {n_sim} simulated cells");
-    }
     let mut emb = Mat::<f32>::zeros(nf + n_sim, k_pc);
     for i in 0..nf {
         for p in 0..k_pc {
@@ -155,20 +151,19 @@ fn run() -> Result<()> {
             emb[(nf + s, p)] = row[p] as f32;
         }
     }
-    let knn = knn_exact(&emb, k_adj, a.threads);
-    let (fit_score, sim_score) = knn_scores(&knn, nf, a.expected_doublet_rate);
+    let (k, k_adj, fit_score, sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, a.threads, "scDoublet-atac")?;
     let mut score = vec![f64::NAN; n];
     for (pos, &i) in fit_rows.iter().enumerate() {
         score[i] = fit_score[pos];
     }
 
     // ---- threshold and outputs --------------------------------------------------------------------
-    let threshold = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate)?;
+    let (threshold, rule) = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate, "scDoublet-atac")?;
     let n_dbl = fit_score.iter().filter(|&&s| s > threshold).count();
     eprintln!(
         "scDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
         threshold,
-        match thr_mode { Threshold::Auto => "auto", Threshold::Expected => "expected rate", Threshold::Fixed(_) => "user" },
+        rule,
         n_dbl,
         nf,
         100.0 * n_dbl as f64 / nf as f64,

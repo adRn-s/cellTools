@@ -11,36 +11,116 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub enum Threshold {
+    /// Histogram valley of the simulated scores; the expected-rate cut when there is no valley.
     Auto,
+    /// Histogram valley only: fail when the simulated scores are not bimodal.
+    Valley,
     Expected,
     Fixed(f64),
 }
 
 pub fn parse_threshold(s: &str) -> Result<Threshold> {
-    if s == "expected" {
-        return Ok(Threshold::Expected);
-    }
-    if s == "auto" {
-        return Ok(Threshold::Auto);
+    match s {
+        "expected" => return Ok(Threshold::Expected),
+        "auto" => return Ok(Threshold::Auto),
+        "valley" => return Ok(Threshold::Valley),
+        _ => {}
     }
     match s.parse::<f64>() {
         Ok(v) if v.is_finite() => Ok(Threshold::Fixed(v)),
-        _ => bail!("invalid --threshold '{s}' (number, 'auto' or 'expected')"),
+        _ => bail!("invalid --threshold '{s}' (number, 'auto', 'valley' or 'expected')"),
     }
 }
 
-/// The score cut-off: the user's number, or the minimum between the two modes of the simulated scores.
-pub fn resolve_threshold(mode: &Threshold, obs: &[f64], sim: &[f64], rate: f64) -> Result<f64> {
+/// The score cut-off and the rule that produced it: the user's number, the minimum between the two modes of the
+/// simulated scores, or the top `rate` fraction of the observed scores. `auto` takes the valley and, when the
+/// simulated scores have none, falls back to the expected rate with a note on stderr.
+pub fn resolve_threshold(mode: &Threshold, obs: &[f64], sim: &[f64], rate: f64, tool: &str) -> Result<(f64, &'static str)> {
     match mode {
-        Threshold::Fixed(t) => Ok(*t),
-        Threshold::Expected => expected_threshold(obs, rate),
-        Threshold::Auto => threshold_minimum(sim).map_err(|e| {
+        Threshold::Fixed(t) => Ok((*t, "user")),
+        Threshold::Expected => Ok((expected_threshold(obs, rate)?, "expected rate")),
+        Threshold::Valley => threshold_minimum(sim).map(|t| (t, "valley")).map_err(|e| {
             anyhow::anyhow!(
-                "--threshold auto failed: {e}\n{}\nRe-run with a numeric --threshold, or check --expected-doublet-rate / --sim-ratio / --n-neighbors",
+                "--threshold valley failed: {e}\n{}\nUse --threshold auto (falls back to the expected rate), a numeric --threshold, or check --expected-doublet-rate / --sim-ratio / --n-neighbors",
                 score_summary(obs, sim)
             )
         }),
+        Threshold::Auto => match threshold_minimum(sim) {
+            Ok(t) => Ok((t, "auto: valley")),
+            Err(e) => {
+                let t = expected_threshold(obs, rate).map_err(|e2| anyhow::anyhow!("--threshold auto: no valley ({e}) and the expected-rate fallback failed: {e2}\n{}", score_summary(obs, sim)))?;
+                eprintln!(
+                    "{tool}: NOTE --threshold auto: no valley in the simulated scores ({e}); FELL BACK to the expected-doublet-rate rule (top {:.2}% of observed scores, cut-off {t:.4}). Use --threshold valley to fail instead, or a number to set it.",
+                    100.0 * rate
+                );
+                Ok((t, "auto: expected-rate fallback, no valley"))
+            }
+        },
     }
+}
+
+/// How many neighbours the kNN scoring uses (before the simulated-ratio adjustment).
+#[derive(Debug, PartialEq)]
+pub enum Neighbors {
+    /// Scrublet's `round(0.5 sqrt(n))`.
+    Default,
+    /// The best of a small grid around the default, by observed-vs-simulated separation.
+    Auto,
+    Fixed(usize),
+}
+
+pub fn parse_neighbors(s: Option<&str>) -> Result<Neighbors> {
+    match s {
+        None | Some("default") => Ok(Neighbors::Default),
+        Some("auto") => Ok(Neighbors::Auto),
+        Some(v) => match v.parse::<usize>() {
+            Ok(k) if k >= 1 => Ok(Neighbors::Fixed(k)),
+            _ => bail!("invalid --n-neighbors '{v}' (positive integer or 'auto')"),
+        },
+    }
+}
+
+/// kNN over the stacked `[observed; simulated]` embedding and the Scrublet scores. Returns
+/// `(k, k_adjusted, observed scores, simulated scores)`; for `Neighbors::Auto` one wide kNN serves the whole grid
+/// and the choice is logged on stderr. Deterministic: the embedding is, and so are the grid and the tie rule.
+pub fn neighbor_scores(emb: &faer::Mat<f32>, n_obs: usize, rho: f64, spec: &Neighbors, threads: usize, tool: &str) -> Result<(usize, usize, Vec<f64>, Vec<f64>)> {
+    use crate::doublet::{adjusted_k, choose_k, default_n_neighbors, k_grid, knn_scores};
+    let n_sim = emb.nrows() - n_obs;
+    let k0 = default_n_neighbors(n_obs);
+    let feasible = |k: usize| k >= 1 && adjusted_k(k, n_obs, n_sim) < emb.nrows();
+    if let Neighbors::Auto = spec {
+        let grid = k_grid(k0, n_obs, n_sim);
+        if !feasible(k0) || grid.is_empty() {
+            bail!("--n-neighbors auto: default k={k0} is too large for {n_obs} observed + {n_sim} simulated cells");
+        }
+        // Hold out the second half of the simulated doublets: one wide kNN over everything serves the whole grid
+        // (rows are sorted by distance and held-out neighbours are skipped), then a second one at the chosen k
+        // scores with every simulated doublet.
+        let n_ref = n_sim / 2;
+        let kmax_ref = adjusted_k(*grid.last().unwrap(), n_obs, n_ref);
+        let width = (((kmax_ref as f64) * (emb.nrows() as f64 / (n_obs + n_ref) as f64) * 1.3).ceil() as usize + 5).min(emb.nrows() - 1);
+        let knn = crate::graph::knn_exact(emb, width, threads);
+        let (k, table) = choose_k(&knn, n_obs, n_ref, rho, &grid, k0);
+        let t: Vec<String> = table.iter().map(|(k, a)| format!("k={k}: AUC {a:.4}")).collect();
+        eprintln!("{tool}: --n-neighbors auto: held-out simulated-vs-observed separation {}; chose k={k} (Scrublet default {k0})", t.join(", "));
+        if grid.len() > 1 && (k == grid[0] || k == *grid.last().unwrap()) && k != k0 {
+            eprintln!("{tool}: NOTE --n-neighbors auto: k={k} is at the edge of the grid {grid:?}, the separation is still changing there; the search is bounded around the default on purpose");
+        }
+        let k_adj = adjusted_k(k, n_obs, n_sim);
+        let (o, s) = knn_scores(&crate::graph::knn_exact(emb, k_adj, threads), n_obs, rho);
+        return Ok((k, k_adj, o, s));
+    }
+    let k = match spec {
+        Neighbors::Fixed(k) => *k,
+        _ => k0,
+    };
+    let k_adj = adjusted_k(k, n_obs, n_sim);
+    if !feasible(k) {
+        bail!("--n-neighbors {k} (adjusted {k_adj}) is too large for {n_obs} observed + {n_sim} simulated cells");
+    }
+    let knn = crate::graph::knn_exact(emb, k_adj, threads);
+    let (o, s) = knn_scores(&knn, n_obs, rho);
+    Ok((k, k_adj, o, s))
 }
 
 pub fn sidecar(out: &Path, ext: &str) -> PathBuf {
@@ -187,5 +267,43 @@ mod tests {
         let t = expected_threshold(&s, 0.06).unwrap();
         assert_eq!(s.iter().filter(|&&x| x > t).count(), 6);
         assert!(expected_threshold(&s, 0.001).is_err());
+    }
+
+    fn bimodal() -> Vec<f64> {
+        (0..400).map(|i| if i < 300 { 0.1 + (i % 10) as f64 * 0.01 } else { 0.8 + (i % 10) as f64 * 0.01 }).collect()
+    }
+
+    #[test]
+    fn auto_uses_valley_when_there_is_one() {
+        let sim = bimodal();
+        let obs: Vec<f64> = (0..100).map(|i| i as f64 / 100.0).collect();
+        let (t, rule) = resolve_threshold(&Threshold::Auto, &obs, &sim, 0.06, "t").unwrap();
+        assert!(t > 0.2 && t < 0.8, "{t}");
+        assert_eq!(rule, "auto: valley");
+    }
+
+    #[test]
+    fn auto_falls_back_to_expected_but_valley_fails() {
+        let sim = vec![0.3; 200]; // constant: no valley
+        let obs: Vec<f64> = (0..100).map(|i| i as f64 / 100.0).collect();
+        let (t, rule) = resolve_threshold(&Threshold::Auto, &obs, &sim, 0.06, "t").unwrap();
+        assert_eq!(obs.iter().filter(|&&x| x > t).count(), 6);
+        assert!(rule.contains("fallback"), "{rule}");
+        let e = resolve_threshold(&Threshold::Valley, &obs, &sim, 0.06, "t").unwrap_err().to_string();
+        assert!(e.contains("--threshold valley failed"), "{e}");
+        assert_eq!(resolve_threshold(&Threshold::Fixed(0.5), &obs, &sim, 0.06, "t").unwrap().0, 0.5);
+    }
+
+    #[test]
+    fn threshold_and_neighbor_parsing() {
+        assert!(matches!(parse_threshold("valley").unwrap(), Threshold::Valley));
+        assert!(matches!(parse_threshold("auto").unwrap(), Threshold::Auto));
+        assert!(matches!(parse_threshold("0.25").unwrap(), Threshold::Fixed(_)));
+        assert!(parse_threshold("bogus").is_err());
+        assert_eq!(parse_neighbors(None).unwrap(), Neighbors::Default);
+        assert_eq!(parse_neighbors(Some("auto")).unwrap(), Neighbors::Auto);
+        assert_eq!(parse_neighbors(Some("17")).unwrap(), Neighbors::Fixed(17));
+        assert!(parse_neighbors(Some("0")).is_err());
+        assert!(parse_neighbors(Some("x")).is_err());
     }
 }

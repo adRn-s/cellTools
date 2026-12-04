@@ -9,9 +9,8 @@
 use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use celltools_graph::doublet::{adjusted_k, default_n_neighbors, knn_scores, simulate_pairs};
-use celltools_graph::doublet_io::{parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs, Threshold};
-use celltools_graph::graph::knn_exact;
+use celltools_graph::doublet::simulate_pairs;
+use celltools_graph::doublet_io::{neighbor_scores, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
 use celltools_graph::hvg;
 use celltools_graph::rna_core::{column_mean_sd, pca_fit, scale_columns, scale_value};
 use clap::Parser;
@@ -40,11 +39,12 @@ struct Args {
     /// Expected fraction of doublets among the observed cells (Scrublet's expected_doublet_rate).
     #[arg(long, default_value_t = 0.06)]
     expected_doublet_rate: f64,
-    /// Neighbours per observed cell before the simulated-ratio adjustment [default: round(0.5*sqrt(n_cells))].
-    #[arg(long)]
-    n_neighbors: Option<usize>,
+    /// Neighbours per observed cell before the simulated-ratio adjustment: a number, or "auto" [default: round(0.5*sqrt(n_cells))].
+    #[arg(long, help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
+    n_neighbors: Option<String>,
     /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
-    /// fails if they are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
+    /// the "expected" rule, with a note on stderr, when there is none), "valley" (the minimum only: fails when the
+    /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
     #[arg(long, default_value = "30", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
@@ -89,6 +89,7 @@ fn run() -> Result<()> {
         bail!("--expected-doublet-rate must be in (0, 1) (got {})", a.expected_doublet_rate);
     }
     let thr_mode = parse_threshold(&a.threshold)?;
+    let nb_spec = parse_neighbors(a.n_neighbors.as_deref())?;
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
         bail!("--input must differ from the output stores");
@@ -246,11 +247,6 @@ fn run() -> Result<()> {
     });
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let k = a.n_neighbors.unwrap_or_else(|| default_n_neighbors(n));
-    let k_adj = adjusted_k(k, n, n_sim);
-    if k < 1 || k_adj >= n + n_sim {
-        bail!("--n-neighbors {k} (adjusted {k_adj}) is too large for {n} observed + {n_sim} simulated cells");
-    }
     let mut emb = Mat::<f32>::zeros(n + n_sim, k_pc);
     for i in 0..n {
         for p in 0..k_pc {
@@ -262,16 +258,15 @@ fn run() -> Result<()> {
             emb[(n + s, p)] = row[p] as f32;
         }
     }
-    let knn = knn_exact(&emb, k_adj, a.threads);
-    let (obs_score, sim_score) = knn_scores(&knn, n, a.expected_doublet_rate);
+    let (k, k_adj, obs_score, sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, a.threads, "scDoublet-rna")?;
 
     // ---- threshold ---------------------------------------------------------------------------
-    let threshold = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate)?;
+    let (threshold, rule) = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate, "scDoublet-rna")?;
     let n_dbl = obs_score.iter().filter(|&&s| s > threshold).count();
     eprintln!(
         "scDoublet-rna: threshold = {:.4} ({}); {} predicted doublets of {} cells ({:.2}%, expected {:.2}%); k={} (adjusted {}), {} simulated, {} PCs, target_sum={}",
         threshold,
-        match thr_mode { Threshold::Auto => "auto", Threshold::Expected => "expected rate", Threshold::Fixed(_) => "user" },
+        rule,
         n_dbl,
         n,
         100.0 * n_dbl as f64 / n as f64,

@@ -67,7 +67,9 @@ def _parser():
     ap.add_argument("--fragments", help="fragments.tsv[.gz] sorted by chromosome, for --atac-method amulet")
     ap.add_argument("--mode", choices=["any", "both", "rank"], default="any", help="multiome combination rule")
     ap.add_argument("--expected-doublet-rate", type=float, help="forwarded to the RNA/ATAC matrix tools and to --mode rank")
-    ap.add_argument("--threshold", help="forwarded to the RNA/ATAC matrix tools: auto, expected or a number")
+    ap.add_argument("--threshold", help="forwarded to the RNA/ATAC matrix tools: auto (valley, expected rate when there is none), valley, expected or a number")
+    ap.add_argument("--n-neighbors", help="forwarded to the RNA/ATAC matrix tools: a number or auto")
+    ap.add_argument("--min-fragments", help="forwarded to scDoublet-amulet: a number or auto")
     ap.add_argument("--q-threshold", type=float, help="forwarded to scDoublet-amulet")
     ap.add_argument("--seed", type=int, help="forwarded to the RNA/ATAC matrix tools")
     ap.add_argument("-p", "--threads", type=int, help="forwarded to the RNA/ATAC matrix tools")
@@ -89,6 +91,8 @@ def main(argv=None):
         ap.error("--atac-method amulet needs --fragments")
     if a.fragments and a.atac_method != "amulet":
         ap.error("--fragments is only used with --atac-method amulet")
+    if a.min_fragments and a.atac_method != "amulet":
+        ap.error("--min-fragments is only used with --atac-method amulet")
     if a.modality != "auto" and len(a.input) != 1:
         ap.error("--modality applies to a single input")
 
@@ -100,13 +104,13 @@ def main(argv=None):
 
     matrix_common = (
         _opt("--expected-doublet-rate", a.expected_doublet_rate) + _opt("--threshold", a.threshold)
-        + _opt("--seed", a.seed) + _opt("-p", a.threads)
+        + _opt("--n-neighbors", a.n_neighbors) + _opt("--seed", a.seed) + _opt("-p", a.threads)
     )
     rna_extra, atac_extra = shlex.split(a.rna_args), shlex.split(a.atac_args)
 
     def atac_cmd(inp, out):
         if a.atac_method == "amulet":
-            return "scDoublet-amulet-rs", ["-i", inp, "-f", a.fragments, "-o", out, *_opt("--q-threshold", a.q_threshold), *atac_extra]
+            return "scDoublet-amulet-rs", ["-i", inp, "-f", a.fragments, "-o", out, *_opt("--q-threshold", a.q_threshold), *_opt("--min-fragments", a.min_fragments), *atac_extra]
         return "scDoublet-atac-rs", ["-i", inp, "-o", out, *matrix_common, *atac_extra]
 
     def rna_cmd(inp, out):

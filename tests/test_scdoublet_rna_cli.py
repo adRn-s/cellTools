@@ -205,3 +205,48 @@ def test_hvg_reselection_with_other_method_runs_and_bad_flags_fail(store, tmp_pa
     assert "re-selected 150 HVGs with pearson_residuals" in r.stderr
     bad = _run(inp, tmp_path / "d.zarr", "--hvg-theta", "5")
     assert bad.returncode != 0 and "does not apply" in bad.stderr
+
+
+@pytest.fixture(scope="module")
+def unimodal_store(tmp_path_factory):
+    """One population, no planted doublets: the simulated scores have no valley."""
+    d = tmp_path_factory.mktemp("scdoublet_rna_uni")
+    rng = np.random.default_rng(5)
+    prof = rng.gamma(0.5, 1.0, size=N_GENES)
+    prof /= prof.sum()
+    counts = np.stack([rng.multinomial(int(t), prof) for t in rng.integers(1500, 3500, size=500)])
+    names = [f"C{i:04d}-1" for i in range(500)]
+    _write_h5(d / "uni.h5", counts, names)
+    r = subprocess.run(
+        [find_rna(), "-i", str(d / "uni.h5"), "-o", str(d / "uni.zarr"), "--n-hvg", "200",
+         "--n-pcs", "20", "--min-genes", "50", "-p", "2"],
+        check=False, capture_output=True, text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    return d / "uni.zarr"
+
+
+def test_threshold_auto_falls_back_and_valley_fails_when_unimodal(unimodal_store, tmp_path):
+    r = _run(unimodal_store, tmp_path / "a.zarr", "--seed", "3", "--expected-doublet-rate", "0.05")
+    assert r.returncode == 0, r.stderr
+    assert "NOTE --threshold auto: no valley" in r.stderr and "FELL BACK" in r.stderr
+    assert "auto: expected-rate fallback" in r.stderr
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    assert 0 < sum(v[1] for v in sc.values()) <= round(0.05 * len(sc))
+    r = _run(unimodal_store, tmp_path / "v.zarr", "--seed", "3", "--threshold", "valley")
+    assert r.returncode != 0 and "--threshold valley failed" in r.stderr, r.stderr
+
+
+def test_n_neighbors_auto_is_deterministic_and_integer_works(store, tmp_path):
+    inp, names = store
+    runs = []
+    for tag in "ab":
+        r = _run(inp, tmp_path / f"{tag}.zarr", "--seed", "3", "--n-neighbors", "auto")
+        assert r.returncode == 0, r.stderr
+        assert "--n-neighbors auto:" in r.stderr and "chose k=" in r.stderr
+        runs.append((tmp_path / f"{tag}.doublet_scores.tsv").read_text())
+    assert runs[0] == runs[1]
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.8
+    assert _run(inp, tmp_path / "k.zarr", "--seed", "3", "--n-neighbors", "15").returncode == 0
+    assert _run(inp, tmp_path / "bad.zarr", "--n-neighbors", "lots").returncode != 0

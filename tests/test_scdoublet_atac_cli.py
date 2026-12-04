@@ -136,3 +136,67 @@ def test_expected_threshold_flags_top_fraction(store, tmp_path):
     flagged = sum(v[1] for v in scored)
     # cells tied at the cut are not flagged, so this is an upper bound
     assert 0 < flagged <= round(0.05 * len(scored)), (flagged, len(scored))
+
+
+def _make_unimodal(path):
+    """One population, no planted doublets: the simulated scores have no valley."""
+    rng = np.random.default_rng(6)
+    prof = rng.gamma(0.4, 1.0, size=N_TILES)
+    prof /= prof.sum()
+    counts = np.stack([rng.multinomial(d, prof) for d in rng.integers(3000, 6000, size=500)])
+    ad = anndata.AnnData(X=sp.csr_matrix(counts.astype(np.float32)))
+    ad.obs_names = [f"C{i:04d}-1" for i in range(500)]
+    ad.var_names = [f"tile{i}" for i in range(N_TILES)]
+    ad.write_zarr(path)
+
+
+@pytest.fixture(scope="module")
+def unimodal(tmp_path_factory):
+    d = tmp_path_factory.mktemp("scdoublet_atac_uni")
+    _make_unimodal(d / "uni.zarr")
+    return d / "uni.zarr"
+
+
+def test_threshold_auto_falls_back_to_expected_rate_loudly(unimodal, tmp_path):
+    r = _run(unimodal, tmp_path / "a.zarr", "--seed", "3", "--expected-doublet-rate", "0.05")
+    assert r.returncode == 0, r.stderr
+    assert "NOTE --threshold auto: no valley" in r.stderr and "FELL BACK to the expected-doublet-rate rule" in r.stderr
+    assert "auto: expected-rate fallback" in r.stderr  # the summary line names the rule too
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    flagged = sum(v[1] for v in sc.values())
+    assert 0 < flagged <= round(0.05 * len(sc)), flagged
+
+
+def test_threshold_valley_keeps_the_strict_failure(unimodal, tmp_path):
+    r = _run(unimodal, tmp_path / "v.zarr", "--seed", "3", "--threshold", "valley")
+    assert r.returncode != 0 and "--threshold valley failed" in r.stderr, r.stderr
+
+
+def test_threshold_auto_uses_the_valley_when_there_is_one(store, tmp_path):
+    inp, _ = store
+    r = _run(inp, tmp_path / "o.zarr", "--seed", "3")
+    assert r.returncode == 0 and "auto: valley" in r.stderr and "FELL BACK" not in r.stderr, r.stderr
+    r = _run(inp, tmp_path / "v.zarr", "--seed", "3", "--threshold", "valley")
+    assert r.returncode == 0 and "(valley)" in r.stderr, r.stderr
+
+
+def test_n_neighbors_auto_picks_from_the_grid_and_is_deterministic(store, tmp_path):
+    inp, names = store
+    outs = []
+    for tag in "ab":
+        r = _run(inp, tmp_path / f"{tag}.zarr", "--seed", "3", "--n-neighbors", "auto")
+        assert r.returncode == 0, r.stderr
+        assert "--n-neighbors auto: held-out simulated-vs-observed separation" in r.stderr and "chose k=" in r.stderr
+        outs.append((tmp_path / f"{tag}.doublet_scores.tsv").read_text())
+    assert outs[0] == outs[1]
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.8, r.stderr
+
+
+def test_n_neighbors_integer_still_works_and_junk_is_rejected(store, tmp_path):
+    inp, _ = store
+    r = _run(inp, tmp_path / "k.zarr", "--seed", "3", "--n-neighbors", "12")
+    assert r.returncode == 0 and "k=12 " in r.stderr, r.stderr
+    for bad in ("0", "many", "-3"):
+        r = _run(inp, tmp_path / "bad.zarr", f"--n-neighbors={bad}")
+        assert r.returncode != 0 and "--n-neighbors" in r.stderr, (bad, r.stderr)

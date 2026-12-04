@@ -44,15 +44,101 @@ pub fn bayes_score(n_sim_neigh: usize, k_adj: usize, r: f64, rho: f64) -> f64 {
 /// Scores for the first `n_obs` rows (observed) and the remaining rows (simulated) of a kNN built
 /// on the stacked matrix `[observed; simulated]` with `knn.k == k_adj` neighbours per row.
 pub fn knn_scores(knn: &Knn, n_obs: usize, rho: f64) -> (Vec<f64>, Vec<f64>) {
+    knn_scores_k(knn, n_obs, rho, knn.k)
+}
+
+/// Same as [`knn_scores`] but from the `k` nearest of the `knn.k` stored neighbours (rows are sorted by
+/// distance), so one wide kNN serves every smaller neighbour count.
+pub fn knn_scores_k(knn: &Knn, n_obs: usize, rho: f64, k: usize) -> (Vec<f64>, Vec<f64>) {
     let n = knn.n();
     let n_sim = n - n_obs;
     let r = n_sim as f64 / n_obs as f64;
-    let k = knn.k;
+    let kk = knn.k;
     let score = |i: usize| {
-        let nd = knn.idx[i * k..(i + 1) * k].iter().filter(|&&j| j as usize >= n_obs).count();
+        let nd = knn.idx[i * kk..i * kk + k].iter().filter(|&&j| j as usize >= n_obs).count();
         bayes_score(nd, k, r, rho)
     };
     ((0..n_obs).map(score).collect(), (n_obs..n).map(score).collect())
+}
+
+/// Probability that a random simulated-doublet score exceeds a random observed score (ties count one half):
+/// the Mann-Whitney AUC of simulated against observed. 0.5 = the simulated doublets are not told apart.
+pub fn auc(obs: &[f64], sim: &[f64]) -> f64 {
+    if obs.is_empty() || sim.is_empty() {
+        return f64::NAN;
+    }
+    let mut o: Vec<f64> = obs.iter().copied().filter(|x| x.is_finite()).collect();
+    o.sort_by(|a, b| a.total_cmp(b));
+    let mut acc = 0.0;
+    for &s in sim {
+        let lt = o.partition_point(|&x| x < s);
+        let le = o.partition_point(|&x| x <= s);
+        acc += lt as f64 + 0.5 * (le - lt) as f64;
+    }
+    acc / (o.len() as f64 * sim.len() as f64)
+}
+
+/// Candidate neighbour counts around `k0` (x0.5, 0.7, 1, 1.4, 2), at least 2, sorted and distinct, whose
+/// adjusted count still fits in the stacked kNN of `n_obs + n_sim` rows.
+pub fn k_grid(k0: usize, n_obs: usize, n_sim: usize) -> Vec<usize> {
+    let mut g: Vec<usize> = [0.5, 0.7, 1.0, 1.4, 2.0]
+        .iter()
+        .map(|f| ((k0 as f64 * f).round() as usize).max(2))
+        .filter(|&k| adjusted_k(k, n_obs, n_sim) < n_obs + n_sim)
+        .collect();
+    g.sort_unstable();
+    g.dedup();
+    g
+}
+
+/// Out-of-sample separation at `k_ref` neighbours: rows `0..n_obs` are observed, `n_obs..n_obs + n_ref` the
+/// reference simulated doublets and the rest held-out simulated doublets. Every observed and held-out row is scored
+/// from its `k_ref` nearest neighbours among observed + reference rows (held-out rows are skipped), and the result
+/// is the [`auc`] of the held-out simulated scores against the observed scores. Scoring a simulated doublet against
+/// the others that it sits among would reward ever smaller k; held out, a k that is too small is noisy and one that
+/// is too large blurs the neighbourhoods, so the optimum is interior. A row whose stored neighbours run out before
+/// `k_ref` are found is scored with the ones it has.
+pub fn heldout_auc(knn: &Knn, n_obs: usize, n_ref: usize, rho: f64, k_ref: usize) -> f64 {
+    let n = knn.n();
+    let ref_end = n_obs + n_ref;
+    let r = n_ref as f64 / n_obs as f64;
+    let kk = knn.k;
+    let score = |i: usize| {
+        let (mut taken, mut nd) = (0usize, 0usize);
+        for &j in &knn.idx[i * kk..(i + 1) * kk] {
+            let j = j as usize;
+            if j >= ref_end {
+                continue;
+            }
+            taken += 1;
+            nd += (j >= n_obs) as usize;
+            if taken == k_ref {
+                break;
+            }
+        }
+        bayes_score(nd, taken, r, rho)
+    };
+    let obs: Vec<f64> = (0..n_obs).map(score).collect();
+    let held: Vec<f64> = (ref_end..n).map(score).collect();
+    auc(&obs, &held)
+}
+
+/// Among the `grid` neighbour counts pick the one where held-out simulated doublets are best separated from the
+/// observed cells (largest [`heldout_auc`]; the reference holds `n_ref` simulated rows, so its adjusted count is
+/// `k * (1 + n_ref / n_obs)`). A candidate within `TOL` of the best AUC is as good, so the one closest to `k0`
+/// (in ratio) wins: the default is only left for a clear gain. Returns the choice and `(k, auc)` per candidate.
+pub fn choose_k(knn: &Knn, n_obs: usize, n_ref: usize, rho: f64, grid: &[usize], k0: usize) -> (usize, Vec<(usize, f64)>) {
+    const TOL: f64 = 0.002;
+    let table: Vec<(usize, f64)> = grid.iter().map(|&k| (k, heldout_auc(knn, n_obs, n_ref, rho, adjusted_k(k, n_obs, n_ref)))).collect();
+    let best = table.iter().map(|t| t.1).fold(f64::NEG_INFINITY, f64::max);
+    let dist = |k: usize| (k as f64 / k0 as f64).ln().abs();
+    let k = table
+        .iter()
+        .filter(|t| t.1 >= best - TOL)
+        .min_by(|a, b| dist(a.0).total_cmp(&dist(b.0)).then(a.0.cmp(&b.0)))
+        .map(|t| t.0)
+        .unwrap_or(k0);
+    (k, table)
 }
 
 /// Histogram of `xs` with `nbins` equal bins over `[lo, hi]`; the last bin includes `hi`.
@@ -206,6 +292,81 @@ mod tests {
     fn threshold_constant_errors() {
         assert!(threshold_minimum(&[0.2; 50]).is_err());
         assert!(threshold_minimum(&[]).is_err());
+    }
+
+    #[test]
+    fn auc_hand_values() {
+        assert_eq!(auc(&[0.1, 0.2], &[0.5, 0.6]), 1.0);
+        assert_eq!(auc(&[0.5, 0.6], &[0.1, 0.2]), 0.0);
+        assert_eq!(auc(&[0.3, 0.3], &[0.3]), 0.5);
+        // sim 0.25 beats one of two observed
+        assert!((auc(&[0.1, 0.4], &[0.25]) - 0.5).abs() < 1e-12);
+        assert!(auc(&[], &[0.1]).is_nan());
+    }
+
+    #[test]
+    fn grid_is_sorted_distinct_and_feasible() {
+        let g = k_grid(50, 1000, 2000);
+        assert_eq!(g, vec![25, 35, 50, 70, 100]);
+        // tiny k0 collapses duplicates, floor of 2
+        assert_eq!(k_grid(2, 1000, 2000), vec![2, 3, 4]);
+        // adjusted k = k * 3 must stay below 300: only k <= 99 fit
+        assert!(k_grid(50, 100, 200).iter().all(|&k| adjusted_k(k, 100, 200) < 300));
+    }
+
+    /// kNN where observed cells 0..n_obs and simulated rows follow; `near` rows list simulated neighbours first.
+    fn knn_from(rows: Vec<Vec<u32>>) -> Knn {
+        let k = rows[0].len();
+        Knn { idx: rows.concat(), dist: vec![0.0; k * rows.len()], k }
+    }
+
+    #[test]
+    fn prefix_scores_use_nearest_neighbours_only() {
+        // 2 observed (0,1), 2 simulated (2,3), k = 4. Row 0: nearest two are simulated, farthest two observed.
+        let knn = knn_from(vec![vec![2, 3, 1, 1], vec![0, 0, 2, 3], vec![3, 0, 1, 0], vec![2, 0, 1, 0]]);
+        let (o4, _) = knn_scores_k(&knn, 2, 0.1, 4);
+        let (o2, _) = knn_scores_k(&knn, 2, 0.1, 2);
+        assert!(o2[0] > o4[0]);
+        assert!(o2[1] < o4[1]);
+        assert_eq!(knn_scores(&knn, 2, 0.1).0, o4);
+    }
+
+    #[test]
+    fn heldout_scores_skip_heldout_neighbours() {
+        // observed 0,1; reference sims 2,3; held-out sims 4,5; adjusted k_ref = 2 (r = 1).
+        let knn = knn_from(vec![
+            vec![1, 4, 1, 1], // obs 0: held-out 4 skipped -> {1, 1}: no simulated neighbour
+            vec![0, 5, 0, 0],
+            vec![0, 1, 0, 1],
+            vec![0, 1, 0, 1],
+            vec![2, 3, 0, 1], // held-out sims sit among the reference simulated ones
+            vec![3, 2, 0, 1],
+        ]);
+        assert_eq!(heldout_auc(&knn, 2, 2, 0.1, 2), 1.0);
+        // a held-out row that only sees observed cells is not told apart: ties -> 0.5
+        let blind = knn_from(vec![vec![1, 1], vec![0, 0], vec![0, 1], vec![0, 1], vec![0, 1], vec![0, 1]]);
+        assert_eq!(heldout_auc(&blind, 2, 2, 0.1, 2), 0.5);
+    }
+
+    #[test]
+    fn choose_k_leaves_default_only_for_a_clear_gain() {
+        // k=1 (adjusted 2) separates held-out from observed perfectly; k=2 (adjusted 4) reaches past the
+        // clean neighbours and ties everything, so the smaller k wins over a default of 2.
+        let w = |v: Vec<u32>| v.into_iter().cycle().take(8).collect::<Vec<u32>>();
+        let knn = knn_from(vec![
+            w(vec![1, 1, 2, 3]),
+            w(vec![0, 0, 2, 3]),
+            w(vec![0, 1]),
+            w(vec![0, 1]),
+            w(vec![2, 3, 0, 1]),
+            w(vec![3, 2, 0, 1]),
+        ]);
+        let (k, tab) = choose_k(&knn, 2, 2, 0.1, &[1, 2], 2);
+        assert_eq!(k, 1, "{tab:?}");
+        assert!((tab[0].1 - 1.0).abs() < 1e-12 && (tab[1].1 - 0.5).abs() < 1e-12, "{tab:?}");
+        // identical rows everywhere: all AUC 0.5, the default stays
+        let flat = knn_from(vec![w(vec![0, 1]); 6]);
+        assert_eq!(choose_k(&flat, 2, 2, 0.1, &[1, 2], 2).0, 2);
     }
 
     #[test]

@@ -105,3 +105,9 @@ def test_amulet_needs_fragments(stores, tmp_path, capsys):
     with pytest.raises(SystemExit):
         main(["-i", str(d / "atac.zarr"), "-o", str(tmp_path / "o.zarr"), "--atac-method", "amulet"])
     assert "--fragments" in capsys.readouterr().err
+
+
+def test_min_fragments_needs_the_amulet_method(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        main(["-i", str(tmp_path / "x.zarr"), "-o", str(tmp_path / "o.zarr"), "--min-fragments", "auto"])
+    assert e.value.code == 2
