@@ -51,6 +51,49 @@ pub fn poisson_sf(k: u64, lambda: f64) -> f64 {
     sum.min(1.0)
 }
 
+/// `P(X >= k)` for a negative binomial with mean `mu` and variance `mu + phi mu^2`; Poisson when `phi` is 0.
+pub fn nb_sf(k: u64, mu: f64, phi: f64) -> f64 {
+    if phi <= 1e-9 {
+        return poisson_sf(k, mu);
+    }
+    if k == 0 {
+        return 1.0;
+    }
+    if mu <= 0.0 {
+        return 0.0;
+    }
+    let r = 1.0 / phi;
+    let (lq, lp) = ((mu / (r + mu)).ln(), (r / (r + mu)).ln());
+    // ln pmf(k) by accumulating the recursion pmf(j+1) = pmf(j) (r+j)/(j+1) mu/(r+mu), then sum the tail upward
+    let mut lpmf = r * lp;
+    for j in 0..k {
+        lpmf += ((r + j as f64) / (j as f64 + 1.0)).ln() + lq;
+    }
+    let mut term = lpmf.exp();
+    let (mut sum, mut j) = (term, k);
+    while term > 1e-18 * sum || j < k + 30 {
+        term *= (r + j as f64) / (j as f64 + 1.0) * (mu / (r + mu));
+        sum += term;
+        j += 1;
+        if j > k + 1_000_000 {
+            break;
+        }
+    }
+    sum.min(1.0)
+}
+
+/// Moment estimate of the NB dispersion `phi` over the entries with `use_[i]` (0 when under-dispersed).
+pub fn nb_dispersion(o: &[f64], mu: &[f64], use_: &[bool]) -> f64 {
+    let (mut num, mut den) = (0.0, 0.0);
+    for i in 0..o.len() {
+        if use_[i] && mu[i] > 0.0 {
+            num += (o[i] - mu[i]).powi(2) - mu[i];
+            den += mu[i] * mu[i];
+        }
+    }
+    if den > 0.0 { (num / den).max(0.0) } else { 0.0 }
+}
+
 /// Poisson regression `ln(mu_i) = a + b ln(n_i)` by IRLS over the entries with `use_[i]`.
 /// Returns `None` when there is no signal to fit (all counts zero) or the system is singular.
 pub fn fit_null(n: &[f64], o: &[f64], use_: &[bool]) -> Option<(f64, f64)> {
@@ -143,6 +186,13 @@ mod tests {
         let o: Vec<f64> = n.iter().map(|&v| (1e-6 * v * v).round()).collect();
         let (_, b) = fit_null(&n, &o, &vec![true; 200]).unwrap();
         assert!((b - 2.0).abs() < 0.1, "exponent {b}");
+    }
+
+    #[test]
+    fn nb_tail_matches_poisson_limit_and_is_heavier() {
+        assert!((nb_sf(5, 3.0, 1e-12) - poisson_sf(5, 3.0)).abs() < 1e-12);
+        assert!((nb_sf(2, 1.0, 1.0) - 0.25).abs() < 1e-9); // geometric: P(X>=2) = (1/2)^2
+        assert!(nb_sf(20, 8.0, 0.2) > poisson_sf(20, 8.0));
     }
 
     #[test]

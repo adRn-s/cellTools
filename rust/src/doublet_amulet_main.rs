@@ -8,7 +8,7 @@
 use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, poisson_sf};
+use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, nb_dispersion, nb_sf, poisson_sf};
 use celltools_graph::doublet_io::{sidecar, write_subset};
 use clap::Parser;
 use flate2::read::MultiGzDecoder;
@@ -180,20 +180,24 @@ fn run() -> Result<()> {
     let c = ol.iter().sum::<f64>() / nf.iter().sum::<f64>();
     let mut use_: Vec<bool> = (0..scored.len()).map(|j| poisson_sf(ol[j] as u64, c * nf[j]) >= 1e-3).collect();
     let mut fit = None;
+    let mut phi = 0.0;
     for _round in 0..3 {
         let Some((ca, cb)) = fit_null(&nf, &ol, &use_) else {
             bail!("no overlapping loci found in the scored cells: cannot fit the null (is this a fragments file of these cells?)");
         };
         fit = Some((ca, cb));
         // drop the strongest outliers (p < 1e-3) from the next fit so doublets do not inflate the null
+        let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
+        // real counts are overdispersed relative to Poisson (repeats, mappability): estimate a negative binomial
+        // dispersion from the cells that are not outliers, then re-test every cell against that null
+        phi = nb_dispersion(&ol, &mu, &use_);
         for j in 0..scored.len() {
-            let mu = (ca + cb * nf[j].ln()).exp();
-            use_[j] = poisson_sf(ol[j] as u64, mu) >= 1e-3;
+            use_[j] = nb_sf(ol[j] as u64, mu[j], phi) >= 1e-3;
         }
     }
     let (ca, cb) = fit.unwrap();
     let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
-    let p: Vec<f64> = (0..scored.len()).map(|j| poisson_sf(ol[j] as u64, mu[j])).collect();
+    let p: Vec<f64> = (0..scored.len()).map(|j| nb_sf(ol[j] as u64, mu[j], phi)).collect();
     let q = bh(&p);
 
     let mut score = vec![f64::NAN; n];
@@ -210,12 +214,13 @@ fn run() -> Result<()> {
     }
     let n_dbl = pred.iter().filter(|&&x| x).count();
     eprintln!(
-        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n); {} scored cells ({} below --min-fragments); {} doublets at q <= {} ({:.2}%)",
+        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), NB dispersion {:.3}; {} scored cells ({} below --min-fragments); {} doublets at q <= {} ({:.2}%)",
         seen.iter().filter(|c| is_autosome(c)).count(),
         matched.len(),
         n,
         ca,
         cb,
+        phi,
         scored.len(),
         n - scored.len(),
         n_dbl,
