@@ -2,7 +2,8 @@
 __pycache__/
 *.egg-info/
 dist/
-data/
+data/*
+!data/README.md
 docs/*
 !docs/tutorials/
 docs/tutorials/tutorial_work/
