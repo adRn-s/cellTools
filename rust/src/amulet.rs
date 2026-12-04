@@ -193,6 +193,26 @@ pub fn fit_par(m: NullModel, o: &[f64], mu: &[f64], use_: &[bool], frac: f64) ->
     }
 }
 
+/// How many fragments a cell needs to be scored.
+#[derive(Debug, PartialEq)]
+pub enum MinFragments {
+    /// Cells whose expected overlap loci under the fitted null reach `--min-expected-loci`.
+    Auto,
+    Fixed(u64),
+}
+
+pub fn parse_min_fragments(s: &str) -> Result<MinFragments, String> {
+    if s == "auto" {
+        return Ok(MinFragments::Auto);
+    }
+    s.parse::<u64>().map(MinFragments::Fixed).map_err(|_| format!("invalid --min-fragments '{s}' (non-negative integer or 'auto')"))
+}
+
+/// Indices of the cells with `n_frag > 0` whose expected loci `exp(a + b ln n)` reach `min_expected`.
+pub fn select_by_expected(n_frag: &[u64], a: f64, b: f64, min_expected: f64) -> Vec<usize> {
+    (0..n_frag.len()).filter(|&i| n_frag[i] > 0 && (a + b * (n_frag[i] as f64).ln()).exp() >= min_expected).collect()
+}
+
 /// Poisson regression `ln(mu_i) = a + b ln(n_i)` by IRLS over the entries with `use_[i]`.
 /// Returns `None` when there is no signal to fit (all counts zero) or the system is singular.
 pub fn fit_null(n: &[f64], o: &[f64], use_: &[bool]) -> Option<(f64, f64)> {
@@ -320,5 +340,23 @@ mod tests {
     fn bh_is_monotone_and_bounded() {
         let q = bh(&[0.01, 0.04, 0.03, 0.5]);
         assert!((q[0] - 0.04).abs() < 1e-12 && (q[2] - 0.16 / 3.0).abs() < 1e-12 && (q[1] - 0.16 / 3.0).abs() < 1e-12 && (q[3] - 0.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn min_fragments_parsing() {
+        assert_eq!(parse_min_fragments("auto"), Ok(MinFragments::Auto));
+        assert_eq!(parse_min_fragments("500"), Ok(MinFragments::Fixed(500)));
+        assert!(parse_min_fragments("-1").is_err());
+        assert!(parse_min_fragments("many").is_err());
+    }
+
+    #[test]
+    fn expected_selection_cuts_by_depth() {
+        // mu = exp(-12 + 1.5 ln n) = n^1.5 e-12*... : reaches 1 at n = e^(12/1.5) = e^8 ~ 2981
+        let n: Vec<u64> = vec![0, 100, 1000, 2900, 3000, 20000];
+        assert_eq!(select_by_expected(&n, -12.0, 1.5, 1.0), vec![4, 5]);
+        // lower bar admits more cells; zero-fragment cells never count
+        assert_eq!(select_by_expected(&n, -12.0, 1.5, 0.01), vec![2, 3, 4, 5]);
+        assert!(select_by_expected(&n, 0.0, 0.0, 0.5).iter().all(|&i| n[i] > 0));
     }
 }

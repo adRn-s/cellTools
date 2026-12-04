@@ -143,3 +143,37 @@ def test_auto_reports_its_choice_and_fixed_dispersion_is_used(data, tmp_path):
     r = _run(d, tmp_path / "b.zarr", "--null", "nb2", "--dispersion", "0.25")
     assert r.returncode == 0 and "Nb2 parameter 0.250" in r.stderr, r.stderr
     assert _run(d, tmp_path / "c.zarr", "--dispersion", "-1").returncode != 0
+
+
+def test_min_fragments_auto_scores_cells_by_expected_loci(data, tmp_path):
+    d, names = data
+    r = _run(d, tmp_path / "a.zarr", "--min-fragments", "auto")
+    assert r.returncode == 0, r.stderr
+    assert "--min-fragments auto:" in r.stderr and "expect >= 1 overlap loci" in r.stderr, r.stderr
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    for n in ("LOW-1", "X-1"):
+        assert np.isnan(sc[n][0]) and not sc[n][1]
+    assert np.mean([sc[n][1] for n in names if n.startswith("D")]) >= 0.8, r.stderr
+    # every scored cell expects at least the minimum; every unscored one with fragments expects less
+    rows = [ln.split("\t") for ln in (tmp_path / "a.doublet_overlaps.tsv").read_text().splitlines()[1:]]
+    exp = [float(r_[3]) for r_ in rows if r_[3] != "NaN"]
+    assert exp and min(exp) >= 1.0 - 1e-9
+    # a higher bar (the median expectation) scores fewer cells
+    bar = float(np.median(exp))
+    r2 = _run(d, tmp_path / "b.zarr", "--min-fragments", "auto", "--min-expected-loci", f"{bar:.3f}")
+    assert r2.returncode == 0, r2.stderr
+    n1 = sum(not np.isnan(v[0]) for v in sc.values())
+    n2 = sum(not np.isnan(v[0]) for v in _scores(tmp_path / "b.doublet_scores.tsv").values())
+    assert 20 <= n2 < n1, (n1, n2, bar)
+
+
+def test_min_fragments_integer_still_works_and_junk_is_rejected(data, tmp_path):
+    d, _ = data
+    r = _run(d, tmp_path / "i.zarr", "--min-fragments", "800")
+    assert r.returncode == 0, r.stderr
+    sc = _scores(tmp_path / "i.doublet_scores.tsv")
+    assert np.isnan(sc["LOW-1"][0])
+    for bad in ("few", "-5"):
+        r = _run(d, tmp_path / "bad.zarr", f"--min-fragments={bad}")
+        assert r.returncode != 0 and "--min-fragments" in r.stderr, (bad, r.stderr)
+    assert _run(d, tmp_path / "bad.zarr", "--min-fragments", "auto", "--min-expected-loci", "0").returncode != 0

@@ -8,7 +8,7 @@
 use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, fit_par, model_loglik, model_sf, poisson_sf, trimmed, NullModel};
+use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, fit_par, model_loglik, model_sf, parse_min_fragments, poisson_sf, select_by_expected, trimmed, MinFragments, NullModel};
 use celltools_graph::doublet_io::{sidecar, write_subset};
 use clap::{Parser, ValueEnum};
 use flate2::read::MultiGzDecoder;
@@ -41,7 +41,9 @@ present in the input store are read.\n\n\
 Writes <output> (kept cells), <output stem>.doublets.zarr (removed cells; always written), \
 <output stem>.doublet_scores.tsv (barcode, doublet_score = -log10 p, predicted_doublet) and \
 <output stem>.doublet_overlaps.tsv (per-cell fragments, overlap loci, expected loci, p, q). Cells with fewer than \
---min-fragments fragments are not scored: they stay in <output> with a NaN score."
+--min-fragments fragments are not scored: they stay in <output> with a NaN score. With --min-fragments auto the \
+cells scored are those whose expected overlap loci under the fitted null reach --min-expected-loci (default 1): a cell that \
+expects almost no loci cannot show a significant excess and only dilutes the Benjamini-Hochberg correction."
 )]
 struct Args {
     #[arg(short, long, help = "AnnData zarr whose obs_names are the cell barcodes (e.g. from scCountMatrix)")]
@@ -52,8 +54,10 @@ struct Args {
     output: PathBuf,
     #[arg(long, default_value_t = 0.01, help = "call doublets at BH q <= this")]
     q_threshold: f64,
-    #[arg(long, default_value_t = 500, help = "cells with fewer counted fragments are not scored")]
-    min_fragments: u64,
+    #[arg(long, default_value = "500", help = "cells with fewer counted fragments are not scored: a number, or auto (score only the cells whose expected overlap loci under the fitted null reach --min-expected-loci)")]
+    min_fragments: String,
+    #[arg(long, default_value_t = 1.0, help = "--min-fragments auto: minimum expected overlap loci of a scored cell")]
+    min_expected_loci: f64,
     #[arg(long, default_value_t = 900, help = "ignore fragments longer than this (bp)")]
     max_fragment_length: u32,
     #[arg(long, value_enum, default_value = "auto", help = "distribution of the locus count under the null")]
@@ -108,6 +112,70 @@ fn blacklisted(bl: &[(u32, u32)], s: u32, e: u32) -> bool {
     // first interval ending after s; it overlaps iff it starts before e
     let i = bl.partition_point(|&(_, be)| be <= s);
     i < bl.len() && bl[i].0 < e
+}
+
+struct Fit {
+    ol: Vec<f64>,
+    mu: Vec<f64>,
+    ca: f64,
+    cb: f64,
+    model: NullModel,
+    par: f64,
+    /// The `--null auto` model comparison, empty for a fixed model.
+    aic: String,
+}
+
+/// Fit the depth-aware null on the `scored` cells: the depth exponent without the outliers, then the
+/// dispersion and (for `--null auto`) the model by AIC.
+fn fit_model(a: &Args, n_frag: &[u64], n_loci: &[u64], scored: &[usize]) -> Result<Fit> {
+    let nf: Vec<f64> = scored.iter().map(|&i| n_frag[i] as f64).collect();
+    let ol: Vec<f64> = scored.iter().map(|&i| n_loci[i] as f64).collect();
+    // Doublets also carry more fragments, so a free depth exponent fitted on all cells would absorb them.
+    // Find the outliers first with a linear-in-depth null (mu = c n), then fit the exponent without them.
+    let c = ol.iter().sum::<f64>() / nf.iter().sum::<f64>();
+    let mut use_: Vec<bool> = (0..scored.len()).map(|j| poisson_sf(ol[j] as u64, c * nf[j]) >= 1e-3).collect();
+    let mut model = match a.null {
+        NullArg::Poisson => NullModel::Poisson,
+        NullArg::Nb1 => NullModel::Nb1,
+        NullArg::Nb2 | NullArg::Auto => NullModel::Nb2, // auto starts from nb2 to find the outliers
+    };
+    let mut fit = None;
+    let mut par = 0.0;
+    for _round in 0..3 {
+        let Some((ca, cb)) = fit_null(&nf, &ol, &use_) else {
+            bail!("no overlapping loci found in the scored cells: cannot fit the null (is this a fragments file of these cells?)");
+        };
+        fit = Some((ca, cb));
+        let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
+        // real counts are overdispersed relative to Poisson (repeats, mappability): estimate the dispersion from
+        // the cells that are not outliers, then re-test every cell against that null
+        par = a.dispersion.unwrap_or_else(|| fit_par(model, &ol, &mu, &use_, a.trim));
+        for j in 0..scored.len() {
+            use_[j] = model_sf(model, ol[j] as u64, mu[j], par) >= 1e-3;
+        }
+    }
+    let (ca, cb) = fit.unwrap();
+    let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
+    let mut aic_note = String::new();
+    if a.null == NullArg::Auto {
+        // compare the candidates on the same non-outlier cells; Poisson has no parameter, the others one
+        let set = trimmed(&ol, &mu, &use_, a.trim);
+        let mut best = (f64::INFINITY, NullModel::Poisson, 0.0);
+        let mut table = String::new();
+        for m in [NullModel::Poisson, NullModel::Nb2, NullModel::Nb1] {
+            let pm = if m == NullModel::Poisson { 0.0 } else { a.dispersion.unwrap_or_else(|| fit_par(m, &ol, &mu, &use_, a.trim)) };
+            let k = if m == NullModel::Poisson { 0.0 } else { 1.0 };
+            let aic = 2.0 * k - 2.0 * model_loglik(m, &ol, &mu, pm, &set);
+            table.push_str(&format!(" {m:?} {aic:.1} (par {pm:.3});"));
+            if aic < best.0 {
+                best = (aic, m, pm);
+            }
+        }
+        aic_note = format!("scDoublet-amulet: --null auto, AIC:{table} chose {:?}", best.1);
+        model = best.1;
+        par = best.2;
+    }
+    Ok(Fit { ol, mu, ca, cb, model, par, aic: aic_note })
 }
 
 fn run() -> Result<()> {
@@ -187,21 +255,6 @@ fn run() -> Result<()> {
     }
 
     // ---- null model, p and q -----------------------------------------------------------------------
-    let scored: Vec<usize> = (0..n).filter(|&i| n_frag[i] >= a.min_fragments && n_frag[i] > 0).collect();
-    if scored.len() < 20 {
-        bail!("only {} of {n} cells have >= --min-fragments {} counted fragments (need at least 20)", scored.len(), a.min_fragments);
-    }
-    let nf: Vec<f64> = scored.iter().map(|&i| n_frag[i] as f64).collect();
-    let ol: Vec<f64> = scored.iter().map(|&i| n_loci[i] as f64).collect();
-    // Doublets also carry more fragments, so a free depth exponent fitted on all cells would absorb them.
-    // Find the outliers first with a linear-in-depth null (mu = c n), then fit the exponent without them.
-    let c = ol.iter().sum::<f64>() / nf.iter().sum::<f64>();
-    let mut use_: Vec<bool> = (0..scored.len()).map(|j| poisson_sf(ol[j] as u64, c * nf[j]) >= 1e-3).collect();
-    let mut model = match a.null {
-        NullArg::Poisson => NullModel::Poisson,
-        NullArg::Nb1 => NullModel::Nb1,
-        NullArg::Nb2 | NullArg::Auto => NullModel::Nb2, // auto starts from nb2 to find the outliers
-    };
     if !(a.trim > 0.0 && a.trim <= 1.0) {
         bail!("--trim must be in (0, 1] (got {})", a.trim);
     }
@@ -210,41 +263,52 @@ fn run() -> Result<()> {
             bail!("--dispersion must be >= 0");
         }
     }
-    let mut fit = None;
-    let mut par = 0.0;
-    for _round in 0..3 {
-        let Some((ca, cb)) = fit_null(&nf, &ol, &use_) else {
-            bail!("no overlapping loci found in the scored cells: cannot fit the null (is this a fragments file of these cells?)");
-        };
-        fit = Some((ca, cb));
-        let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
-        // real counts are overdispersed relative to Poisson (repeats, mappability): estimate the dispersion from
-        // the cells that are not outliers, then re-test every cell against that null
-        par = a.dispersion.unwrap_or_else(|| fit_par(model, &ol, &mu, &use_, a.trim));
-        for j in 0..scored.len() {
-            use_[j] = model_sf(model, ol[j] as u64, mu[j], par) >= 1e-3;
-        }
+    if !(a.min_expected_loci > 0.0 && a.min_expected_loci.is_finite()) {
+        bail!("--min-expected-loci must be > 0 (got {})", a.min_expected_loci);
     }
-    let (ca, cb) = fit.unwrap();
-    let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
-    if a.null == NullArg::Auto {
-        // compare the candidates on the same non-outlier cells; Poisson has no parameter, the others one
-        let set = trimmed(&ol, &mu, &use_, a.trim);
-        let mut best = (f64::INFINITY, NullModel::Poisson, 0.0);
-        let mut table = String::new();
-        for m in [NullModel::Poisson, NullModel::Nb2, NullModel::Nb1] {
-            let pm = if m == NullModel::Poisson { 0.0 } else { a.dispersion.unwrap_or_else(|| fit_par(m, &ol, &mu, &use_, a.trim)) };
-            let k = if m == NullModel::Poisson { 0.0 } else { 1.0 };
-            let aic = 2.0 * k - 2.0 * model_loglik(m, &ol, &mu, pm, &set);
-            table.push_str(&format!(" {m:?} {aic:.1} (par {pm:.3});"));
-            if aic < best.0 {
-                best = (aic, m, pm);
+    let min_frag = parse_min_fragments(&a.min_fragments).map_err(anyhow::Error::msg)?;
+    let (scored, fit) = match min_frag {
+        MinFragments::Fixed(m) => {
+            let scored: Vec<usize> = (0..n).filter(|&i| n_frag[i] >= m && n_frag[i] > 0).collect();
+            if scored.len() < 20 {
+                bail!("only {} of {n} cells have >= --min-fragments {m} counted fragments (need at least 20)", scored.len());
             }
+            let fit = fit_model(&a, &n_frag, &n_loci, &scored)?;
+            (scored, fit)
         }
-        eprintln!("scDoublet-amulet: --null auto, AIC:{table} chose {:?}", best.1);
-        model = best.1;
-        par = best.2;
+        MinFragments::Auto => {
+            // The null is fitted on the scored cells and the scored cells are those that expect enough loci under
+            // the null: iterate from all cells with a fragment until the set stops changing.
+            let mut scored: Vec<usize> = (0..n).filter(|&i| n_frag[i] > 0).collect();
+            let mut fit = None;
+            for round in 0..10 {
+                if scored.len() < 20 {
+                    bail!("--min-fragments auto: only {} cells expect >= {} overlap loci (need at least 20); lower --min-expected-loci or use a number", scored.len(), a.min_expected_loci);
+                }
+                let f = fit_model(&a, &n_frag, &n_loci, &scored)?;
+                let next = select_by_expected(&n_frag, f.ca, f.cb, a.min_expected_loci);
+                let stable = next == scored;
+                fit = Some(f);
+                if stable || round == 9 {
+                    break;
+                }
+                scored = next;
+            }
+            let f = fit.expect("at least one round ran");
+            // `scored` is the set `f` was fitted on: the loop stops on a stable set or keeps the last fitted one
+            let cut = scored.iter().map(|&i| n_frag[i]).min().unwrap_or(0);
+            eprintln!(
+                "scDoublet-amulet: --min-fragments auto: {} of {n} cells expect >= {} overlap loci under the fitted null (smallest scored cell has {cut} fragments)",
+                scored.len(),
+                a.min_expected_loci
+            );
+            (scored, f)
+        }
+    };
+    if !fit.aic.is_empty() {
+        eprintln!("{}", fit.aic);
     }
+    let Fit { ol, mu, ca, cb, model, par, .. } = fit;
     let p: Vec<f64> = (0..scored.len()).map(|j| model_sf(model, ol[j] as u64, mu[j], par)).collect();
     let q = bh(&p);
 
@@ -262,7 +326,7 @@ fn run() -> Result<()> {
     }
     let n_dbl = pred.iter().filter(|&&x| x).count();
     eprintln!(
-        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), {:?} parameter {:.3}; {} scored cells ({} below --min-fragments); {} doublets at q <= {} ({:.2}%)",
+        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), {:?} parameter {:.3}; {} scored cells ({} not scored); {} doublets at q <= {} ({:.2}%)",
         seen.iter().filter(|c| is_autosome(c)).count(),
         matched.len(),
         n,
