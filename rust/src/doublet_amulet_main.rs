@@ -8,14 +8,26 @@
 use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, nb_dispersion, nb_sf, poisson_sf};
+use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, fit_par, model_loglik, model_sf, poisson_sf, trimmed, NullModel};
 use celltools_graph::doublet_io::{sidecar, write_subset};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use flate2::read::MultiGzDecoder;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+
+#[derive(Copy, Clone, Debug, ValueEnum, PartialEq)]
+enum NullArg {
+    /// Pick poisson, nb2 or nb1 by AIC on the non-outlier cells.
+    Auto,
+    /// variance = mean.
+    Poisson,
+    /// negative binomial, variance = mean + phi mean^2.
+    Nb2,
+    /// quasi-Poisson, variance = mean (1 + d).
+    Nb1,
+}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -44,6 +56,10 @@ struct Args {
     min_fragments: u64,
     #[arg(long, default_value_t = 900, help = "ignore fragments longer than this (bp)")]
     max_fragment_length: u32,
+    #[arg(long, value_enum, default_value = "auto", help = "distribution of the locus count under the null")]
+    null: NullArg,
+    #[arg(long, help = "fix the dispersion (phi for nb2, d for nb1) instead of estimating it")]
+    dispersion: Option<f64>,
     #[arg(long, help = "BED of regions to ignore (fragments overlapping them are dropped)")]
     blacklist: Option<PathBuf>,
 }
@@ -179,25 +195,52 @@ fn run() -> Result<()> {
     // Find the outliers first with a linear-in-depth null (mu = c n), then fit the exponent without them.
     let c = ol.iter().sum::<f64>() / nf.iter().sum::<f64>();
     let mut use_: Vec<bool> = (0..scored.len()).map(|j| poisson_sf(ol[j] as u64, c * nf[j]) >= 1e-3).collect();
+    let mut model = match a.null {
+        NullArg::Poisson => NullModel::Poisson,
+        NullArg::Nb1 => NullModel::Nb1,
+        NullArg::Nb2 | NullArg::Auto => NullModel::Nb2, // auto starts from nb2 to find the outliers
+    };
+    if let Some(d) = a.dispersion {
+        if d < 0.0 {
+            bail!("--dispersion must be >= 0");
+        }
+    }
     let mut fit = None;
-    let mut phi = 0.0;
+    let mut par = 0.0;
     for _round in 0..3 {
         let Some((ca, cb)) = fit_null(&nf, &ol, &use_) else {
             bail!("no overlapping loci found in the scored cells: cannot fit the null (is this a fragments file of these cells?)");
         };
         fit = Some((ca, cb));
-        // drop the strongest outliers (p < 1e-3) from the next fit so doublets do not inflate the null
         let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
-        // real counts are overdispersed relative to Poisson (repeats, mappability): estimate a negative binomial
-        // dispersion from the cells that are not outliers, then re-test every cell against that null
-        phi = nb_dispersion(&ol, &mu, &use_);
+        // real counts are overdispersed relative to Poisson (repeats, mappability): estimate the dispersion from
+        // the cells that are not outliers, then re-test every cell against that null
+        par = a.dispersion.unwrap_or_else(|| fit_par(model, &ol, &mu, &use_));
         for j in 0..scored.len() {
-            use_[j] = nb_sf(ol[j] as u64, mu[j], phi) >= 1e-3;
+            use_[j] = model_sf(model, ol[j] as u64, mu[j], par) >= 1e-3;
         }
     }
     let (ca, cb) = fit.unwrap();
     let mu: Vec<f64> = nf.iter().map(|&v| (ca + cb * v.ln()).exp()).collect();
-    let p: Vec<f64> = (0..scored.len()).map(|j| nb_sf(ol[j] as u64, mu[j], phi)).collect();
+    if a.null == NullArg::Auto {
+        // compare the candidates on the same non-outlier cells; Poisson has no parameter, the others one
+        let set = trimmed(&ol, &mu, &use_);
+        let mut best = (f64::INFINITY, NullModel::Poisson, 0.0);
+        let mut table = String::new();
+        for m in [NullModel::Poisson, NullModel::Nb2, NullModel::Nb1] {
+            let pm = if m == NullModel::Poisson { 0.0 } else { a.dispersion.unwrap_or_else(|| fit_par(m, &ol, &mu, &use_)) };
+            let k = if m == NullModel::Poisson { 0.0 } else { 1.0 };
+            let aic = 2.0 * k - 2.0 * model_loglik(m, &ol, &mu, pm, &set);
+            table.push_str(&format!(" {m:?} {aic:.1} (par {pm:.3});"));
+            if aic < best.0 {
+                best = (aic, m, pm);
+            }
+        }
+        eprintln!("scDoublet-amulet: --null auto, AIC:{table} chose {:?}", best.1);
+        model = best.1;
+        par = best.2;
+    }
+    let p: Vec<f64> = (0..scored.len()).map(|j| model_sf(model, ol[j] as u64, mu[j], par)).collect();
     let q = bh(&p);
 
     let mut score = vec![f64::NAN; n];
@@ -214,13 +257,14 @@ fn run() -> Result<()> {
     }
     let n_dbl = pred.iter().filter(|&&x| x).count();
     eprintln!(
-        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), NB dispersion {:.3}; {} scored cells ({} below --min-fragments); {} doublets at q <= {} ({:.2}%)",
+        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), {:?} parameter {:.3}; {} scored cells ({} below --min-fragments); {} doublets at q <= {} ({:.2}%)",
         seen.iter().filter(|c| is_autosome(c)).count(),
         matched.len(),
         n,
         ca,
         cb,
-        phi,
+        model,
+        par,
         scored.len(),
         n - scored.len(),
         n_dbl,

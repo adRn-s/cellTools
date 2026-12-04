@@ -82,22 +82,115 @@ pub fn nb_sf(k: u64, mu: f64, phi: f64) -> f64 {
     sum.min(1.0)
 }
 
-/// Robust moment estimate of the NB dispersion `phi` over the entries with `use_[i]`: `sum((o-mu)^2 - mu) /
-/// sum(mu^2)` over the 90% of cells with the lowest Pearson residual, so surviving doublets do not inflate it.
-/// A slight underestimate by construction. 0 when under-dispersed.
-pub fn nb_dispersion(o: &[f64], mu: &[f64], use_: &[bool]) -> f64 {
+/// Count distribution used for the null of the overlap-locus count.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum NullModel {
+    /// variance = mu
+    Poisson,
+    /// negative binomial, variance = mu + phi mu^2 (overdispersion grows with depth)
+    Nb2,
+    /// quasi-Poisson as a negative binomial, variance = mu (1 + d) (overdispersion proportional to the mean)
+    Nb1,
+}
+
+/// `ln Gamma(x)` for x > 0 (Lanczos, g = 7).
+pub fn ln_gamma(x: f64) -> f64 {
+    const C: [f64; 9] = [
+        0.999_999_999_999_809_9, 676.520_368_121_885_1, -1_259.139_216_722_402_8, 771.323_428_777_653_1,
+        -176.615_029_162_140_6, 12.507_343_278_686_905, -0.138_571_095_265_720_12, 9.984_369_578_019_572e-6,
+        1.505_632_735_149_311_6e-7,
+    ];
+    if x < 0.5 {
+        return (std::f64::consts::PI / (std::f64::consts::PI * x).sin()).ln() - ln_gamma(1.0 - x);
+    }
+    let x = x - 1.0;
+    let t = x + 7.5;
+    let a = C.iter().enumerate().skip(1).fold(C[0], |acc, (i, c)| acc + c / (x + i as f64));
+    0.5 * (2.0 * std::f64::consts::PI).ln() + (x + 0.5) * t.ln() - t + a.ln()
+}
+
+/// `ln P(X = k)` for a negative binomial with mean `mu` and variance `mu + phi mu^2` (Poisson when `phi` is 0).
+pub fn nb_lpmf(k: u64, mu: f64, phi: f64) -> f64 {
+    let kf = k as f64;
+    if phi <= 1e-9 {
+        return kf * mu.ln() - mu - ln_gamma(kf + 1.0);
+    }
+    let r = 1.0 / phi;
+    ln_gamma(kf + r) - ln_gamma(r) - ln_gamma(kf + 1.0) + r * (r / (r + mu)).ln() + kf * (mu / (r + mu)).ln()
+}
+
+/// Upper tail under `m` with parameter `par` (`phi` for Nb2, `d` for Nb1, ignored for Poisson).
+pub fn model_sf(m: NullModel, k: u64, mu: f64, par: f64) -> f64 {
+    match m {
+        NullModel::Poisson => poisson_sf(k, mu),
+        NullModel::Nb2 => nb_sf(k, mu, par),
+        NullModel::Nb1 => nb_sf(k, mu, if mu > 0.0 { par / mu } else { 0.0 }),
+    }
+}
+
+fn model_lpmf(m: NullModel, k: u64, mu: f64, par: f64) -> f64 {
+    match m {
+        NullModel::Poisson => nb_lpmf(k, mu, 0.0),
+        NullModel::Nb2 => nb_lpmf(k, mu, par),
+        NullModel::Nb1 => nb_lpmf(k, mu, par / mu),
+    }
+}
+
+/// The 90% of the `use_` cells with the lowest Pearson residual: surviving doublets sit in the tail and would
+/// inflate any dispersion fitted on them.
+pub fn trimmed(o: &[f64], mu: &[f64], use_: &[bool]) -> Vec<bool> {
     let mut z: Vec<(f64, usize)> = (0..o.len()).filter(|&i| use_[i] && mu[i] > 0.0).map(|i| ((o[i] - mu[i]) / mu[i].sqrt(), i)).collect();
-    if z.is_empty() {
+    z.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let keep = ((z.len() as f64 * 0.9).ceil() as usize).max(1).min(z.len());
+    let mut out = vec![false; o.len()];
+    for &(_, i) in &z[..keep] {
+        out[i] = true;
+    }
+    out
+}
+
+/// Log-likelihood of the counts of the `set` cells under `m` with `par`.
+pub fn model_loglik(m: NullModel, o: &[f64], mu: &[f64], par: f64, set: &[bool]) -> f64 {
+    (0..o.len()).filter(|&i| set[i] && mu[i] > 0.0).map(|i| model_lpmf(m, o[i] as u64, mu[i], par)).sum()
+}
+
+/// Maximum-likelihood (Nb2) or Pearson-moment (Nb1) dispersion over the trimmed `use_` cells; 0 for Poisson or
+/// when the data are not overdispersed. Likelihood weighting keeps the many shallow cells from being swamped by a
+/// few deep ones.
+pub fn fit_par(m: NullModel, o: &[f64], mu: &[f64], use_: &[bool]) -> f64 {
+    let set = trimmed(o, mu, use_);
+    let idx: Vec<usize> = (0..o.len()).filter(|&i| set[i] && mu[i] > 0.0).collect();
+    if idx.is_empty() {
         return 0.0;
     }
-    z.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let keep = ((z.len() as f64 * 0.9).ceil() as usize).max(1);
-    let (mut num, mut den) = (0.0, 0.0);
-    for &(_, i) in &z[..keep] {
-        num += (o[i] - mu[i]).powi(2) - mu[i];
-        den += mu[i] * mu[i];
+    match m {
+        NullModel::Poisson => 0.0,
+        NullModel::Nb1 => (idx.iter().map(|&i| (o[i] - mu[i]).powi(2) / mu[i]).sum::<f64>() / idx.len() as f64 - 1.0).max(0.0),
+        NullModel::Nb2 => {
+            let ll = |lp: f64| model_loglik(NullModel::Nb2, o, mu, lp.exp(), &set);
+            let (mut lo, mut hi) = ((1e-4f64).ln(), (20.0f64).ln());
+            let g = 0.618_033_988_749_895;
+            let (mut x1, mut x2) = (hi - g * (hi - lo), lo + g * (hi - lo));
+            let (mut f1, mut f2) = (ll(x1), ll(x2));
+            for _ in 0..60 {
+                if f1 < f2 {
+                    lo = x1;
+                    x1 = x2;
+                    f1 = f2;
+                    x2 = lo + g * (hi - lo);
+                    f2 = ll(x2);
+                } else {
+                    hi = x2;
+                    x2 = x1;
+                    f2 = f1;
+                    x1 = hi - g * (hi - lo);
+                    f1 = ll(x1);
+                }
+            }
+            let phi = ((lo + hi) / 2.0).exp();
+            if ll((lo + hi) / 2.0) > model_loglik(NullModel::Poisson, o, mu, 0.0, &set) { phi } else { 0.0 }
+        }
     }
-    (num / den).max(0.0)
 }
 
 /// Poisson regression `ln(mu_i) = a + b ln(n_i)` by IRLS over the entries with `use_[i]`.
@@ -199,6 +292,28 @@ mod tests {
         assert!((nb_sf(5, 3.0, 1e-12) - poisson_sf(5, 3.0)).abs() < 1e-12);
         assert!((nb_sf(2, 1.0, 1.0) - 0.25).abs() < 1e-9); // geometric: P(X>=2) = (1/2)^2
         assert!(nb_sf(20, 8.0, 0.2) > poisson_sf(20, 8.0));
+    }
+
+    #[test]
+    fn ln_gamma_and_nb_pmf_are_normalised() {
+        assert!((ln_gamma(5.0) - 24f64.ln()).abs() < 1e-10 && (ln_gamma(0.5) - std::f64::consts::PI.sqrt().ln()).abs() < 1e-10);
+        let tot: f64 = (0..400).map(|k| nb_lpmf(k, 7.0, 0.3).exp()).sum();
+        assert!((tot - 1.0).abs() < 1e-9, "{tot}");
+    }
+
+    #[test]
+    fn fitted_dispersion_recovers_nb_and_is_zero_for_poisson() {
+        // deterministic NB-like and Poisson-like counts from quantiles of the model
+        let mu: Vec<f64> = (0..400).map(|i| 1.0 + (i % 40) as f64 * 0.5).collect();
+        let quant = |m: f64, phi: f64, u: f64| (0..2000u64).find(|&k| 1.0 - nb_sf(k + 1, m, phi) >= u).unwrap_or(2000) as f64;
+        let us: Vec<f64> = (0..400).map(|i| ((i * 37 % 400) as f64 + 0.5) / 400.0).collect();
+        let on: Vec<f64> = (0..400).map(|i| quant(mu[i], 0.4, us[i])).collect();
+        let op: Vec<f64> = (0..400).map(|i| quant(mu[i], 0.0, us[i])).collect();
+        let all = vec![true; 400];
+        let phi = fit_par(NullModel::Nb2, &on, &mu, &all);
+        assert!(phi > 0.15 && phi < 0.6, "phi {phi}");
+        assert!(fit_par(NullModel::Nb2, &op, &mu, &all) < 0.05);
+        assert!(fit_par(NullModel::Nb1, &on, &mu, &all) > 0.5);
     }
 
     #[test]

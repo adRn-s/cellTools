@@ -125,3 +125,21 @@ def test_unsorted_fragments_are_rejected(data, tmp_path):
     r = subprocess.run([_find(), "-i", str(d / "atac.zarr"), "-f", str(bad), "-o", str(tmp_path / "o.zarr")],
                        check=False, capture_output=True, text=True)
     assert r.returncode != 0 and "not sorted" in r.stderr
+
+
+@pytest.mark.parametrize("null", ["poisson", "nb2", "nb1"])
+def test_every_null_distribution_flags_the_planted_doublets(data, tmp_path, null):
+    d, names = data
+    r = _run(d, tmp_path / "o.zarr", "--null", null)
+    assert r.returncode == 0, r.stderr
+    sc = _scores(tmp_path / "o.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("D")]) >= 0.9, r.stderr
+
+
+def test_auto_reports_its_choice_and_fixed_dispersion_is_used(data, tmp_path):
+    d, _ = data
+    r = _run(d, tmp_path / "a.zarr")
+    assert r.returncode == 0 and "--null auto, AIC:" in r.stderr and "chose" in r.stderr, r.stderr
+    r = _run(d, tmp_path / "b.zarr", "--null", "nb2", "--dispersion", "0.25")
+    assert r.returncode == 0 and "Nb2 parameter 0.250" in r.stderr, r.stderr
+    assert _run(d, tmp_path / "c.zarr", "--dispersion", "-1").returncode != 0
