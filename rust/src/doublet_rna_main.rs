@@ -10,7 +10,7 @@ use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use celltools_graph::doublet::simulate_pairs;
-use celltools_graph::doublet_io::{neighbor_scores, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
+use celltools_graph::doublet_io::{auto_sim_ratio, neighbor_scores, parse_sim_ratio, SimRatio, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
 use celltools_graph::hvg;
 use celltools_graph::rna_core::{column_mean_sd, pca_fit, scale_columns, scale_value};
 use clap::Parser;
@@ -33,21 +33,26 @@ struct Args {
     input: PathBuf,
     #[arg(short, long, help = "output zarr with the kept cells; sidecars use its stem (x.zarr -> x.doublets.zarr, x.doublet_scores.tsv)")]
     output: PathBuf,
-    /// Simulated doublets per observed cell.
-    #[arg(long, default_value_t = 2.0)]
-    sim_ratio: f64,
+    /// Simulated doublets per observed cell: a number, or "auto" (the smallest ratio from 1 to 4 whose scores reach
+    /// --sim-reliability by split halves of the simulated doublets).
+    #[arg(long, default_value = "2")]
+    sim_ratio: String,
+    #[arg(long, default_value_t = 0.95, help = "--sim-ratio auto: target split-half reliability (Spearman-Brown) of the observed scores")]
+    sim_reliability: f64,
     /// Expected fraction of doublets among the observed cells (Scrublet's expected_doublet_rate).
     #[arg(long, default_value_t = 0.06)]
     expected_doublet_rate: f64,
     /// Neighbours per observed cell before the simulated-ratio adjustment: a number, or "auto" [default: round(0.5*sqrt(n_cells))].
     #[arg(long, help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
     n_neighbors: Option<String>,
+    #[arg(long, default_value = "logloss", help = "--n-neighbors auto: how a candidate k is judged: logloss (leave-one-out log-loss of the observed-vs-simulated label), auc (held-out separation of simulated from observed scores), aic or bic (in-sample deviance + penalty on the kNN's N/k effective parameters)")]
+    k_criterion: String,
     /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
     /// the "expected" rule, with a note on stderr, when there is none), "valley" (the minimum only: fails when the
     /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value = "30", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
+    #[arg(long, default_value = "30", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit), auto-asymptote[:TAU] (first PC within TAU, default 0.1, of the scree plateau) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
     n_pcs: String,
     #[arg(long, default_value_t = 50, help = "PCs fitted before cutting at the auto choice (auto modes only; clamped to min(n_cells, n_hvg) - 1)")]
     max_pcs: usize,
@@ -82,14 +87,16 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
-    if !(a.sim_ratio > 0.0 && a.sim_ratio.is_finite()) {
-        bail!("--sim-ratio must be > 0 (got {})", a.sim_ratio);
+    let sim_spec = parse_sim_ratio(&a.sim_ratio)?;
+    if !(a.sim_reliability > 0.0 && a.sim_reliability < 1.0) {
+        bail!("--sim-reliability must be in (0, 1) (got {})", a.sim_reliability);
     }
     if !(a.expected_doublet_rate > 0.0 && a.expected_doublet_rate < 1.0) {
         bail!("--expected-doublet-rate must be in (0, 1) (got {})", a.expected_doublet_rate);
     }
     let thr_mode = parse_threshold(&a.threshold)?;
     let nb_spec = parse_neighbors(a.n_neighbors.as_deref())?;
+    let k_crit = celltools_graph::doublet::parse_k_criterion(&a.k_criterion)?;
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
         bail!("--input must differ from the output stores");
@@ -151,7 +158,16 @@ fn run() -> Result<()> {
     // HVG columns of the observed cells (the store's `highly_variable` unless re-selected).
     let hv_idx: Vec<usize> = (0..g).filter(|&j| hvg[j]).collect();
     let h = hv_idx.len();
-    let spec = celltools_graph::npcs::parse_dims(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
+    // `auto-asymptote[:TAU]` is the elbow path with the plateau rule
+    let asymptote = match celltools_graph::npcs::parse_pcs_rule(&a.n_pcs) {
+        Ok(celltools_graph::npcs::PcsRule::Asymptote(t)) => Some(t),
+        _ => None,
+    };
+    let spec = if asymptote.is_some() {
+        celltools_graph::npcs::DimsSpec::AutoElbow
+    } else {
+        celltools_graph::npcs::parse_dims(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?
+    };
     let fit_k = match spec {
         celltools_graph::npcs::DimsSpec::Fixed(k) => k,
         _ => a.max_pcs.min(n.min(h).saturating_sub(1)),
@@ -182,7 +198,7 @@ fn run() -> Result<()> {
         auto => {
             use celltools_graph::npcs;
             let (e, js) = if auto == npcs::DimsSpec::AutoElbow {
-                (Some(npcs::elbow(&fit.ratio)), None)
+                (Some(match asymptote { Some(t) => npcs::with_floor(npcs::asymptote(&fit.ratio, t), fit_k), None => npcs::elbow(&fit.ratio) }), None)
             } else {
                 (None, Some(npcs::jackstraw(&dense, fit_k, a.jackstraw_replicates, a.jackstraw_prop, a.seed)?))
             };
@@ -199,8 +215,6 @@ fn run() -> Result<()> {
     drop(dense);
 
     // ---- simulate doublets and project ----------------------------------------------------------
-    let n_sim = ((a.sim_ratio * n as f64).round() as usize).max(1);
-    let pairs = simulate_pairs(n, n_sim, a.seed);
     let z0: Vec<f64> = stats.iter().map(|&(m, s)| scale_value(0.0, m, s, a.scale_max)).collect();
     let mut base = vec![0f64; k_pc];
     for c in 0..h {
@@ -208,7 +222,8 @@ fn run() -> Result<()> {
             base[p] += z0[c] * fit.components[[c, p]];
         }
     }
-    let sim_scores_pc: Vec<Vec<f64>> = pool.install(|| {
+    let project = |pairs: &[(u32, u32)]| -> Vec<Vec<f64>> {
+      pool.install(|| {
         pairs
             .par_iter()
             .map(|&(ia, ib)| {
@@ -244,21 +259,42 @@ fn run() -> Result<()> {
                 out
             })
             .collect()
-    });
+      })
+    };
+    let build = |sim_pc: &[Vec<f64>]| -> Mat<f32> {
+        let mut emb = Mat::<f32>::zeros(n + sim_pc.len(), k_pc);
+        for i in 0..n {
+            for p in 0..k_pc {
+                emb[(i, p)] = fit.scores[[i, p]] as f32;
+            }
+        }
+        for (s, row) in sim_pc.iter().enumerate() {
+            for p in 0..k_pc {
+                emb[(n + s, p)] = row[p] as f32;
+            }
+        }
+        emb
+    };
+    let mut n_sim = match sim_spec {
+        SimRatio::Fixed(r) => ((r * n as f64).round() as usize).max(1),
+        SimRatio::Auto => n.max(4),
+    };
+    let mut sim_pc = project(&simulate_pairs(n, n_sim, a.seed));
+    let mut emb = build(&sim_pc);
+    if sim_spec == SimRatio::Auto {
+        let (r, rel) = auto_sim_ratio(&emb, n, a.expected_doublet_rate, a.sim_reliability, a.threads);
+        let want = (r * n as f64).round() as usize;
+        eprintln!("scDoublet-rna: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
+        if want > n_sim {
+            // pair streams are prefixes of each other, so only the new pairs are projected
+            sim_pc.extend(project(&simulate_pairs(n, want, a.seed)[n_sim..]));
+            n_sim = want;
+            emb = build(&sim_pc);
+        }
+    }
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let mut emb = Mat::<f32>::zeros(n + n_sim, k_pc);
-    for i in 0..n {
-        for p in 0..k_pc {
-            emb[(i, p)] = fit.scores[[i, p]] as f32;
-        }
-    }
-    for (s, row) in sim_scores_pc.iter().enumerate() {
-        for p in 0..k_pc {
-            emb[(n + s, p)] = row[p] as f32;
-        }
-    }
-    let (k, k_adj, obs_score, sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, a.threads, "scDoublet-rna")?;
+    let (k, k_adj, obs_score, sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-rna")?;
 
     // ---- threshold ---------------------------------------------------------------------------
     let (threshold, rule) = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate, "scDoublet-rna")?;

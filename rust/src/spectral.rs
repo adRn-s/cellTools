@@ -31,6 +31,31 @@ pub fn select_features(counts: &CsrMatrix<u32>, pass: &[bool], n_features: usize
     kept
 }
 
+/// `--n-features auto`: the number of features detected in at least `min_frac` of the passing cells (and in at least
+/// two cells), clamped to `[10_000, 1_000_000]`. A feature seen in fewer cells than the smallest group worth
+/// resolving cannot separate cells, and the count scales with the feature space (500 bp tiles vs peaks) and the
+/// number of cells, which a fixed number does not.
+pub fn auto_n_features(counts: &CsrMatrix<u32>, pass: &[bool], min_frac: f64) -> usize {
+    detected_features(counts, pass, min_frac).clamp(10_000, 1_000_000)
+}
+
+/// Number of features detected in at least `min_frac` of the passing cells and in at least two cells.
+pub fn detected_features(counts: &CsrMatrix<u32>, pass: &[bool], min_frac: f64) -> usize {
+    let n_pass = pass.iter().filter(|&&p| p).count();
+    let mut det = vec![0u32; counts.ncols()];
+    for (c, row) in counts.row_iter().enumerate() {
+        if pass[c] {
+            for (&t, &v) in row.col_indices().iter().zip(row.values()) {
+                if v > 0 {
+                    det[t] += 1;
+                }
+            }
+        }
+    }
+    let need = ((min_frac * n_pass as f64).ceil() as u32).max(2);
+    det.iter().filter(|&&d| d >= need).count()
+}
+
 pub struct Spectral {
     pub eigenvalues: Vec<f64>,
     pub embedding: Mat<f64>,
@@ -424,6 +449,25 @@ fn orthonormalize(q: &mut [f64], k: usize) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn detected_features_counts_by_cell_fraction() {
+        // 100 cells (the last 20 do not pass), feature j is detected in the first j+1 of the passing 80 cells
+        let mut tri = nalgebra_sparse::coo::CooMatrix::<u32>::new(100, 10);
+        for j in 0..10usize {
+            for c in 0..=(j * 8).min(79) {
+                tri.push(c, j, 1);
+            }
+        }
+        let m = CsrMatrix::from(&tri);
+        let pass: Vec<bool> = (0..100).map(|c| c < 80).collect();
+        // feature j is seen in 8j+1 cells: need >= 40 (50% of 80) -> j >= 5 -> 5 features
+        assert_eq!(detected_features(&m, &pass, 0.5), 5);
+        // a tiny fraction still needs two cells: feature 0 (one cell) is out
+        assert_eq!(detected_features(&m, &pass, 0.0001), 9);
+        // the clamp keeps tiny matrices at the floor
+        assert_eq!(auto_n_features(&m, &pass, 0.5), 10_000);
+    }
+
     use super::*;
 
     /// Six cells, four features; cell 5 has no counts in the selected features.

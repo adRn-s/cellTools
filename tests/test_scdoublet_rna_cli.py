@@ -243,10 +243,28 @@ def test_n_neighbors_auto_is_deterministic_and_integer_works(store, tmp_path):
     for tag in "ab":
         r = _run(inp, tmp_path / f"{tag}.zarr", "--seed", "3", "--n-neighbors", "auto")
         assert r.returncode == 0, r.stderr
-        assert "--n-neighbors auto:" in r.stderr and "chose k=" in r.stderr
+        assert "--n-neighbors auto (" in r.stderr and "chose k=" in r.stderr
         runs.append((tmp_path / f"{tag}.doublet_scores.tsv").read_text())
     assert runs[0] == runs[1]
     sc = _scores(tmp_path / "a.doublet_scores.tsv")
     assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.8
     assert _run(inp, tmp_path / "k.zarr", "--seed", "3", "--n-neighbors", "15").returncode == 0
     assert _run(inp, tmp_path / "bad.zarr", "--n-neighbors", "lots").returncode != 0
+
+
+def test_rna_n_pcs_asymptote_sim_ratio_auto_and_k_criterion(store, tmp_path):
+    inp, names = store
+    r = _run(inp, tmp_path / "a.zarr", "--seed", "3", "--n-pcs", "auto-asymptote", "--max-pcs", "30",
+             "--sim-ratio", "auto", "--n-neighbors", "auto", "--k-criterion", "logloss")
+    assert r.returncode == 0, r.stderr
+    assert "--n-pcs auto-asymptote: using" in r.stderr
+    assert "--sim-ratio auto: split-half Spearman" in r.stderr
+    assert "--n-neighbors auto (leave-one-out log-loss)" in r.stderr
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    # the scree of a two-population toy is short (3 PCs kept), so a little below the 30-PC recall
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.6, r.stderr
+    r2 = _run(inp, tmp_path / "b.zarr", "--seed", "3", "--n-pcs", "auto-asymptote", "--max-pcs", "30",
+              "--sim-ratio", "auto", "--n-neighbors", "auto", "--k-criterion", "logloss")
+    assert (tmp_path / "a.doublet_scores.tsv").read_text() == (tmp_path / "b.doublet_scores.tsv").read_text()
+    for bad in (["--sim-ratio", "0"], ["--sim-ratio", "x"], ["--k-criterion", "r2"], ["--n-pcs", "auto-asymptote:5"]):
+        assert _run(inp, tmp_path / "bad.zarr", *bad).returncode != 0, bad

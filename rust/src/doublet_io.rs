@@ -1,6 +1,6 @@
 //! Store and sidecar I/O shared by `scDoublet-rna-rs` and `scDoublet-atac-rs`.
 
-use crate::doublet::{histogram, threshold_minimum};
+use crate::doublet::{histogram, threshold_minimum, KCriterion};
 use anndata::data::{Data, DynCsrMatrix, SelectInfoElem, Selectable};
 use anndata::{AnnData, AnnDataOp, ArrayData, ArrayElemOp, AxisArraysOp, ElemCollectionOp};
 use anndata_zarr::Zarr;
@@ -83,8 +83,8 @@ pub fn parse_neighbors(s: Option<&str>) -> Result<Neighbors> {
 /// kNN over the stacked `[observed; simulated]` embedding and the Scrublet scores. Returns
 /// `(k, k_adjusted, observed scores, simulated scores)`; for `Neighbors::Auto` one wide kNN serves the whole grid
 /// and the choice is logged on stderr. Deterministic: the embedding is, and so are the grid and the tie rule.
-pub fn neighbor_scores(emb: &faer::Mat<f32>, n_obs: usize, rho: f64, spec: &Neighbors, threads: usize, tool: &str) -> Result<(usize, usize, Vec<f64>, Vec<f64>)> {
-    use crate::doublet::{adjusted_k, choose_k, default_n_neighbors, k_grid, knn_scores};
+pub fn neighbor_scores(emb: &faer::Mat<f32>, n_obs: usize, rho: f64, spec: &Neighbors, crit: KCriterion, threads: usize, tool: &str) -> Result<(usize, usize, Vec<f64>, Vec<f64>)> {
+    use crate::doublet::{adjusted_k, choose_k, choose_k_likelihood, default_n_neighbors, k_grid, knn_scores, knn_scores_k};
     let n_sim = emb.nrows() - n_obs;
     let k0 = default_n_neighbors(n_obs);
     let feasible = |k: usize| k >= 1 && adjusted_k(k, n_obs, n_sim) < emb.nrows();
@@ -93,22 +93,30 @@ pub fn neighbor_scores(emb: &faer::Mat<f32>, n_obs: usize, rho: f64, spec: &Neig
         if !feasible(k0) || grid.is_empty() {
             bail!("--n-neighbors auto: default k={k0} is too large for {n_obs} observed + {n_sim} simulated cells");
         }
-        // Hold out the second half of the simulated doublets: one wide kNN over everything serves the whole grid
-        // (rows are sorted by distance and held-out neighbours are skipped), then a second one at the chosen k
-        // scores with every simulated doublet.
-        let n_ref = n_sim / 2;
-        let kmax_ref = adjusted_k(*grid.last().unwrap(), n_obs, n_ref);
-        let width = (((kmax_ref as f64) * (emb.nrows() as f64 / (n_obs + n_ref) as f64) * 1.3).ceil() as usize + 5).min(emb.nrows() - 1);
-        let knn = crate::graph::knn_exact(emb, width, threads);
-        let (k, table) = choose_k(&knn, n_obs, n_ref, rho, &grid, k0);
-        let t: Vec<String> = table.iter().map(|(k, a)| format!("k={k}: AUC {a:.4}")).collect();
-        eprintln!("{tool}: --n-neighbors auto: held-out simulated-vs-observed separation {}; chose k={k} (Scrublet default {k0})", t.join(", "));
+        let (k, label, table, scores) = if crit == KCriterion::Auc {
+            // Hold out the second half of the simulated doublets: one wide kNN over everything serves the whole grid
+            // (rows are sorted by distance and held-out neighbours are skipped), then a second one at the chosen k
+            // scores with every simulated doublet.
+            let n_ref = n_sim / 2;
+            let kmax_ref = adjusted_k(*grid.last().unwrap(), n_obs, n_ref);
+            let width = (((kmax_ref as f64) * (emb.nrows() as f64 / (n_obs + n_ref) as f64) * 1.3).ceil() as usize + 5).min(emb.nrows() - 1);
+            let knn = crate::graph::knn_exact(emb, width, threads);
+            let (k, table) = choose_k(&knn, n_obs, n_ref, rho, &grid, k0);
+            let scores = knn_scores(&crate::graph::knn_exact(emb, adjusted_k(k, n_obs, n_sim), threads), n_obs, rho);
+            (k, "held-out AUC", table, scores)
+        } else {
+            // One kNN at the widest candidate serves the grid and the final scores.
+            let knn = crate::graph::knn_exact(emb, adjusted_k(*grid.last().unwrap(), n_obs, n_sim), threads);
+            let (k, table) = choose_k_likelihood(&knn, n_obs, &grid, k0, crit, 1.0);
+            let scores = knn_scores_k(&knn, n_obs, rho, adjusted_k(k, n_obs, n_sim));
+            (k, match crit { KCriterion::Logloss => "leave-one-out log-loss", KCriterion::Aic => "AIC", _ => "BIC" }, table, scores)
+        };
+        let t: Vec<String> = table.iter().map(|(k, a)| format!("k={k}: {a:.4}")).collect();
+        eprintln!("{tool}: --n-neighbors auto ({label}): {}; chose k={k} (Scrublet default {k0})", t.join(", "));
         if grid.len() > 1 && (k == grid[0] || k == *grid.last().unwrap()) && k != k0 {
-            eprintln!("{tool}: NOTE --n-neighbors auto: k={k} is at the edge of the grid {grid:?}, the separation is still changing there; the search is bounded around the default on purpose");
+            eprintln!("{tool}: NOTE --n-neighbors auto: k={k} is at the edge of the grid {grid:?}, the criterion is still improving there; the search is bounded around the default on purpose");
         }
-        let k_adj = adjusted_k(k, n_obs, n_sim);
-        let (o, s) = knn_scores(&crate::graph::knn_exact(emb, k_adj, threads), n_obs, rho);
-        return Ok((k, k_adj, o, s));
+        return Ok((k, adjusted_k(k, n_obs, n_sim), scores.0, scores.1));
     }
     let k = match spec {
         Neighbors::Fixed(k) => *k,
@@ -121,6 +129,41 @@ pub fn neighbor_scores(emb: &faer::Mat<f32>, n_obs: usize, rho: f64, spec: &Neig
     let knn = crate::graph::knn_exact(emb, k_adj, threads);
     let (o, s) = knn_scores(&knn, n_obs, rho);
     Ok((k, k_adj, o, s))
+}
+
+/// Simulated doublets per observed cell.
+#[derive(Debug, PartialEq)]
+pub enum SimRatio {
+    /// Smallest ratio (1 to 4) at which the scores reach the reliability target, by split halves.
+    Auto,
+    Fixed(f64),
+}
+
+pub fn parse_sim_ratio(s: &str) -> Result<SimRatio> {
+    if s == "auto" {
+        return Ok(SimRatio::Auto);
+    }
+    match s.parse::<f64>() {
+        Ok(v) if v > 0.0 && v.is_finite() => Ok(SimRatio::Fixed(v)),
+        _ => bail!("invalid --sim-ratio '{s}' (positive number or 'auto')"),
+    }
+}
+
+/// `--sim-ratio auto` on an embedding stacked `[observed; simulated at ratio 1]`: the observed cells are scored twice,
+/// against the observed cells plus each half of the simulated doublets (default k), the two score vectors are
+/// compared by Spearman correlation, and the Spearman-Brown prophecy gives the ratio at which the scores would reach
+/// reliability `target`. Returns `(ratio clamped to [1, 4] and rounded up to 0.5, split-half correlation)`.
+pub fn auto_sim_ratio(emb: &faer::Mat<f32>, n_obs: usize, rho: f64, target: f64, threads: usize) -> (f64, f64) {
+    use crate::doublet::{adjusted_k, default_n_neighbors, knn_scores, prophecy_ratio, spearman};
+    let half = (emb.nrows() - n_obs) / 2;
+    let k_adj = adjusted_k(default_n_neighbors(n_obs), n_obs, half);
+    let sub = |lo: usize| faer::Mat::<f32>::from_fn(n_obs + half, emb.ncols(), |i, c| if i < n_obs { emb[(i, c)] } else { emb[(lo + i - n_obs, c)] });
+    let score = |m: &faer::Mat<f32>| knn_scores(&crate::graph::knn_exact(m, k_adj.min(m.nrows() - 1), threads), n_obs, rho).0;
+    let (a, b) = (score(&sub(n_obs)), score(&sub(n_obs + half)));
+    let rel = spearman(&a, &b);
+    let r = prophecy_ratio(rel, half as f64 / n_obs as f64, target);
+    let r = if r.is_finite() { r.clamp(1.0, 4.0) } else { 4.0 };
+    ((r * 2.0).ceil() / 2.0, rel)
 }
 
 pub fn sidecar(out: &Path, ext: &str) -> PathBuf {
@@ -305,5 +348,14 @@ mod tests {
         assert_eq!(parse_neighbors(Some("17")).unwrap(), Neighbors::Fixed(17));
         assert!(parse_neighbors(Some("0")).is_err());
         assert!(parse_neighbors(Some("x")).is_err());
+    }
+
+    #[test]
+    fn sim_ratio_parsing() {
+        assert_eq!(parse_sim_ratio("auto").unwrap(), SimRatio::Auto);
+        assert_eq!(parse_sim_ratio("2.5").unwrap(), SimRatio::Fixed(2.5));
+        for bad in ["0", "-1", "nan", "lots"] {
+            assert!(parse_sim_ratio(bad).is_err(), "{bad}");
+        }
     }
 }

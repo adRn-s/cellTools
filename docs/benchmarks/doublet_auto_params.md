@@ -45,7 +45,11 @@ Caveat: on the datasets with signal (brain10k ATAC AUC 0.89, RNA 0.84) the AUC f
 edge; on the sparse SHARE-seq sets the AUC is below 0.5 (the simulated doublets look *more* typical than observed cells) and rises
 with k, so auto lands on the larger edge. The search is bounded on purpose and the default is unchanged.
 
-## 3. Sweep for `--n-pcs`, `--n-features`, `--sim-ratio` (matrix ATAC, brain10k RNA for pcs and ratio)
+## 3. First sweep (superseded by section 4)
+
+This sweep judged the settings by the held-out AUC at the default k, which turned out to be a biased yardstick (it rises monotonically with fewer PCs, whatever the data). Section 4 repeats the exercise against real doublet labels and reverses the conclusions for `--n-pcs` and `--n-features`.
+
+### 3a. Sweep for `--n-pcs`, `--n-features`, `--sim-ratio` (matrix ATAC, brain10k RNA for pcs and ratio)
 
 Each cell: Jaccard of the flagged set (expected-rate threshold, so the same number of cells is flagged) against the default / held-out
 AUC at the default k0 / number flagged. Default column is 30 PCs, 50000 features, ratio 2.
@@ -99,3 +103,95 @@ neighbourhoods separate simulated sums more easily) and not a dataset-dependent 
 25000 to 50000), so 50000 stays. `--sim-ratio`: the AUC is flat (brain10k 0.883/0.885/0.888, skin 0.775/0.782/0.782 for 1/2/4) and flagged
 sets agree at Jaccard 0.83-0.92 where there is signal, so 2 stays. On the SHARE-seq sets with no signal (AUC < 0.5: 3T3, brain, K562)
 the flagged sets share almost nothing between any two settings (Jaccard 0.0-0.4), so there is nothing a sweep can tune.
+
+
+## 4. Benchmark with real doublet labels (demuxlet), and the heuristics it selected
+
+Labels are used to score the output only, never by the tools (early QC only: no clustering, markers or DE). Cells are the singlet (SNG)
+and doublet (DBL) calls of demuxlet genotype demultiplexing; ambiguous calls are ignored. Demuxlet sees only genotype-heterotypic
+doublets, so recall against it has a ceiling and the numbers are for comparing settings, not absolute accuracy.
+Metric: average precision (AP) and ROC-AUC of `doublet_score` for DBL against SNG over the scored, labelled cells.
+
+| store | source | scored, labelled cells | doublets |
+|---|---|---|---|
+| `high` | GSE162690 cell-line mix, high loading (tiles, 500 bp, hg38) | 22477 | 28.2% |
+| `low` | GSE162690 cell-line mix, low loading | 13987 | 20.3% |
+| `haec` | haec_multiome lane 3 (pooled donors; ATAC tiles, RNA store) | 6355 | 34.7% |
+
+Not used: `bmmc` (processed h5ad, no labels and no fragments), `dogma` (no genotype labels, fragments need indexing first). The SHARE-seq
+species mixes could provide cross-species labels (barcodes in both the hg19 and mm10 sets) but were not folded in here.
+Everything below is `scDoublet-atac` unless stated; baseline = `--n-pcs 30 --n-neighbors` default k0 `--sim-ratio 2 --n-features 50000`.
+
+### `--n-pcs`: read the scree like an elbow plot
+
+AP by fixed PC count and by rule (components kept in brackets). `auto-asymptote:TAU` keeps the PCs above the point where the singular
+values come within TAU (default 0.1) of the plateau height; `auto-elbow` is the chord elbow. Both fit 50 components and keep at least 3.
+
+| store | 10 | 20 | 30 | 50 | auto-elbow | asymptote 0.05 | asymptote 0.1 | asymptote 0.2 |
+|---|---|---|---|---|---|---|---|---|
+| haec | 0.390 | 0.391 | 0.387 | 0.366 | 0.402 (5) | 0.402 (5) | 0.399 (4) | 0.383 (3) |
+| high | 0.773 | 0.727 | 0.703 | 0.676 | 0.756 (12) | 0.763 (11) | 0.773 (10) | 0.773 (9) |
+| low | 0.739 | 0.701 | 0.686 | 0.668 | 0.749 (9) | 0.749 (9) | 0.749 (9) | 0.746 (6) |
+
+The cell-line mixes want few PCs, a tissue would want more: the rule follows. `auto-asymptote` (TAU 0.1) is within 0.003 AP of the best
+fixed count on all three and picks 4-10 where 30 is 0.02-0.07 AP worse. Chosen on unlabelled stores: brain10k peaks 7, SHARE lung 4,
+brain 4, skin 11, 3T3 hg19 16, 3T3 mm10 35, GM3T3 and K562 3 (the plateau follows a dominant first component there; the floor of 3 keeps a
+one-dimensional space from happening: 1 PC flagged 8 of 2278 GM3T3 cells instead of 133).
+Doublets leave the singlet subspace along extra dimensions, so on a very short scree (the two-population unit-test store) the rule
+underfits a little: recall of planted doublets at a 7% cut is 0.63 at 3 PCs against 0.97 at 10.
+
+### `--n-neighbors auto`: criterion
+
+Fixed k (0.25 to 4 x k0) against the criteria, with `--n-pcs auto-asymptote` and the first grid (0.25-4 x k0), AP:
+
+| store | fixed k: 0.25 / 0.5 / 1 / 2 / 4 x k0 | auc | logloss | aic | bic |
+|---|---|---|---|---|---|
+| haec (k0 40) | 0.385 / 0.392 / 0.399 / 0.405 / 0.401 | k=56: 0.401 | k=56: 0.401 | k=56: 0.401 | k=160: 0.401 |
+| high (k0 75) | 0.805 / 0.796 / 0.773 / 0.726 / 0.647 | k=26: 0.803 | k=19: 0.805 | k=19: 0.805 | k=53: 0.786 |
+| low (k0 59) | 0.777 / 0.771 / 0.749 / 0.707 / 0.635 | k=21: 0.775 | k=15: 0.777 | k=15: 0.777 | k=41: 0.762 |
+
+The best fixed k differs by dataset (small for the cell lines, large for the pooled donors) and the leave-one-out log-loss and AIC
+(identical choices here) follow it; BIC, whose penalty grows with ln N, over-smooths. Log-loss is the default `--k-criterion`; the grid was
+then widened down to 0.18 x k0 because log-loss still improved at the small edge on the cell lines (it picks 11-14, AP within 0.003 of the best
+fixed k) and has an interior optimum on haec (k=14 of 7-160, with the final feature set).
+
+### `--sim-ratio`
+
+AP by ratio (0.5 / 1 / 2 / 4), with auto neighbours and PCs: haec 0.397 / 0.398 / 0.401 / 0.404, high 0.793 / 0.801 / 0.804 / 0.804,
+low 0.757 / 0.771 / 0.774 / 0.776. The gain flattens at 2 to 4, and from 1 to 2 it is +0.003 to +0.004. `--sim-ratio auto` (split-half
+Spearman-Brown to reliability 0.95, clamped to 1-4) picked 2.5 (haec, split-half 0.80), 1 (high, 0.93) and 1 (low, 0.91): less simulation
+where the scores are already stable, more where they are not. On unlabelled stores: brain10k ATAC 1 (0.92) and RNA 1 (0.96), SHARE lung 1, skin 1, GM3T3 2, K562 4,
+SHARE brain 4 (0.52), 3T3 hg19 and mm10 4 (0.16 and 0.20: sparse, noisy scores, capped at 4).
+
+### `--n-features`: detected in a fraction of the cells
+
+AP by number of tiles (haec / high / low): 5k 0.344 / 0.646 / 0.581, 10k 0.365 / 0.727 / 0.661, 25k 0.373 / 0.778 / 0.739, 50k 0.401 / 0.804 / 0.774,
+100k 0.408 / 0.814 / 0.791, 200k 0.415 / 0.820 / 0.801, 400k 0.425 / 0.817 / 0.803, 800k 0.420 / 0.817 / 0.801, 1.6M 0.418 / 0.817 / 0.800.
+It keeps rising to 200-400k features and then flattens, so the default 50000 is too low for 500 bp tiles (6.4M of them): 0.02-0.03 AP lost.
+The right number scales with the feature space (brain10k is a peak matrix of 130k features, where 50000 is 38%) and with the cell
+number, so `--n-features auto[:F]` counts the features detected in at least a fraction F of the scored cells (and in at least two cells):
+
+| F | haec | high | low |
+|---|---|---|---|
+| 0.01 | 222k: 0.414 | 94k: 0.815 | 79k: 0.784 |
+| 0.005 (auto) | 508k: 0.416 | 207k: 0.820 | 173k: 0.801 |
+| 0.002 | | | 500k: 0.805 |
+
+F = 0.005 sits on the plateau everywhere (within 0.009 AP of the best count) and is the default of `auto`; clamped to 10k-1M. Chosen on unlabelled
+stores: brain10k peaks 130014 (all), SHARE lung 94k, brain 105k, skin 170k, 3T3 hg19 104k, 3T3 mm10 72k, GM3T3 110k, K562 75k. Cost: the LSI grows
+with the feature count (508k features: +60 s on haec).
+
+### All four together
+
+| store | default AP / AUC | all auto AP / AUC | seconds default -> auto |
+|---|---|---|---|
+| haec | 0.387 / 0.543 | 0.418 / 0.533 | 30 -> 131 |
+| high | 0.703 / 0.787 | 0.816 / 0.871 | 52 -> 99 |
+| low | 0.686 / 0.839 | 0.795 / 0.891 | 37 -> 71 |
+
+`--n-pcs auto-asymptote --n-neighbors auto --sim-ratio auto --n-features auto`. On the haec RNA store (`scDoublet-rna`, same donors) every
+setting is within noise (AP 0.498-0.508 for 10-30 PCs, ratios 1-4, auto k): pooled donors share their cell types, so expression cannot
+tell their doublets apart, and the autos are neutral there.
+
+Defaults are unchanged: the autos are opt-in. The evidence above says the defaults (30 PCs, 50000 features) are worse on these data; switching
+them is a decision about reproducing earlier runs (brain10k matrix ATAC at `--threshold 0.2` flags 349 with the old defaults).

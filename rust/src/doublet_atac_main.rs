@@ -9,8 +9,9 @@ use anndata::{AnnData, AnnDataOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use celltools_graph::doublet::simulate_pairs;
-use celltools_graph::doublet_io::{neighbor_scores, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
+use celltools_graph::doublet_io::{auto_sim_ratio, neighbor_scores, parse_sim_ratio, SimRatio, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
 use celltools_graph::lsi::Lsi;
+use celltools_graph::npcs::PcsRule;
 use celltools_graph::spectral::select_features;
 use clap::Parser;
 use faer::Mat;
@@ -34,26 +35,33 @@ struct Args {
     input: PathBuf,
     #[arg(short, long, help = "output zarr with the kept cells; sidecars use its stem (x.zarr -> x.doublets.zarr, x.doublet_scores.tsv)")]
     output: PathBuf,
-    /// Simulated doublets per scored cell.
-    #[arg(long, default_value_t = 2.0)]
-    sim_ratio: f64,
+    /// Simulated doublets per scored cell: a number, or "auto" (the smallest ratio from 1 to 4 whose scores reach
+    /// --sim-reliability by split halves of the simulated doublets).
+    #[arg(long, default_value = "2")]
+    sim_ratio: String,
+    #[arg(long, default_value_t = 0.95, help = "--sim-ratio auto: target split-half reliability (Spearman-Brown) of the observed scores")]
+    sim_reliability: f64,
     /// Expected fraction of doublets among the scored cells (Scrublet's expected_doublet_rate).
     #[arg(long, default_value_t = 0.06)]
     expected_doublet_rate: f64,
     /// Neighbours per observed cell before the simulated-ratio adjustment: a number, or "auto" [default: round(0.5*sqrt(n_cells))].
     #[arg(long, help = "neighbours per observed cell: a number, or auto (the best of a small grid around the default by observed-vs-simulated separation)")]
     n_neighbors: Option<String>,
+    #[arg(long, default_value = "logloss", help = "--n-neighbors auto: how a candidate k is judged: logloss (leave-one-out log-loss of the observed-vs-simulated label), auc (held-out separation of simulated from observed scores), aic or bic (in-sample deviance + penalty on the kNN's N/k effective parameters)")]
+    k_criterion: String,
     /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
     /// the "expected" rule, with a note on stderr, when there is none), "valley" (the minimum only: fails when the
     /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value_t = 30, help = "LSI components (after dropping the first) for the kNN space")]
-    n_pcs: usize,
+    #[arg(long, default_value = "30", help = "LSI components (after dropping the first) for the kNN space: a number, auto-elbow (chord elbow of the scree) or auto-asymptote[:TAU] (first component within TAU, default 0.1, of the scree plateau; both fit --max-pcs components)")]
+    n_pcs: String,
+    #[arg(long, default_value_t = 50, help = "components fitted before cutting at the auto choice (auto modes only)")]
+    max_pcs: usize,
     #[arg(long, default_value_t = 1000.0, help = "cells with a row sum of X below this are not scored")]
     min_counts: f64,
-    #[arg(long, default_value_t = 50_000)]
-    n_features: usize,
+    #[arg(long, default_value = "50000", help = "features for the LSI: a number, or auto[:F] (those detected in at least a fraction F, default 0.005, of the scored cells, between 10000 and 1000000)")]
+    n_features: String,
     #[arg(long, default_value_t = 0.005, help = "drop this fraction of the least and most accessible features")]
     filter_quantile: f64,
     #[arg(long, default_value_t = 0, help = "seed for the doublet pair simulation and the randomised SVD")]
@@ -77,8 +85,9 @@ fn to_u32(m: &CsrMatrix<f32>) -> Result<CsrMatrix<u32>> {
 
 fn run() -> Result<()> {
     let a = Args::parse();
-    if !(a.sim_ratio > 0.0 && a.sim_ratio.is_finite()) {
-        bail!("--sim-ratio must be > 0 (got {})", a.sim_ratio);
+    let sim_spec = parse_sim_ratio(&a.sim_ratio)?;
+    if !(a.sim_reliability > 0.0 && a.sim_reliability < 1.0) {
+        bail!("--sim-reliability must be in (0, 1) (got {})", a.sim_reliability);
     }
     if !(a.expected_doublet_rate > 0.0 && a.expected_doublet_rate < 1.0) {
         bail!("--expected-doublet-rate must be in (0, 1) (got {})", a.expected_doublet_rate);
@@ -88,6 +97,7 @@ fn run() -> Result<()> {
     }
     let thr_mode = parse_threshold(&a.threshold)?;
     let nb_spec = parse_neighbors(a.n_neighbors.as_deref())?;
+    let k_crit = celltools_graph::doublet::parse_k_criterion(&a.k_criterion)?;
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
         bail!("--input must differ from the output stores");
@@ -113,45 +123,100 @@ fn run() -> Result<()> {
         bail!("only {nf} of {n} cells have X row sum >= --min-counts {} (need at least 50)", a.min_counts);
     }
     let pass: Vec<bool> = (0..n).map(|i| depth[i] >= a.min_counts && depth[i] > 0.0).collect();
-    let features = select_features(&to_u32(&x)?, &pass, a.n_features, a.filter_quantile);
-    if a.n_pcs + 1 >= nf.min(features.len()) {
-        bail!("--n-pcs ({}) must be < min(n_scored_cells, n_features) - 1 = {}", a.n_pcs, nf.min(features.len()) - 1);
+    let counts_u32 = to_u32(&x)?;
+    let n_features = match a.n_features.as_str() {
+        "auto" => 0.005,
+        s if s.starts_with("auto:") => s[5..].parse::<f64>().ok().filter(|f| *f > 0.0 && *f < 1.0).ok_or_else(|| anyhow::anyhow!("--n-features {s}: F must be in (0, 1)"))?,
+        _ => -1.0,
+    };
+    let n_features = if n_features > 0.0 {
+        let n = celltools_graph::spectral::auto_n_features(&counts_u32, &pass, n_features);
+        eprintln!("scDoublet-atac: --n-features {}: {n} features detected in >= {:.2}% of the {nf} scored cells", a.n_features, 100.0 * n_features);
+        n
+    } else {
+        a.n_features.parse::<usize>().ok().filter(|&n| n >= 1).ok_or_else(|| anyhow::anyhow!("--n-features '{}': a positive number, 'auto' or 'auto:F'", a.n_features))?
+    };
+    let features = select_features(&counts_u32, &pass, n_features, a.filter_quantile);
+    drop(counts_u32);
+    let pcs_rule = celltools_graph::npcs::parse_pcs_rule(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
+    let fit_k = match pcs_rule {
+        PcsRule::Fixed(k) => k,
+        _ => a.max_pcs,
+    };
+    if fit_k + 1 >= nf.min(features.len()) {
+        bail!("--n-pcs / --max-pcs ({fit_k}) must be < min(n_scored_cells, n_features) - 1 = {}", nf.min(features.len()) - 1);
     }
 
     // ---- LSI fitted on the observed cells --------------------------------------------------------
-    let lsi = pool.install(|| Lsi::fit(&x, &fit_rows, &features, a.n_pcs, a.seed));
-    let k_pc = a.n_pcs;
+    let lsi = pool.install(|| Lsi::fit(&x, &fit_rows, &features, fit_k, a.seed));
+    let k_pc = match pcs_rule {
+        PcsRule::Fixed(k) => k,
+        rule => {
+            // variance of each component over the fitted cells (scores are X.U): the scree the rules read
+            let var: Vec<f64> = (0..fit_k).map(|c| (0..nf).map(|i| lsi.scores[(i, c)].powi(2)).sum::<f64>()).collect();
+            let tot: f64 = var.iter().sum();
+            let ratio: Vec<f64> = var.iter().map(|v| v / tot).collect();
+            let k = match rule {
+                PcsRule::Elbow => celltools_graph::npcs::elbow(&ratio),
+                PcsRule::Asymptote(t) => celltools_graph::npcs::asymptote(&ratio, t),
+                PcsRule::Fixed(k) => k,
+            };
+            let k = celltools_graph::npcs::with_floor(k, fit_k);
+            eprintln!("scDoublet-atac: --n-pcs {}: using {k} of {fit_k} fitted LSI components (at least {})", a.n_pcs, celltools_graph::npcs::MIN_SCREE_PCS);
+            k
+        }
+    };
 
     // ---- simulate doublets and project ----------------------------------------------------------
-    let n_sim = ((a.sim_ratio * nf as f64).round() as usize).max(1);
-    let pairs = simulate_pairs(nf, n_sim, a.seed);
-    let sim_pc: Vec<Vec<f64>> = pool.install(|| {
-        pairs
-            .par_iter()
-            .map(|&(ia, ib)| {
-                let mut e: Vec<(usize, f32)> = Vec::new();
-                for &i in &[fit_rows[ia as usize], fit_rows[ib as usize]] {
-                    let row = x.row(i);
-                    e.extend(row.col_indices().iter().copied().zip(row.values().iter().copied()));
-                }
-                lsi.project(&e)
-            })
-            .collect()
-    });
+    let project = |pairs: &[(u32, u32)]| -> Vec<Vec<f64>> {
+        pool.install(|| {
+            pairs
+                .par_iter()
+                .map(|&(ia, ib)| {
+                    let mut e: Vec<(usize, f32)> = Vec::new();
+                    for &i in &[fit_rows[ia as usize], fit_rows[ib as usize]] {
+                        let row = x.row(i);
+                        e.extend(row.col_indices().iter().copied().zip(row.values().iter().copied()));
+                    }
+                    lsi.project(&e)
+                })
+                .collect()
+        })
+    };
+    let build = |sim_pc: &[Vec<f64>]| -> Mat<f32> {
+        let mut emb = Mat::<f32>::zeros(nf + sim_pc.len(), k_pc);
+        for i in 0..nf {
+            for p in 0..k_pc {
+                emb[(i, p)] = lsi.scores[(i, p)] as f32;
+            }
+        }
+        for (s, row) in sim_pc.iter().enumerate() {
+            for p in 0..k_pc {
+                emb[(nf + s, p)] = row[p] as f32;
+            }
+        }
+        emb
+    };
+    let mut n_sim = match sim_spec {
+        SimRatio::Fixed(r) => ((r * nf as f64).round() as usize).max(1),
+        SimRatio::Auto => nf.max(4),
+    };
+    let mut sim_pc = project(&simulate_pairs(nf, n_sim, a.seed));
+    let mut emb = build(&sim_pc);
+    if sim_spec == SimRatio::Auto {
+        let (r, rel) = auto_sim_ratio(&emb, nf, a.expected_doublet_rate, a.sim_reliability, a.threads);
+        let want = (r * nf as f64).round() as usize;
+        eprintln!("scDoublet-atac: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
+        if want > n_sim {
+            // pair streams are prefixes of each other, so only the new pairs are projected
+            sim_pc.extend(project(&simulate_pairs(nf, want, a.seed)[n_sim..]));
+            n_sim = want;
+            emb = build(&sim_pc);
+        }
+    }
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let mut emb = Mat::<f32>::zeros(nf + n_sim, k_pc);
-    for i in 0..nf {
-        for p in 0..k_pc {
-            emb[(i, p)] = lsi.scores[(i, p)] as f32;
-        }
-    }
-    for (s, row) in sim_pc.iter().enumerate() {
-        for p in 0..k_pc {
-            emb[(nf + s, p)] = row[p] as f32;
-        }
-    }
-    let (k, k_adj, fit_score, sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, a.threads, "scDoublet-atac")?;
+    let (k, k_adj, fit_score, sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-atac")?;
     let mut score = vec![f64::NAN; n];
     for (pos, &i) in fit_rows.iter().enumerate() {
         score[i] = fit_score[pos];

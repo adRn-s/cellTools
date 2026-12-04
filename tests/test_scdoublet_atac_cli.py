@@ -186,7 +186,7 @@ def test_n_neighbors_auto_picks_from_the_grid_and_is_deterministic(store, tmp_pa
     for tag in "ab":
         r = _run(inp, tmp_path / f"{tag}.zarr", "--seed", "3", "--n-neighbors", "auto")
         assert r.returncode == 0, r.stderr
-        assert "--n-neighbors auto: held-out simulated-vs-observed separation" in r.stderr and "chose k=" in r.stderr
+        assert "--n-neighbors auto (leave-one-out log-loss)" in r.stderr and "chose k=" in r.stderr
         outs.append((tmp_path / f"{tag}.doublet_scores.tsv").read_text())
     assert outs[0] == outs[1]
     sc = _scores(tmp_path / "a.doublet_scores.tsv")
@@ -200,3 +200,93 @@ def test_n_neighbors_integer_still_works_and_junk_is_rejected(store, tmp_path):
     for bad in ("0", "many", "-3"):
         r = _run(inp, tmp_path / "bad.zarr", f"--n-neighbors={bad}")
         assert r.returncode != 0 and "--n-neighbors" in r.stderr, (bad, r.stderr)
+
+
+def _run_raw(inp, out, *extra):
+    """Like _run but without the default --n-pcs, for tests that set it themselves."""
+    return subprocess.run(
+        [find_doublet(), "-i", str(inp), "-o", str(out), "-p", "2", "--seed", "3", *extra],
+        check=False, capture_output=True, text=True,
+    )
+
+
+@pytest.mark.parametrize("rule", ["auto-elbow", "auto-asymptote", "auto-asymptote:0.2"])
+def test_n_pcs_scree_rules_choose_and_report(store, tmp_path, rule):
+    inp, names = store
+    r = _run_raw(inp, tmp_path / "o.zarr", "--n-pcs", rule, "--max-pcs", "20", "--threshold", "expected", "--expected-doublet-rate", "0.07")
+    assert r.returncode == 0, r.stderr
+    assert f"--n-pcs {rule}: using" in r.stderr and "of 20 fitted LSI components (at least 3)" in r.stderr, r.stderr
+    k = int(r.stderr.split("using ")[1].split(" of")[0])
+    assert 3 <= k <= 20
+    # a two-population toy has a short scree, so the rule keeps few components; still far above chance (0.07)
+    sc = _scores(tmp_path / "o.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.4, r.stderr
+
+
+def test_n_pcs_rule_is_deterministic_and_junk_rejected(store, tmp_path):
+    inp, _ = store
+    for tag in "ab":
+        assert _run_raw(inp, tmp_path / f"{tag}.zarr", "--n-pcs", "auto-asymptote", "--max-pcs", "20").returncode == 0
+    assert (tmp_path / "a.doublet_scores.tsv").read_text() == (tmp_path / "b.doublet_scores.tsv").read_text()
+    for bad in ("auto", "auto-asymptote:2", "0", "lots"):
+        r = _run_raw(inp, tmp_path / "bad.zarr", f"--n-pcs={bad}")
+        assert r.returncode != 0 and "--n-pcs" in r.stderr, (bad, r.stderr)
+
+
+@pytest.mark.parametrize("crit", ["logloss", "auc", "aic", "bic"])
+def test_k_criteria_each_choose_a_k(store, tmp_path, crit):
+    inp, names = store
+    r = _run_raw(inp, tmp_path / "o.zarr", "--n-pcs", "10", "--n-neighbors", "auto", "--k-criterion", crit)
+    assert r.returncode == 0, r.stderr
+    assert "--n-neighbors auto (" in r.stderr and "chose k=" in r.stderr, r.stderr
+    sc = _scores(tmp_path / "o.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.7, r.stderr
+
+
+def test_k_criterion_junk_rejected(store, tmp_path):
+    inp, _ = store
+    r = _run_raw(inp, tmp_path / "o.zarr", "--n-pcs", "10", "--k-criterion", "r2")
+    assert r.returncode != 0 and "--k-criterion" in r.stderr, r.stderr
+
+
+def test_sim_ratio_auto_reports_reliability_and_is_deterministic(store, tmp_path):
+    inp, names = store
+    outs = []
+    for tag in "ab":
+        r = _run_raw(inp, tmp_path / f"{tag}.zarr", "--n-pcs", "10", "--sim-ratio", "auto")
+        assert r.returncode == 0, r.stderr
+        assert "--sim-ratio auto: split-half Spearman" in r.stderr and "reaches reliability 0.95" in r.stderr, r.stderr
+        outs.append((tmp_path / f"{tag}.doublet_scores.tsv").read_text())
+    assert outs[0] == outs[1]
+    sc = _scores(tmp_path / "a.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.7, r.stderr
+    # a stricter target never asks for fewer simulated doublets
+    n_sim = lambda e: int(e.split("simulated")[0].rsplit(" ", 2)[-2].strip(" ,"))
+    lo = _run_raw(inp, tmp_path / "lo.zarr", "--n-pcs", "10", "--sim-ratio", "auto", "--sim-reliability", "0.5")
+    hi = _run_raw(inp, tmp_path / "hi.zarr", "--n-pcs", "10", "--sim-ratio", "auto", "--sim-reliability", "0.999")
+    assert n_sim(lo.stderr) <= n_sim(hi.stderr), (lo.stderr, hi.stderr)
+
+
+def test_sim_ratio_number_still_works_and_junk_rejected(store, tmp_path):
+    inp, _ = store
+    r = _run_raw(inp, tmp_path / "o.zarr", "--n-pcs", "10", "--sim-ratio", "1")
+    assert r.returncode == 0 and "860 simulated" in r.stderr, r.stderr  # 860 scored cells x ratio 1
+    for bad in ("0", "lots"):
+        r = _run_raw(inp, tmp_path / "bad.zarr", f"--sim-ratio={bad}")
+        assert r.returncode != 0 and "--sim-ratio" in r.stderr, (bad, r.stderr)
+    assert _run_raw(inp, tmp_path / "bad.zarr", "--sim-reliability", "1").returncode != 0
+
+
+def test_n_features_auto_counts_detected_features(store, tmp_path):
+    inp, names = store
+    r = _run_raw(inp, tmp_path / "o.zarr", "--n-pcs", "10", "--n-features", "auto")
+    assert r.returncode == 0, r.stderr
+    assert "--n-features auto:" in r.stderr and "scored cells" in r.stderr, r.stderr
+    # the toy store has 3000 tiles: auto is clamped up to the 10000 floor, i.e. all usable features
+    assert "3000 features" in r.stderr or "features detected" in r.stderr
+    sc = _scores(tmp_path / "o.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.7, r.stderr
+    assert _run_raw(inp, tmp_path / "f.zarr", "--n-pcs", "10", "--n-features", "auto:0.05").returncode == 0
+    for bad in ("0", "auto:2", "auto:0", "lots"):
+        r = _run_raw(inp, tmp_path / "bad.zarr", f"--n-features={bad}")
+        assert r.returncode != 0 and "--n-features" in r.stderr, (bad, r.stderr)

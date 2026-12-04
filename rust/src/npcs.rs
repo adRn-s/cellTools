@@ -43,6 +43,62 @@ pub fn elbow(var_ratio: &[f64]) -> usize {
     best.0.max(1)
 }
 
+/// Number of PCs before the scree curve becomes asymptotic, as read off an elbow plot by eye: the singular values
+/// (`sqrt(variance_ratio)`) fall towards a plateau, estimated as the median of the last quarter of the fitted PCs;
+/// the cut is the first PC whose height above the plateau is at most `tau` of the first PC's height. At least 1,
+/// at most all PCs; a curve with no height above the plateau keeps 1.
+pub fn asymptote(var_ratio: &[f64], tau: f64) -> usize {
+    let k = var_ratio.len();
+    if k < 3 {
+        return k;
+    }
+    let y: Vec<f64> = var_ratio.iter().map(|&v| v.max(0.0).sqrt()).collect();
+    let mut tail: Vec<f64> = y[k - k.div_ceil(4)..].to_vec();
+    tail.sort_by(|a, b| a.total_cmp(b));
+    let floor = tail[tail.len() / 2];
+    let height = y[0] - floor;
+    if !(height > 0.0) {
+        return 1;
+    }
+    y.iter().position(|&v| v - floor <= tau * height).unwrap_or(k).max(1)
+}
+
+/// Fewest components an automatic scree rule may keep: a plateau right after a dominant first component (two
+/// species, two cell lines) would otherwise leave a one-dimensional space and a degenerate kNN.
+pub const MIN_SCREE_PCS: usize = 3;
+
+/// `k` raised to [`MIN_SCREE_PCS`] but never above the `fitted` components.
+pub fn with_floor(k: usize, fitted: usize) -> usize {
+    k.max(MIN_SCREE_PCS.min(fitted))
+}
+
+/// How a `--n-pcs` value that is a number or a scree rule is chosen (LSI of `scDoublet-atac`).
+#[derive(Debug, PartialEq)]
+pub enum PcsRule {
+    Fixed(usize),
+    Elbow,
+    Asymptote(f64),
+}
+
+/// `N`, `auto-elbow`, `auto-asymptote` or `auto-asymptote:TAU` (TAU in (0, 1), default 0.1).
+pub fn parse_pcs_rule(s: &str) -> Result<PcsRule> {
+    match s {
+        "auto-elbow" => return Ok(PcsRule::Elbow),
+        "auto-asymptote" => return Ok(PcsRule::Asymptote(0.1)),
+        _ => {}
+    }
+    if let Some(t) = s.strip_prefix("auto-asymptote:") {
+        return match t.parse::<f64>() {
+            Ok(v) if v > 0.0 && v < 1.0 => Ok(PcsRule::Asymptote(v)),
+            _ => Err(anyhow!("'{s}': tau must be in (0, 1)")),
+        };
+    }
+    match s.parse::<usize>() {
+        Ok(k) if k >= 1 => Ok(PcsRule::Fixed(k)),
+        _ => Err(anyhow!("'{s}' is not a positive number, 'auto-elbow' or 'auto-asymptote[:TAU]'")),
+    }
+}
+
 /// Per-PC JackStraw result.
 pub struct JackStraw {
     /// One-sided KS p-value per PC (small = the PC's genes carry real structure).
@@ -252,6 +308,42 @@ pub fn resolve_n_dims(ad: &AnnData<Zarr>, rep: &str, spec: Option<&str>, width: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Singular values 10, 8, 6, 4, 2 then a plateau at 1: variance ratios (unnormalised is fine, only ratios matter).
+    fn scree() -> Vec<f64> {
+        let mut y = vec![10.0, 8.0, 6.0, 4.0, 2.0];
+        y.extend(vec![1.0; 11]);
+        y.iter().map(|v: &f64| v * v).collect()
+    }
+
+    #[test]
+    fn asymptote_stops_where_the_curve_meets_the_plateau() {
+        // plateau 1, height 9: tau 0.1 -> first y <= 1.9 is index 5 (the first plateau value): keep 5 PCs
+        assert_eq!(asymptote(&scree(), 0.1), 5);
+        // a looser tau stops earlier (y <= 1 + 0.5*9 = 5.5 -> index 3)
+        assert_eq!(asymptote(&scree(), 0.5), 3);
+        // flat curve: nothing above the plateau, keep one; short curves are kept whole
+        assert_eq!(asymptote(&vec![1.0; 20], 0.1), 1);
+        assert_eq!(asymptote(&[1.0, 0.5], 0.1), 2);
+    }
+
+    #[test]
+    fn floor_keeps_a_usable_space() {
+        assert_eq!(with_floor(1, 50), 3);
+        assert_eq!(with_floor(12, 50), 12);
+        assert_eq!(with_floor(1, 2), 2);
+    }
+
+    #[test]
+    fn pcs_rule_parsing() {
+        assert_eq!(parse_pcs_rule("30").unwrap(), PcsRule::Fixed(30));
+        assert_eq!(parse_pcs_rule("auto-elbow").unwrap(), PcsRule::Elbow);
+        assert_eq!(parse_pcs_rule("auto-asymptote").unwrap(), PcsRule::Asymptote(0.1));
+        assert_eq!(parse_pcs_rule("auto-asymptote:0.25").unwrap(), PcsRule::Asymptote(0.25));
+        for bad in ["0", "auto", "auto-asymptote:0", "auto-asymptote:1.5", "x"] {
+            assert!(parse_pcs_rule(bad).is_err(), "{bad}");
+        }
+    }
     use crate::rna_core::{pca_fit, scale_columns};
     use rand_distr_free::normal;
 

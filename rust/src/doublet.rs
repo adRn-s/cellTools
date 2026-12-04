@@ -78,17 +78,85 @@ pub fn auc(obs: &[f64], sim: &[f64]) -> f64 {
     acc / (o.len() as f64 * sim.len() as f64)
 }
 
-/// Candidate neighbour counts around `k0` (x0.5, 0.7, 1, 1.4, 2), at least 2, sorted and distinct, whose
-/// adjusted count still fits in the stacked kNN of `n_obs + n_sim` rows.
+/// Largest adjusted neighbour count a candidate may need (memory of the wide kNN).
+const MAX_K_ADJ: usize = 1200;
+
+/// Candidate neighbour counts around `k0` (x0.18, 0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4), at least 2, sorted and
+/// distinct, whose adjusted count still fits in the stacked kNN of `n_obs + n_sim` rows and in `MAX_K_ADJ`.
 pub fn k_grid(k0: usize, n_obs: usize, n_sim: usize) -> Vec<usize> {
-    let mut g: Vec<usize> = [0.5, 0.7, 1.0, 1.4, 2.0]
+    let mut g: Vec<usize> = [0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0]
         .iter()
         .map(|f| ((k0 as f64 * f).round() as usize).max(2))
-        .filter(|&k| adjusted_k(k, n_obs, n_sim) < n_obs + n_sim)
+        .filter(|&k| adjusted_k(k, n_obs, n_sim) < n_obs + n_sim && adjusted_k(k, n_obs, n_sim) <= MAX_K_ADJ)
         .collect();
     g.sort_unstable();
     g.dedup();
     g
+}
+
+/// How the neighbour count is judged.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum KCriterion {
+    /// Held-out AUC of simulated against observed scores (larger is better).
+    Auc,
+    /// Leave-one-out log-loss of the observed-vs-simulated label under the kNN probability (smaller is better).
+    Logloss,
+    /// In-sample deviance + 2 N/k (kNN effective degrees of freedom N/k).
+    Aic,
+    /// In-sample deviance + ln(N) N/k.
+    Bic,
+}
+
+pub fn parse_k_criterion(s: &str) -> Result<KCriterion> {
+    match s {
+        "auc" => Ok(KCriterion::Auc),
+        "logloss" => Ok(KCriterion::Logloss),
+        "aic" => Ok(KCriterion::Aic),
+        "bic" => Ok(KCriterion::Bic),
+        _ => bail!("invalid --k-criterion '{s}' (auc, logloss, aic or bic)"),
+    }
+}
+
+/// Likelihood criterion of the `k`-neighbour kNN classifier of the label "simulated" among the stacked rows
+/// (`0..n_obs` observed, the rest simulated); smaller is better. The probability for a row is
+/// `(c + 1) / (k + 2)` with `c` simulated among its `k` nearest neighbours (itself excluded: leave-one-out, `Logloss`),
+/// or `(c + y + 0.5) / (k + 2)` counting the row itself (in-sample, `Aic`/`Bic`, which add the penalty
+/// `2 N / (k + 1)` resp. `ln N N / (k + 1)` for the smoother's effective degrees of freedom).
+pub fn knn_criterion(knn: &Knn, n_obs: usize, k: usize, crit: KCriterion) -> f64 {
+    let n = knn.n();
+    let kk = knn.k;
+    let mut ll = 0.0;
+    for i in 0..n {
+        let y = (i >= n_obs) as usize;
+        let c = knn.idx[i * kk..i * kk + k].iter().filter(|&&j| j as usize >= n_obs).count();
+        let p = match crit {
+            KCriterion::Logloss | KCriterion::Auc => (c as f64 + 1.0) / (k as f64 + 2.0),
+            _ => ((c + y) as f64 + 0.5) / (k as f64 + 2.0),
+        };
+        ll += if y == 1 { p.ln() } else { (1.0 - p).ln() };
+    }
+    let edf = n as f64 / (k as f64 + 1.0);
+    match crit {
+        KCriterion::Logloss | KCriterion::Auc => -ll,
+        KCriterion::Aic => -2.0 * ll + 2.0 * edf,
+        KCriterion::Bic => -2.0 * ll + (n as f64).ln() * edf,
+    }
+}
+
+/// Pick the grid value with the smallest [`knn_criterion`] at its adjusted count; a candidate within `delta` of the
+/// best is as good, so the one closest to `k0` (in ratio) wins. Returns the choice and `(k, criterion)` per candidate.
+pub fn choose_k_likelihood(knn: &Knn, n_obs: usize, grid: &[usize], k0: usize, crit: KCriterion, delta: f64) -> (usize, Vec<(usize, f64)>) {
+    let n_sim = knn.n() - n_obs;
+    let table: Vec<(usize, f64)> = grid.iter().map(|&k| (k, knn_criterion(knn, n_obs, adjusted_k(k, n_obs, n_sim), crit))).collect();
+    let best = table.iter().map(|t| t.1).fold(f64::INFINITY, f64::min);
+    let dist = |k: usize| (k as f64 / k0 as f64).ln().abs();
+    let k = table
+        .iter()
+        .filter(|t| t.1 <= best + delta)
+        .min_by(|a, b| dist(a.0).total_cmp(&dist(b.0)).then(a.0.cmp(&b.0)))
+        .map(|t| t.0)
+        .unwrap_or(k0);
+    (k, table)
 }
 
 /// Out-of-sample separation at `k_ref` neighbours: rows `0..n_obs` are observed, `n_obs..n_obs + n_ref` the
@@ -139,6 +207,54 @@ pub fn choose_k(knn: &Knn, n_obs: usize, n_ref: usize, rho: f64, grid: &[usize],
         .map(|t| t.0)
         .unwrap_or(k0);
     (k, table)
+}
+
+/// Spearman rank correlation (ties get their average rank); NaN for fewer than 2 values or a constant input.
+pub fn spearman(a: &[f64], b: &[f64]) -> f64 {
+    fn ranks(x: &[f64]) -> Vec<f64> {
+        let mut o: Vec<usize> = (0..x.len()).collect();
+        o.sort_by(|&i, &j| x[i].total_cmp(&x[j]));
+        let mut r = vec![0.0; x.len()];
+        let mut i = 0;
+        while i < o.len() {
+            let mut j = i;
+            while j + 1 < o.len() && x[o[j + 1]] == x[o[i]] {
+                j += 1;
+            }
+            for &t in &o[i..=j] {
+                r[t] = (i + j) as f64 / 2.0;
+            }
+            i = j + 1;
+        }
+        r
+    }
+    let n = a.len();
+    if n < 2 || n != b.len() {
+        return f64::NAN;
+    }
+    let (ra, rb) = (ranks(a), ranks(b));
+    let (ma, mb) = (ra.iter().sum::<f64>() / n as f64, rb.iter().sum::<f64>() / n as f64);
+    let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
+    for i in 0..n {
+        sab += (ra[i] - ma) * (rb[i] - mb);
+        saa += (ra[i] - ma).powi(2);
+        sbb += (rb[i] - mb).powi(2);
+    }
+    sab / (saa * sbb).sqrt()
+}
+
+/// Spearman-Brown prophecy: the simulated-to-observed ratio at which the scores reach reliability `target`, given
+/// the correlation `rho_half` between scores from two independent simulated sets of ratio `r_half` each
+/// (`m` pooled copies have reliability `m rho / (1 + (m - 1) rho)`; the pooled set has `r_half * m` per observed cell
+/// when each half is one unit). Infinite when the halves do not correlate.
+pub fn prophecy_ratio(rho_half: f64, r_half: f64, target: f64) -> f64 {
+    if !(rho_half > 0.0) {
+        return f64::INFINITY;
+    }
+    if rho_half >= 1.0 {
+        return r_half;
+    }
+    r_half * target * (1.0 - rho_half) / (rho_half * (1.0 - target))
 }
 
 /// Histogram of `xs` with `nbins` equal bins over `[lo, hi]`; the last bin includes `hi`.
@@ -307,9 +423,9 @@ mod tests {
     #[test]
     fn grid_is_sorted_distinct_and_feasible() {
         let g = k_grid(50, 1000, 2000);
-        assert_eq!(g, vec![25, 35, 50, 70, 100]);
+        assert_eq!(g, vec![9, 13, 18, 25, 35, 50, 70, 100, 140, 200]);
         // tiny k0 collapses duplicates, floor of 2
-        assert_eq!(k_grid(2, 1000, 2000), vec![2, 3, 4]);
+        assert_eq!(k_grid(2, 1000, 2000), vec![2, 3, 4, 6, 8]);
         // adjusted k = k * 3 must stay below 300: only k <= 99 fit
         assert!(k_grid(50, 100, 200).iter().all(|&k| adjusted_k(k, 100, 200) < 300));
     }
@@ -370,10 +486,48 @@ mod tests {
     }
 
     #[test]
+    fn likelihood_criteria_prefer_the_k_that_predicts_the_label() {
+        // 4 observed (0-3), 4 simulated (4-7), 4 neighbours each: the nearest two share the row's class, the other
+        // two are the opposite class, so k=2 predicts the label and k=4 is uninformative.
+        let obs = |_| vec![1, 2, 4, 5];
+        let sim = |_| vec![5, 6, 0, 1];
+        let rows: Vec<Vec<u32>> = (0..4).map(obs).chain((0..4).map(sim)).collect();
+        let knn = knn_from(rows);
+        for crit in [KCriterion::Logloss, KCriterion::Aic, KCriterion::Bic] {
+            let c2 = knn_criterion(&knn, 4, 2, crit);
+            let c4 = knn_criterion(&knn, 4, 4, crit);
+            assert!(c2 < c4, "{crit:?}: {c2} vs {c4}");
+        }
+        // grid k=1 (adjusted 2) predicts the label, k=2 (adjusted 4) does not: the smaller wins over k0=2 ...
+        let (k, tab) = choose_k_likelihood(&knn, 4, &[1, 2], 2, KCriterion::Logloss, 0.0);
+        assert_eq!(k, 1, "{tab:?}");
+        // ... unless the tolerance is wide enough to call them equal, then the one nearest k0 stays
+        assert_eq!(choose_k_likelihood(&knn, 4, &[1, 2], 2, KCriterion::Logloss, 1e6).0, 2);
+        assert!(parse_k_criterion("bic").is_ok() && parse_k_criterion("x").is_err());
+    }
+
+    #[test]
+    fn spearman_and_prophecy() {
+        assert!((spearman(&[1.0, 2.0, 3.0, 4.0], &[10.0, 20.0, 30.0, 400.0]) - 1.0).abs() < 1e-12);
+        assert!((spearman(&[1.0, 2.0, 3.0], &[3.0, 2.0, 1.0]) + 1.0).abs() < 1e-12);
+        assert!(spearman(&[1.0, 1.0, 1.0], &[1.0, 2.0, 3.0]).is_nan());
+        // ties share an average rank: x = [1,1,2], y = [1,2,3] -> ranks (0.5,0.5,2) vs (0,1,2)
+        let r = spearman(&[1.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);
+        assert!((r - 0.8660254037844387).abs() < 1e-9, "{r}");
+        // halves already at the target: the ratio of one half; weaker halves need proportionally more
+        assert!((prophecy_ratio(0.95, 0.5, 0.95) - 0.5).abs() < 1e-12);
+        assert!((prophecy_ratio(0.9, 0.5, 0.95) - 0.5 * 0.95 * 0.1 / (0.9 * 0.05)).abs() < 1e-12);
+        assert!(prophecy_ratio(0.0, 0.5, 0.95).is_infinite());
+        assert!(prophecy_ratio(0.8, 0.5, 0.95) > prophecy_ratio(0.9, 0.5, 0.95));
+    }
+
+    #[test]
     fn pairs_are_distinct_and_deterministic() {
         let a = simulate_pairs(10, 500, 7);
         assert_eq!(a, simulate_pairs(10, 500, 7));
         assert_ne!(a, simulate_pairs(10, 500, 8));
+        // a longer list extends a shorter one (auto sim-ratio relies on it)
+        assert_eq!(a[..200], simulate_pairs(10, 200, 7)[..]);
         assert!(a.iter().all(|&(x, y)| x != y && x < 10 && y < 10));
     }
 
