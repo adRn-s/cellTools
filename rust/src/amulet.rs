@@ -136,12 +136,12 @@ fn model_lpmf(m: NullModel, k: u64, mu: f64, par: f64) -> f64 {
     }
 }
 
-/// The 90% of the `use_` cells with the lowest Pearson residual: surviving doublets sit in the tail and would
+/// The fraction `frac` of the `use_` cells with the lowest Pearson residual: surviving doublets sit in the tail and would
 /// inflate any dispersion fitted on them.
-pub fn trimmed(o: &[f64], mu: &[f64], use_: &[bool]) -> Vec<bool> {
+pub fn trimmed(o: &[f64], mu: &[f64], use_: &[bool], frac: f64) -> Vec<bool> {
     let mut z: Vec<(f64, usize)> = (0..o.len()).filter(|&i| use_[i] && mu[i] > 0.0).map(|i| ((o[i] - mu[i]) / mu[i].sqrt(), i)).collect();
     z.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let keep = ((z.len() as f64 * 0.9).ceil() as usize).max(1).min(z.len());
+    let keep = ((z.len() as f64 * frac).ceil() as usize).max(1).min(z.len());
     let mut out = vec![false; o.len()];
     for &(_, i) in &z[..keep] {
         out[i] = true;
@@ -157,8 +157,8 @@ pub fn model_loglik(m: NullModel, o: &[f64], mu: &[f64], par: f64, set: &[bool])
 /// Maximum-likelihood (Nb2) or Pearson-moment (Nb1) dispersion over the trimmed `use_` cells; 0 for Poisson or
 /// when the data are not overdispersed. Likelihood weighting keeps the many shallow cells from being swamped by a
 /// few deep ones.
-pub fn fit_par(m: NullModel, o: &[f64], mu: &[f64], use_: &[bool]) -> f64 {
-    let set = trimmed(o, mu, use_);
+pub fn fit_par(m: NullModel, o: &[f64], mu: &[f64], use_: &[bool], frac: f64) -> f64 {
+    let set = trimmed(o, mu, use_, frac);
     let idx: Vec<usize> = (0..o.len()).filter(|&i| set[i] && mu[i] > 0.0).collect();
     if idx.is_empty() {
         return 0.0;
@@ -310,10 +310,10 @@ mod tests {
         let on: Vec<f64> = (0..400).map(|i| quant(mu[i], 0.4, us[i])).collect();
         let op: Vec<f64> = (0..400).map(|i| quant(mu[i], 0.0, us[i])).collect();
         let all = vec![true; 400];
-        let phi = fit_par(NullModel::Nb2, &on, &mu, &all);
+        let phi = fit_par(NullModel::Nb2, &on, &mu, &all, 0.9);
         assert!(phi > 0.15 && phi < 0.6, "phi {phi}");
-        assert!(fit_par(NullModel::Nb2, &op, &mu, &all) < 0.05);
-        assert!(fit_par(NullModel::Nb1, &on, &mu, &all) > 0.5);
+        assert!(fit_par(NullModel::Nb2, &op, &mu, &all, 0.9) < 0.05);
+        assert!(fit_par(NullModel::Nb1, &on, &mu, &all, 0.9) > 0.5);
     }
 
     #[test]
