@@ -7,6 +7,22 @@ call-rate trade-off and AMULET. "Default" means the defaults as of commit `ba69b
 `--sim-ratio auto`, `--n-features auto`). The stores here use 5 kb tiles and a >= 3000-fragment cell list; `doublet_auto_params.md`
 uses 500 bp tile stores and its own cell sets, so cell counts, AUC and AP differ between the two files and are not comparable one to one.
 
+## Validation status and known gaps
+
+| tool | validated on | result | missing |
+|---|---|---|---|
+| `scDoublet-atac` | ArchR cell-line mixes (hg19, 10x scATAC, genotype labels), HAEC lanes (weak labels) | AUC 0.83-0.88 on ArchR | one tissue with unambiguous labels |
+| `scDoublet-rna` | HAEC lane 3 RNA and six more HAEC lanes (see `doublet_auto_params.md`) | AUC about 0.55 on lane 3, precision 0.85 at the 6% rate | labels that separate cell types, not only donors |
+| `scDoublet-amulet` | ArchR (5-7k fragments per cell), HAEC lane 3 | AUC 0.53-0.58, near chance | **not tested on deep libraries**: "works on deep data" is a hypothesis; needs a genotype-labelled ATAC set with high fragment depth |
+| `scDoublet-multiome` | HAEC lane 3 only | AUC about 0.55 per modality | **no trustworthy ground truth**; needs a multiome set with genotype or species-mix labels |
+| `--threshold estimate` | ArchR (6 configurations), HAEC RNA | F1 0.60 against 0.30-0.37 at 6% | unlabelled stores cannot be checked (skin 25%, brain10k RNA 16.6%) |
+
+Limits that no further analysis here removes:
+- Genotype labels miss same-donor and same-genotype doublets, so recall is a lower bound and precision is only a lower bound too where such doublets are among the "singlets".
+- `--threshold estimate` under-calls on 25-34% mixes (homotypic and same-genotype doublets are not simulated-detectable) and over-calls on libraries without doublets, so it is opt-in.
+- The 6% fallback rate is a convention, not an estimate.
+- ArchR and HAEC are the only labelled ATAC sets; SHARE-seq species mixes were unreliable as truth.
+
 ## Setup
 
 - GSE162690 (ArchR cell-line mix, hg19, 10x scATAC). No cell list exists, so cells = barcodes with >= 3000 fragments (Low 8,197,

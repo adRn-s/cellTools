@@ -141,6 +141,8 @@ Flags:
 
 A cell missing or unscored in one modality is judged by the other alone.
 
+Validation status: the combined modes have not been validated against trustworthy labels. The only multiome set with genotype labels (HAEC lane 3) has labels that look unreliable, and every modality scored AUC about 0.55 there. Each per-modality tool is validated separately; see "Validation status and known gaps" in [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md).
+
 Output: `-o` is the combined per-cell TSV (barcode, both scores and flags, `combined_rank`, `predicted_doublet`).
 
 ## Shared settings of the matrix tools (scDoublet-rna and scDoublet-atac)
