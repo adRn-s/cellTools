@@ -1,6 +1,6 @@
 # `scCluster --resolution auto` vs resolution 1.0
 
-**Result: auto does not beat the default, so the default stays 1.0 and this branch is not merged to master.**
+**Result (negative): auto does not beat the default, so the default stays 1.0. The implementation was removed again; it is kept in git history at commit 6bb6f0a (branch `feat/cluster-resolution-auto`), together with the benchmark script `docs/benchmarks/cluster_resolution_auto.py`.**
 
 ## Method
 
@@ -39,4 +39,4 @@ tau sensitivity (seed 0): brain 0.8 -> res 0.8 (3 clusters, ARI 0.167), 0.95 -> 
 
 ## Recommendation
 
-Keep `--resolution 1.0` as default. `--resolution auto` stays on the branch `feat/cluster-resolution-auto` as an opt-in diagnostic: its stderr table (clusters, seed ARI, modularity per resolution) is useful to see how reproducible a clustering is, not to pick the resolution.
+Do not add a seed-stability `--resolution auto`. Any future attempt needs a criterion that carries information about cell-type resolution (not tried: consensus matrix, modularity plateau).

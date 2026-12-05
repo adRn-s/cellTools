@@ -157,23 +157,6 @@ def test_cluster_hierarchical_and_sweep(blobs):
     assert "hier" in a.obs
     assert "hierarchy" in a.uns
 
-def test_cluster_resolution_auto(blobs):
-    p, _, truth = blobs
-    subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "15"], check=True)
-    r = subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "auto", "--key-added", "auto"],
-                       check=True, capture_output=True, text=True)
-    assert "ari_mean" in r.stderr and "\t*" in r.stderr and "chose" in r.stderr
-    a = _read(p)
-    assert a.obs["auto"].nunique() == 2
-    assert adjusted_rand_score(truth, a.obs["auto"]) > 0.99
-    # explicit numbers and bad values keep working
-    subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "0.5"], check=True)
-    bad = subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "fast"], capture_output=True, text=True)
-    assert bad.returncode != 0 and "auto" in bad.stderr
-    bad = subprocess.run([_bin("scCluster"), "-i", str(p), "--resolution", "auto", "--mode", "sweep"], capture_output=True, text=True)
-    assert bad.returncode != 0
-
-
 def test_eval_extended_metrics(blobs):
     p, _, _ = blobs
     subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "15"], check=True)
