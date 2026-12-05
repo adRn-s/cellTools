@@ -1,6 +1,10 @@
 //! RNA scaling and PCA shared by scRNA-rs and scDoublet-rna-rs.
 
+use crate::h5::read_10x_h5;
+use anyhow::Result;
 use faer::Mat;
+use nalgebra_sparse::csr::CsrMatrix;
+use std::path::Path;
 
 /// Center each column, scale to unit variance (ddof=1), clip to ±scale_max.
 pub fn scale_columns(x: &mut Mat<f32>, scale_max: f32) {
@@ -80,4 +84,41 @@ pub fn pca_fit(x: &Mat<f32>, k: usize) -> PcaFit {
         ratio.push((s[c] as f64).powi(2) / total);
     }
     PcaFit { scores, ratio, components }
+}
+
+/// Gene Expression features of a 10x h5, shared by scQC-rna-rs and scRNA-rs so both see the same cells x genes.
+pub struct Gex {
+    /// cells x genes
+    pub counts: CsrMatrix<u32>,
+    pub barcodes: Vec<String>,
+    pub gene_ids: Vec<String>,
+    pub gene_names: Vec<String>,
+}
+
+pub fn read_gex(path: &Path) -> Result<Gex> {
+    let m = read_10x_h5(path)?;
+    let keep: Vec<bool> = m.feature_types.iter().map(|t| t == "Gene Expression").collect();
+    let pick = |v: &[String]| -> Vec<String> { v.iter().zip(&keep).filter(|(_, k)| **k).map(|(g, _)| g.clone()).collect() };
+    Ok(Gex { counts: filter_genes_by_mask(&m.counts, &keep), gene_ids: pick(&m.gene_ids), gene_names: pick(&m.gene_names), barcodes: m.barcodes })
+}
+
+pub fn filter_genes_by_mask(m: &CsrMatrix<u32>, keep: &[bool]) -> CsrMatrix<u32> {
+    let new_idx: Vec<usize> = {
+        let mut acc = 0usize;
+        keep.iter().map(|&k| { let v = acc; if k { acc += 1; } v }).collect()
+    };
+    let n_keep = keep.iter().filter(|&&k| k).count();
+    let mut offsets = vec![0usize; m.nrows() + 1];
+    let mut cols = Vec::new();
+    let mut vals = Vec::new();
+    for (r, row) in m.row_iter().enumerate() {
+        for (&g, &v) in row.col_indices().iter().zip(row.values()) {
+            if keep[g] {
+                cols.push(new_idx[g]);
+                vals.push(v);
+            }
+        }
+        offsets[r + 1] = cols.len();
+    }
+    CsrMatrix::try_from_csr_data(m.nrows(), n_keep, offsets, cols, vals).expect("valid CSR")
 }

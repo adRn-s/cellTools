@@ -25,6 +25,10 @@ name = "scAlignmentSieve-rs"
 path = "src/alignment_sieve_main.rs"
 
 [[bin]]
+name = "scQC-rna-rs"
+path = "src/qc_rna.rs"
+
+[[bin]]
 name = "scRNA-rs"
 path = "src/rna.rs"
 

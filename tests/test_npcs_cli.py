@@ -12,6 +12,7 @@ import pytest
 from cellTools.scdoublet_rna import _find as find_doublet
 from cellTools._bin import find_binary
 from cellTools.scrna import _find as find_rna
+from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
 
@@ -47,9 +48,11 @@ def _write_h5(path):
 
 
 def _scrna(h5, out, *extra):
+    qc = out.with_suffix(".qc.tsv")
+    q = run_qc(h5, qc, "--min-genes", "50", "--max-pct-mt", "100")
+    assert q.returncode == 0, q.stderr
     return subprocess.run(
-        [find_rna(), "-i", str(h5), "-o", str(out), "--n-pcs", "20", "--n-hvg", "300", "--min-genes", "50",
-         "--max-pct-mt", "100", "-p", "2", *extra],
+        [find_rna(), "-i", str(h5), "-o", str(out), "--qc", str(qc), "--n-pcs", "20", "--n-hvg", "300", "-p", "2", *extra],
         check=False, capture_output=True, text=True,
     )
 

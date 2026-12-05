@@ -109,7 +109,8 @@ store[("A", "rna")] = write_store(W / "A_rna.zarr", names_rna,
 store[("A", "atac")] = write_store(W / "A_atac.zarr", names_atac,
                                    {"X_lsi_2_30": np.asarray(atac_a.obsm["X_lsi_2_30"])})
 
-run(bin_("scRNA"), "-i", H5, "-o", fresh(W / "own_full_rna.zarr"), "--n-hvg", 2000, "--n-pcs", 50, "-p", T)
+run(bin_("scQC-rna"), "-i", H5, "-o", W / "own_full_rna.qc.tsv")
+run(bin_("scRNA"), "-i", H5, "--qc", W / "own_full_rna.qc.tsv", "-o", fresh(W / "own_full_rna.zarr"), "--n-hvg", 2000, "--n-pcs", 50, "-p", T)
 full = read_store(W / "own_full_rna.zarr")
 assert set(names_rna) <= set(full.obs_names), "A RNA cells missing from scRNA-rs output"
 full = full[names_rna].copy()

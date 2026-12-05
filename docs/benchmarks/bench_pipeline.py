@@ -135,7 +135,8 @@ def main():
         b = lambda n: a.bin_dir / f"{n}-rs"
 
         # RNA
-        run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.zarr", "-p", t])
+        run(rows, "rna", "scQC-rna", rep, t, [b("scQC-rna"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.qc.tsv"])
+        run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "--qc", w / "rna.qc.tsv", "-o", w / "rna.zarr", "-p", t])
         run(rows, "rna", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
         run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0, "-p", t])
 
