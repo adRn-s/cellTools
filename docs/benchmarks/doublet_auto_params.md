@@ -303,8 +303,8 @@ score. AP (AUC): old defaults (`--n-neighbors` 28 and 38), `auto-asymptote`, `au
 | haec lane 2 | 0.701 (0.583) | 0.712 (0.566) | 0.712 (0.567) |
 
 Mean AP over the nine labelled stores (archr high, low; HAEC lanes 1-7): old 0.545, auto-asymptote 0.574, auto-ensemble 0.587. The ensemble has the best or
-tied-best AP on seven of nine; the old defaults are ahead by 0.004 on lane 4 and 0.021 on lane 7. Caveat on AUC: on the five faint-signal HAEC lanes (1, 2, 4, 7,
-and lane 3 by 0.01) the old defaults' AUC is the same or higher (e.g. lane 4 0.546 vs 0.488, lane 7 0.596 vs 0.548) although their AP is lower or equal: the new
+tied-best AP on seven of nine; the old defaults are ahead by 0.004 on lane 4 and 0.021 on lane 7. Caveat on AUC: on four faint-signal HAEC lanes (1, 2, 4, 7)
+the old defaults' AUC is higher (lane 1 0.606 vs 0.565, lane 2 0.583 vs 0.567, lane 4 0.546 vs 0.488, lane 7 0.596 vs 0.548) although their AP is lower or about equal: the new
 defaults rank the top of the list better (what the expected-rate cut uses) but not the bulk. On the two cell-line mixes both metrics favour the new defaults by a wide margin.
 
 Toy store (ATAC, two populations plus planted doublets): recall at a 7% cut is 0.78 at 3 PCs, 0.95 at 10 PCs, 0.98 with `auto-asymptote` (after the dominant-first-component
