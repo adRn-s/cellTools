@@ -1,4 +1,4 @@
-"""Gate for scFragCoverage on real PBMC 3k data: independent numpy recount of every bin."""
+"""Gate for scFragCoverage-atac on real PBMC 3k data: independent numpy recount of every bin."""
 import gzip
 import subprocess
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cellTools.scfragcoverage import _find
+from cellTools.scfragcoverage_atac import _find
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "pbmc_granulocyte_sorted_3k"
 FRAGS = DATA / "chr21_cells.fragments.tsv.gz"

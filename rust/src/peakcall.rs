@@ -1,4 +1,4 @@
-//! scPeakCall-rs: per-cluster MACS3 peak calling and the ArchR-style (arch05) fixed-width union.
+//! scPeakCall-atac-rs: per-cluster MACS3 peak calling and the ArchR-style (arch05) fixed-width union.
 //!
 //! One streaming pass over a fragments.tsv.gz writes the two Tn5 insertion sites of every fragment
 //! into a per-cluster gzipped BED. MACS3 (external binary) runs once per cluster. The per-cluster
@@ -23,9 +23,9 @@ use rayon::prelude::*;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scPeakCall",
+    name = "scPeakCall-atac",
     version,
-    about = "Per-cluster MACS3 peak calling plus a fixed-width union peak set for scCountMatrix --peaks",
+    about = "Per-cluster MACS3 peak calling plus a fixed-width union peak set for scCountMatrix-atac --peaks",
     group(ArgGroup::new("labels").required(true).args(["clusters", "zarr"]))
 )]
 struct Args {
@@ -514,7 +514,7 @@ fn sites_in_union(bed_gz: &Path, starts: &HashMap<&str, (Vec<u64>, u64)>) -> Res
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scPeakCall: {e:#}");
+        eprintln!("scPeakCall-atac: {e:#}");
         std::process::exit(1);
     }
 }

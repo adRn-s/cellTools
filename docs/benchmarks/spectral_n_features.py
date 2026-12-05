@@ -1,8 +1,8 @@
-"""Fixed --n-features 50000 vs auto for scSpectral (and scDoublet-atac average precision).
+"""Fixed --n-features 50000 vs auto for scSpectral-atac (and scDoublet-atac average precision).
 
 Usage: python docs/benchmarks/spectral_n_features.py WORKDIR [DATA_DIR] [--bin-dir rust/target/release] [-p 4]
 
-Each dataset store is copied to WORKDIR (inputs are never touched), scSpectral-rs runs once per setting, and the
+Each dataset store is copied to WORKDIR (inputs are never touched), scSpectral-atac-rs runs once per setting, and the
 embedding is scored against labels: leave-one-out kNN accuracy (k=15, components 2..) and the adjusted Rand index of
 KMeans(k = number of labels) on the labelled cells. scDoublet-atac-rs is scored by average precision against demuxlet
 SNG/DBL on the labelled-doublet datasets. Appends one row per run to WORKDIR/results.tsv.
@@ -111,7 +111,7 @@ def main():
         for s in SETTINGS:
             st = W / f"{name}.{s.replace(':', '_')}.zarr"
             prepare(src, st, needs_qc)
-            sec, r = run([str(B / "scSpectral-rs"), "-i", str(st), "--n-features", s, "-p", a.threads])
+            sec, r = run([str(B / "scSpectral-atac-rs"), "-i", str(st), "--n-features", s, "-p", a.threads])
             if r.returncode:
                 print(name, s, "FAILED", r.stderr[-300:])
                 continue
@@ -120,7 +120,7 @@ def main():
             acc = ari = nl = nlab = float("nan")
             if labels is not None:
                 acc, ari, nl, nlab = embedding_quality(st, labels)
-            row = [name, "scSpectral", s, nfeat, kept, f"{sec:.1f}", f"{acc:.4f}", f"{ari:.4f}", nl, nlab, "", ""]
+            row = [name, "scSpectral-atac", s, nfeat, kept, f"{sec:.1f}", f"{acc:.4f}", f"{ari:.4f}", nl, nlab, "", ""]
             with open(res, "a") as f:
                 f.write("\t".join(map(str, row)) + "\n")
             print(*row, flush=True)

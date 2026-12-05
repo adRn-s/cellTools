@@ -1,4 +1,4 @@
-//! scSpectral-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
+//! scSpectral-atac-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
 //! Cell QC is a separate step: scQC-atac writes `obs/pass_qc`, the gate this tool uses.
 
 use anndata::data::DynCsrMatrix;
@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scSpectral", about = "Cosine spectral embedding on an ATAC tile Zarr")]
+#[command(name = "scSpectral-atac", about = "Cosine spectral embedding on an ATAC tile Zarr")]
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
@@ -30,7 +30,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scSpectral: {e:#}");
+        eprintln!("scSpectral-atac: {e:#}");
         std::process::exit(1);
     }
 }
@@ -88,7 +88,7 @@ fn run() -> Result<()> {
     }
     let n_features = resolve_n_features(spec, &counts, &pass);
     if let NFeatures::Auto(f) = spec {
-        eprintln!("scSpectral: --n-features {}: {n_features} features detected in >= {:.2}% of the {} cells passing QC", a.n_features, 100.0 * f, passing_rows.len());
+        eprintln!("scSpectral-atac: --n-features {}: {n_features} features detected in >= {:.2}% of the {} cells passing QC", a.n_features, 100.0 * f, passing_rows.len());
     }
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
     let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed);
@@ -111,7 +111,7 @@ fn run() -> Result<()> {
         let next = res.eigenvalues.get(c + 1).copied().unwrap_or(0.0);
         writeln!(f, "{}\t{:.6}\t{:.6}", c + 1, res.eigenvalues[c], res.eigenvalues[c] - next)?;
     }
-    eprintln!("scSpectral: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
+    eprintln!("scSpectral-atac: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())

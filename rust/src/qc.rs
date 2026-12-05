@@ -6,7 +6,7 @@
 //! Both fragment ends are Tn5 insertions (0-based `start` and `end - 1`); the `count` column is ignored.
 //!
 //! The last column, `pass_qc`, is the gate `n_fragments >= --min-fragments` and (with `--tss`)
-//! `TSS_enrichment >= --min-tsse`; scSpectral reads it. Nothing is filtered here. `auto` thresholds are a MAD
+//! `TSS_enrichment >= --min-tsse`; scSpectral-atac reads it. Nothing is filtered here. `auto` thresholds are a MAD
 //! bound over the rows written, so give `--barcodes` (the cells of the count matrix) or the empty droplets
 //! of the fragments file set the bound.
 

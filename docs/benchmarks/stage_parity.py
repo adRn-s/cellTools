@@ -17,7 +17,7 @@ Known differences, handled rather than failed:
 - Genes: scverse var_names are symbols, cellTools uses Ensembl ids. No gene-level check
   is made, so nothing is joined.
 - ATAC: both use the Cell Ranger peak set, but the embeddings differ: scverse TF-IDF + LSI
-  (components 2:30), cellTools cosine spectral (scSpectral). Only graph and label checks
+  (components 2:30), cellTools cosine spectral (scSpectral-atac). Only graph and label checks
   are made; the embeddings are not compared. The ATAC kNN overlap is printed, not gated.
 - WNN: scverse WNN uses the LSI ATAC embedding, cellTools the spectral one, so the
   WNN graph and the RNA modality weights are not expected to match tightly (peaks run:

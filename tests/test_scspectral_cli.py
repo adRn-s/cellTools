@@ -1,4 +1,4 @@
-"""scSpectral-rs behaviour on a synthetic two-cluster ATAC store.
+"""scSpectral-atac-rs behaviour on a synthetic two-cluster ATAC store.
 
 Two planted clusters use disjoint tile blocks plus a shared background block, so the
 embedding has distinct, non-degenerate leading eigenvalues.
@@ -21,11 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _bin():
-    exe = ROOT / "rust" / "target" / "release" / "scSpectral-rs"
+    exe = ROOT / "rust" / "target" / "release" / "scSpectral-atac-rs"
     if not exe.exists():
-        exe2 = shutil.which("scSpectral-rs")
+        exe2 = shutil.which("scSpectral-atac-rs")
         if exe2 is None:
-            pytest.skip("scSpectral-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
+            pytest.skip("scSpectral-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
         return exe2
     return str(exe)
 
@@ -162,7 +162,7 @@ def test_missing_obs_column_fails_with_hint(tmp_path):
 
 
 def test_gate_flags_are_gone(store):
-    """The thresholds moved to scQC-atac: scSpectral no longer accepts them."""
+    """The thresholds moved to scQC-atac: scSpectral-atac no longer accepts them."""
     p, _ = store
     assert _run(p, "--min-fragments", "10").returncode == 2
     assert _run(p, "--min-tsse", "1").returncode == 2
@@ -171,7 +171,7 @@ def test_gate_flags_are_gone(store):
 def test_missing_input_fails(tmp_path):
     r = _run(tmp_path / "absent.zarr")
     assert r.returncode == 1
-    assert "scSpectral:" in r.stderr
+    assert "scSpectral-atac:" in r.stderr
 
 
 def test_non_numeric_arg_rejected(store):

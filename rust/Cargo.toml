@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 
 [[bin]]
-name = "scCountMatrix-rs"
+name = "scCountMatrix-atac-rs"
 path = "src/main.rs"
 
 [[bin]]
@@ -17,11 +17,11 @@ name = "scQC-atac-rs"
 path = "src/qc.rs"
 
 [[bin]]
-name = "scFragCoverage-rs"
+name = "scFragCoverage-atac-rs"
 path = "src/frag_coverage.rs"
 
 [[bin]]
-name = "scAlignmentSieve-rs"
+name = "scAlignmentSieve-atac-rs"
 path = "src/alignment_sieve_main.rs"
 
 [[bin]]
@@ -33,7 +33,7 @@ name = "scRNA-rs"
 path = "src/rna.rs"
 
 [[bin]]
-name = "scSpectral-rs"
+name = "scSpectral-atac-rs"
 path = "src/spectral_main.rs"
 
 [[bin]]
@@ -53,7 +53,7 @@ name = "scCluster-rs"
 path = "src/cluster_main.rs"
 
 [[bin]]
-name = "scPeakCall-rs"
+name = "scPeakCall-atac-rs"
 path = "src/peakcall.rs"
 
 [dependencies]
@@ -88,7 +88,7 @@ name = "celltools_graph"
 path = "src/lib.rs"
 
 [[bin]]
-name = "scGeneMatrix-rs"
+name = "scGeneMatrix-atac-rs"
 path = "src/gene_matrix.rs"
 
 [[bin]]

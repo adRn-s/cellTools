@@ -1,7 +1,7 @@
 """scQC-atac: cell-level QC and pass/fail gate for scATAC-seq.
 
 Runs the scQC-atac-rs binary on the fragments file for the cells of an AnnData Zarr store, then appends its
-metrics and ``obs/pass_qc`` (the gate ``scSpectral`` reads) to adata.obs. Exit code 2 means no cell passes
+metrics and ``obs/pass_qc`` (the gate ``scSpectral-atac`` reads) to adata.obs. Exit code 2 means no cell passes
 (the store is still updated).
 """
 import argparse

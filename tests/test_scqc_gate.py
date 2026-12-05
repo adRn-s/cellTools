@@ -46,7 +46,7 @@ def _make_tss_bed(out_path):
 
 def _build_zarr(zarr_out):
     subprocess.run([
-        ".venv/bin/scCountMatrix",
+        ".venv/bin/scCountMatrix-atac",
         "-i", FRAG,
         "-o", str(zarr_out),
         "--chrom-sizes", CHROM_SIZES,
@@ -57,7 +57,7 @@ def _build_zarr(zarr_out):
 
 @needs_pbmc
 def test_scqc_full_pipeline(tmp_path):
-    """End-to-end: scCountMatrix -> scQC -> verify obs columns and ranges."""
+    """End-to-end: scCountMatrix-atac -> scQC -> verify obs columns and ranges."""
     zarr_out = tmp_path / "chr21.zarr"
     _build_zarr(zarr_out)
 
