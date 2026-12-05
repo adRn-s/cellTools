@@ -7,7 +7,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
-use celltools_graph::spectral::{parse_n_features, resolve_n_features, select_features, spectral_cosine, NFeatures};
+use celltools_graph::spectral::{n_features_message, parse_n_features, resolve_n_features_choice, select_features, spectral_cosine};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
-    #[arg(long, default_value = "50000", help = "features for the embedding: a number, or auto[:F] (those detected in at least a fraction F, default 0.005, of the cells passing QC, between 10000 and 1000000)")]
+    #[arg(long, default_value = "50000", help = "features for the embedding: a number, or auto[:F][,max=N] (those detected in at least a fraction F, default 0.005, of the cells passing QC, between 10000 and 1000000, lowered to N if given)")]
     n_features: String,
     #[arg(long, default_value_t = 0.005)]
     filter_quantile: f64,
@@ -86,9 +86,10 @@ fn run() -> Result<()> {
     if !(0.0..0.5).contains(&a.filter_quantile) {
         bail!("--filter-quantile must be in [0, 0.5) (got {})", a.filter_quantile);
     }
-    let n_features = resolve_n_features(spec, &counts, &pass);
-    if let NFeatures::Auto(f) = spec {
-        eprintln!("scSpectral-atac: --n-features {}: {n_features} features detected in >= {:.2}% of the {} cells passing QC", a.n_features, 100.0 * f, passing_rows.len());
+    let choice = resolve_n_features_choice(spec, &counts, &pass);
+    let n_features = choice.n;
+    if let Some(msg) = n_features_message("scSpectral-atac", &a.n_features, spec, &choice, &format!("{} cells passing QC", passing_rows.len())) {
+        eprintln!("{msg}");
     }
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
     let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed);

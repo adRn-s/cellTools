@@ -56,30 +56,73 @@ pub fn detected_features(counts: &CsrMatrix<u32>, pass: &[bool], min_frac: f64) 
     det.iter().filter(|&&d| d >= need).count()
 }
 
-/// `--n-features`: a fixed number, or `auto[:F]` (F in (0, 1), default 0.005).
+/// `--n-features`: a fixed number, or `auto[:F][,max=N]` (F in (0, 1), default 0.005; N an optional ceiling).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NFeatures {
     Fixed(usize),
-    Auto(f64),
+    Auto { frac: f64, max: Option<usize> },
 }
 
 pub fn parse_n_features(s: &str) -> Result<NFeatures, String> {
-    let bad = || format!("--n-features '{s}': a positive number, 'auto' or 'auto:F' (F in (0, 1))");
-    if s == "auto" {
-        return Ok(NFeatures::Auto(0.005));
-    }
-    if let Some(f) = s.strip_prefix("auto:") {
-        return f.parse::<f64>().ok().filter(|f| *f > 0.0 && *f < 1.0).map(NFeatures::Auto).ok_or_else(bad);
-    }
-    s.parse::<usize>().ok().filter(|&n| n >= 1).map(NFeatures::Fixed).ok_or_else(bad)
+    let bad = || format!("--n-features '{s}': a positive number, 'auto', 'auto:F' (F in (0, 1)), optionally with ',max=N' (N >= 1), e.g. auto,max=100000");
+    let (head, tail) = match s.split_once(',') {
+        Some((h, t)) => (h, Some(t)),
+        None => (s, None),
+    };
+    let frac = if head == "auto" {
+        0.005
+    } else if let Some(f) = head.strip_prefix("auto:") {
+        f.parse::<f64>().ok().filter(|f| *f > 0.0 && *f < 1.0).ok_or_else(bad)?
+    } else if tail.is_none() {
+        return head.parse::<usize>().ok().filter(|&n| n >= 1).map(NFeatures::Fixed).ok_or_else(bad);
+    } else {
+        return Err(bad());
+    };
+    let max = match tail {
+        None => None,
+        Some(t) => Some(t.strip_prefix("max=").and_then(|n| n.parse::<usize>().ok()).filter(|&n| n >= 1).ok_or_else(bad)?),
+    };
+    Ok(NFeatures::Auto { frac, max })
 }
 
-/// Resolves the spec to a number of features; `auto` is the detection rule of `auto_n_features`.
-pub fn resolve_n_features(spec: NFeatures, counts: &CsrMatrix<u32>, pass: &[bool]) -> usize {
+/// What `resolve_n_features_choice` decided: the number of features, how many the detection rule gave before the
+/// ceiling (`None` for a fixed number), and whether the ceiling lowered it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NFeaturesChoice {
+    pub n: usize,
+    pub detected: Option<usize>,
+    pub capped: bool,
+}
+
+pub fn resolve_n_features_choice(spec: NFeatures, counts: &CsrMatrix<u32>, pass: &[bool]) -> NFeaturesChoice {
     match spec {
-        NFeatures::Fixed(n) => n,
-        NFeatures::Auto(f) => auto_n_features(counts, pass, f),
+        NFeatures::Fixed(n) => NFeaturesChoice { n, detected: None, capped: false },
+        NFeatures::Auto { frac, max } => {
+            let d = auto_n_features(counts, pass, frac);
+            let n = max.map_or(d, |m| d.min(m));
+            NFeaturesChoice { n, detected: Some(d), capped: n < d }
+        }
     }
+}
+
+/// Resolves the spec to a number of features; `auto` is the detection rule of `auto_n_features`, lowered to `max` if given.
+pub fn resolve_n_features(spec: NFeatures, counts: &CsrMatrix<u32>, pass: &[bool]) -> usize {
+    resolve_n_features_choice(spec, counts, pass).n
+}
+
+/// The stderr line that names the chosen value and the rule applied (none for a fixed number). `cells` is the
+/// description of the cells the fraction refers to ("cells passing QC", "scored cells").
+pub fn n_features_message(tool: &str, arg: &str, spec: NFeatures, choice: &NFeaturesChoice, cells: &str) -> Option<String> {
+    let NFeatures::Auto { frac, max } = spec else { return None };
+    let mut m = format!("{tool}: --n-features {arg}: {} features detected in >= {:.2}% of the {cells}", choice.detected.unwrap_or(choice.n), 100.0 * frac);
+    if let Some(mx) = max {
+        if choice.capped {
+            m = format!("{tool}: --n-features {arg}: {} features, the ceiling max={mx} applied (>= {:.2}% rule gave {}) over the {cells}", choice.n, 100.0 * frac, choice.detected.unwrap_or(0));
+        } else {
+            m.push_str(&format!("; ceiling max={mx} not reached"));
+        }
+    }
+    Some(m)
 }
 
 pub struct Spectral {
@@ -497,11 +540,45 @@ mod tests {
     #[test]
     fn n_features_spec_parses_numbers_and_auto() {
         assert_eq!(parse_n_features("50000"), Ok(NFeatures::Fixed(50_000)));
-        assert_eq!(parse_n_features("auto"), Ok(NFeatures::Auto(0.005)));
-        assert_eq!(parse_n_features("auto:0.02"), Ok(NFeatures::Auto(0.02)));
-        for bad in ["0", "-3", "auto:0", "auto:1", "auto:x", "autox", "1.5", ""] {
+        assert_eq!(parse_n_features("auto"), Ok(NFeatures::Auto { frac: 0.005, max: None }));
+        assert_eq!(parse_n_features("auto:0.02"), Ok(NFeatures::Auto { frac: 0.02, max: None }));
+        assert_eq!(parse_n_features("auto,max=100000"), Ok(NFeatures::Auto { frac: 0.005, max: Some(100_000) }));
+        assert_eq!(parse_n_features("auto:0.02,max=150000"), Ok(NFeatures::Auto { frac: 0.02, max: Some(150_000) }));
+        for bad in ["0", "-3", "auto:0", "auto:1", "auto:x", "autox", "1.5", "", "auto,", "auto,max=", "auto,max=0", "auto,max=x", "auto,min=5", "auto,max=5,max=6", "50000,max=5", "max=5"] {
             assert!(parse_n_features(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn auto_ceiling_lowers_only_when_it_binds_and_is_reported() {
+        let mut tri = nalgebra_sparse::coo::CooMatrix::new(100, 20_000);
+        for c in 0..100 {
+            for j in 0..20_000 {
+                tri.push(c, j, 1u32);
+            }
+        }
+        let m = CsrMatrix::from(&tri);
+        let pass = vec![true; 100];
+        let up = parse_n_features("auto").unwrap();
+        let c0 = resolve_n_features_choice(up, &m, &pass);
+        assert_eq!(c0, NFeaturesChoice { n: 20_000, detected: Some(20_000), capped: false });
+        let capped = parse_n_features("auto,max=15000").unwrap();
+        let c1 = resolve_n_features_choice(capped, &m, &pass);
+        assert_eq!(c1, NFeaturesChoice { n: 15_000, detected: Some(20_000), capped: true });
+        assert_eq!(resolve_n_features(capped, &m, &pass), 15_000);
+        let loose = parse_n_features("auto,max=30000").unwrap();
+        let c2 = resolve_n_features_choice(loose, &m, &pass);
+        assert_eq!((c2.n, c2.capped), (20_000, false));
+        // a ceiling below the 10000 floor still wins
+        assert_eq!(resolve_n_features(parse_n_features("auto,max=500").unwrap(), &m, &pass), 500);
+        // messages: none for a fixed number; the plain auto line is unchanged; a cap names the value and the rule
+        let fixed = parse_n_features("300").unwrap();
+        assert_eq!(n_features_message("t", "300", fixed, &resolve_n_features_choice(fixed, &m, &pass), "cells"), None);
+        assert_eq!(n_features_message("t", "auto", up, &c0, "100 cells").unwrap(), "t: --n-features auto: 20000 features detected in >= 0.50% of the 100 cells");
+        let m1 = n_features_message("t", "auto,max=15000", capped, &c1, "100 cells").unwrap();
+        assert!(m1.contains("15000 features") && m1.contains("max=15000 applied") && m1.contains("gave 20000"), "{m1}");
+        let m2 = n_features_message("t", "auto,max=30000", loose, &c2, "100 cells").unwrap();
+        assert!(m2.contains("20000 features detected") && m2.contains("max=30000 not reached"), "{m2}");
     }
 
     use super::*;
