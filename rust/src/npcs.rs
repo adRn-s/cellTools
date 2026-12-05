@@ -81,14 +81,30 @@ pub enum PcsRule {
     Fixed(usize),
     Elbow,
     Asymptote(f64),
+    /// The asymptote choice k, scored again at 2k and 4k (capped at the fitted components); the scores are averaged.
+    Ensemble(f64),
 }
 
-/// `N`, `auto-elbow`, `auto-asymptote` or `auto-asymptote:TAU` (TAU in (0, 1), default 0.1).
+/// PC counts an ensemble scores: the scree choice `k`, `2k` and `4k`, none above `fitted`, without repeats.
+pub fn ensemble_sizes(k: usize, fitted: usize) -> Vec<usize> {
+    let mut v: Vec<usize> = [k, 2 * k, 4 * k].iter().map(|&m| m.min(fitted)).collect();
+    v.dedup();
+    v
+}
+
+/// `N`, `auto-elbow`, `auto-asymptote[:TAU]` or `auto-ensemble[:TAU]` (TAU in (0, 1), default 0.1).
 pub fn parse_pcs_rule(s: &str) -> Result<PcsRule> {
     match s {
         "auto-elbow" => return Ok(PcsRule::Elbow),
         "auto-asymptote" => return Ok(PcsRule::Asymptote(0.1)),
+        "auto-ensemble" => return Ok(PcsRule::Ensemble(0.1)),
         _ => {}
+    }
+    if let Some(t) = s.strip_prefix("auto-ensemble:") {
+        return match t.parse::<f64>() {
+            Ok(v) if v > 0.0 && v < 1.0 => Ok(PcsRule::Ensemble(v)),
+            _ => Err(anyhow!("'{s}': tau must be in (0, 1)")),
+        };
     }
     if let Some(t) = s.strip_prefix("auto-asymptote:") {
         return match t.parse::<f64>() {
@@ -338,6 +354,17 @@ mod tests {
         assert!(asymptote(&v, 0.1) >= 8, "{}", asymptote(&v, 0.1));
         // without a dominant first component the rule is unchanged
         assert_eq!(asymptote(&scree(), 0.1), 5);
+    }
+
+    #[test]
+    fn ensemble_sizes_double_and_cap() {
+        assert_eq!(ensemble_sizes(5, 20), vec![5, 10, 20]);
+        assert_eq!(ensemble_sizes(9, 20), vec![9, 18, 20]);
+        assert_eq!(ensemble_sizes(15, 20), vec![15, 20]);
+        assert_eq!(ensemble_sizes(20, 20), vec![20]);
+        assert_eq!(parse_pcs_rule("auto-ensemble").unwrap(), PcsRule::Ensemble(0.1));
+        assert_eq!(parse_pcs_rule("auto-ensemble:0.2").unwrap(), PcsRule::Ensemble(0.2));
+        assert!(parse_pcs_rule("auto-ensemble:2").is_err());
     }
 
     #[test]

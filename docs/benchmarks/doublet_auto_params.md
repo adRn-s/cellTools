@@ -256,3 +256,23 @@ lane 7), and the scree cannot tell them apart: lane 7's curve has its elbow at 5
 the extra signal sits in weak later components of the pooled-donor data. On these pooled-donor lanes the signal is faint (AUC 0.53-0.60, AP against a
 0.365 prevalence), so differences of a few hundredths of AP may be partly noise (no bootstrap was run). This is the known limit of the scree rule; `--n-pcs 30` restores the old behaviour
 on lane 7-like data.
+
+### 5c. `--n-pcs auto-ensemble` (ATAC default)
+
+A label-free criterion for the PC count was tried first and does not work: the best leave-one-out log-loss of observed vs simulated cells falls with
+fewer PCs on both HAEC lanes (lane 6: 6965 at 5 PCs, 7800 at 10, 8548 at 30; lane 7: 6777 at 5, 8210 at 30), because simulated doublets are always easiest
+to separate in a small space, while lane 7's AP prefers 20-30. Instead the ATAC tool scores the asymptote choice k, 2k and 4k (capped at `--max-pcs` 20)
+and averages the Bayesian scores, so it can no longer land on the worst count. AP, five labelled stores (all other settings at the new defaults):
+
+| store | old defaults | auto-asymptote | auto-ensemble | PC counts averaged |
+|---|---|---|---|---|
+| haec lane 3 | 0.387 | 0.418 | 0.434 | 5, 10, 20 |
+| archr high | 0.703 | 0.816 | 0.817 | 10, 20 |
+| archr low | 0.686 | 0.795 | 0.800 | 9, 18, 20 |
+| haec lane 6 | 0.421 | 0.465 | 0.469 | 6, 12, 20 |
+| haec lane 7 | 0.510 | 0.458 | 0.489 | 5, 10, 20 |
+| mean | 0.541 | 0.590 | 0.602 | |
+
+The ensemble is at least as good as the single scree choice on every store and recovers 0.03 of the 0.05 lost on lane 7 (it is still 0.02 below the old
+30 PCs there). Cost: two extra kNN passes, haec 66 s -> 71 s. `scDoublet-rna` keeps `auto-asymptote` (no labelled store separates RNA settings; the HAEC RNA
+store is flat).

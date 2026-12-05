@@ -54,7 +54,7 @@ struct Args {
     /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value = "auto-asymptote", help = "LSI components (after dropping the first) for the kNN space: a number, auto-elbow (chord elbow of the scree) or auto-asymptote[:TAU] (first component within TAU, default 0.1, of the scree plateau; both fit --max-pcs components)")]
+    #[arg(long, default_value = "auto-ensemble", help = "LSI components (after dropping the first) for the kNN space: a number, auto-elbow (chord elbow of the scree) or auto-asymptote[:TAU] (first component within TAU, default 0.1, of the scree plateau) or auto-ensemble[:TAU] (the asymptote choice k, scored again at 2k and 4k and averaged); the auto modes fit --max-pcs components")]
     n_pcs: String,
     #[arg(long, default_value_t = 20, help = "components fitted before cutting at the auto choice (auto modes only)")]
     max_pcs: usize,
@@ -139,6 +139,7 @@ fn run() -> Result<()> {
     let features = select_features(&counts_u32, &pass, n_features, a.filter_quantile);
     drop(counts_u32);
     let pcs_rule = celltools_graph::npcs::parse_pcs_rule(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
+    let is_ensemble = matches!(pcs_rule, PcsRule::Ensemble(_));
     let fit_k = match pcs_rule {
         PcsRule::Fixed(k) => k,
         _ => a.max_pcs,
@@ -158,7 +159,7 @@ fn run() -> Result<()> {
             let ratio: Vec<f64> = var.iter().map(|v| v / tot).collect();
             let k = match rule {
                 PcsRule::Elbow => celltools_graph::npcs::elbow(&ratio),
-                PcsRule::Asymptote(t) => celltools_graph::npcs::asymptote(&ratio, t),
+                PcsRule::Asymptote(t) | PcsRule::Ensemble(t) => celltools_graph::npcs::asymptote(&ratio, t),
                 PcsRule::Fixed(k) => k,
             };
             let k = celltools_graph::npcs::with_floor(k, fit_k);
@@ -183,15 +184,15 @@ fn run() -> Result<()> {
                 .collect()
         })
     };
-    let build = |sim_pc: &[Vec<f64>]| -> Mat<f32> {
-        let mut emb = Mat::<f32>::zeros(nf + sim_pc.len(), k_pc);
+    let build = |sim_pc: &[Vec<f64>], kk: usize| -> Mat<f32> {
+        let mut emb = Mat::<f32>::zeros(nf + sim_pc.len(), kk);
         for i in 0..nf {
-            for p in 0..k_pc {
+            for p in 0..kk {
                 emb[(i, p)] = lsi.scores[(i, p)] as f32;
             }
         }
         for (s, row) in sim_pc.iter().enumerate() {
-            for p in 0..k_pc {
+            for p in 0..kk {
                 emb[(nf + s, p)] = row[p] as f32;
             }
         }
@@ -202,7 +203,7 @@ fn run() -> Result<()> {
         SimRatio::Auto => nf.max(4),
     };
     let mut sim_pc = project(&simulate_pairs(nf, n_sim, a.seed));
-    let mut emb = build(&sim_pc);
+    let mut emb = build(&sim_pc, k_pc);
     if sim_spec == SimRatio::Auto {
         let (r, rel) = auto_sim_ratio(&emb, nf, a.expected_doublet_rate, a.sim_reliability, a.threads);
         let want = (r * nf as f64).round() as usize;
@@ -211,12 +212,26 @@ fn run() -> Result<()> {
             // pair streams are prefixes of each other, so only the new pairs are projected
             sim_pc.extend(project(&simulate_pairs(nf, want, a.seed)[n_sim..]));
             n_sim = want;
-            emb = build(&sim_pc);
+            emb = build(&sim_pc, k_pc);
         }
     }
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let (k, k_adj, fit_score, sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-atac")?;
+    let pc_sets = if is_ensemble { celltools_graph::npcs::ensemble_sizes(k_pc, fit_k) } else { vec![k_pc] };
+    let (k, k_adj, mut fit_score, mut sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-atac")?;
+    if pc_sets.len() > 1 {
+        // the scree choice is scored again in larger spaces and the Bayesian scores are averaged
+        eprintln!("scDoublet-atac: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
+        for &kk in &pc_sets[1..] {
+            let e = build(&sim_pc, kk);
+            let (_, _, f, s) = neighbor_scores(&e, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-atac")?;
+            fit_score.iter_mut().zip(&f).for_each(|(x, y)| *x += y);
+            sim_score.iter_mut().zip(&s).for_each(|(x, y)| *x += y);
+        }
+        let m = pc_sets.len() as f64;
+        fit_score.iter_mut().for_each(|x| *x /= m);
+        sim_score.iter_mut().for_each(|x| *x /= m);
+    }
     let mut score = vec![f64::NAN; n];
     for (pos, &i) in fit_rows.iter().enumerate() {
         score[i] = fit_score[pos];

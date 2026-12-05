@@ -210,7 +210,7 @@ def _run_raw(inp, out, *extra):
     )
 
 
-@pytest.mark.parametrize("rule", ["auto-elbow", "auto-asymptote", "auto-asymptote:0.2"])
+@pytest.mark.parametrize("rule", ["auto-elbow", "auto-asymptote", "auto-asymptote:0.2", "auto-ensemble"])
 def test_n_pcs_scree_rules_choose_and_report(store, tmp_path, rule):
     inp, names = store
     r = _run_raw(inp, tmp_path / "o.zarr", "--n-pcs", rule, "--max-pcs", "20", "--threshold", "expected", "--expected-doublet-rate", "0.07")
@@ -228,7 +228,7 @@ def test_n_pcs_rule_is_deterministic_and_junk_rejected(store, tmp_path):
     for tag in "ab":
         assert _run_raw(inp, tmp_path / f"{tag}.zarr", "--n-pcs", "auto-asymptote", "--max-pcs", "20").returncode == 0
     assert (tmp_path / "a.doublet_scores.tsv").read_text() == (tmp_path / "b.doublet_scores.tsv").read_text()
-    for bad in ("auto", "auto-asymptote:2", "0", "lots"):
+    for bad in ("auto", "auto-asymptote:2", "auto-ensemble:2", "0", "lots"):
         r = _run_raw(inp, tmp_path / "bad.zarr", f"--n-pcs={bad}")
         assert r.returncode != 0 and "--n-pcs" in r.stderr, (bad, r.stderr)
 
@@ -290,3 +290,15 @@ def test_n_features_auto_counts_detected_features(store, tmp_path):
     for bad in ("0", "auto:2", "auto:0", "lots"):
         r = _run_raw(inp, tmp_path / "bad.zarr", f"--n-features={bad}")
         assert r.returncode != 0 and "--n-features" in r.stderr, (bad, r.stderr)
+
+
+def test_n_pcs_ensemble_averages_larger_spaces_and_is_the_default(store, tmp_path):
+    inp, names = store
+    r = _run_raw(inp, tmp_path / "e.zarr", "--n-pcs", "auto-ensemble", "--max-pcs", "20", "--threshold", "expected", "--expected-doublet-rate", "0.07")
+    assert r.returncode == 0, r.stderr
+    assert "--n-pcs auto-ensemble: averaging the scores at [" in r.stderr, r.stderr
+    sc = _scores(tmp_path / "e.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.5, r.stderr
+    d = _run_raw(inp, tmp_path / "d.zarr", "--max-pcs", "20", "--threshold", "expected", "--expected-doublet-rate", "0.07")
+    assert d.returncode == 0 and "auto-ensemble" in d.stderr, d.stderr
+    assert (tmp_path / "d.doublet_scores.tsv").read_text() == (tmp_path / "e.doublet_scores.tsv").read_text()
