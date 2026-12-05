@@ -49,7 +49,7 @@ struct Args {
     k_criterion: String,
     /// Doublet score cut-off: "auto" (histogram minimum between the two modes of the simulated scores;
     /// the "expected" rule, with a note on stderr, when there is none), "valley" (the minimum only: fails when the
-    /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
+    /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction), "estimate" (flag the top fraction given by a label-free rate estimate, never below --expected-doublet-rate; opt-in heuristic) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
     #[arg(long, default_value = "auto-ensemble", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit), auto-asymptote[:TAU] (first PC within TAU, default 0.1, of the scree plateau), auto-ensemble[:TAU] (the asymptote choice k, scored again at 2k and 4k and averaged) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]

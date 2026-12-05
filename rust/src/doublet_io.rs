@@ -16,6 +16,8 @@ pub enum Threshold {
     /// Histogram valley only: fail when the simulated scores are not bimodal.
     Valley,
     Expected,
+    /// The top fraction of observed scores given by a label-free rate estimate (see `estimate_rate`); never below the expected rate.
+    Estimate,
     Fixed(f64),
 }
 
@@ -23,12 +25,13 @@ pub fn parse_threshold(s: &str) -> Result<Threshold> {
     match s {
         "expected" => return Ok(Threshold::Expected),
         "auto" => return Ok(Threshold::Auto),
+        "estimate" => return Ok(Threshold::Estimate),
         "valley" => return Ok(Threshold::Valley),
         _ => {}
     }
     match s.parse::<f64>() {
         Ok(v) if v.is_finite() => Ok(Threshold::Fixed(v)),
-        _ => bail!("invalid --threshold '{s}' (number, 'auto', 'valley' or 'expected')"),
+        _ => bail!("invalid --threshold '{s}' (number, 'auto', 'valley', 'expected' or 'estimate')"),
     }
 }
 
@@ -39,6 +42,16 @@ pub fn resolve_threshold(mode: &Threshold, obs: &[f64], sim: &[f64], rate: f64, 
     match mode {
         Threshold::Fixed(t) => Ok((*t, "user")),
         Threshold::Expected => Ok((expected_threshold(obs, rate)?, "expected rate")),
+        Threshold::Estimate => {
+            let est = estimate_rate(obs, sim, rate);
+            let used = est.unwrap_or(rate);
+            let t = expected_threshold(obs, used)?;
+            match est {
+                Some(r) => eprintln!("{tool}: --threshold estimate: estimated doublet rate {:.1}% (2 x the fraction of observed scores above the median simulated score, never below --expected-doublet-rate {:.1}%); cut-off {t:.4}. A heuristic: a known loading rate is better (--threshold expected --expected-doublet-rate R).", 100.0 * r, 100.0 * rate),
+                None => eprintln!("{tool}: NOTE --threshold estimate: the estimate was unavailable or above {:.0}%, which means the observed scores sit above the simulated doublets (sparse library?), so --expected-doublet-rate {:.1}% was used; cut-off {t:.4}.", 100.0 * RATE_CAP, 100.0 * rate),
+            }
+            Ok((t, if est.is_some() { "estimated rate" } else { "estimate unusable: expected rate" }))
+        }
         Threshold::Valley => threshold_minimum(sim).map(|t| (t, "valley")).map_err(|e| {
             anyhow::anyhow!(
                 "--threshold valley failed: {e}\n{}\nUse --threshold auto (falls back to the expected rate), a numeric --threshold, or check --expected-doublet-rate / --sim-ratio / --n-neighbors",
@@ -289,6 +302,29 @@ pub fn write_outputs(ad: &AnnData<Zarr>, output: &Path, names: &[String], score:
     Ok(())
 }
 
+/// Upper bound of the label-free rate estimate.
+pub const RATE_CAP: f64 = 0.35;
+
+/// Label-free doublet-rate estimate (Scrublet-style): half of the simulated doublets score above their median, so about `2 x` the
+/// fraction of observed cells above it are doublet-like. Never below `floor` (the user's `--expected-doublet-rate`). `None` when
+/// there are no scores or the estimate exceeds `RATE_CAP`: then the observed scores sit above the simulated ones (sparse libraries,
+/// SHARE-seq 3T3/brain/lung give 0.4-2.7), which is not a doublet signal. It does over-call on stores without doublets (toy unimodal
+/// store: 32%), hence it is opt-in (docs/benchmarks/doublet_validation.md).
+pub fn estimate_rate(obs: &[f64], sim: &[f64], floor: f64) -> Option<f64> {
+    let mut s: Vec<f64> = sim.iter().copied().filter(|x| x.is_finite()).collect();
+    let o: Vec<f64> = obs.iter().copied().filter(|x| x.is_finite()).collect();
+    if s.is_empty() || o.is_empty() {
+        return None;
+    }
+    s.sort_by(|a, b| a.total_cmp(b));
+    let med = if s.len() % 2 == 1 { s[s.len() / 2] } else { 0.5 * (s[s.len() / 2 - 1] + s[s.len() / 2]) };
+    let raw = 2.0 * o.iter().filter(|&&x| x > med).count() as f64 / o.len() as f64;
+    if raw > RATE_CAP {
+        return None;
+    }
+    Some(raw.max(floor))
+}
+
 /// Cut-off that flags the top `rate` fraction of the finite scores (ties at the cut are not flagged).
 pub fn expected_threshold(obs: &[f64], rate: f64) -> Result<f64> {
     let mut s: Vec<f64> = obs.iter().copied().filter(|x| x.is_finite()).collect();
@@ -310,6 +346,22 @@ mod tests {
         let t = expected_threshold(&s, 0.06).unwrap();
         assert_eq!(s.iter().filter(|&&x| x > t).count(), 6);
         assert!(expected_threshold(&s, 0.001).is_err());
+    }
+
+    #[test]
+    fn estimate_rate_doubles_fraction_above_sim_median() {
+        let sim: Vec<f64> = (0..1000).map(|i| i as f64 / 1000.0).collect(); // median 0.4995
+        let obs: Vec<f64> = (0..100).map(|i| if i < 10 { 0.9 + i as f64 * 0.001 } else { i as f64 * 0.001 }).collect();
+        assert!((estimate_rate(&obs, &sim, 0.06).unwrap() - 0.2).abs() < 1e-9);
+        assert_eq!(estimate_rate(&obs, &sim, 0.25).unwrap(), 0.25);
+        assert!(estimate_rate(&vec![0.9; 100], &sim, 0.06).is_none());
+        assert!(estimate_rate(&[], &sim, 0.06).is_none());
+        let (t, rule) = resolve_threshold(&Threshold::Estimate, &obs, &sim, 0.06, "t").unwrap();
+        assert_eq!(obs.iter().filter(|&&x| x > t).count(), 20);
+        assert_eq!(rule, "estimated rate");
+        let (t, rule) = resolve_threshold(&Threshold::Estimate, &vec![0.9; 100].iter().enumerate().map(|(i, v)| v + i as f64 * 1e-4).collect::<Vec<_>>(), &sim, 0.06, "t").unwrap();
+        assert!(t > 0.9 && rule.contains("unusable"), "{t} {rule}");
+        assert!(matches!(parse_threshold("estimate").unwrap(), Threshold::Estimate));
     }
 
     fn bimodal() -> Vec<f64> {
