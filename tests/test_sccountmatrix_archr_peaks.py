@@ -54,7 +54,7 @@ def _ours(tmp_path, archr_peaks, binarize):
 
 
 def _ref(archr_peaks, name):
-    return sio.mmread(archr_peaks / name).tocsr().T.tocsr()
+    return sio.mmread(archr_peaks / name, spmatrix=True).tocsr().T.tocsr()
 
 
 def test_peaks_uncapped_equal_archr(archr_peaks, tmp_path):

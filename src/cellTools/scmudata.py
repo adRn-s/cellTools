@@ -7,6 +7,7 @@ Outer join: barcodes missing from a modality are added as zero-count rows.
 """
 
 import argparse
+import warnings
 
 import anndata
 import mudata
@@ -121,7 +122,9 @@ def main(argv=None):
     args = p.parse_args(argv)
 
     adata_atac = anndata.read_zarr(args.atac)
-    adata_rna = anndata.read_h5ad(args.rna)
+    with warnings.catch_warnings():  # duplicate gene symbols are made unique right below
+        warnings.filterwarnings("ignore", message="Variable names are not unique")
+        adata_rna = anndata.read_h5ad(args.rna)
     adata_rna.var_names_make_unique()  # 10x gene symbols repeat; MuData warns otherwise
 
     atac_aligned, rna_aligned, summary = _align(adata_atac, adata_rna, args.join)
