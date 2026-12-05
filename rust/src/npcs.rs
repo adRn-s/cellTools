@@ -274,7 +274,7 @@ pub fn parse_dims(s: &str) -> Result<DimsSpec> {
         _ => s
             .parse::<usize>()
             .map(DimsSpec::Fixed)
-            .map_err(|_| anyhow!("'{s}' is not a number, 'auto-elbow' or 'auto-jackstraw'")),
+            .map_err(|_| anyhow!("'{s}' is not a number, 'auto-elbow', 'auto-asymptote' or 'auto-jackstraw'")),
     }
 }
 
@@ -292,6 +292,24 @@ pub fn resolve_n_dims(ad: &AnnData<Zarr>, rep: &str, spec: Option<&str>, width: 
         }
         Ok(())
     };
+    if s == "auto-asymptote" {
+        auto("auto-asymptote")?;
+        let n = match ad.uns().get_item::<u32>("pca_n_pcs_asymptote").ok().flatten() {
+            Some(v) => v as usize,
+            None => {
+                let arr: ndarray::ArrayD<f64> = ad
+                    .uns()
+                    .get_item::<ndarray::ArrayD<f64>>("pca_variance_ratio")
+                    .ok()
+                    .flatten()
+                    .context("auto-asymptote: neither uns/pca_n_pcs_asymptote nor uns/pca_variance_ratio in the store")?;
+                with_floor(asymptote(&arr.iter().copied().collect::<Vec<f64>>(), 0.1), arr.len())
+            }
+        };
+        let n = n.min(width);
+        eprintln!("--n-dims {s}: using the first {n} of {width} dimensions of {rep}");
+        return Ok(n);
+    }
     let n = match parse_dims(s)? {
         DimsSpec::Fixed(n) => return Ok(n.min(width)),
         DimsSpec::AutoElbow => {
