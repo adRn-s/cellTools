@@ -5,7 +5,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::{IntoColumn, NamedFrom, Series};
-use celltools_graph::cluster::{leiden, leiden_hierarchical, resolution_sweep, parse_quality_type, dyn_csr_to_csr, LeidenParams};
+use celltools_graph::cluster::{auto_resolution, leiden, leiden_hierarchical, resolution_grid, resolution_sweep, parse_quality_type, dyn_csr_to_csr, LeidenParams};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -17,8 +17,12 @@ struct Args {
     graph: String,
     #[arg(long, default_value = "leiden", help = "obs column to write")]
     key_added: String,
-    #[arg(long, default_value_t = 1.0)]
-    resolution: f64,
+    #[arg(long, default_value = "1.0", help = "Leiden resolution (a number), or auto: pick it label-free from the --resolution-min/max/step grid by seed stability (see --auto-seeds, --auto-min-ari); flat and hierarchical modes")]
+    resolution: String,
+    #[arg(long, default_value_t = 5, help = "--resolution auto: seeded single Leiden runs per grid resolution (seeds seed..seed+N-1, at least 2)")]
+    auto_seeds: usize,
+    #[arg(long, default_value_t = 0.9, help = "--resolution auto: a resolution is stable when the mean pairwise ARI of its seeded runs is at least this; the finest stable one (before the first drop) is chosen")]
+    auto_min_ari: f64,
     #[arg(long, default_value_t = 0)]
     seed: u64,
     #[arg(long, default_value = "flat", help = "Cluster mode: flat | hierarchical | sweep")]
@@ -54,8 +58,21 @@ fn run() -> Result<()> {
     if a.restarts == 0 {
         bail!("--restarts must be >= 1");
     }
-    let params = LeidenParams {
-        resolution: a.resolution,
+    let auto = a.resolution.eq_ignore_ascii_case("auto");
+    let mut resolution: f64 = if auto { 1.0 } else { a.resolution.parse().with_context(|| format!("--resolution must be a number or 'auto' (got '{}')", a.resolution))? };
+    if auto && a.mode == "sweep" {
+        bail!("--resolution auto does not combine with --mode sweep (the sweep already lists every resolution)");
+    }
+    if auto {
+        if a.resolution_step <= 0.0 || a.resolution_min > a.resolution_max {
+            bail!("--resolution auto needs --resolution-min <= --resolution-max and --resolution-step > 0");
+        }
+        if a.auto_seeds < 2 {
+            bail!("--auto-seeds must be >= 2");
+        }
+    }
+    let mut params = LeidenParams {
+        resolution,
         quality: parse_quality_type(&a.quality)?,
         seed: a.seed,
         restarts: a.restarts,
@@ -102,6 +119,25 @@ fn run() -> Result<()> {
         csr.values_mut().iter_mut().for_each(|v| *v = 1.0);
     }
 
+    if auto {
+        let t0 = std::time::Instant::now();
+        let grid = resolution_grid(a.resolution_min, a.resolution_max, a.resolution_step);
+        let (rows, pick) = auto_resolution(&csr, &grid, a.auto_seeds, a.auto_min_ari, &params)?;
+        eprintln!("scCluster: --resolution auto: {} seeds per resolution, stable = mean pairwise ARI >= {}", a.auto_seeds, a.auto_min_ari);
+        eprintln!("resolution\tn_clusters_mean\tn_clusters_sd\tari_mean\tari_min\tmodularity\tchosen");
+        for (i, r) in rows.iter().enumerate() {
+            eprintln!("{}\t{:.1}\t{:.2}\t{:.4}\t{:.4}\t{:.4}\t{}", r.resolution, r.n_clusters_mean, r.n_clusters_sd, r.ari_mean, r.ari_min, r.modularity, if i == pick { "*" } else { "" });
+        }
+        resolution = rows[pick].resolution;
+        params.resolution = resolution;
+        if rows[0].ari_mean < a.auto_min_ari {
+            eprintln!("scCluster: NOTE --resolution auto: no grid resolution reaches ARI {}; took the most stable one", a.auto_min_ari);
+        } else if pick + 1 == rows.len() {
+            eprintln!("scCluster: NOTE --resolution auto: the whole grid is stable; the choice sits on the upper edge, raise --resolution-max");
+        }
+        eprintln!("scCluster: --resolution auto chose {} ({:.1} s)", resolution, t0.elapsed().as_secs_f64());
+    }
+
     let (labels, hierarchy_json) = match a.mode.as_str() {
         "flat" => {
             let labs = leiden(&csr, &params);
@@ -133,7 +169,7 @@ fn run() -> Result<()> {
     }
 
     let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).max().copied().map(|v| v + 1).unwrap_or(0);
-    eprintln!("scCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, a.resolution, n);
+    eprintln!("scCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, resolution, n);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())
