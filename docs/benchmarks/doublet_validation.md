@@ -49,6 +49,28 @@ ArchR. Likely causes (not tested): 10x scATAC v1 depth is too low for coverage-3
 brain10k (deeper, no labels) AMULET's 487 calls (auto/nb2, 4.82%) share 225 cells with the 349 matrix-ATAC calls (`--threshold 0.2`, the earlier defaults), 46% of AMULET's calls and 64% of the matrix calls, well above the roughly 17 cells expected by chance; so treat AMULET as an opt-in method that needs deep
 libraries, and check the median overlap-loci count in `<stem>.doublet_overlaps.tsv` before trusting its calls.
 
+## `--threshold estimate`: a label-free call rate (opt-in)
+
+Without a valley, `--threshold auto` flags the top 6%. `--threshold estimate` flags the top `2 x` fraction of observed scores above
+the median simulated-doublet score (never below `--expected-doublet-rate`; no estimate when it exceeds 35%, then the expected rate is used).
+Labels only score it. It was chosen over a loading-table rate, a score-curve knee and a beta mixture fit (mean F1 over the six ArchR
+store/cut-off combinations 0.65 against 0.41 / 0.56 / 0.59, 0.33 at 6% and 0.69 at the true rate).
+
+| library | rule | called | precision | recall | F1 |
+|---|---|---|---|---|---|
+| Low (25.1% DBL) | 6% fallback | 467 | 0.991 | 0.225 | 0.37 |
+| Low | `estimate` (13.4%) | 1,098 | 0.865 | 0.461 | 0.60 |
+| High (33.9% DBL) | 6% fallback | 811 | 1.000 | 0.174 | 0.30 |
+| High | `estimate` (17.8%) | 2,444 | 0.877 | 0.460 | 0.60 |
+
+Why it is not the `auto` default:
+- On the sparse SHARE-seq stores the observed scores sit above the simulated ones, so the raw estimate is 0.4-2.7 (3T3 hg19 2.7,
+  brain 0.9, 3T3 mm10 1.5, lung 0.43); the 35% limit makes it fall back to 6% there (56, 78, 72 and 102 cells called). Without that limit it called 35%.
+- SHARE skin (34k cells, no labels) gives 25%, brain10k ATAC 7.0%; neither can be checked. brain10k ATAC and GM3T3/K562 (valley found) are unaffected.
+- On the toy stores of the test suite it over-calls: a unimodal store without doublets gets 32% and a planted-doublet store goes
+  above its false-positive limit, so `auto` keeps the 6% contract.
+- It still under-calls on the cell-line mixes (true rate 25-34%) because same-genotype and homotypic doublets are not simulated-detectable.
+
 ## Trim sensitivity (`scDoublet-amulet --trim`)
 
 `--trim` is the fraction of cells (lowest residuals kept) used for the dispersion fit. `--null auto` picked nb2 at every value. phi is the fitted nb2 dispersion; calls are the share of scored cells at q <= 0.01.
