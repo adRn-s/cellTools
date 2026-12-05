@@ -1,4 +1,4 @@
-"""scverse compatibility of scCountMatrix output (mandatory): AnnData/Zarr, scanpy, SnapATAC2, MuData."""
+"""scverse compatibility of scCountMatrix-atac output (mandatory): AnnData/Zarr, scanpy, SnapATAC2, MuData."""
 
 import subprocess
 from pathlib import Path
@@ -10,7 +10,7 @@ sp = pytest.importorskip("scipy.sparse")
 anndata = pytest.importorskip("anndata")
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / ".venv/bin/scCountMatrix"
+BIN = ROOT / ".venv/bin/scCountMatrix-atac"
 FRAG = ROOT / "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
 SIZES = ROOT / "data/reference/GRCh38.chrom.sizes"
 

@@ -1,4 +1,4 @@
-//! scAlignmentSieve: barcode-aware filter/shift for scATAC-seq BAM.
+//! scAlignmentSieve-atac: barcode-aware filter/shift for scATAC-seq BAM.
 //!
 //! Uses hp crate's Alignmentfilters and covcalc::bam_pileup internally.
 
@@ -8,7 +8,7 @@ use rust_htslib::bam::{self, Format, Read as _};
 use rust_htslib::tpool::ThreadPool;
 use std::collections::{HashMap, HashSet};
 
-/// Configuration for scAlignmentSieve
+/// Configuration for scAlignmentSieve-atac
 pub struct SieveConfig {
     pub input_bam: String,
     pub output_bam: String,

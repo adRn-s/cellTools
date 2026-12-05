@@ -1,7 +1,7 @@
-"""scRNA: RNA QC, normalization, HVG and PCA for 10x GEX data.
+"""scRNA: gene filter, normalization, HVG and PCA for 10x GEX data.
 
-Runs the scRNA-rs binary, which writes an AnnData Zarr store directly and a
-per-barcode QC table to ``<output>.qc.tsv``.
+Runs the scRNA-rs binary, which writes an AnnData Zarr store directly. Cell QC
+is a separate step: run scQC-rna first and pass its table with ``--qc``.
 """
 import subprocess
 import sys

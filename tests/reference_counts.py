@@ -1,4 +1,4 @@
-"""Independent pure-Python reference for scCountMatrix (PLAN phase 2 gate b).
+"""Independent pure-Python reference for scCountMatrix-atac (PLAN phase 2 gate b).
 
 Transcribed from ArchR (R/CreateArrow.R, R/MatrixTiles.R, R/MatrixFeatures.R, master, read 2026-10-10), NOT from the Rust code:
   * BED start is read as `V2 + 1` (1-based), end kept as is            (CreateArrow.R, scanTabix block)

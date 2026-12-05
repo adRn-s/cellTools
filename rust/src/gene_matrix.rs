@@ -14,7 +14,7 @@ const MIN_FRAG_COLS: usize = 5;
 
 #[derive(Parser)]
 #[command(
-    name = "scGeneMatrix",
+    name = "scGeneMatrix-atac",
     version,
     about = "Count Tn5 insertions per cell and gene into AnnData (Zarr)"
 )]
@@ -288,11 +288,11 @@ fn main() -> Result<()> {
     uns.add("downstream", args.downstream)?;
     uns.add("include_gene_body", !args.exclude_gene_body)?;
     uns.add("source", args.input.to_string_lossy().to_string())?;
-    uns.add("tool", "scGeneMatrix".to_string())?;
+    uns.add("tool", "scGeneMatrix-atac".to_string())?;
     uns.add("tool_version", tool_version.to_string())?;
     uns.add("feature_set", "gene".to_string())?;
     adata.close()?;
 
-    eprintln!("scGeneMatrix: {} cells x {} genes, {} nonzeros", barcodes.len(), n_genes, nnz);
+    eprintln!("scGeneMatrix-atac: {} cells x {} genes, {} nonzeros", barcodes.len(), n_genes, nnz);
     Ok(())
 }

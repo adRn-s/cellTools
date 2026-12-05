@@ -1,4 +1,4 @@
-//! scCountMatrix: fragments.tsv.gz -> cells x features AnnData (Zarr). See SPEC.md in the internal docs repo.
+//! scCountMatrix-atac: fragments.tsv.gz -> cells x features AnnData (Zarr). See SPEC.md in the internal docs repo.
 //!
 //! Feature set, exactly one of: `--bins N` (fixed tiles, default 500), `--peaks FILE` (BED3+),
 //! `--tss FILE` (GTF gene TSS windows, `--flank N`). All three share one counting and CSR path.
@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
-    name = "scCountMatrix",
+    name = "scCountMatrix-atac",
     version,
     about = "Count Tn5 insertions per cell and feature (tiles, peaks or TSS windows) into AnnData (Zarr)",
     group(ArgGroup::new("feature_set").args(["bins", "peaks", "tss"]))

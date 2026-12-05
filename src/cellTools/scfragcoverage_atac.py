@@ -1,4 +1,4 @@
-"""scFragCoverage: wrapper that locates and calls the Rust binary."""
+"""scFragCoverage-atac: wrapper that locates and calls the Rust binary."""
 import subprocess
 import sys
 
@@ -6,7 +6,7 @@ from cellTools._bin import find_binary
 
 
 def _find():
-    return find_binary("scFragCoverage-rs")
+    return find_binary("scFragCoverage-atac-rs")
 
 
 def main():

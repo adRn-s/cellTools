@@ -1,4 +1,6 @@
-//! scRNA-rs: RNA QC → normalize → HVG (default seurat_v3-style, see `hvg.rs`) → scale → PCA, written to an AnnData zarr.
+//! scRNA-rs: gene filter → normalize → HVG (default seurat_v3-style, see `hvg.rs`) → scale → PCA, written to an AnnData zarr.
+//! Cell QC is a separate step: scQC-rna-rs writes the store (counts + `pass_qc`) this tool reads; a 10x h5 plus
+//! a TSV (`--qc`) also works.
 
 use anndata::data::{DataFrameIndex, DynCsrMatrix};
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, ElemCollectionOp};
@@ -8,29 +10,22 @@ use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
-use celltools_graph::h5::read_10x_h5;
 use celltools_graph::hvg;
-use celltools_graph::metrics::mad_lower_bound;
-use celltools_graph::rna_core::{pca, scale_columns};
-use std::io::Write;
+use celltools_graph::rna_core::{pca, read_gex, read_qc_store, scale_columns};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scRNA", about = "RNA QC, normalization, HVG and PCA on a 10x h5")]
+#[command(name = "scRNA", about = "Gene filter, normalization, HVG and PCA on a 10x h5 (run scQC-rna first)")]
 struct Args {
-    #[arg(short, long, help = "10x filtered_feature_bc_matrix.h5")]
+    #[arg(short, long, help = "the zarr store that scQC-rna wrote (counts + pass_qc), or a 10x filtered_feature_bc_matrix.h5 with --qc")]
     input: PathBuf,
     #[arg(short, long, help = "output AnnData zarr")]
     output: PathBuf,
-    /// RNA cell filter: n_genes >= this. "auto" derives it from the data
-    /// (MAD lower bound on log1p n_genes, k=3).
-    #[arg(long, default_value = "200")]
-    min_genes: String,
-    /// RNA cell filter: pct_mt < this. Numeric only (no `auto`: pct_mt is near zero in nuclei).
-    #[arg(long, default_value_t = 20.0)]
-    max_pct_mt: f64,
-    #[arg(long, default_value = "MT-")]
-    mt_prefix: String,
+    /// Only with a 10x .h5 input: the TSV of scQC-rna --table for that h5 (columns barcode, pct_counts_mt,
+    /// pass_qc). Every barcode of the h5 must be in it. A scQC-rna store carries its own gate instead.
+    #[arg(long)]
+    qc: Option<PathBuf>,
     #[arg(long, default_value_t = 3)]
     min_cells: usize,
     #[arg(long, default_value_t = 1e4)]
@@ -92,55 +87,37 @@ fn run() -> Result<()> {
     let a = Args::parse();
     let hvg_spec = a.hvg.resolve()?;
     faer::set_global_parallelism(faer::Par::rayon(a.threads));
-    let m = read_10x_h5(&a.input)?;
-
-    // 1. Gene Expression only.
-    let keep_gex: Vec<bool> = m.feature_types.iter().map(|t| t == "Gene Expression").collect();
-    let counts = filter_genes_by_mask(&m.counts, &keep_gex);
-    let gene_ids: Vec<String> = m.gene_ids.iter().zip(&keep_gex).filter(|(_, k)| **k).map(|(g, _)| g.clone()).collect();
-    let gene_names: Vec<String> = m.gene_names.iter().zip(&keep_gex).filter(|(_, k)| **k).map(|(g, _)| g.clone()).collect();
-    let is_mt: Vec<bool> = gene_names.iter().map(|g| g.starts_with(&a.mt_prefix)).collect();
-    if !is_mt.iter().any(|&m| m) {
-        eprintln!("scRNA: warning: --mt-prefix '{}' matches no genes (match is case-sensitive; mouse uses 'mt-')", a.mt_prefix);
+    if a.output == a.input {
+        bail!("--output must differ from --input");
     }
+    // 1. Counts (Gene Expression only) and the cell gate: from the scQC-rna store, or from a 10x h5 plus a TSV.
+    let (m, pct_mt, pass_cell) = if a.input.extension().is_some_and(|e| e == "h5") {
+        let qc = a.qc.as_ref().context("a 10x .h5 needs --qc <table> (scQC-rna --table); or give the store scQC-rna wrote")?;
+        let m = read_gex(&a.input)?;
+        let (pct_mt, pass) = read_qc_table(qc, &m.barcodes)?;
+        (m, pct_mt, pass)
+    } else {
+        if a.qc.is_some() {
+            bail!("--qc goes with a 10x .h5 input; a scQC-rna store carries its own pass_qc");
+        }
+        read_qc_store(&a.input)?
+    };
+    let (counts, gene_ids, gene_names) = (m.counts, m.gene_ids, m.gene_names);
     let n_cells_in = counts.nrows();
 
-    // 2. Per-cell metrics, then cell filters, then gene filter (scanpy order).
+    // 2. Per-cell metrics (totals feed the normalization), cell gate from the scQC-rna table, then gene filter.
     let mut total = vec![0f64; n_cells_in];
     let mut n_genes = vec![0usize; n_cells_in];
-    let mut mt_sum = vec![0f64; n_cells_in];
     for (c, row) in counts.row_iter().enumerate() {
-        for (&g, &v) in row.col_indices().iter().zip(row.values()) {
+        for &v in row.values() {
             total[c] += v as f64;
             n_genes[c] += 1;
-            if is_mt[g] {
-                mt_sum[c] += v as f64;
-            }
         }
     }
-    let pct_mt: Vec<f64> = (0..n_cells_in)
-        .map(|c| if total[c] > 0.0 { 100.0 * mt_sum[c] / total[c] } else { 0.0 })
-        .collect();
-
-    let log_ng: Vec<f64> = n_genes.iter().map(|&g| (g as f64).ln_1p()).collect();
-    // Gate on log1p n_genes: "auto" is the MAD lower bound (no round-trip, no clamp needed).
-    let log_min_genes = if a.min_genes == "auto" {
-        let t = mad_lower_bound(&log_ng, 3.0);
-        eprintln!("scRNA: auto min_genes = {:.1} (MAD lower bound on log1p n_genes)", t.exp_m1().max(0.0));
-        t
-    } else {
-        a.min_genes.parse::<f64>().with_context(|| format!("invalid --min-genes '{}' (number or 'auto')", a.min_genes))?.max(0.0).ln_1p()
-    };
-    let pass_cell: Vec<bool> = (0..n_cells_in)
-        .map(|c| log_ng[c] >= log_min_genes && pct_mt[c] < a.max_pct_mt)
-        .collect();
-
-    // Per-barcode QC table covers every input barcode.
-    write_qc_tsv(&a.output, &m.barcodes, &total, &n_genes, &pct_mt, &pass_cell)?;
 
     let kept_cells: Vec<usize> = (0..n_cells_in).filter(|&c| pass_cell[c]).collect();
     if kept_cells.is_empty() {
-        eprintln!("scRNA: no cells pass QC (min_genes={:.1}, max_pct_mt={})", log_min_genes.exp_m1(), a.max_pct_mt);
+        eprintln!("scRNA: no cells pass QC (pass_qc is false for every cell of {})", a.input.display());
         std::process::exit(2);
     }
 
@@ -430,34 +407,35 @@ fn write_removed(
     Ok(())
 }
 
-fn write_qc_tsv(out: &PathBuf, barcodes: &[String], total: &[f64], n_genes: &[usize], pct_mt: &[f64], pass: &[bool]) -> Result<()> {
-    let path = out.with_extension("qc.tsv");
-    let mut f = std::io::BufWriter::new(std::fs::File::create(&path).with_context(|| path.display().to_string())?);
-    writeln!(f, "barcode\ttotal_counts\tn_genes_by_counts\tpct_counts_mt\tpass_qc")?;
-    for i in 0..barcodes.len() {
-        writeln!(f, "{}\t{}\t{}\t{}\t{}", barcodes[i], total[i], n_genes[i], pct_mt[i], pass[i])?;
-    }
-    Ok(())
-}
-
-fn filter_genes_by_mask(m: &CsrMatrix<u32>, keep: &[bool]) -> CsrMatrix<u32> {
-    let new_idx: Vec<usize> = {
-        let mut acc = 0usize;
-        keep.iter().map(|&k| { let v = acc; if k { acc += 1; } v }).collect()
-    };
-    let n_keep = keep.iter().filter(|&&k| k).count();
-    let mut offsets = vec![0usize; m.nrows() + 1];
-    let mut cols = Vec::new();
-    let mut vals = Vec::new();
-    for (r, row) in m.row_iter().enumerate() {
-        for (&g, &v) in row.col_indices().iter().zip(row.values()) {
-            if keep[g] {
-                cols.push(new_idx[g]);
-                vals.push(v);
-            }
+/// `pct_counts_mt` and `pass_qc` per h5 barcode (in h5 order) from the scQC-rna table. Errors when a
+/// barcode of the h5 is missing from the table or a column is absent or unparsable.
+fn read_qc_table(path: &std::path::Path, barcodes: &[String]) -> Result<(Vec<f64>, Vec<bool>)> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("read --qc {}", path.display()))?;
+    let mut lines = text.lines();
+    let header: Vec<&str> = lines.next().unwrap_or("").split('\t').collect();
+    let col = |name: &str| header.iter().position(|h| *h == name).with_context(|| format!("--qc {}: no '{name}' column", path.display()));
+    let (c_bc, c_mt, c_pass) = (col("barcode")?, col("pct_counts_mt")?, col("pass_qc")?);
+    let mut rows: HashMap<&str, (f64, bool)> = HashMap::new();
+    for (i, line) in lines.enumerate() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() <= c_bc.max(c_mt).max(c_pass) {
+            bail!("--qc {}: line {} has {} fields", path.display(), i + 2, f.len());
         }
-        offsets[r + 1] = cols.len();
+        let mt: f64 = f[c_mt].parse().with_context(|| format!("--qc {}: line {}: bad pct_counts_mt '{}'", path.display(), i + 2, f[c_mt]))?;
+        let pass = match f[c_pass] {
+            "true" | "True" | "1" => true,
+            "false" | "False" | "0" => false,
+            other => bail!("--qc {}: line {}: pass_qc must be true or false, got '{other}'", path.display(), i + 2),
+        };
+        rows.insert(f[c_bc], (mt, pass));
     }
-    CsrMatrix::try_from_csr_data(m.nrows(), n_keep, offsets, cols, vals).expect("valid CSR")
+    let mut pct_mt = Vec::with_capacity(barcodes.len());
+    let mut pass = Vec::with_capacity(barcodes.len());
+    for b in barcodes {
+        let (m, p) = rows.get(b.as_str()).with_context(|| format!("--qc {}: barcode {b} of the h5 is not in the table (made from another h5?)", path.display()))?;
+        pct_mt.push(*m);
+        pass.push(*p);
+    }
+    Ok((pct_mt, pass))
 }
 

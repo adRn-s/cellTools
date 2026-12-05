@@ -120,7 +120,7 @@ def test_scmudata_real_pbmc(tmp_path):
     if not rna_h5.exists():
         pytest.skip("PBMC data not available")
     atac = tmp_path / "atac.zarr"
-    subprocess.run([str(root / ".venv/bin/scCountMatrix"), "-i", str(d / "chr21_cells.fragments.tsv.gz"),
+    subprocess.run([str(root / ".venv/bin/scCountMatrix-atac"), "-i", str(d / "chr21_cells.fragments.tsv.gz"),
                     "-o", str(atac), "--chrom-sizes", str(root / "data/reference/GRCh38.chrom.sizes"),
                     "--bins", "500"], check=True)
     with warnings.catch_warnings():  # 10x gene symbols repeat; scMuData makes them unique

@@ -7,7 +7,7 @@ import anndata
 import pandas as pd
 import pytest
 
-from cellTools import scqc
+from cellTools import scqc_atac as scqc
 
 CHROM_SIZES = "data/reference/GRCh38.chrom.sizes"
 FRAG = "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
@@ -46,7 +46,7 @@ def _make_tss_bed(out_path):
 
 def _build_zarr(zarr_out):
     subprocess.run([
-        ".venv/bin/scCountMatrix",
+        ".venv/bin/scCountMatrix-atac",
         "-i", FRAG,
         "-o", str(zarr_out),
         "--chrom-sizes", CHROM_SIZES,
@@ -57,7 +57,7 @@ def _build_zarr(zarr_out):
 
 @needs_pbmc
 def test_scqc_full_pipeline(tmp_path):
-    """End-to-end: scCountMatrix -> scQC -> verify obs columns and ranges."""
+    """End-to-end: scCountMatrix-atac -> scQC -> verify obs columns and ranges."""
     zarr_out = tmp_path / "chr21.zarr"
     _build_zarr(zarr_out)
 
@@ -69,6 +69,7 @@ def test_scqc_full_pipeline(tmp_path):
         "-f", FRAG,
         "-t", str(tss_path),
         "-p", PEAKS,
+        "--min-fragments", "0", "--min-tsse", "0",
     ])
 
     adata = anndata.read_zarr(zarr_out)
@@ -103,7 +104,7 @@ def test_scqc_matches_snapatac2_fragments(tmp_path):
 
     zarr_out = tmp_path / "chr21.zarr"
     _build_zarr(zarr_out)
-    scqc.main(["-i", str(zarr_out), "-f", FRAG])
+    scqc.main(["-i", str(zarr_out), "-f", FRAG, "--min-fragments", "0"])
 
     adata = anndata.read_zarr(zarr_out)
     snap_ad = snap.pp.import_fragments(
@@ -138,7 +139,7 @@ def test_scqc_smoke(tmp_path):
     import pysam
     pysam.tabix_index(str(frag_raw), preset="bed", force=True)
 
-    scqc.main(["-i", str(tmp_path / "test.zarr"), "-f", str(frag_raw) + ".gz"])
+    scqc.main(["-i", str(tmp_path / "test.zarr"), "-f", str(frag_raw) + ".gz", "--min-fragments", "0"])
 
     adata = anndata.read_zarr(tmp_path / "test.zarr")
     assert "TSS_enrichment" in adata.obs.columns
@@ -158,11 +159,11 @@ def _write_frags(path, rows):
 def _run_qc(frag, tmp_path, peaks=None, tss=None):
     """Run scQC-rs on a fragments file; return {column: {barcode: value}}."""
     out = tmp_path / "qc.tsv"
-    cmd = [scqc._find(), "-f", str(frag), "-o", str(out)]
+    cmd = [scqc._find(), "-f", str(frag), "-o", str(out), "--min-fragments", "0"]
     if peaks:
         cmd += ["--peaks", str(peaks)]
     if tss:
-        cmd += ["--tss", str(tss)]
+        cmd += ["--tss", str(tss), "--min-tsse", "0"]
     subprocess.run(cmd, check=True)
     return pd.read_csv(out, sep="\t", index_col="barcode").to_dict()
 

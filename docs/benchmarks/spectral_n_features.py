@@ -1,9 +1,9 @@
-"""Fixed --n-features 50000 vs auto (and capped auto) for scSpectral (and scDoublet-atac average precision).
+"""Fixed --n-features 50000 vs auto (and capped auto) for scSpectral-atac (and scDoublet-atac average precision).
 
 Usage: python docs/benchmarks/spectral_n_features.py WORKDIR [DATA_DIR] [--bin-dir rust/target/release] [-p 4]
            [--settings 50000 auto "auto,max=100000" ...] [--seeds 0 1 2] [--only archr_Low ...] [--no-doublet]
 
-Each dataset store is copied to WORKDIR (inputs are never touched), scSpectral-rs runs once per setting, and the
+Each dataset store is copied to WORKDIR (inputs are never touched), scSpectral-atac-rs runs once per setting, and the
 embedding is scored against labels: leave-one-out kNN accuracy (k=15, components 2..) and the adjusted Rand index of
 KMeans(k = number of labels) on the labelled cells. scDoublet-atac-rs is scored by average precision against demuxlet
 SNG/DBL on the labelled-doublet datasets. Appends one row per run to WORKDIR/results.tsv.
@@ -70,8 +70,8 @@ def prepare(src, dst, needs_qc):
         shutil.copytree(src, dst)
         return
     a = read_store(src)
-    a.obs["n_fragments"] = np.asarray(a.X.sum(axis=1)).ravel().astype(np.float64)
-    a.obs["TSS_enrichment"] = 10.0  # no TSS data in the count stores: a constant that passes the default gate
+    # no TSS data in the count stores: gate on the counts only, like scQC-atac's default --min-fragments 1000
+    a.obs["pass_qc"] = np.asarray(a.X.sum(axis=1)).ravel() >= 1000
     a.write_zarr(str(dst))
 
 
@@ -121,7 +121,7 @@ def main():
         for seed, s in itertools.product(a.seeds, a.settings):
             st = W / f"{name}.{slug(s)}.s{seed}.zarr"
             prepare(src, st, needs_qc)
-            sec, r = run([str(B / "scSpectral-rs"), "-i", str(st), "--n-features", s, "--seed", str(seed), "-p", a.threads])
+            sec, r = run([str(B / "scSpectral-atac-rs"), "-i", str(st), "--n-features", s, "--seed", str(seed), "-p", a.threads])
             if r.returncode:
                 print(name, s, "FAILED", r.stderr[-300:])
                 continue

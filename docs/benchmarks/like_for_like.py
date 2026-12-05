@@ -6,7 +6,7 @@ k=20 and k=15. cellTools has only Leiden, so the comparison column is R/A leiden
 
 Two embedding variants:
   A-emb    cellTools graph + Leiden on A's own embeddings (isolates graph construction and clustering).
-  own-emb  cellTools' own embeddings on the same cells: scRNA-rs PCA (30 PCs used) and scSpectral-rs on the
+  own-emb  cellTools' own embeddings on the same cells: scRNA-rs PCA (30 PCs used) and scSpectral-atac-rs on the
            tutorial tiles (QC thresholds set to 0; cells then subset to A's ATAC cells).
 
 Binaries: master's built *-rs binaries, called by absolute path (read-only). The worktree has none built.
@@ -109,7 +109,8 @@ store[("A", "rna")] = write_store(W / "A_rna.zarr", names_rna,
 store[("A", "atac")] = write_store(W / "A_atac.zarr", names_atac,
                                    {"X_lsi_2_30": np.asarray(atac_a.obsm["X_lsi_2_30"])})
 
-run(bin_("scRNA"), "-i", H5, "-o", fresh(W / "own_full_rna.zarr"), "--n-hvg", 2000, "--n-pcs", 50, "-p", T)
+run(bin_("scQC-rna"), "-i", H5, "-o", W / "own_full_rna.qc.zarr")
+run(bin_("scRNA"), "-i", W / "own_full_rna.qc.zarr", "-o", fresh(W / "own_full_rna.zarr"), "--n-hvg", 2000, "--n-pcs", 50, "-p", T)
 full = read_store(W / "own_full_rna.zarr")
 assert set(names_rna) <= set(full.obs_names), "A RNA cells missing from scRNA-rs output"
 full = full[names_rna].copy()
@@ -121,12 +122,12 @@ sub = tiles[names_atac].copy()
 sub.obsm.clear()
 sub.varm.clear()
 sub.varp.clear()
+sub.obs["pass_qc"] = True  # no gate: every cell of the comparison set is embedded
 sub.write_zarr(fresh(W / "own_atac_in.zarr"))
-run(bin_("scSpectral"), "-i", W / "own_atac_in.zarr", "--min-fragments", 0, "--min-tsse", 0,
-    "--n-features", 50000, "-p", T)
+run(bin_("scSpectral-atac"), "-i", W / "own_atac_in.zarr", "--n-features", 50000, "-p", T)
 spec = read_store(W / "own_atac_in.zarr")
 assert "X_spectral" in spec.obsm, list(spec.obsm)
-assert list(spec.obs_names) == list(names_atac), "scSpectral changed cell set"
+assert list(spec.obs_names) == list(names_atac), "scSpectral-atac changed cell set"
 store[("own", "atac")] = write_store(W / "own_atac.zarr", names_atac, {"X_spectral": spec.obsm["X_spectral"]})
 
 # ---------- 2. graphs: scNeighbors per modality, scWNN across ----------

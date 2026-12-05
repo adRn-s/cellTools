@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from cellTools.scrna import _find
+from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
 
@@ -55,9 +56,12 @@ def h5(tmp_path_factory):
 
 
 def _run(h5, out, *extra, check=True):
+    qc = out.with_suffix(".qc.zarr")
+    q = run_qc(h5, qc, "--min-genes", "1", "--max-pct-mt", "100")
+    assert q.returncode == 0, q.stderr
     r = subprocess.run(
-        [_find(), "-i", str(h5), "-o", str(out), "--n-pcs", "10", "--n-hvg", "40",
-         "--min-genes", "1", "--max-pct-mt", "100", "-p", "2", *extra],
+        [_find(), "-i", str(qc), "-o", str(out), "--n-pcs", "10", "--n-hvg", "40",
+         "-p", "2", *extra],
         check=False, capture_output=True, text=True,
     )
     if check:

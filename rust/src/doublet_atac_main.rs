@@ -24,14 +24,14 @@ use std::path::PathBuf;
     name = "scDoublet-atac",
     about = "Scrublet-style doublet detection on an ATAC tile/peak AnnData Zarr",
     long_about = "Scrublet-style doublet detection on an ATAC cells x tiles (or peaks) AnnData Zarr as \
-written by scCountMatrix (raw counts in X). Doublets are simulated as sums of random cell pairs and scored \
+written by scCountMatrix-atac (raw counts in X). Doublets are simulated as sums of random cell pairs and scored \
 in the LSI space of the observed cells.\n\n\
 Writes <output> (kept cells), <output stem>.doublets.zarr (removed cells; always written), \
 <output stem>.doublet_scores.tsv (all cells) and <output stem>.doublet_hist.tsv (score histograms). \
 Cells below --min-counts are not scored: they stay in <output> with a NaN score."
 )]
 struct Args {
-    #[arg(short, long, help = "input AnnData zarr written by scCountMatrix")]
+    #[arg(short, long, help = "input AnnData zarr written by scCountMatrix-atac")]
     input: PathBuf,
     #[arg(short, long, help = "output zarr with the kept cells; sidecars use its stem (x.zarr -> x.doublets.zarr, x.doublet_scores.tsv)")]
     output: PathBuf,

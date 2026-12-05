@@ -4,7 +4,7 @@ Each ``-i`` is an AnnData Zarr store:
 
 * an scRNA store (has ``layers/counts`` and ``var/highly_variable``) runs ``scDoublet-rna``;
 * any other store is taken as an ATAC count matrix (``X`` = raw counts, as written by
-  ``scCountMatrix``) and runs ``scDoublet-atac``, or ``scDoublet-amulet`` with
+  ``scCountMatrix-atac``) and runs ``scDoublet-atac``, or ``scDoublet-amulet`` with
   ``--atac-method amulet --fragments FILE``;
 * one RNA plus one ATAC store (the same cells) runs both independently and combines the calls with
   ``scDoublet-multiome``, then splits both original stores by the combined call.

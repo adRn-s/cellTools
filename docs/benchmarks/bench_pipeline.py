@@ -41,7 +41,7 @@ AZIMUTH = DATA / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
 RNA_PCS = 30  # PCs used for the RNA kNN graph (sc10k setting); silhouette uses all 50
 BROAD_F1 = ["Glial", "Neuron", "Immune"]  # Azimuth broad classes scored by macro-F1 (rarer classes excluded)
 
-# scQC writes a TSV; scSpectral reads n_fragments and TSS_enrichment from the store's obs.
+# scQC-atac writes a TSV; scSpectral-atac reads the gate, obs/pass_qc, from the store.
 MERGE_QC = """
 import sys, shutil, anndata as ad, pandas as pd, zarr
 store, tsv = sys.argv[1:]
@@ -49,6 +49,7 @@ a = ad.read_zarr(zarr.open_group(store, mode="r", use_consolidated=False))
 qc = pd.read_csv(tsv, sep="\\t", index_col="barcode").reindex(a.obs_names)
 for c in ("n_fragments", "TSS_enrichment"):
     a.obs[c] = qc[c].fillna(0).values
+a.obs["pass_qc"] = qc["pass_qc"].fillna(False).astype(bool).values
 shutil.rmtree(store)
 a.write_zarr(store)
 """
@@ -135,7 +136,8 @@ def main():
         b = lambda n: a.bin_dir / f"{n}-rs"
 
         # RNA
-        run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.zarr", "-p", t])
+        run(rows, "rna", "scQC-rna", rep, t, [b("scQC-rna"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.qc.zarr"])
+        run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", w / "rna.qc.zarr", "-o", w / "rna.zarr", "-p", t])
         run(rows, "rna", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
         run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0, "-p", t])
 
@@ -144,12 +146,13 @@ def main():
             sfx, feat = "", ["--peaks", f"{PFX}atac_peaks.bed"]
         else:
             sfx, feat = "_tiles", ["--bins", 5000]
-        run(rows, "atac" + sfx, "scCountMatrix", rep, t, [b("scCountMatrix"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
+        run(rows, "atac" + sfx, "scCountMatrix-atac", rep, t, [b("scCountMatrix-atac"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
             "--chrom-sizes", REF / "GRCh38.chrom.sizes", *feat, "--barcodes", barcodes, "-p", t])
-        run(rows, "atac" + sfx, "scQC", rep, t, [b("scQC"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
-            "--peaks", f"{PFX}atac_peaks.bed", "--tss", REF / "gencode.v50.primary_assembly.annotation.gtf.gz", "-p", t])
+        run(rows, "atac" + sfx, "scQC-atac", rep, t, [b("scQC-atac"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
+            "--peaks", f"{PFX}atac_peaks.bed", "--tss", REF / "gencode.v50.primary_assembly.annotation.gtf.gz",
+            "--barcodes", barcodes, "-p", t])
         run(rows, "atac" + sfx, "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])
-        run(rows, "atac" + sfx, "scSpectral", rep, t, [b("scSpectral"), "-i", w / "atac.zarr", "-p", t])
+        run(rows, "atac" + sfx, "scSpectral-atac", rep, t, [b("scSpectral-atac"), "-i", w / "atac.zarr", "-p", t])
         run(rows, "atac" + sfx, "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
         run(rows, "atac" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
 

@@ -5,7 +5,7 @@ usage: peakcall_cluster_quality.py RUN_DIR REFERENCE.bed[.gz] [GENOME_BP]
 
 The reference is cut to the chromosomes of the run (union.bed); GENOME_BP is their total length.
 
-RUN_DIR is an scPeakCall output (summary.tsv, clusters/*.narrowPeak). For each cluster: cells,
+RUN_DIR is an scPeakCall-atac output (summary.tsv, clusters/*.narrowPeak). For each cluster: cells,
 fragments, MACS3 peaks, the fraction of its peak summits that fall in a reference peak (precision_all),
 the same for its 1000 most significant peaks (precision_top1000), and the enrichment over chance
 (precision / fraction of the genome the reference covers). Shallow clusters give long lists of peaks

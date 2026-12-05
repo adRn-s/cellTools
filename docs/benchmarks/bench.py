@@ -33,9 +33,10 @@ def run(tool, step, cmd):
 
 tiles = W / "wg_tiles.zarr"
 subprocess.run(["rm", "-rf", str(tiles)], check=True)
-run("cellTools", "tile_matrix_5kb", ["scCountMatrix", "-i", str(FRAG), "-o", str(tiles), "--chrom-sizes", str(SIZES),
+run("cellTools", "tile_matrix_5kb", ["scCountMatrix-atac", "-i", str(FRAG), "-o", str(tiles), "--chrom-sizes", str(SIZES),
                                       "--bins", "5000", "-p", T, "--barcodes", str(W / "cells.txt")])
-run("cellTools", "qc_frip_tss", ["scQC", "-i", str(tiles), "-f", str(FRAG), "-p", PEAKS, "-t", GTF, "-n", T])
+run("cellTools", "qc_frip_tss", ["scQC-atac", "-i", str(tiles), "-f", str(FRAG), "-p", PEAKS, "-t", GTF, "-n", T,
+                                  "--min-fragments", "0", "--min-tsse", "0"])
 
 # SnapATAC2 in a child process so its peak RSS is measured separately
 snap = f"""

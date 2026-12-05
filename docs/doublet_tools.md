@@ -72,11 +72,11 @@ HVGs: by default the store's `var/highly_variable` is used. `--n-hvg` or any `--
 
 ## scDoublet-atac
 
-Rust (`scDoublet-atac-rs`). The same Scrublet scheme on an ATAC tile/peak Zarr (raw counts in `X`, as written by `scCountMatrix`). Doublets are simulated as sums of random cell pairs and scored in the LSI space of the observed cells. It uses only the count matrix, so it runs before QC, spectral embedding or clustering.
+Rust (`scDoublet-atac-rs`). The same Scrublet scheme on an ATAC tile/peak Zarr (raw counts in `X`, as written by `scCountMatrix-atac`). Doublets are simulated as sums of random cell pairs and scored in the LSI space of the observed cells. It uses only the count matrix, so it runs before QC, spectral embedding or clustering.
 
 Outputs, the kNN, the Bayesian score, `--threshold` rules, `--n-neighbors auto` and `obsp` handling are those of `scDoublet-rna`. Exact kNN, deterministic for a fixed `--seed` and `-p`. Cells with an `X` row sum below `--min-counts` are not scored: they stay in `<output>` with a NaN score.
 
-Flags (`-i` input zarr from `scCountMatrix`, `-o` output zarr with the kept cells):
+Flags (`-i` input zarr from `scCountMatrix-atac`, `-o` output zarr with the kept cells):
 
 | flag | default | meaning |
 |---|---|---|
@@ -90,7 +90,7 @@ Flags (`-i` input zarr from `scCountMatrix`, `-o` output zarr with the kept cell
 | `--max-pcs` | 20 | LSI components fitted before cutting at the auto choice |
 | `--min-counts` | 1000 | cells with an `X` row sum below this are not scored |
 | `--n-features` | `auto` | features for the LSI: a number or `auto[:F]` (the former default was 50000) |
-| `--filter-quantile` | 0.005 | drop this fraction of the least and most accessible features (the `scSpectral` selection) |
+| `--filter-quantile` | 0.005 | drop this fraction of the least and most accessible features (the `scSpectral-atac` selection) |
 | `--seed` | 0 | seed for the pair simulation and the randomised SVD |
 | `-p`, `--threads` | 4 | threads |
 

@@ -1,4 +1,5 @@
-//! scSpectral-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
+//! scSpectral-atac-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
+//! Cell QC is a separate step: scQC-atac writes `obs/pass_qc`, the gate this tool uses.
 
 use anndata::data::DynCsrMatrix;
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
@@ -6,25 +7,15 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
-use celltools_graph::metrics::mad_lower_bound;
-use polars::prelude::DataFrame;
 use celltools_graph::spectral::{n_features_message, parse_n_features, resolve_n_features_choice, select_features, spectral_cosine};
 use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scSpectral", about = "Cosine spectral embedding on an ATAC tile Zarr")]
+#[command(name = "scSpectral-atac", about = "Cosine spectral embedding on an ATAC tile Zarr")]
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
-    /// Cell filter: n_fragments >= this. "auto" derives it from the data
-    /// (MAD lower bound on log1p n_fragments, k=3).
-    #[arg(long, default_value = "1000")]
-    min_fragments: String,
-    /// Cell filter: TSS_enrichment >= this. "auto" derives it from the data
-    /// (MAD lower bound on log1p TSS_enrichment, k=3).
-    #[arg(long, default_value = "5")]
-    min_tsse: String,
     #[arg(long, default_value = "50000", help = "features for the embedding: a number, or auto[:F][,max=N] (those detected in at least a fraction F, default 0.005, of the cells passing QC, between 10000 and 1000000, lowered to N if given)")]
     n_features: String,
     #[arg(long, default_value_t = 0.005)]
@@ -39,16 +30,9 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scSpectral: {e:#}");
+        eprintln!("scSpectral-atac: {e:#}");
         std::process::exit(1);
     }
-}
-
-fn numeric_column(df: &DataFrame, name: &str) -> Result<Vec<f64>> {
-    let s = df.column(name).with_context(|| format!("missing obs column '{name}' (did scQC run?)"))?;
-    let cast = s.cast(&polars::prelude::DataType::Float64)?;
-    let ca = cast.f64()?;
-    Ok(ca.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect())
 }
 
 /// Re-types CSR values to u32 counts. The index and pointer buffers move without copying.
@@ -73,29 +57,15 @@ fn run() -> Result<()> {
         let elem = guard.as_mut().context("obs missing")?;
         elem.data().context("read obs")?.clone()
     };
-    let n_frag = numeric_column(&obs_df, "n_fragments")?;
-    let tsse = numeric_column(&obs_df, "TSS_enrichment")?;
-    let log_nf: Vec<f64> = n_frag.iter().map(|&x| x.max(0.0).ln_1p()).collect();
-    let log_tsse: Vec<f64> = tsse.iter().map(|&x| x.max(0.0).ln_1p()).collect();
-    // Gate in log space: "auto" is the MAD lower bound (no round-trip, no clamp needed).
-    let log_min_fragments = if a.min_fragments == "auto" {
-        let t = mad_lower_bound(&log_nf, 3.0);
-        eprintln!("scSpectral: auto min_fragments = {:.1} (MAD lower bound on log1p n_fragments)", t.exp_m1().max(0.0));
-        t
-    } else {
-        a.min_fragments.parse::<f64>().with_context(|| format!("invalid --min-fragments '{}' (number or 'auto')", a.min_fragments))?.max(0.0).ln_1p()
+    // The cell gate is scQC-atac's: obs/pass_qc.
+    let pass: Vec<bool> = {
+        let col = obs_df.column("pass_qc").context("missing obs column 'pass_qc' (did scQC-atac run?)")?;
+        let b = col.cast(&polars::prelude::DataType::Boolean)?;
+        b.bool()?.into_iter().map(|v| v.unwrap_or(false)).collect()
     };
-    let log_min_tsse = if a.min_tsse == "auto" {
-        let t = mad_lower_bound(&log_tsse, 3.0);
-        eprintln!("scSpectral: auto min_tsse = {:.2} (MAD lower bound on log1p TSS_enrichment)", t.exp_m1().max(0.0));
-        t
-    } else {
-        a.min_tsse.parse::<f64>().with_context(|| format!("invalid --min-tsse '{}' (number or 'auto')", a.min_tsse))?.max(0.0).ln_1p()
-    };
-    let pass: Vec<bool> = (0..n).map(|i| log_nf[i] >= log_min_fragments && log_tsse[i] >= log_min_tsse).collect();
     let passing_rows: Vec<usize> = (0..n).filter(|&i| pass[i]).collect();
     if passing_rows.is_empty() {
-        bail!("no cells pass QC (min_fragments={}, min_tsse={})", log_min_fragments.exp_m1(), log_min_tsse.exp_m1());
+        bail!("no cells pass QC (obs/pass_qc is false for every cell)");
     }
 
     let x_data = {
@@ -118,7 +88,7 @@ fn run() -> Result<()> {
     }
     let choice = resolve_n_features_choice(spec, &counts, &pass);
     let n_features = choice.n;
-    if let Some(msg) = n_features_message("scSpectral", &a.n_features, spec, &choice, &format!("{} cells passing QC", passing_rows.len())) {
+    if let Some(msg) = n_features_message("scSpectral-atac", &a.n_features, spec, &choice, &format!("{} cells passing QC", passing_rows.len())) {
         eprintln!("{msg}");
     }
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
@@ -132,9 +102,6 @@ fn run() -> Result<()> {
         }
     }
     ad.obsm().add("X_spectral", ArrayData::from(full))?;
-    let mut obs_out = obs_df.clone();
-    obs_out.with_column({ use polars::prelude::NamedFrom; polars::prelude::Column::from(polars::prelude::Series::new("pass_qc".into(), pass.clone())) })?;
-    ad.set_obs(obs_out)?;
     ad.uns()
         .add("spectral_eigenvalue", ArrayData::from(ndarray::Array1::from(res.eigenvalues.clone())))?;
 
@@ -145,7 +112,7 @@ fn run() -> Result<()> {
         let next = res.eigenvalues.get(c + 1).copied().unwrap_or(0.0);
         writeln!(f, "{}\t{:.6}\t{:.6}", c + 1, res.eigenvalues[c], res.eigenvalues[c] - next)?;
     }
-    eprintln!("scSpectral: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
+    eprintln!("scSpectral-atac: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())

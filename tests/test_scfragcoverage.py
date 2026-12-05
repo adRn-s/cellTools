@@ -1,10 +1,10 @@
-"""scFragCoverage: binned fragment coverage, checked against hand-computed bins."""
+"""scFragCoverage-atac: binned fragment coverage, checked against hand-computed bins."""
 import gzip
 import subprocess
 
 import pytest
 
-from cellTools.scfragcoverage import _find
+from cellTools.scfragcoverage_atac import _find
 
 FRAGS = [
     ("chr1", 0, 100),    # bins 0,1

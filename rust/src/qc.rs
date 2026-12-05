@@ -1,16 +1,22 @@
-//! scQC: per-cell QC metrics from a tabix-indexed 10x fragments file, written as a TSV.
+//! scQC-atac: per-cell QC metrics and the pass/fail gate from a tabix-indexed 10x fragments file, written as a TSV.
 //!
 //! One pass per contig (contigs run in parallel). Per barcode: fragment count, mean/median fragment
 //! length, nucleosome ratio, and optionally FRiP and TSS enrichment. FRiP and TSS enrichment follow
 //! SnapATAC2 v2.10.0 (`snapatac2-core/src/preprocessing/qc.rs`); rules in SPEC.md (internal docs repo), "scQC".
 //! Both fragment ends are Tn5 insertions (0-based `start` and `end - 1`); the `count` column is ignored.
+//!
+//! The last column, `pass_qc`, is the gate `n_fragments >= --min-fragments` and (with `--tss`)
+//! `TSS_enrichment >= --min-tsse`; scSpectral-atac reads it. Nothing is filtered here. `auto` thresholds are a MAD
+//! bound over the rows written, so give `--barcodes` (the cells of the count matrix) or the empty droplets
+//! of the fragments file set the bound.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
+use celltools_graph::metrics::gate_log_threshold;
 use clap::Parser;
 use flate2::read::MultiGzDecoder;
 use rayon::prelude::*;
@@ -24,9 +30,9 @@ const HALF: i64 = 5;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scQC",
+    name = "scQC-atac",
     version,
-    about = "Per-cell QC metrics (fragment stats, FRiP, TSS enrichment) from a 10x fragments.tsv.gz"
+    about = "Per-cell QC metrics (fragment stats, FRiP, TSS enrichment) and pass/fail gate from a 10x fragments.tsv.gz"
 )]
 struct Args {
     #[arg(short = 'f', long, help = "fragments.tsv.gz (bgzip + tabix; chrom, start, end, barcode, ...)")]
@@ -41,6 +47,14 @@ struct Args {
     tss_feature: String,
     #[arg(short = 'p', long, default_value_t = 4, help = "threads")]
     threads: usize,
+    #[arg(long, help = "barcodes to report, one per line (.gz ok), e.g. the cells of the count matrix. Each gets a row in this order, all zeros when it has no fragment. Default: every barcode of the fragments file")]
+    barcodes: Option<String>,
+    /// Cell gate: n_fragments >= this. "auto" derives it from the data (MAD lower bound on log1p n_fragments, k=3).
+    #[arg(long, default_value = "1000")]
+    min_fragments: String,
+    /// Cell gate: TSS_enrichment >= this, only with --tss (default 5). "auto": MAD lower bound on log1p TSS_enrichment.
+    #[arg(long)]
+    min_tsse: Option<String>,
 }
 
 /// Per-barcode accumulator.
@@ -199,6 +213,7 @@ fn scan_contig(
     contig: &str,
     peaks: Option<&[(i64, i64)]>,
     tss: Option<&TssSet>,
+    keep: Option<&HashSet<String>>,
 ) -> Result<HashMap<String, Acc>> {
     let mut reader = tbx::Reader::from_path(frags).with_context(|| format!("open {}", frags.display()))?;
     let tid = reader.tid(contig).with_context(|| format!("contig {contig} not in tabix index"))?;
@@ -216,6 +231,9 @@ fn scan_contig(
         let end: i64 = end.parse().with_context(|| format!("bad end in: {line}"))?;
         if end < start {
             bail!("{contig}: fragment end < start: {line}");
+        }
+        if keep.is_some_and(|k| !k.contains(bc)) {
+            continue;
         }
         if !cells.contains_key(bc) {
             cells.insert(bc.to_string(), Acc::default());
@@ -262,6 +280,29 @@ fn main() -> Result<()> {
     let peaks = a.peaks.as_deref().map(|p| read_peaks(Path::new(p))).transpose()?;
     let tss = a.tss.as_deref().map(|p| read_tss(Path::new(p), &a.tss_feature)).transpose()?;
 
+    if a.min_tsse.is_some() && tss.is_none() {
+        bail!("--min-tsse needs --tss (TSS enrichment is not computed without it)");
+    }
+    // Barcode whitelist in file order (duplicates dropped); None = every barcode of the fragments file.
+    let order: Option<Vec<String>> = match a.barcodes.as_deref() {
+        Some(p) => {
+            let mut seen = HashSet::new();
+            let mut v = Vec::new();
+            for line in open_text(Path::new(p))?.lines() {
+                let b = line?.trim().to_string();
+                if !b.is_empty() && seen.insert(b.clone()) {
+                    v.push(b);
+                }
+            }
+            if v.is_empty() {
+                bail!("--barcodes {p}: no barcodes");
+            }
+            Some(v)
+        }
+        None => None,
+    };
+    let keep: Option<HashSet<String>> = order.as_ref().map(|v| v.iter().cloned().collect());
+
     let contigs = tbx::Reader::from_path(frags)
         .with_context(|| format!("open {}", frags.display()))?
         .seqnames();
@@ -273,12 +314,67 @@ fn main() -> Result<()> {
                 c,
                 peaks.as_ref().and_then(|p| p.get(c)).map(|v| v.as_slice()),
                 tss.as_ref().and_then(|t| t.get(c)),
+                keep.as_ref(),
             )
         })
         .try_reduce(HashMap::new, merge_maps)?;
 
-    let mut names: Vec<String> = cells.keys().cloned().collect();
-    names.sort_unstable();
+    let names: Vec<String> = match order {
+        Some(v) => v,
+        None => {
+            let mut v: Vec<String> = cells.keys().cloned().collect();
+            v.sort_unstable();
+            v
+        }
+    };
+    let width = (2 * HALF + 1) as f64;
+    let mut lines: Vec<String> = Vec::with_capacity(names.len());
+    let mut n_frag: Vec<f64> = Vec::with_capacity(names.len());
+    let mut tsse: Vec<f64> = Vec::new();
+    for name in &names {
+        let c = cells.entry(name.clone()).or_default();
+        n_frag.push(c.n as f64);
+        if c.n == 0 {
+            // Whitelisted barcode without a fragment: all metrics 0.
+            let mut line = format!("{name}\t0\t0\t0\t0");
+            if peaks.is_some() {
+                line.push_str("\t0");
+            }
+            if tss.is_some() {
+                line.push_str("\t0");
+                tsse.push(0.0);
+            }
+            lines.push(line);
+            continue;
+        }
+        let n = c.n as f64;
+        let median = c.median();
+        let mut line = format!("{name}\t{}\t{}\t{median}\t{}", c.n, c.sum_len as f64 / n, c.nucleosome_ratio());
+        if peaks.is_some() {
+            line.push_str(&format!("\t{}", c.in_peak as f64 / (2.0 * n)));
+        }
+        if tss.is_some() {
+            let t = (c.centre as f64 / width) / (c.edge as f64 / (2 * FLANK) as f64 + 0.1);
+            line.push_str(&format!("\t{t}"));
+            tsse.push(t);
+        }
+        lines.push(line);
+    }
+
+    // Gate in log1p space: "auto" is the MAD lower bound over the rows written.
+    let log_nf: Vec<f64> = n_frag.iter().map(|&x| x.max(0.0).ln_1p()).collect();
+    let min_nf = gate_log_threshold(&a.min_fragments, "--min-fragments", &log_nf, "scQC-atac", "n_fragments", 1)?;
+    let tsse_gate: Option<(Vec<f64>, f64)> = if tss.is_some() {
+        let log_t: Vec<f64> = tsse.iter().map(|&x| x.max(0.0).ln_1p()).collect();
+        let t = gate_log_threshold(a.min_tsse.as_deref().unwrap_or("5"), "--min-tsse", &log_t, "scQC-atac", "TSS_enrichment", 2)?;
+        Some((log_t, t))
+    } else {
+        None
+    };
+    let pass: Vec<bool> = (0..names.len())
+        .map(|i| log_nf[i] >= min_nf && tsse_gate.as_ref().is_none_or(|(l, t)| l[i] >= *t))
+        .collect();
+
     let mut out = BufWriter::new(File::create(&a.output).with_context(|| format!("create {}", a.output))?);
     write!(out, "barcode\tn_fragments\tmean_fragment_length\tmedian_fragment_length\tnucleosome_ratio")?;
     if peaks.is_some() {
@@ -287,22 +383,17 @@ fn main() -> Result<()> {
     if tss.is_some() {
         write!(out, "\tTSS_enrichment")?;
     }
-    writeln!(out)?;
-    for name in names {
-        let c = cells.get_mut(&name).expect("key from this map");
-        let n = c.n as f64;
-        let median = c.median();
-        write!(out, "{name}\t{}\t{}\t{median}\t{}", c.n, c.sum_len as f64 / n, c.nucleosome_ratio())?;
-        if peaks.is_some() {
-            write!(out, "\t{}", c.in_peak as f64 / (2.0 * n))?;
-        }
-        if tss.is_some() {
-            let width = (2 * HALF + 1) as f64;
-            write!(out, "\t{}", (c.centre as f64 / width) / (c.edge as f64 / (2 * FLANK) as f64 + 0.1))?;
-        }
-        writeln!(out)?;
+    writeln!(out, "\tpass_qc")?;
+    for (line, p) in lines.iter().zip(&pass) {
+        writeln!(out, "{line}\t{p}")?;
     }
     out.flush()?;
+    let n_pass = pass.iter().filter(|&&p| p).count();
+    eprintln!("scQC-atac: {n_pass} of {} cells pass (min_fragments={:.1})", names.len(), min_nf.exp_m1());
+    if n_pass == 0 {
+        eprintln!("scQC-atac: no cells pass QC");
+        std::process::exit(2);
+    }
     Ok(())
 }
 

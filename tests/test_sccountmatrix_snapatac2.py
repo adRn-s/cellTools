@@ -14,7 +14,7 @@ anndata = pytest.importorskip("anndata")
 snap = pytest.importorskip("snapatac2")
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / ".venv/bin/scCountMatrix"
+BIN = ROOT / ".venv/bin/scCountMatrix-atac"
 D = ROOT / "data/pbmc_granulocyte_sorted_3k"
 FRAG = D / "chr21_cells.fragments.tsv.gz"
 PEAKS = D / "pbmc_granulocyte_sorted_3k_atac_peaks.bed"
@@ -91,7 +91,7 @@ def test_gene_matrix_cli_equals_snapatac2(tmp_path, snap_ref):
     out = tmp_path / "g.zarr"
     sizes = tmp_path / "c.sizes"
     sizes.write_text(f"chr21\t{LEN}\n")
-    exe = ROOT / ".venv/bin/scGeneMatrix"
+    exe = ROOT / ".venv/bin/scGeneMatrix-atac"
     subprocess.run(
         [
             str(exe),

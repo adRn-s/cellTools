@@ -46,7 +46,7 @@ cells scored are those whose expected overlap loci under the fitted null reach -
 expects almost no loci cannot show a significant excess and only dilutes the Benjamini-Hochberg correction."
 )]
 struct Args {
-    #[arg(short, long, help = "AnnData zarr whose obs_names are the cell barcodes (e.g. from scCountMatrix)")]
+    #[arg(short, long, help = "AnnData zarr whose obs_names are the cell barcodes (e.g. from scCountMatrix-atac)")]
     input: PathBuf,
     #[arg(short, long, help = "fragments.tsv or fragments.tsv.gz (sorted by chromosome)")]
     fragments: PathBuf,
