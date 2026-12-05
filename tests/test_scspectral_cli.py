@@ -234,7 +234,28 @@ def test_n_features_fixed_prints_no_auto_line(store):
     assert "--n-features" not in r.stderr
 
 
-@pytest.mark.parametrize("bad", ["0", "auto:0", "auto:1", "auto:abc", "many"])
+def test_n_features_auto_max_caps_and_reports(store, tmp_path):
+    p, _ = store
+    x, _ = _counts()
+    q = _store(tmp_path / "b.zarr", x)
+    # 318 usable tiles: the 10000 floor gives all of them, a ceiling of 100 keeps the 100 most-counted
+    r1 = _run(p, "--n-features", "auto,max=100", "--n-comps", "5")
+    r2 = _run(q, "--n-features", "100", "--n-comps", "5")
+    assert r1.returncode == 0 and r2.returncode == 0, r1.stderr + r2.stderr
+    assert "--n-features auto,max=100: 100 features, the ceiling max=100 applied" in r1.stderr
+    assert "gave 10000" in r1.stderr and "cells pass QC, 100 features" in r1.stderr
+    assert np.allclose(_read(p).obsm["X_spectral"], _read(q).obsm["X_spectral"])
+
+
+def test_n_features_auto_max_not_reached_prints_plain_rule(store):
+    p, _ = store
+    r = _run(p, "--n-features", "auto:0.1,max=500000", "--n-comps", "5")
+    assert r.returncode == 0, r.stderr
+    assert "10000 features detected in >= 10.00% of the 200 cells passing QC; ceiling max=500000 not reached" in r.stderr
+    assert "cells pass QC, 318 features" in r.stderr
+
+
+@pytest.mark.parametrize("bad", ["0", "auto:0", "auto:1", "auto:abc", "many", "auto,max=0", "auto,max=", "auto,min=5", "300,max=5"])
 def test_n_features_invalid_rejected(store, bad):
     p, _ = store
     r = _run(p, "--n-features", bad)

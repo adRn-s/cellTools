@@ -305,7 +305,10 @@ def test_n_features_auto_counts_detected_features(store, tmp_path):
     sc = _scores(tmp_path / "o.doublet_scores.tsv")
     assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.7, r.stderr
     assert _run_raw(inp, tmp_path / "f.zarr", "--n-pcs", "10", "--n-features", "auto:0.05").returncode == 0
-    for bad in ("0", "auto:2", "auto:0", "lots"):
+    r = _run_raw(inp, tmp_path / "c.zarr", "--n-pcs", "10", "--n-features", "auto,max=1000")
+    assert r.returncode == 0, r.stderr
+    assert "--n-features auto,max=1000: 1000 features, the ceiling max=1000 applied" in r.stderr, r.stderr
+    for bad in ("0", "auto:2", "auto:0", "lots", "auto,max=0", "auto,max=x"):
         r = _run_raw(inp, tmp_path / "bad.zarr", f"--n-features={bad}")
         assert r.returncode != 0 and "--n-features" in r.stderr, (bad, r.stderr)
 

@@ -1,6 +1,7 @@
-"""Fixed --n-features 50000 vs auto for scSpectral (and scDoublet-atac average precision).
+"""Fixed --n-features 50000 vs auto (and capped auto) for scSpectral (and scDoublet-atac average precision).
 
 Usage: python docs/benchmarks/spectral_n_features.py WORKDIR [DATA_DIR] [--bin-dir rust/target/release] [-p 4]
+           [--settings 50000 auto "auto,max=100000" ...] [--seeds 0 1 2] [--only archr_Low ...] [--no-doublet]
 
 Each dataset store is copied to WORKDIR (inputs are never touched), scSpectral-rs runs once per setting, and the
 embedding is scored against labels: leave-one-out kNN accuracy (k=15, components 2..) and the adjusted Rand index of
@@ -8,7 +9,7 @@ KMeans(k = number of labels) on the labelled cells. scDoublet-atac-rs is scored 
 SNG/DBL on the labelled-doublet datasets. Appends one row per run to WORKDIR/results.tsv.
 """
 import argparse
-import gzip
+import itertools
 import re
 import shutil
 import subprocess
@@ -25,6 +26,10 @@ from sklearn.metrics import adjusted_rand_score, average_precision_score
 from sklearn.neighbors import NearestNeighbors
 
 SETTINGS = ["50000", "auto", "auto:0.02", "auto:0.001"]
+
+
+def slug(setting):
+    return re.sub(r"[^A-Za-z0-9.]+", "_", setting)
 
 
 def read_store(p):
@@ -52,6 +57,9 @@ def datasets(D):
     out["shareseq_brain"] = (D / "shareseq/zarr/brain.zarr", True, key, None)
     az = pd.read_csv(D / "brain10k/extracted/cell_types/Azimuth/cell_types.csv").set_index("barcode")["broad_cell_type"]
     out["brain10k"] = (D / "brain10k_work/wg_tiles.zarr", False, az, None)
+    # second peak matrix: SHARE-seq skin (34k cells, 345k peaks, 23 cell types)
+    sk = pd.read_csv(D / "shareseq/raw/GSM4156597_skin_celltype.txt.gz", sep="\t").set_index("rna.bc")["celltype"]
+    out["shareseq_skin"] = (D / "shareseq/zarr/skin.zarr", True, sk, None)
     return out
 
 
@@ -96,6 +104,8 @@ def main():
     ap.add_argument("--bin-dir", default="rust/target/release")
     ap.add_argument("-p", "--threads", default="4")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--settings", nargs="*", default=SETTINGS, help="--n-features values, e.g. 50000 auto auto:0.02 auto,max=100000")
+    ap.add_argument("--seeds", nargs="*", type=int, default=[0], help="--seed of scSpectral and scDoublet-atac")
     ap.add_argument("--no-doublet", action="store_true")
     a = ap.parse_args()
     W = Path(a.workdir)
@@ -104,14 +114,14 @@ def main():
     B = Path(a.bin_dir).resolve()
     res = W / "results.tsv"
     if not res.exists():
-        res.write_text("dataset\ttool\tn_features_arg\tn_features_chosen\tcells_kept\tseconds\tknn_acc\tari\tn_labelled\tn_labels\tdoublet_ap\tn_scored\n")
+        res.write_text("dataset\tseed\ttool\tn_features_arg\tn_features_chosen\tcells_kept\tseconds\tknn_acc\tari\tn_labelled\tn_labels\tdoublet_ap\tn_scored\n")
     for name, (src, needs_qc, labels, kind) in datasets(D).items():
         if a.only and name not in a.only:
             continue
-        for s in SETTINGS:
-            st = W / f"{name}.{s.replace(':', '_')}.zarr"
+        for seed, s in itertools.product(a.seeds, a.settings):
+            st = W / f"{name}.{slug(s)}.s{seed}.zarr"
             prepare(src, st, needs_qc)
-            sec, r = run([str(B / "scSpectral-rs"), "-i", str(st), "--n-features", s, "-p", a.threads])
+            sec, r = run([str(B / "scSpectral-rs"), "-i", str(st), "--n-features", s, "--seed", str(seed), "-p", a.threads])
             if r.returncode:
                 print(name, s, "FAILED", r.stderr[-300:])
                 continue
@@ -120,7 +130,7 @@ def main():
             acc = ari = nl = nlab = float("nan")
             if labels is not None:
                 acc, ari, nl, nlab = embedding_quality(st, labels)
-            row = [name, "scSpectral", s, nfeat, kept, f"{sec:.1f}", f"{acc:.4f}", f"{ari:.4f}", nl, nlab, "", ""]
+            row = [name, seed, "scSpectral", s, nfeat, kept, f"{sec:.1f}", f"{acc:.4f}", f"{ari:.4f}", nl, nlab, "", ""]
             with open(res, "a") as f:
                 f.write("\t".join(map(str, row)) + "\n")
             print(*row, flush=True)
@@ -128,11 +138,11 @@ def main():
             Path(str(st).replace(".zarr", ".spectral.tsv")).unlink(missing_ok=True)
         if kind is None or a.no_doublet:
             continue
-        for s in SETTINGS:
-            out = W / f"{name}.dbl.{s.replace(':', '_')}.zarr"
+        for seed, s in itertools.product(a.seeds, a.settings):
+            out = W / f"{name}.dbl.{slug(s)}.s{seed}.zarr"
             if out.exists():
                 shutil.rmtree(out)
-            sec, r = run([str(B / "scDoublet-atac-rs"), "-i", str(src), "-o", str(out), "--n-features", s, "-p", a.threads])
+            sec, r = run([str(B / "scDoublet-atac-rs"), "-i", str(src), "-o", str(out), "--n-features", s, "--seed", str(seed), "-p", a.threads])
             if r.returncode:
                 print(name, s, "DBL FAILED", r.stderr[-300:])
                 continue
@@ -142,11 +152,11 @@ def main():
             lab = kind.reindex(sc.index)
             m = sc.notna() & lab.isin(["SNG", "DBL"])
             ap_ = average_precision_score(lab[m] == "DBL", sc[m])
-            row = [name, "scDoublet-atac", s, nfeat, int(sc.notna().sum()), f"{sec:.1f}", "", "", "", "", f"{ap_:.4f}", int(m.sum())]
+            row = [name, seed, "scDoublet-atac", s, nfeat, int(sc.notna().sum()), f"{sec:.1f}", "", "", "", "", f"{ap_:.4f}", int(m.sum())]
             with open(res, "a") as f:
                 f.write("\t".join(map(str, row)) + "\n")
             print(*row, flush=True)
-            for pth in W.glob(f"{name}.dbl.{s.replace(':', '_')}*"):
+            for pth in W.glob(f"{name}.dbl.{slug(s)}.s{seed}*"):
                 shutil.rmtree(pth) if pth.is_dir() else pth.unlink()
 
 

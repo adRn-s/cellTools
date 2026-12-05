@@ -60,7 +60,7 @@ struct Args {
     max_pcs: usize,
     #[arg(long, default_value_t = 1000.0, help = "cells with a row sum of X below this are not scored")]
     min_counts: f64,
-    #[arg(long, default_value = "auto", help = "features for the LSI: a number, or auto[:F] (those detected in at least a fraction F, default 0.005, of the scored cells, between 10000 and 1000000)")]
+    #[arg(long, default_value = "auto", help = "features for the LSI: a number, or auto[:F][,max=N] (those detected in at least a fraction F, default 0.005, of the scored cells, between 10000 and 1000000, lowered to N if given)")]
     n_features: String,
     #[arg(long, default_value_t = 0.005, help = "drop this fraction of the least and most accessible features")]
     filter_quantile: f64,
@@ -125,9 +125,10 @@ fn run() -> Result<()> {
     let pass: Vec<bool> = (0..n).map(|i| depth[i] >= a.min_counts && depth[i] > 0.0).collect();
     let counts_u32 = to_u32(&x)?;
     let spec = celltools_graph::spectral::parse_n_features(&a.n_features).map_err(|e| anyhow::anyhow!(e))?;
-    let n_features = celltools_graph::spectral::resolve_n_features(spec, &counts_u32, &pass);
-    if let celltools_graph::spectral::NFeatures::Auto(f) = spec {
-        eprintln!("scDoublet-atac: --n-features {}: {n_features} features detected in >= {:.2}% of the {nf} scored cells", a.n_features, 100.0 * f);
+    let choice = celltools_graph::spectral::resolve_n_features_choice(spec, &counts_u32, &pass);
+    let n_features = choice.n;
+    if let Some(msg) = celltools_graph::spectral::n_features_message("scDoublet-atac", &a.n_features, spec, &choice, &format!("{nf} scored cells")) {
+        eprintln!("{msg}");
     }
     let features = select_features(&counts_u32, &pass, n_features, a.filter_quantile);
     drop(counts_u32);
