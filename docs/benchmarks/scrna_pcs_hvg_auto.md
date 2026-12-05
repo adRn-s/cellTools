@@ -6,6 +6,8 @@ Question: can `scRNA` pick `--n-pcs` / `--n-hvg` instead of the fixed 50 / 2000?
 `X_pca` keeps all 50 columns, and a run without the flag is byte-identical to master (`diff -r` of the stores and stderr, shareseq).
 No `--n-hvg auto` was added: see below.
 
+Full table of every run: `scrna_pcs_hvg_auto.tsv` (the large intermediate stores were deleted; `scrna_auto_prep.py` rebuilds the inputs, paths inside point at the session scratch dir and need editing).
+
 Setup: `-p 4` on deep19 (shared, load 25-70), scNeighbors `-k 15` exact, scCluster Leiden resolution 1, 10 restarts, seed 0.
 ARI/NMI of the Leiden clusters against the labels (sklearn on labelled cells; `scEval` gave the same numbers on the shareseq check).
 Inputs and driver: `scrna_auto_prep.py`, `scrna_auto_bench.py` (dogma LLL_CTRL GExp; bmmc: random 20 000 of 69 249 cells, `layers/counts`, `cell_type`;
