@@ -291,3 +291,23 @@ The ensemble again beats the plain scree choice on both held-out lanes (+0.022, 
 Lane 4 is close to chance for every setting (AUC 0.47-0.55 against a 0.251 prevalence): pooled-donor doublets of cells of one cell type leave little signal.
 Mean AP over the seven labelled stores: old 0.492, auto-asymptote 0.529, auto-ensemble 0.545. Not fetched: lanes 1 and 2 (2 GB of fragments each; the
 `snt` and `sil1b` conditions); the evidence above is consistent across seven stores, so they were left out.
+
+### 5e. HAEC lanes 1 and 2, the toy store, and the nine-store tally
+
+Lanes 1 (`snt`, 3,244 scored cells, 67.0% doublets) and 2 (`sil1b`, 5,634, 60.8%) are the remaining HAEC lanes; both are very doublet-rich, so AP is high for any
+score. AP (AUC): old defaults (`--n-neighbors` 28 and 38), `auto-asymptote`, `auto-ensemble`:
+
+| store | old | auto-asymptote | auto-ensemble |
+|---|---|---|---|
+| haec lane 1 | 0.760 (0.606) | 0.751 (0.554) | 0.761 (0.565) |
+| haec lane 2 | 0.701 (0.583) | 0.712 (0.566) | 0.712 (0.567) |
+
+Mean AP over the nine labelled stores (archr high, low; HAEC lanes 1-7): old 0.545, auto-asymptote 0.574, auto-ensemble 0.587. The ensemble has the best or
+tied-best AP on seven of nine; the old defaults are ahead by 0.004 on lane 4 and 0.021 on lane 7. Caveat on AUC: on the five faint-signal HAEC lanes (1, 2, 4, 7,
+and lane 3 by 0.01) the old defaults' AUC is the same or higher (e.g. lane 4 0.546 vs 0.488, lane 7 0.596 vs 0.548) although their AP is lower or equal: the new
+defaults rank the top of the list better (what the expected-rate cut uses) but not the bulk. On the two cell-line mixes both metrics favour the new defaults by a wide margin.
+
+Toy store (ATAC, two populations plus planted doublets): recall at a 7% cut is 0.78 at 3 PCs, 0.95 at 10 PCs, 0.98 with `auto-asymptote` (after the dominant-first-component
+fix) and 1.00 with `auto-ensemble`, so the underfit of section 5a is gone for ATAC. `scDoublet-rna` keeps `auto-asymptote` (RNA toy: 0.87 vs 0.93 at 10 PCs, 4 of 60 planted doublets).
+
+Not available: doublet labels for DOGMA (no genotype labels) and BMMC (no fragments, no labels).
