@@ -330,6 +330,6 @@ stores. AP (AUC); old = `--n-pcs 30 --sim-ratio 2 --n-neighbors` k0 (28-40), asy
 
 The plain scree choice was not better than 30 PCs on RNA (mean AP -0.001, worse on 5 of 7 stores, -0.037 on lane 5); the earlier `scDoublet-rna` default of
 `auto-asymptote` therefore had no support in the labels. The ensemble has the highest mean (+0.004 over the old default, +0.005 over the scree choice): ahead of the
-scree choice on 6 of 7 stores and of the old default on 4 of 7 (+0.029 on lane 6; -0.013 on lane 5). The effect on RNA is small, an order of magnitude below ATAC's; it is the
+scree choice on 5 of 7 stores (behind on lanes 6 and 7) and of the old default on 4 of 7 (+0.029 on lane 6; -0.013 on lane 5). The effect on RNA is small, an order of magnitude below ATAC's; it is the
 default so that both tools share one rule and because it was never the worst of the three on average. Toy RNA store: recall of planted doublets at 15 neighbours is at least
 0.6 for the ensemble (test).
