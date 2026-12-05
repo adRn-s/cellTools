@@ -234,7 +234,7 @@ Not folded in: DOGMA (no genotype labels and fragments need a tabix index) and B
 Fetched from GSE228428 (see `data/README.md`): lane 6 (4,632 scored cells, 36.4% demuxlet doublets) and lane 7 (4,544 scored, 36.5%), ATAC tiles at 500 bp.
 Old defaults (`--n-pcs 30 --n-features 50000 --sim-ratio 2 --n-neighbors 35`) against the new defaults, AP / AUC:
 
-| store | old | new | PCs chosen | features | seconds old -> new (2 jobs in parallel) |
+| store | old | new | PCs chosen | features | seconds old -> new (some runs shared the machine) |
 |---|---|---|---|---|---|
 | haec lane 3 | 0.387 / 0.543 | 0.418 / 0.533 | 5 | 508k | 30 -> 66 |
 | archr high | 0.703 / 0.787 | 0.816 / 0.871 | 10 | 207k | 52 -> 59 |
@@ -254,5 +254,5 @@ lose 0.05 AP on lane 7. One factor at a time on lane 7 (AP; old = 0.510): `--n-n
 The best count is 5 on lane 6 and 20-30 on lane 7, so no single fixed number works either (the old 30 is the worst on lane 6, the new 5-6 is the worst on
 lane 7), and the scree cannot tell them apart: lane 7's curve has its elbow at 5-6 whatever TAU (0.1, 0.05 and 0.02 all pick 6 PCs and AP 0.466-0.471);
 the extra signal sits in weak later components of the pooled-donor data. On these pooled-donor lanes the signal is faint (AUC 0.53-0.60, AP against a
-0.365 prevalence), so 0.05 AP is about 2 standard errors at n = 4,500. This is the known limit of the scree rule; `--n-pcs 30` restores the old behaviour
+0.365 prevalence), so differences of a few hundredths of AP may be partly noise (no bootstrap was run). This is the known limit of the scree rule; `--n-pcs 30` restores the old behaviour
 on lane 7-like data.
