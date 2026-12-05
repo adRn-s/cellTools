@@ -142,36 +142,3 @@ def test_scdoublet_auto_n_pcs(stores, tmp_path, mode):
     assert "fitted PCs" in r.stderr
     rows = _stats(tmp_path / "dbl.pca_stats.tsv")
     assert len(rows) == 20
-
-
-def test_select_pcs_asymptote_writes_uns_and_leaves_embedding(stores, tmp_path):
-    out = tmp_path / "asy.zarr"
-    h5 = stores / "toy.h5"
-    r = _scrna(h5, out, "--select-pcs", "asymptote")
-    assert r.returncode == 0, r.stderr
-    ad = anndata.read_zarr(out)
-    m = int(ad.uns["pca_n_pcs_asymptote"])
-    assert N_TYPES - 1 <= m <= 20, m
-    assert f"--select-pcs asymptote: {m} of 20 PCs" in r.stderr  # the choice is printed
-    assert "pca_n_pcs_elbow" not in ad.uns and "pca_n_pcs_jackstraw" not in ad.uns
-    # the embedding is that of the default run: only uns gains a key
-    assert np.array_equal(ad.obsm["X_pca"], anndata.read_zarr(stores / "default.zarr").obsm["X_pca"])
-
-
-def test_scneighbors_auto_asymptote_stored_and_on_the_fly_agree(stores, tmp_path):
-    import shutil
-    out = tmp_path / "asy.zarr"
-    assert _scrna(stores / "toy.h5", out, "--select-pcs", "asymptote").returncode == 0
-    m = int(anndata.read_zarr(out).uns["pca_n_pcs_asymptote"])
-    work = tmp_path / "plain.zarr"
-    shutil.copytree(stores / "default.zarr", work)  # no stored choice: computed from uns/pca_variance_ratio
-    for store in (out, work):
-        r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(store), "--n-dims", "auto-asymptote", "-k", "10",
-                            "-p", "2"], check=False, capture_output=True, text=True)
-        assert r.returncode == 0, r.stderr
-        assert f"using the first {m} of 20" in r.stderr
-
-
-def test_select_pcs_rejects_unknown_rule(stores, tmp_path):
-    r = _scrna(stores / "toy.h5", tmp_path / "x.zarr", "--select-pcs", "auto")
-    assert r.returncode != 0 and "asymptote" in r.stderr

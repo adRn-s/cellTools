@@ -21,7 +21,7 @@ struct Args {
     labels: String,
     #[arg(long, default_value = "X_pca", help = "obsm embedding for silhouette, db, ch")]
     use_rep: String,
-    #[arg(long, help = "Use only the first N dims of the embedding, or auto-elbow / auto-asymptote / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
+    #[arg(long, help = "Use only the first N dims of the embedding, or auto-elbow / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
     n_dims: Option<String>,
     #[arg(long, help = "obs column with reference labels (adds ARI and NMI)")]
     reference: Option<String>,

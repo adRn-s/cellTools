@@ -23,7 +23,7 @@ struct Args {
     input: PathBuf,
     #[arg(long, default_value = "X_pca", help = "Input obsm key")]
     use_rep: String,
-    #[arg(long, help = "Use only the first N dimensions (default: all), or auto-elbow / auto-asymptote / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
+    #[arg(long, help = "Use only the first N dimensions (default: all), or auto-elbow / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
     n_dims: Option<String>,
     #[arg(short = 'k', long, default_value_t = 15, help = "Non-self neighbours per cell. scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
     n_neighbors: usize,
