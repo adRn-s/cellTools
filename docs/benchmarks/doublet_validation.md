@@ -47,6 +47,21 @@ ArchR. Likely causes (not tested): 10x scATAC v1 depth is too low for coverage-3
 brain10k (deeper, no labels) AMULET calls overlap the matrix-ATAC calls strongly, so treat AMULET as an opt-in method that needs deep
 libraries, and check the median overlap-loci count in `<stem>.doublet_overlaps.tsv` before trusting its calls.
 
+## Trim sensitivity (`scDoublet-amulet --trim`)
+
+`--trim` is the fraction of cells (lowest residuals kept) used for the dispersion fit. `--null auto` picked nb2 at every value. phi is the fitted nb2 dispersion; calls are the share of scored cells at q <= 0.01.
+
+| trim | 3T3_hg19 phi | calls | 3T3_mm10 phi | calls | brain10k phi | calls |
+|---|---|---|---|---|---|---|
+| 0.5 | 0.505 | 0.00% | 2.014 | 0.19% | 0.438 | 1.21% |
+| 0.7 | 0.337 | 0.00% | 0.899 | 0.19% | 0.221 | 3.74% |
+| 0.8 | 0.318 | 0.00% | 0.212 | 0.24% | 0.168 | 4.61% |
+| 0.9 (default) | 0.044 | 0.00% | 0.048 | 0.24% | 0.157 | 4.82% |
+| 0.95 | 0.051 | 0.00% | 0.056 | 0.24% | 0.172 | 4.53% |
+| 1.0 | 0.113 | 0.00% | 0.112 | 0.24% | 0.255 | 3.21% |
+
+Calls are stable for trim 0.8-0.95. Below 0.7 the fit keeps too few cells, the dispersion inflates (3T3_mm10 phi 2.0 at 0.5) and calls collapse on brain10k (1.21% at 0.5, 3.74% at 0.7, against 4.82% at 0.9). At 1.0 the outlier doublets enter the fit and inflate phi (brain10k 0.157 to 0.255), which costs calls (3.21%). The default 0.9 is kept. The 3T3 files are flat because there is almost nothing to call.
+
 ## HAEC lane 3 (inconclusive)
 
 | method | cells | AUC | AP | called | precision | recall |
