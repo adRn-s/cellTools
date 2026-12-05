@@ -333,3 +333,10 @@ The plain scree choice was not better than 30 PCs on RNA (mean AP -0.001, worse 
 scree choice on 5 of 7 stores (behind on lanes 6 and 7) and of the old default on 4 of 7 (+0.029 on lane 6; -0.013 on lane 5). The effect on RNA is small, an order of magnitude below ATAC's; it is the
 default so that both tools share one rule and because it was never the worst of the three on average. Toy RNA store: recall of planted doublets at 15 neighbours is at least
 0.6 for the ensemble (test).
+
+### 5g. Tried and rejected: a wider ensemble cap against the AUC gap
+
+`--max-pcs 40` (the ensemble can reach 4k up to 40 PCs instead of 20) on the faint-signal lanes and `low`, AUC / AP against the default cap of 20:
+lane 1 0.565 / 0.760 (0.565 / 0.761), lane 2 0.575 / 0.717 (0.567 / 0.712), lane 4 0.497 / 0.336 (0.488 / 0.332), lane 7 0.556 / 0.497 (0.548 / 0.489), low 0.888 / 0.800 (0.890 / 0.800).
+Gains are about +0.008 AUC and +0.005 AP on three lanes and nothing on the others; the AUC gap to the old defaults remains (lane 4: 0.497 against 0.546)
+and the LSI fit costs 20-35% more time, so the default cap stays at 20. The gap is the price of the scree-sized spaces that win on AP and on the cell-line mixes.
