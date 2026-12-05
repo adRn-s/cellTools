@@ -109,6 +109,7 @@ def test_scmudata_integration(tmp_path):
 def test_scmudata_real_pbmc(tmp_path):
     """chr21 tiles ATAC + full PBMC RNA: barcode counts must equal plain set arithmetic."""
     import subprocess
+    import warnings
     from pathlib import Path
 
     import scanpy as sc
@@ -122,7 +123,9 @@ def test_scmudata_real_pbmc(tmp_path):
     subprocess.run([str(root / ".venv/bin/scCountMatrix"), "-i", str(d / "chr21_cells.fragments.tsv.gz"),
                     "-o", str(atac), "--chrom-sizes", str(root / "data/reference/GRCh38.chrom.sizes"),
                     "--bins", "500"], check=True)
-    rna = sc.read_10x_h5(rna_h5)
+    with warnings.catch_warnings():  # 10x gene symbols repeat; scMuData makes them unique
+        warnings.filterwarnings("ignore", message="Variable names are not unique")
+        rna = sc.read_10x_h5(rna_h5)
     rna.write_h5ad(tmp_path / "rna.h5ad")
 
     a_bcs = set(anndata.read_zarr(atac).obs_names)

@@ -46,7 +46,7 @@ def test_tiles_match_archr(archr_out, tmp_path, binarize):
     cmd = [str(BIN), "-i", str(FRAG), "-o", str(z), "--chrom-sizes", str(sizes), "-p", "2", "--standard", "archr"]
     subprocess.run(cmd + (["--binarize"] if binarize else []), check=True, capture_output=True)
     ours = anndata.read_zarr(z)
-    ref = sio.mmread(archr_out / ("tiles_bin.mtx" if binarize else "tiles_raw.mtx")).tocsr().T.tocsr()
+    ref = sio.mmread(archr_out / ("tiles_bin.mtx" if binarize else "tiles_raw.mtx"), spmatrix=True).tocsr().T.tocsr()
     cells = [c.split("#")[-1] for c in (archr_out / "cells.txt").read_text().split()]
     pos = {b: i for i, b in enumerate(ours.obs_names)}
     assert set(cells) <= set(pos)

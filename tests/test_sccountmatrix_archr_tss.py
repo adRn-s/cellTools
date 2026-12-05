@@ -52,6 +52,6 @@ def test_tss_windows_match_archr(archr_tss, tmp_path, binarize):
     ref_wins = [tuple(int(v) for v in ln.split("\t")[1:]) for ln in (archr_tss / "tss_features.txt").read_text().splitlines()]
     assert [wins[i] for i in order] == ref_wins
     X = a.X.tocsr()[[cpos[c] for c in cells]][:, order]
-    R = sio.mmread(archr_tss / ("tss_bin.mtx" if binarize else "tss_raw.mtx")).tocsr().T.tocsr()
+    R = sio.mmread(archr_tss / ("tss_bin.mtx" if binarize else "tss_raw.mtx"), spmatrix=True).tocsr().T.tocsr()
     assert X.shape == R.shape
     assert (X != R).nnz == 0

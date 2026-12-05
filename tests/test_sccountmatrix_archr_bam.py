@@ -72,6 +72,6 @@ def test_bam_tiles_match_archr(archr_bam, bam_slice, tmp_path, binarize):
     cpos = {b: i for i, b in enumerate(a.obs_names)}
     cells = [c.split("#")[-1] for c in (archr_bam / "cells.txt").read_text().split()]
     X = a.X.tocsr()[[cpos[c] for c in cells]]
-    R = sio.mmread(archr_bam / ("tiles_bin.mtx" if binarize else "tiles_raw.mtx")).tocsr().T.tocsr()
+    R = sio.mmread(archr_bam / ("tiles_bin.mtx" if binarize else "tiles_raw.mtx"), spmatrix=True).tocsr().T.tocsr()
     assert X.shape == R.shape
     assert (X != R).nnz == 0
