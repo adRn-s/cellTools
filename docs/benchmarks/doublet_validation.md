@@ -73,6 +73,11 @@ Why it is not the `auto` default:
   recall 0.149, F1 0.25; `estimate` (13.4%) called 864, precision 0.678, recall 0.261, F1 0.38. On brain10k RNA (no labels) it gives
   16.6%, about twice the roughly 8% a 10k-cell 10x run is loaded for, while brain10k ATAC gives 7.0%: likely an over-call on a
   continuous tissue, another reason to keep it opt-in. A known or loading-table rate is the safer choice there.
+- Sensitivity of the quantile (0.5) and the cap (0.35): over simulated-score quantiles 0.3-0.7 the estimate stays 0.12-0.32 on every
+  labelled store (ArchR Low/High at 2000/3000/5000 cut-offs, HAEC RNA), while the sparse SHARE-seq stores give 0.40-1.3 (lung 0.40-0.48 is the
+  closest). At q=0.5 the highest labelled estimate is 0.234 and lung 0.434, so a cap anywhere in 0.25-0.40 separates them; 0.35 is the middle
+  of the window (0.25 would also reject skin, 0.40 fails at q=0.7, 0.50 never works). A lower quantile (0.3) raises F1 by 0.03-0.05 but
+  narrows the gap, so 0.5 is kept. Every labelled store is still under-estimated (estimate 0.13-0.32 against a true 24-38%), within 0.02-0.08 F1 of calling at the true rate.
 - It still under-calls on the cell-line mixes (true rate 25-34%) because same-genotype and homotypic doublets are not simulated-detectable.
 
 ## Trim sensitivity (`scDoublet-amulet --trim`)
