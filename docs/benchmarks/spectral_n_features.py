@@ -62,8 +62,8 @@ def prepare(src, dst, needs_qc):
         shutil.copytree(src, dst)
         return
     a = read_store(src)
-    a.obs["n_fragments"] = np.asarray(a.X.sum(axis=1)).ravel().astype(np.float64)
-    a.obs["TSS_enrichment"] = 10.0  # no TSS data in the count stores: a constant that passes the default gate
+    # no TSS data in the count stores: gate on the counts only, like scQC-atac's default --min-fragments 1000
+    a.obs["pass_qc"] = np.asarray(a.X.sum(axis=1)).ravel() >= 1000
     a.write_zarr(str(dst))
 
 

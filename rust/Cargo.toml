@@ -13,7 +13,7 @@ name = "scSplit-rs"
 path = "src/split.rs"
 
 [[bin]]
-name = "scQC-rs"
+name = "scQC-atac-rs"
 path = "src/qc.rs"
 
 [[bin]]

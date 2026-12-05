@@ -41,13 +41,13 @@ def _counts(seed=0):
     return x, truth
 
 
-def _store(path, x, *, n_frag=None, tsse=None, drop_tsse=False):
+def _store(path, x, *, pass_qc=None, drop_qc=False):
+    """Store with the obs/pass_qc gate that scQC-atac writes (all cells pass by default)."""
     n = x.shape[0]
     a = ad.AnnData(X=sp.csr_matrix(x))
     a.obs_names = [f"c{i}" for i in range(n)]
-    a.obs["n_fragments"] = np.full(n, 5000.0) if n_frag is None else n_frag
-    if not drop_tsse:
-        a.obs["TSS_enrichment"] = np.full(n, 10.0) if tsse is None else tsse
+    if not drop_qc:
+        a.obs["pass_qc"] = np.ones(n, dtype=bool) if pass_qc is None else np.asarray(pass_qc, dtype=bool)
     a.write_zarr(str(path))
     return path
 
@@ -131,9 +131,9 @@ def test_deterministic_across_runs_and_thread_counts(store, tmp_path):
 
 def test_failed_qc_cells_get_nan_rows(tmp_path):
     x, _ = _counts()
-    tsse = np.full(2 * N_PER, 10.0)
-    tsse[-10:] = 1.0  # below --min-tsse default 5
-    p = _store(tmp_path / "qc.zarr", x, tsse=tsse)
+    gate = np.ones(2 * N_PER, dtype=bool)
+    gate[-10:] = False  # failed scQC-atac
+    p = _store(tmp_path / "qc.zarr", x, pass_qc=gate)
     r = _run(p, "--n-features", "300", "--n-comps", "5")
     assert r.returncode == 0, r.stderr
     emb = _read(p).obsm["X_spectral"]
@@ -145,19 +145,27 @@ def test_failed_qc_cells_get_nan_rows(tmp_path):
     assert not pass_qc[-10:].any() and pass_qc[:-10].all()
 
 
-def test_no_cells_passing_qc_fails(store):
-    p, _ = store
-    r = _run(p, "--min-fragments", "1e9")
+def test_no_cells_passing_qc_fails(tmp_path):
+    x, _ = _counts()
+    p = _store(tmp_path / "none.zarr", x, pass_qc=np.zeros(2 * N_PER, dtype=bool))
+    r = _run(p)
     assert r.returncode == 1
     assert "no cells pass QC" in r.stderr
 
 
 def test_missing_obs_column_fails_with_hint(tmp_path):
     x, _ = _counts()
-    p = _store(tmp_path / "noqc.zarr", x, drop_tsse=True)
+    p = _store(tmp_path / "noqc.zarr", x, drop_qc=True)
     r = _run(p)
     assert r.returncode == 1
-    assert "missing obs column 'TSS_enrichment'" in r.stderr
+    assert "missing obs column 'pass_qc'" in r.stderr and "scQC-atac" in r.stderr
+
+
+def test_gate_flags_are_gone(store):
+    """The thresholds moved to scQC-atac: scSpectral no longer accepts them."""
+    p, _ = store
+    assert _run(p, "--min-fragments", "10").returncode == 2
+    assert _run(p, "--min-tsse", "1").returncode == 2
 
 
 def test_missing_input_fails(tmp_path):
@@ -173,37 +181,6 @@ def test_non_numeric_arg_rejected(store):
     )
     assert r.returncode == 2
     assert "invalid value" in r.stderr
-
-
-def test_auto_thresholds_pass_all_default_cells(store):
-    """--min-fragments auto/--min-tsse auto: constant metrics -> bound below value, all cells pass."""
-    p, _ = store
-    r = _run(p, "--n-features", "300", "--n-comps", "5", "--min-fragments", "auto", "--min-tsse", "auto")
-    assert r.returncode == 0, r.stderr
-    assert "auto min_fragments" in r.stderr and "auto min_tsse" in r.stderr
-    assert "200 of 200 cells pass QC" in r.stderr
-
-
-def test_auto_thresholds_drop_low_outliers(tmp_path):
-    """n_fragments lognormal bulk with 5 extreme low outliers: MAD bound sits in the bulk, above the outliers."""
-    x, _ = _counts()
-    rng = np.random.default_rng(1)
-    n_frag = rng.lognormal(8.5, 0.3, 2 * N_PER)  # bulk around ~5k
-    n_frag[:5] = 10.0
-    p = _store(tmp_path / "auto.zarr", x, n_frag=n_frag)
-    r = _run(p, "--min-fragments", "auto", "--n-comps", "5")
-    assert r.returncode == 0, r.stderr
-    assert "195 of 200 cells pass QC" in r.stderr
-    emb = _read(p).obsm["X_spectral"]
-    assert np.isnan(emb[:5]).all()
-    assert not np.isnan(emb[5:]).any()
-
-
-def test_invalid_threshold_rejected(store):
-    p, _ = store
-    r = _run(p, "--min-tsse", "bogus")
-    assert r.returncode == 1
-    assert "invalid --min-tsse" in r.stderr
 
 
 def test_n_features_auto_prints_choice_and_clamps(store):

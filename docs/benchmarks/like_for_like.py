@@ -122,9 +122,9 @@ sub = tiles[names_atac].copy()
 sub.obsm.clear()
 sub.varm.clear()
 sub.varp.clear()
+sub.obs["pass_qc"] = True  # no gate: every cell of the comparison set is embedded
 sub.write_zarr(fresh(W / "own_atac_in.zarr"))
-run(bin_("scSpectral"), "-i", W / "own_atac_in.zarr", "--min-fragments", 0, "--min-tsse", 0,
-    "--n-features", 50000, "-p", T)
+run(bin_("scSpectral"), "-i", W / "own_atac_in.zarr", "--n-features", 50000, "-p", T)
 spec = read_store(W / "own_atac_in.zarr")
 assert "X_spectral" in spec.obsm, list(spec.obsm)
 assert list(spec.obs_names) == list(names_atac), "scSpectral changed cell set"

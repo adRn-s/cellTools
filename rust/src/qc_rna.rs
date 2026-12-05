@@ -4,7 +4,7 @@
 //! and an edited or externally made table with the same columns works too.
 
 use anyhow::{Context, Result};
-use celltools_graph::metrics::mad_lower_bound;
+use celltools_graph::metrics::gate_log_threshold;
 use celltools_graph::rna_core::read_gex;
 use clap::Parser;
 use std::io::Write;
@@ -59,13 +59,7 @@ fn run() -> Result<()> {
 
     let log_ng: Vec<f64> = n_genes.iter().map(|&g| (g as f64).ln_1p()).collect();
     // Gate on log1p n_genes: "auto" is the MAD lower bound (no round-trip, no clamp needed).
-    let log_min_genes = if a.min_genes == "auto" {
-        let t = mad_lower_bound(&log_ng, 3.0);
-        eprintln!("scQC-rna: auto min_genes = {:.1} (MAD lower bound on log1p n_genes)", t.exp_m1().max(0.0));
-        t
-    } else {
-        a.min_genes.parse::<f64>().with_context(|| format!("invalid --min-genes '{}' (number or 'auto')", a.min_genes))?.max(0.0).ln_1p()
-    };
+    let log_min_genes = gate_log_threshold(&a.min_genes, "--min-genes", &log_ng, "scQC-rna", "n_genes", 1)?;
     let pass: Vec<bool> = (0..n).map(|c| log_ng[c] >= log_min_genes && pct_mt[c] < a.max_pct_mt).collect();
 
     let mut f = std::io::BufWriter::new(std::fs::File::create(&a.output).with_context(|| a.output.display().to_string())?);
