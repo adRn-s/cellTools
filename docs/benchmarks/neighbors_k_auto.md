@@ -24,7 +24,7 @@ only labels are donors, not cell types.
 | SHARE brain ATAC | 25 | 0.280 / 0.267 | 0.230 / 0.217 | 0.242 / 0.244 | 0.374 / 0.380 | 6.3 / 5.7 | 0.775 / 0.841 | 0.2 / 0.2 |
 | SHARE skin ATAC | 93 | 0.584 / 0.554 | 0.507 / 0.450 | 0.347 / 0.341 | 0.498 / 0.495 | 14.3 / 14.0 | 0.929 / 0.904 | 12.6 / 19.2 |
 
-(The `graph s` of bmmc RNA/WNN includes store copy/IO of 69k cells; scNeighbors and scWNN are otherwise the only difference between columns.)
+`graph s` is the wall time of the whole scNeighbors / scWNN process (opening and writing the store included; the store copy before the run is not), measured once per setting on a shared, loaded server, so differences of a few seconds are noise.
 
 ## Reading
 
@@ -36,8 +36,9 @@ only labels are donors, not cell types.
   ARI column (`ari_best_res`) is as noisy (brain10k ATAC 0.49 -> 0.79, but 0.80 at k = 100 and 0.63 at k = 10): a single seed at three
   resolutions does not separate the k effect from Leiden noise.
 * **Seed stability** is mixed (+0.06 bmmc RNA, +0.07 SHARE brain, +0.04 brain10k WNN; -0.05 brain10k ATAC/RNA, -0.03 skin); no trend.
-* **Runtime**: scNeighbors / scWNN cost grows with k: +30% (bmmc ATAC), +17% (bmmc WNN), +50% (skin), +33% (brain10k WNN); the exact kNN of bmmc RNA
-  is dominated by other cost. Leiden on the denser graph is also slower (not timed here).
+* **Runtime** (single timing per setting, shared server): the graph tool is slower with auto on four of eight sets: +30% (bmmc ATAC), +17% (bmmc WNN),
+  +50% (skin), +33% (brain10k WNN); the rest are within noise. bmmc RNA takes about 100 s at every k, so there the time is not the kNN. The Leiden
+  time on the denser graph was not measured.
 * bmmc ATAC (`ATAC_lsi_red`) gives ARI 0.03 at every k: the embedding carries batch/site structure, not cell types, so it says nothing about k.
 
 ## Verdict
@@ -45,5 +46,16 @@ only labels are donors, not cell types.
 The numbers do not justify changing the default: auto is neutral to slightly better on ARI/NMI of coarse Leiden clusters but consistently worse
 on neighbourhood purity, slower, and k is not what limits any of these sets. The default stays 15. `-k auto` is kept as an opt-in for users who
 want the Scrublet-sized neighbourhood for coarse structure (large k gives smoother, fewer-cluster graphs); `-k 30-50` would be a fairer
-compromise to test if a larger default is ever wanted (ARI is at or near its best there on 5 of 8 sets with a smaller purity loss).
-The branch is not merged into master.
+compromise to test if a larger default is ever wanted (ARI at k = 30 or 50 is within 0.01 of the best k on 6 of 8 sets; not on brain10k RNA and WNN, where k = 100 is best; NMI on bmmc is best at k = 5).
+The code is merged into master with the default unchanged.
+
+## Caveats
+
+* ARI/NMI are from Leiden at resolution 1 and 3 seeds; the best-of-three-resolutions column used one seed. Neither separates the effect of k from the
+  change in cluster count and Leiden noise.
+* "Seed stability" is the stability of Leiden across seeds; the exact kNN graph itself is deterministic, so graph stability across seeds was not a separate measure.
+* Timings are single runs on a loaded shared server (deep19), wall time of the whole process.
+* ARI, NMI and purity were computed with scikit-learn / numpy in `bench_neighbors_k.py`, not with `scEval`, and were not cross-checked against it.
+* brain10k uses only the 8266 cells with a confident Azimuth coarse label (8 types); HAEC lane 3 (donor labels only) and the other SHARE-seq samples were not used.
+* The bmmc ATAC embedding gives ARI of about 0.03 at every k and says nothing about k.
+* Reference labels are coarse and partly RNA-derived (SHARE-seq labels come from RNA), which favours smoother graphs and low-resolution clusterings.
