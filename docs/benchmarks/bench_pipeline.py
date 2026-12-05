@@ -114,7 +114,7 @@ def main():
     ap.add_argument("--repeats", type=int, default=2)
     ap.add_argument("--atac-features", choices=["peaks", "tiles"], default="peaks")
     ap.add_argument("--bin-dir", type=Path, default=BIN, help="directory with the *-rs binaries")
-    ap.add_argument("--work", type=Path, default=Path("/tmp/s3/bench"))
+    ap.add_argument("--work", type=Path, default=Path(tempfile.gettempdir()) / "bench")
     ap.add_argument("--out", type=Path, default=Path(__file__).parent)
     ap.add_argument("--wnn-mode", choices=["seurat", "muon"], default="seurat",
                     help="scWNN kernels: seurat (defaults: L2 + Seurat kernels) or muon (--no-l2-norm --muon, muon parity)")
