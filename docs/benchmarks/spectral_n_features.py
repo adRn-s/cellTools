@@ -146,7 +146,7 @@ def main():
             if r.returncode:
                 print(name, s, "DBL FAILED", r.stderr[-300:])
                 continue
-            m = re.search(r"(\d+) features detected", r.stderr)
+            m = re.search(r"(\d+) features(?: detected|, the ceiling)", r.stderr)
             nfeat = m.group(1) if m else s
             sc = pd.read_csv(str(out).replace(".zarr", ".doublet_scores.tsv"), sep="\t").set_index("barcode")["doublet_score"]
             lab = kind.reindex(sc.index)
