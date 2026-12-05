@@ -389,7 +389,7 @@ fn main() -> Result<()> {
     }
     out.flush()?;
     let n_pass = pass.iter().filter(|&&p| p).count();
-    eprintln!("scQC-atac: {n_pass} of {} cells pass (min_fragments={:.1}), table: {}", names.len(), min_nf.exp_m1(), a.output);
+    eprintln!("scQC-atac: {n_pass} of {} cells pass (min_fragments={:.1})", names.len(), min_nf.exp_m1());
     if n_pass == 0 {
         eprintln!("scQC-atac: no cells pass QC");
         std::process::exit(2);
