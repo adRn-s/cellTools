@@ -8,7 +8,7 @@ use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
 use celltools_graph::metrics::mad_lower_bound;
 use polars::prelude::DataFrame;
-use celltools_graph::spectral::{select_features, spectral_cosine};
+use celltools_graph::spectral::{parse_n_features, resolve_n_features, select_features, spectral_cosine, NFeatures};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -25,8 +25,8 @@ struct Args {
     /// (MAD lower bound on log1p TSS_enrichment, k=3).
     #[arg(long, default_value = "5")]
     min_tsse: String,
-    #[arg(long, default_value_t = 50_000)]
-    n_features: usize,
+    #[arg(long, default_value = "50000", help = "features for the embedding: a number, or auto[:F] (those detected in at least a fraction F, default 0.005, of the cells passing QC, between 10000 and 1000000)")]
+    n_features: String,
     #[arg(long, default_value_t = 0.005)]
     filter_quantile: f64,
     #[arg(long, default_value_t = 50)]
@@ -62,6 +62,7 @@ fn into_counts<T: Copy>(m: CsrMatrix<T>, conv: impl Fn(T) -> u32) -> Result<CsrM
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let spec = parse_n_features(&a.n_features).map_err(|e| anyhow::anyhow!(e))?;
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
     let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
@@ -115,7 +116,11 @@ fn run() -> Result<()> {
     if !(0.0..0.5).contains(&a.filter_quantile) {
         bail!("--filter-quantile must be in [0, 0.5) (got {})", a.filter_quantile);
     }
-    let features = select_features(&counts, &pass, a.n_features, a.filter_quantile);
+    let n_features = resolve_n_features(spec, &counts, &pass);
+    if let NFeatures::Auto(f) = spec {
+        eprintln!("scSpectral: --n-features {}: {n_features} features detected in >= {:.2}% of the {} cells passing QC", a.n_features, 100.0 * f, passing_rows.len());
+    }
+    let features = select_features(&counts, &pass, n_features, a.filter_quantile);
     let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed);
 
     let k = res.eigenvalues.len();

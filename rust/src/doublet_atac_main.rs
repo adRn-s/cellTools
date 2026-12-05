@@ -124,18 +124,11 @@ fn run() -> Result<()> {
     }
     let pass: Vec<bool> = (0..n).map(|i| depth[i] >= a.min_counts && depth[i] > 0.0).collect();
     let counts_u32 = to_u32(&x)?;
-    let n_features = match a.n_features.as_str() {
-        "auto" => 0.005,
-        s if s.starts_with("auto:") => s[5..].parse::<f64>().ok().filter(|f| *f > 0.0 && *f < 1.0).ok_or_else(|| anyhow::anyhow!("--n-features {s}: F must be in (0, 1)"))?,
-        _ => -1.0,
-    };
-    let n_features = if n_features > 0.0 {
-        let n = celltools_graph::spectral::auto_n_features(&counts_u32, &pass, n_features);
-        eprintln!("scDoublet-atac: --n-features {}: {n} features detected in >= {:.2}% of the {nf} scored cells", a.n_features, 100.0 * n_features);
-        n
-    } else {
-        a.n_features.parse::<usize>().ok().filter(|&n| n >= 1).ok_or_else(|| anyhow::anyhow!("--n-features '{}': a positive number, 'auto' or 'auto:F'", a.n_features))?
-    };
+    let spec = celltools_graph::spectral::parse_n_features(&a.n_features).map_err(|e| anyhow::anyhow!(e))?;
+    let n_features = celltools_graph::spectral::resolve_n_features(spec, &counts_u32, &pass);
+    if let celltools_graph::spectral::NFeatures::Auto(f) = spec {
+        eprintln!("scDoublet-atac: --n-features {}: {n_features} features detected in >= {:.2}% of the {nf} scored cells", a.n_features, 100.0 * f);
+    }
     let features = select_features(&counts_u32, &pass, n_features, a.filter_quantile);
     drop(counts_u32);
     let pcs_rule = celltools_graph::npcs::parse_pcs_rule(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
