@@ -15,7 +15,7 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `bmmc/` | NeurIPS 2021 BMMC multiome | Human, bone marrow mononuclear cells | 10x Genomics Multiome, 4 sites, 10 donors | RNA + ATAC (processed) | GEO GSE194122 | no | yes (conference paper) |
 | `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
 | `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype) | yes |
-| `haec_multiome/` | HAEC multiome, lanes 3, 6, 7 of 7 | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype) | yes |
+| `haec_multiome/` | HAEC multiome, lanes 3-7 of 7 | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype) | yes |
 | `auto_qc_runs/` | Outputs of `scDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## brain10k/
@@ -109,7 +109,7 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 ## haec_multiome/
 
 - GEO: GSE228428 (BioProject PRJNA949674; PMIDs 37066416, 38578680). Human aortic endothelial cells (HAECs), treated with and without EndMT-promoting perturbations, six genotyped donors pooled per lane, 7 lanes in the tar. Platform: 10x Multiome. Genome: hg38 per the donor VCF (not checked against the fragments).
-- Lanes 3, 6 and 7 are kept (`haec_multiome/lane3/`, `lane6/`, `lane7/`): fetched from the 11.7 GB `GSE228428_RAW.tar` with HTTP range requests, not the whole tar (lanes 6 and 7 = GSM7120599-602, `CR74-75_4` and `CR74-75_5`: demuxlet `.best.gz`, RNA barcodes and `.h5` (no `matrix.mtx.gz`, no features file), ATAC fragments with the unpacked `.tbi`; the 4,810 and 4,666 filtered barcodes carry 1,765 and 1,720 demuxlet DBL). The other lanes (1, 2, 4, 5) and the donor VCFs are not downloaded.
+- Lanes 3 to 7 are kept (`haec_multiome/lane3/` to `lane7/`): fetched from the 11.7 GB `GSE228428_RAW.tar` with HTTP range requests, not the whole tar (lanes 4-7 = GSM7120595-602, `CR74-75_2` to `CR74-75_5`: demuxlet `.best.gz`, RNA barcodes and `.h5` (no `matrix.mtx.gz`, no features file), ATAC fragments with the unpacked `.tbi`; filtered barcodes carrying demuxlet DBL: 1,293 (lane 4), 1,427 (lane 5), 1,765 (lane 6), 1,720 (lane 7)). The other lanes (1, 2) and the donor VCFs are not downloaded.
 - Files (in `lane3/`):
   - ATAC: `GSM7120594_CR74-75_1_atac_fragments.tsv.gz` (0.8 GB) and `.tbi` (the GEO `.tbi.gz` is double-compressed; `.tbi` is the unpacked index, the `.tbi.gz` can be ignored).
   - RNA: `GSM7120593_lane3_filtered_feature_bc_matrix.h5`, `_barcodes.tsv.gz` (6,582 cells), `_features.tsv.gz`. The redundant `matrix.mtx.gz` was skipped.

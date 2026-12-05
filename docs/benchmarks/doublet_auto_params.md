@@ -276,3 +276,18 @@ and averages the Bayesian scores, so it can no longer land on the worst count. A
 The ensemble is at least as good as the single scree choice on every store and recovers 0.03 of the 0.05 lost on lane 7 (it is still 0.02 below the old
 30 PCs there). Cost: two extra kNN passes, haec 66 s -> 71 s. `scDoublet-rna` keeps `auto-asymptote` (no labelled store separates RNA settings; the HAEC RNA
 store is flat).
+
+### 5d. Held-out check: HAEC lanes 4 and 5
+
+The ensemble was chosen after seeing the five stores above. Lanes 4 (4,888 scored cells, 25.1% doublets) and 5 (5,030, 27.6%) were fetched afterwards and touched
+by nothing before this table. AP (AUC): old defaults (`--n-pcs 30 --n-features 50000 --sim-ratio 2 --n-neighbors 35`), `auto-asymptote`, `auto-ensemble` (default):
+
+| store | old | auto-asymptote | auto-ensemble |
+|---|---|---|---|
+| haec lane 4 | 0.336 (0.546) | 0.310 (0.470) | 0.332 (0.488) |
+| haec lane 5 | 0.400 (0.619) | 0.442 (0.610) | 0.472 (0.634) |
+
+The ensemble again beats the plain scree choice on both held-out lanes (+0.022, +0.030 AP), ties the old defaults on lane 4 and beats them by 0.07 on lane 5.
+Lane 4 is close to chance for every setting (AUC 0.47-0.55 against a 0.251 prevalence): pooled-donor doublets of cells of one cell type leave little signal.
+Mean AP over the seven labelled stores: old 0.492, auto-asymptote 0.529, auto-ensemble 0.545. Not fetched: lanes 1 and 2 (2 GB of fragments each; the
+`snt` and `sil1b` conditions); the evidence above is consistent across seven stores, so they were left out.
