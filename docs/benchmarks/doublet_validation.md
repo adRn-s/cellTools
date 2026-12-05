@@ -3,7 +3,9 @@
 Default settings of `scDoublet-atac`, `scDoublet-rna`, `scDoublet-amulet` and `scDoublet-multiome` scored against demuxlet SNG/DBL calls
 (see `data/README.md`). Labels are used only to score; no tool sees them. AUC and AP are over labelled SNG/DBL cells that were scored.
 Parameter tuning of the matrix tools on the same stores is in `doublet_auto_params.md`; this file covers the default behaviour, the
-call-rate trade-off and AMULET.
+call-rate trade-off and AMULET. "Default" means the defaults as of commit `ba69bb3` (`--n-pcs auto-ensemble`, `--n-neighbors auto`,
+`--sim-ratio auto`, `--n-features auto`). The stores here use 5 kb tiles and a >= 3000-fragment cell list; `doublet_auto_params.md`
+uses 500 bp tile stores and its own cell sets, so cell counts, AUC and AP differ between the two files and are not comparable one to one.
 
 ## Setup
 
