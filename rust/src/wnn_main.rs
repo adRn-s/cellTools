@@ -21,7 +21,7 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use rayon::prelude::*;
-use celltools_graph::graph::{knn_exact, umap_fuzzy, Knn};
+use celltools_graph::graph::{auto_k, knn_exact, parse_k, umap_fuzzy, Knn, KSpec};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -53,8 +53,8 @@ struct Args {
     name2: String,
     #[arg(short, long, help = "Output Zarr store (created)")]
     output: PathBuf,
-    #[arg(short = 'k', long, default_value_t = 15)]
-    n_neighbors: usize,
+    #[arg(short = 'k', long, default_value = "15", help = "Neighbours per cell in the WNN graph (self not counted), or auto (Scrublet's rule round(0.5 sqrt(n_shared_cells)), at least 5, below --n-multineighbors; the chosen k goes to stderr)")]
+    n_neighbors: String,
     #[arg(long, default_value_t = 20)]
     n_bandwidth_neighbors: usize,
     #[arg(long, default_value_t = 200)]
@@ -231,6 +231,17 @@ fn run() -> Result<()> {
         bail!("only {n} shared barcodes; need more than --n-multineighbors ({})", a.n_multineighbors);
     }
     eprintln!("scWNN: {} / {} RNA and {} ATAC cells shared", n, s1.names.len(), s2.names.len());
+    let nk = match parse_k(&a.n_neighbors)? {
+        KSpec::Fixed(k) => k,
+        KSpec::Auto => {
+            let k = auto_k(n).min(a.n_multineighbors.saturating_sub(1)).max(2);
+            eprintln!("scWNN: -k auto -> k={k} neighbours per cell (self not counted), round(0.5 sqrt({n})) floored at 5");
+            k
+        }
+    };
+    if nk < 2 || nk >= a.n_multineighbors {
+        bail!("-k ({nk}) must be at least 2 and below --n-multineighbors ({})", a.n_multineighbors);
+    }
     let l2 = !a.no_l2_norm;
 
     let subset = |m: &Mat<f32>, rows: &[usize]| {
@@ -249,7 +260,7 @@ fn run() -> Result<()> {
                 if l2 {
                     l2_normalize_rows(&mut x);
                 }
-                let knn = knn_exact(&x, if seurat { a.n_neighbors - 1 } else { a.n_neighbors }, a.threads);
+                let knn = knn_exact(&x, if seurat { nk - 1 } else { nk }, a.threads);
                 let multi = knn_exact(&x, a.n_multineighbors, a.threads);
                 let nn: Vec<f64> = (0..x.nrows())
                     .map(|i| {
@@ -257,7 +268,7 @@ fn run() -> Result<()> {
                     })
                     .map(|d| if d.is_finite() { d } else { 0.0 })
                     .collect();
-                let sigma = if seurat { seurat_sigma(&x, &knn, &nn, a.n_neighbors) } else { bandwidth(&x, a.n_bandwidth_neighbors, a.seed) };
+                let sigma = if seurat { seurat_sigma(&x, &knn, &nn, nk) } else { bandwidth(&x, a.n_bandwidth_neighbors, a.seed) };
                 Modality { x, knn, multi, sigma, nn }
             })
             .collect()
@@ -286,7 +297,7 @@ fn run() -> Result<()> {
     });
 
     // Weighted kernel on the union of both candidate sets; keep the k+1 smallest.
-    let k = a.n_neighbors + 1;
+    let k = nk + 1;
     let rows: Vec<(Vec<u32>, Vec<f32>)> = pool.install(|| {
         (0..n)
             .into_par_iter()
@@ -357,7 +368,7 @@ fn run() -> Result<()> {
     eprintln!(
         "scWNN: {} cells, k={}, l2_norm={}, total {:.1}s",
         n,
-        a.n_neighbors,
+        nk,
         if l2 { "on" } else { "off" },
         t0.elapsed().as_secs_f64()
     );

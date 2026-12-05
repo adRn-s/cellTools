@@ -2,6 +2,7 @@
 //! scNeighbors / scWNN / scCluster subcommands.
 
 use anndists::dist::DistL2;
+use anyhow::{bail, Result};
 use faer::Mat;
 use hnsw_rs::hnsw::Hnsw;
 use nalgebra_sparse::csr::CsrMatrix;
@@ -306,6 +307,30 @@ fn csr_from_triplets(n: usize, trip: &[(usize, usize, f32)]) -> CsrMatrix<f32> {
     CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).expect("valid CSR")
 }
 
+/// `-k` value of scNeighbors / scWNN: a count, or `auto`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum KSpec {
+    Fixed(usize),
+    Auto,
+}
+
+/// Parse `-k`: a positive integer or `auto`.
+pub fn parse_k(s: &str) -> Result<KSpec> {
+    if s.eq_ignore_ascii_case("auto") {
+        return Ok(KSpec::Auto);
+    }
+    match s.parse::<usize>() {
+        Ok(k) if k >= 1 => Ok(KSpec::Fixed(k)),
+        _ => bail!("-k must be a positive integer or 'auto', got '{s}'"),
+    }
+}
+
+/// `-k auto`: Scrublet's rule k0 = round(0.5 sqrt(n_cells)) non-self neighbours (the same k0 as
+/// `scDoublet --n-neighbors auto`), at least 5 and at most `n_cells - 1`.
+pub fn auto_k(n_cells: usize) -> usize {
+    crate::doublet::default_n_neighbors(n_cells).max(5).min(n_cells.saturating_sub(1)).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,5 +429,22 @@ mod tests {
         assert!(vals[9..12].windows(2).all(|w| w[0] <= w[1]));
         // row 2 directed: {1 (d=2), 0 (d=3)}, so column 0 comes after column 1
         assert_eq!(&cols[6..9], &[2, 1, 0]);
+    }
+
+    #[test]
+    fn parse_k_accepts_count_and_auto() {
+        assert_eq!(parse_k("15").unwrap(), KSpec::Fixed(15));
+        assert_eq!(parse_k("auto").unwrap(), KSpec::Auto);
+        assert_eq!(parse_k("AUTO").unwrap(), KSpec::Auto);
+        assert!(parse_k("0").is_err() && parse_k("-3").is_err() && parse_k("x").is_err());
+    }
+
+    #[test]
+    fn auto_k_is_scrublet_rule_clamped() {
+        assert_eq!(auto_k(10_000), 50);
+        assert_eq!(auto_k(69_249), 132); // round(0.5 * 263.15)
+        assert_eq!(auto_k(100), 5); // rule gives 5
+        assert_eq!(auto_k(40), 5); // rule gives 3, floor 5
+        assert_eq!(auto_k(4), 3); // cannot exceed n - 1
     }
 }

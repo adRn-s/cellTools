@@ -172,3 +172,40 @@ def test_eval_extended_metrics(blobs):
     assert "modularity" in m
     assert "db" in m
     assert "ch" in m
+
+
+def test_neighbors_k_auto_reports_scrublet_rule(blobs):
+    """-k auto = round(0.5 sqrt(n)) non-self neighbours (n=600 -> 12), said on stderr."""
+    p, _, _ = blobs
+    r = subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "auto"], check=True, capture_output=True, text=True)
+    assert "-k auto -> k=12 non-self neighbours (scanpy n_neighbors=13)" in r.stderr
+    d = _read(p).obsp["neighbors_distances"]
+    assert np.all(np.diff(d.indptr) == 13)  # self + 12
+
+
+def test_neighbors_k_auto_floor_and_bad_values(tmp_path):
+    rng = np.random.default_rng(3)
+    p = tmp_path / "tiny.zarr"
+    _store(p, {"X_pca": rng.normal(size=(60, 5))}, np.array(["a"] * 60))
+    r = subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", "auto"], check=True, capture_output=True, text=True)
+    assert "k=5 non-self" in r.stderr  # round(0.5 sqrt(60)) = 4, floored at 5
+    for bad in ("0", "fifteen"):
+        r = subprocess.run([_bin("scNeighbors"), "-i", str(p), "-k", bad], capture_output=True, text=True)
+        assert r.returncode != 0 and "positive integer or 'auto'" in r.stderr
+
+
+def test_wnn_k_auto_matches_fixed_k(tmp_path):
+    rng = np.random.default_rng(1)
+    truth = np.array(["a"] * 250 + ["b"] * 250)
+    x1, x2 = rng.normal(size=(500, 10)), rng.normal(size=(500, 10))
+    x1[:250, 0] -= 8.0
+    x1[250:, 0] += 8.0
+    _store(tmp_path / "m1.zarr", {"X_pca": x1}, truth)
+    _store(tmp_path / "m2.zarr", {"X_spectral": x2}, truth)
+    base = [_bin("scWNN"), "--input1", str(tmp_path / "m1.zarr"), "--input2", str(tmp_path / "m2.zarr"),
+            "--n-multineighbors", "100"]
+    r = subprocess.run([*base, "-o", str(tmp_path / "auto.zarr"), "-k", "auto"], check=True, capture_output=True, text=True)
+    assert "-k auto -> k=11 neighbours per cell" in r.stderr  # round(0.5 sqrt(500)) = 11
+    subprocess.run([*base, "-o", str(tmp_path / "fixed.zarr"), "-k", "11"], check=True, capture_output=True)
+    a, b = _read(tmp_path / "auto.zarr").obsp["wnn_connectivities"], _read(tmp_path / "fixed.zarr").obsp["wnn_connectivities"]
+    assert (a != b).nnz == 0

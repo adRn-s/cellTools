@@ -12,7 +12,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
-use celltools_graph::graph::{knn_distances, knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
+use celltools_graph::graph::{auto_k, parse_k, KSpec, knn_distances, knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -25,8 +25,8 @@ struct Args {
     use_rep: String,
     #[arg(long, help = "Use only the first N dimensions (default: all), or auto-elbow / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
     n_dims: Option<String>,
-    #[arg(short = 'k', long, default_value_t = 15, help = "Non-self neighbours per cell. scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
-    n_neighbors: usize,
+    #[arg(short = 'k', long, default_value = "15", help = "Non-self neighbours per cell, or auto (Scrublet's rule round(0.5 sqrt(n_cells)), at least 5; the chosen k goes to stderr). scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
+    n_neighbors: String,
     #[arg(long, default_value = "exact", help = "exact or hnsw")]
     method: String,
     #[arg(long, default_value = "umap", help = "Edge weights: umap or binary")]
@@ -110,8 +110,16 @@ fn run() -> Result<()> {
     if pass.is_empty() {
         bail!("no cells with a finite embedding in '{}'", a.use_rep);
     }
-    if a.n_neighbors >= pass.len() {
-        bail!("--n-neighbors ({}) must be < number of cells with a finite embedding ({})", a.n_neighbors, pass.len());
+    let k = match parse_k(&a.n_neighbors)? {
+        KSpec::Fixed(k) => k,
+        KSpec::Auto => {
+            let k = auto_k(pass.len());
+            eprintln!("scNeighbors: -k auto -> k={k} non-self neighbours (scanpy n_neighbors={}), round(0.5 sqrt({})) floored at 5", k + 1, pass.len());
+            k
+        }
+    };
+    if k >= pass.len() {
+        bail!("-k ({k}) must be < number of cells with a finite embedding ({})", pass.len());
     }
     let mut mat = Mat::<f32>::zeros(pass.len(), d);
     for (r, &i) in pass.iter().enumerate() {
@@ -123,14 +131,14 @@ fn run() -> Result<()> {
 
     let t0 = Instant::now();
     let knn = match a.method.as_str() {
-        "exact" => knn_exact(&mat, a.n_neighbors, a.threads),
-        "hnsw" => knn_hnsw(&mat, a.n_neighbors, a.hnsw_m, a.hnsw_ef_construction, a.hnsw_ef_search, a.threads),
+        "exact" => knn_exact(&mat, k, a.threads),
+        "hnsw" => knn_hnsw(&mat, k, a.hnsw_m, a.hnsw_ef_construction, a.hnsw_ef_search, a.threads),
         m => bail!("--method must be exact or hnsw, got '{m}'"),
     };
     let build_s = t0.elapsed().as_secs_f64();
     if a.method == "hnsw" && a.compare_exact {
-        let (mean, _) = knn_recall(&knn, &knn_exact(&mat, a.n_neighbors, a.threads));
-        eprintln!("scNeighbors: hnsw recall@{} = {:.4}", a.n_neighbors, mean);
+        let (mean, _) = knn_recall(&knn, &knn_exact(&mat, k, a.threads));
+        eprintln!("scNeighbors: hnsw recall@{} = {:.4}", k, mean);
     }
 
     let conn = match a.weights.as_str() {
@@ -144,7 +152,7 @@ fn run() -> Result<()> {
     ad.obsp().add(&format!("{}_connectivities", a.key), ArrayData::from(as_dyn(expand(&conn, &pass, n)?)))?;
     ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(DynCsrNonCanonical::F32(expand_dist(dist, &pass, n))))?;
 
-    eprintln!("scNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), a.n_neighbors, d, build_s);
+    eprintln!("scNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), k, d, build_s);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())
