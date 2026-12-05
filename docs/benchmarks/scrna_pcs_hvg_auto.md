@@ -1,6 +1,4 @@
-# scRNA: automatic number of PCs and HVGs (negative result, not implemented)
-
-The `--select-pcs asymptote` / `--n-dims auto-asymptote` option measured here was removed again (it is in git history, commit 16abd76 of `feat/scrna-pcs-hvg-auto`); `scRNA` keeps `none|elbow|jackstraw|both`. Numbers below are from that commit; `scrna_auto_bench.py` needs it to reproduce.
+# scRNA: automatic number of PCs and HVGs
 
 Question: can `scRNA` pick `--n-pcs` / `--n-hvg` instead of the fixed 50 / 2000? Implemented step: `--select-pcs asymptote`
 (first PC within 0.1 of the scree plateau, at least 3; the rule of `scDoublet-rna --n-pcs auto-asymptote`), stored in
@@ -46,4 +44,5 @@ scRNA with `--select-pcs asymptote` costs nothing measurable (a few ms; brain10k
 ## Conclusion
 
 The asymptote choice is stable and cheap but gives equal or lower agreement with labels than the 50-PC default on all three labelled sets
-(ARI -0.014 / -0.031 / -0.053, NMI -0.015 / -0.003 / -0.015), so it was not made the default and, as there was no gain, not kept as an option either. The elbow is too aggressive (5-16 PCs). `--n-hvg auto` is not implemented.
+(ARI -0.014 / -0.031 / -0.053, NMI -0.015 / -0.003 / -0.015), so it is **not** made the default. It is available as an opt-in
+(`--select-pcs asymptote`, `--n-dims auto-asymptote`). The elbow is too aggressive (5-16 PCs). `--n-hvg auto` is not implemented.

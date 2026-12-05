@@ -51,14 +51,15 @@ struct Args {
     n_pcs: usize,
     #[arg(long, default_value_t = 10.0)]
     scale_max: f64,
-    /// Choose how many of the `--n-pcs` PCs to use downstream: none (default), elbow, jackstraw or
-    /// both. `X_pca` always keeps all `--n-pcs` columns; the choice goes to
+    /// Choose how many of the `--n-pcs` PCs to use downstream: none (default), elbow, asymptote
+    /// (first PC within 0.1 of the scree plateau, at least 3; stored in `uns/pca_n_pcs_asymptote`,
+    /// `--n-dims auto-asymptote` downstream), jackstraw or both (elbow + jackstraw). `X_pca` always keeps all `--n-pcs` columns; the choice goes to
     /// `uns/pca_n_pcs_elbow` / `uns/pca_n_pcs_jackstraw` and `<output>.pca_stats.tsv`, and
     /// scNeighbors/scEval/scWNN pick it up with `--n-dims auto-elbow|auto-jackstraw`.
     /// The elbow is the maximum distance to the chord of the singular-value curve over the
     /// `--n-pcs` fitted PCs (so it depends on that window); JackStraw keeps the leading PCs with
     /// KS p < `--jackstraw-alpha`.
-    #[arg(long, default_value = "none", value_parser = ["none", "elbow", "jackstraw", "both"])]
+    #[arg(long, default_value = "none", value_parser = ["none", "elbow", "asymptote", "jackstraw", "both"])]
     select_pcs: String,
     /// JackStraw: number of permutation replicates.
     #[arg(long, default_value_t = 100)]
@@ -306,6 +307,9 @@ fn run() -> Result<()> {
         if let Some(e) = s.elbow {
             ad.uns().add("pca_n_pcs_elbow", e as u32)?;
         }
+        if let Some(m) = s.asymptote {
+            ad.uns().add("pca_n_pcs_asymptote", m as u32)?;
+        }
         if let Some(j) = s.jackstraw {
             ad.uns().add("pca_n_pcs_jackstraw", j as u32)?;
         }
@@ -321,6 +325,7 @@ fn run() -> Result<()> {
 
 struct PcSelection {
     elbow: Option<usize>,
+    asymptote: Option<usize>,
     jackstraw: Option<usize>,
 }
 
@@ -333,6 +338,7 @@ fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelecti
     let want_e = a.select_pcs == "elbow" || a.select_pcs == "both";
     let want_j = a.select_pcs == "jackstraw" || a.select_pcs == "both";
     let elbow = want_e.then(|| npcs::elbow(var_ratio));
+    let asym = (a.select_pcs == "asymptote").then(|| npcs::with_floor(npcs::asymptote(var_ratio, 0.1), k));
     let t0 = std::time::Instant::now();
     let js = if want_j {
         Some(npcs::jackstraw(dense, k, a.jackstraw_replicates, a.jackstraw_prop, a.seed)?)
@@ -343,6 +349,9 @@ fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelecti
     let n_js = js.as_ref().map(|j| npcs::selected_prefix(&j.p, a.jackstraw_alpha));
     let path = PathBuf::from(format!("{}.pca_stats.tsv", a.output.display()));
     npcs::write_stats_tsv(&path, var_ratio, elbow, js.as_ref(), n_js)?;
+    if let Some(m) = asym {
+        eprintln!("scRNA: --select-pcs asymptote: {m} of {k} PCs (first PC within 0.1 of the scree plateau, min 3)");
+    }
     if let Some(e) = elbow {
         eprintln!("scRNA: elbow: {e} of {k} PCs (max distance to the chord of the singular-value curve)");
     }
@@ -358,7 +367,7 @@ fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelecti
         }
     }
     eprintln!("scRNA: PC selection table: {}", path.display());
-    Ok(PcSelection { elbow, jackstraw: n_js })
+    Ok(PcSelection { elbow, asymptote: asym, jackstraw: n_js })
 }
 
 fn kept_barcodes(all: &[String], kept: &[usize]) -> Vec<String> {
