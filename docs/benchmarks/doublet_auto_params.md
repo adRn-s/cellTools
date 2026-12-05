@@ -311,3 +311,25 @@ Toy store (ATAC, two populations plus planted doublets): recall at a 7% cut is 0
 fix) and 1.00 with `auto-ensemble`, so the underfit of section 5a is gone for ATAC. `scDoublet-rna` keeps `auto-asymptote` (RNA toy: 0.87 vs 0.93 at 10 PCs, 4 of 60 planted doublets).
 
 Not available: doublet labels for DOGMA (no genotype labels) and BMMC (no fragments, no labels).
+
+### 5f. RNA tool on seven labelled RNA stores; `auto-ensemble` is the default there too
+
+The HAEC RNA matrices of all seven lanes (`filtered_feature_bc_matrix.h5` through `scRNA-rs` defaults, same demuxlet labels, QC-passing cells only) give seven labelled RNA
+stores. AP (AUC); old = `--n-pcs 30 --sim-ratio 2 --n-neighbors` k0 (28-40), asymptote and ensemble use the new defaults otherwise. PCs chosen by the scree rule: 13-16 of 50.
+
+| store | scored | old | auto-asymptote | auto-ensemble |
+|---|---|---|---|---|
+| lane 3 | 6428 | 0.508 (0.553) | 0.504 (0.558) | 0.509 (0.552) |
+| lane 1 | 3246 | 0.823 (0.650) | 0.814 (0.644) | 0.820 (0.647) |
+| lane 2 | 5682 | 0.780 (0.647) | 0.772 (0.637) | 0.776 (0.640) |
+| lane 4 | 4706 | 0.376 (0.481) | 0.372 (0.493) | 0.382 (0.487) |
+| lane 5 | 3918 | 0.489 (0.634) | 0.452 (0.603) | 0.476 (0.608) |
+| lane 6 | 3497 | 0.443 (0.490) | 0.478 (0.543) | 0.472 (0.521) |
+| lane 7 | 4134 | 0.520 (0.563) | 0.541 (0.596) | 0.530 (0.576) |
+| mean AP | | 0.5627 | 0.5617 | 0.5665 |
+
+The plain scree choice was not better than 30 PCs on RNA (mean AP -0.001, worse on 5 of 7 stores, -0.037 on lane 5); the earlier `scDoublet-rna` default of
+`auto-asymptote` therefore had no support in the labels. The ensemble has the highest mean (+0.004 over the old default, +0.005 over the scree choice): ahead of the
+scree choice on 6 of 7 stores and of the old default on 4 of 7 (+0.029 on lane 6; -0.013 on lane 5). The effect on RNA is small, an order of magnitude below ATAC's; it is the
+default so that both tools share one rule and because it was never the worst of the three on average. Toy RNA store: recall of planted doublets at 15 neighbours is at least
+0.6 for the ensemble (test).

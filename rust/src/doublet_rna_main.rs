@@ -52,7 +52,7 @@ struct Args {
     /// simulated scores are not bimodal), "expected" (flag the top --expected-doublet-rate fraction) or a number.
     #[arg(long, default_value = "auto")]
     threshold: String,
-    #[arg(long, default_value = "auto-asymptote", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit), auto-asymptote[:TAU] (first PC within TAU, default 0.1, of the scree plateau) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
+    #[arg(long, default_value = "auto-ensemble", help = "principal components for the kNN space: a number, auto-elbow (elbow of the singular values of a --max-pcs fit), auto-asymptote[:TAU] (first PC within TAU, default 0.1, of the scree plateau), auto-ensemble[:TAU] (the asymptote choice k, scored again at 2k and 4k and averaged) or auto-jackstraw (leading PCs with JackStraw KS p < --jackstraw-alpha); the auto modes write <output stem>.pca_stats.tsv")]
     n_pcs: String,
     #[arg(long, default_value_t = 50, help = "PCs fitted before cutting at the auto choice (auto modes only; clamped to min(n_cells, n_hvg) - 1)")]
     max_pcs: usize,
@@ -159,9 +159,10 @@ fn run() -> Result<()> {
     let hv_idx: Vec<usize> = (0..g).filter(|&j| hvg[j]).collect();
     let h = hv_idx.len();
     // `auto-asymptote[:TAU]` is the elbow path with the plateau rule
-    let asymptote = match celltools_graph::npcs::parse_pcs_rule(&a.n_pcs) {
-        Ok(celltools_graph::npcs::PcsRule::Asymptote(t)) => Some(t),
-        _ => None,
+    let (asymptote, is_ensemble) = match celltools_graph::npcs::parse_pcs_rule(&a.n_pcs) {
+        Ok(celltools_graph::npcs::PcsRule::Asymptote(t)) => (Some(t), false),
+        Ok(celltools_graph::npcs::PcsRule::Ensemble(t)) => (Some(t), true),
+        _ => (None, false),
     };
     let spec = if asymptote.is_some() {
         celltools_graph::npcs::DimsSpec::AutoElbow
@@ -213,12 +214,15 @@ fn run() -> Result<()> {
         }
     };
     drop(dense);
+    // an ensemble scores the scree choice again in 2x and 4x spaces: simulated cells are projected once, at the widest
+    let pc_sets = if is_ensemble { celltools_graph::npcs::ensemble_sizes(k_pc, fit_k) } else { vec![k_pc] };
+    let k_max = *pc_sets.last().unwrap_or(&k_pc);
 
     // ---- simulate doublets and project ----------------------------------------------------------
     let z0: Vec<f64> = stats.iter().map(|&(m, s)| scale_value(0.0, m, s, a.scale_max)).collect();
-    let mut base = vec![0f64; k_pc];
+    let mut base = vec![0f64; k_max];
     for c in 0..h {
-        for p in 0..k_pc {
+        for p in 0..k_max {
             base[p] += z0[c] * fit.components[[c, p]];
         }
     }
@@ -252,7 +256,7 @@ fn run() -> Result<()> {
                     let norm = ((v as f64 / t * target).ln_1p()) as f32;
                     let z = scale_value(norm as f64, stats[c].0, stats[c].1, a.scale_max);
                     let dz = z - z0[c];
-                    for p in 0..k_pc {
+                    for p in 0..k_max {
                         out[p] += dz * fit.components[[c, p]];
                     }
                 }
@@ -261,15 +265,15 @@ fn run() -> Result<()> {
             .collect()
       })
     };
-    let build = |sim_pc: &[Vec<f64>]| -> Mat<f32> {
-        let mut emb = Mat::<f32>::zeros(n + sim_pc.len(), k_pc);
+    let build = |sim_pc: &[Vec<f64>], kk: usize| -> Mat<f32> {
+        let mut emb = Mat::<f32>::zeros(n + sim_pc.len(), kk);
         for i in 0..n {
-            for p in 0..k_pc {
+            for p in 0..kk {
                 emb[(i, p)] = fit.scores[[i, p]] as f32;
             }
         }
         for (s, row) in sim_pc.iter().enumerate() {
-            for p in 0..k_pc {
+            for p in 0..kk {
                 emb[(n + s, p)] = row[p] as f32;
             }
         }
@@ -280,7 +284,7 @@ fn run() -> Result<()> {
         SimRatio::Auto => n.max(4),
     };
     let mut sim_pc = project(&simulate_pairs(n, n_sim, a.seed));
-    let mut emb = build(&sim_pc);
+    let mut emb = build(&sim_pc, k_pc);
     if sim_spec == SimRatio::Auto {
         let (r, rel) = auto_sim_ratio(&emb, n, a.expected_doublet_rate, a.sim_reliability, a.threads);
         let want = (r * n as f64).round() as usize;
@@ -289,12 +293,24 @@ fn run() -> Result<()> {
             // pair streams are prefixes of each other, so only the new pairs are projected
             sim_pc.extend(project(&simulate_pairs(n, want, a.seed)[n_sim..]));
             n_sim = want;
-            emb = build(&sim_pc);
+            emb = build(&sim_pc, k_pc);
         }
     }
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let (k, k_adj, obs_score, sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-rna")?;
+    let (k, k_adj, mut obs_score, mut sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-rna")?;
+    if pc_sets.len() > 1 {
+        eprintln!("scDoublet-rna: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
+        for &kk in &pc_sets[1..] {
+            let e = build(&sim_pc, kk);
+            let (_, _, f, s) = neighbor_scores(&e, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-rna")?;
+            obs_score.iter_mut().zip(&f).for_each(|(x, y)| *x += y);
+            sim_score.iter_mut().zip(&s).for_each(|(x, y)| *x += y);
+        }
+        let m = pc_sets.len() as f64;
+        obs_score.iter_mut().for_each(|x| *x /= m);
+        sim_score.iter_mut().for_each(|x| *x /= m);
+    }
 
     // ---- threshold ---------------------------------------------------------------------------
     let (threshold, rule) = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate, "scDoublet-rna")?;

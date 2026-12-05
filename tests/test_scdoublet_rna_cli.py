@@ -268,3 +268,15 @@ def test_rna_n_pcs_asymptote_sim_ratio_auto_and_k_criterion(store, tmp_path):
     assert (tmp_path / "a.doublet_scores.tsv").read_text() == (tmp_path / "b.doublet_scores.tsv").read_text()
     for bad in (["--sim-ratio", "0"], ["--sim-ratio", "x"], ["--k-criterion", "r2"], ["--n-pcs", "auto-asymptote:5"]):
         assert _run(inp, tmp_path / "bad.zarr", *bad).returncode != 0, bad
+
+
+def test_rna_n_pcs_ensemble_averages_larger_spaces_and_is_the_default(store, tmp_path):
+    inp, names = store
+    r = _run(inp, tmp_path / "e.zarr", "--seed", "3", "--n-pcs", "auto-ensemble", "--max-pcs", "20", "--n-neighbors", "15")
+    assert r.returncode == 0, r.stderr
+    assert "--n-pcs auto-ensemble: using" in r.stderr and "--n-pcs auto-ensemble: averaging the scores at [" in r.stderr, r.stderr
+    sc = _scores(tmp_path / "e.doublet_scores.tsv")
+    assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.6, r.stderr
+    d = _run(inp, tmp_path / "d.zarr", "--seed", "3", "--max-pcs", "20", "--n-neighbors", "15")
+    assert d.returncode == 0 and "auto-ensemble" in d.stderr, d.stderr
+    assert (tmp_path / "d.doublet_scores.tsv").read_text() == (tmp_path / "e.doublet_scores.tsv").read_text()
