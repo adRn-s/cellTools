@@ -1,6 +1,6 @@
 # `scCluster --resolution auto` vs resolution 1.0
 
-**Result (negative): auto does not beat the default, so the default stays 1.0 and this branch is not merged to master. The code stays on the branch as an opt-in diagnostic.**
+**Result (negative): auto does not beat the default, so the default stays 1.0. It is merged into master as an opt-in diagnostic only.**
 
 ## Method
 
@@ -8,7 +8,7 @@ Label-free, built on the sweep grid (`--resolution-min/max/step`, default 0.2-2.
 
 ## Setup
 
-kNN graphs with `scNeighbors` (k=15, exact): SHARE-seq brain (3,293 cells, 19 types) and skin (34,774, 23 types), ATAC, `scSpectral` embedding (QC gates off); BMMC (69,249 cells, 22 types) RNA (`GEX_X_pca`) and ATAC (`ATAC_lsi_red`); brain10k RNA and ATAC (no labels, sanity only). `-p 4`, seeds 0/10/20 for 1.0 and auto; tau 0.8 and 0.95 at seed 0. Stability is the mean pairwise ARI between the three seeds' final labels. Script: `cluster_resolution_auto.py`; raw table: `cluster_resolution_auto.tsv`. ARI/NMI by `scEval` against `celltype` / `cell_type`.
+kNN graphs with `scNeighbors` (k=15, exact): SHARE-seq brain (3,293 cells, 19 types) and skin (34,774, 23 types), ATAC, `scSpectral` embedding (QC gates off); BMMC (69,249 cells, 22 types) RNA (`GEX_X_pca`) and ATAC (`ATAC_lsi_red`); brain10k RNA and ATAC (no labels, sanity only). `-p 4`, seeds 0/10/20 for 1.0 and auto; tau 0.8 and 0.95 at seed 0. Stability is the mean pairwise ARI between the three seeds' final labels. Script: `cluster_resolution_auto.py` (run it as `python cluster_resolution_auto.py OUT.tsv NAME=STORE:GRAPH:LABELCOL ...`; it needs `scCluster` and `scEval` on PATH); raw table: `cluster_resolution_auto.tsv`. ARI/NMI by `scEval` against `celltype` / `cell_type`.
 
 ## Numbers (mean of 3 seeds; auto = tau 0.9)
 
@@ -39,4 +39,4 @@ tau sensitivity (seed 0): brain 0.8 -> res 0.8 (3 clusters, ARI 0.167), 0.95 -> 
 
 ## Recommendation
 
-Keep `--resolution 1.0` as default. `--resolution auto` stays on the branch `feat/cluster-resolution-auto` as an opt-in diagnostic: its stderr table (clusters, seed ARI, modularity per resolution) shows how reproducible a clustering is, not which resolution matches cell types.
+Keep `--resolution 1.0` as default. `--resolution auto` is in master as an opt-in diagnostic: its stderr table (clusters, seed ARI, modularity per resolution) shows how reproducible a clustering is, not which resolution matches cell types.
