@@ -204,3 +204,39 @@ def test_invalid_threshold_rejected(store):
     r = _run(p, "--min-tsse", "bogus")
     assert r.returncode == 1
     assert "invalid --min-tsse" in r.stderr
+
+
+def test_n_features_auto_prints_choice_and_clamps(store):
+    p, truth = store
+    r = _run(p, "--n-features", "auto", "--n-comps", "5")
+    assert r.returncode == 0, r.stderr
+    # 320 tiles: far below the 10000 floor, so the clamp gives 10000 and every nonzero tile is kept
+    assert "--n-features auto: 10000 features detected in >= 0.50% of the 200 cells passing QC" in r.stderr
+    # the fixed default (50000) keeps the same tiles on a store this small
+    assert "cells pass QC, 318 features" in r.stderr
+
+
+def test_n_features_auto_fraction_and_matches_fixed_when_clamped(store, tmp_path):
+    p, _ = store
+    x, _ = _counts()
+    q = _store(tmp_path / "b.zarr", x)
+    r1 = _run(p, "--n-features", "auto:0.1", "--n-comps", "5")
+    r2 = _run(q, "--n-features", "10000", "--n-comps", "5")
+    assert r1.returncode == 0 and r2.returncode == 0, r1.stderr + r2.stderr
+    assert "10.00% of the 200" in r1.stderr
+    assert np.allclose(_read(p).obsm["X_spectral"], _read(q).obsm["X_spectral"])
+
+
+def test_n_features_fixed_prints_no_auto_line(store):
+    p, _ = store
+    r = _run(p, "--n-features", "300", "--n-comps", "5")
+    assert r.returncode == 0, r.stderr
+    assert "--n-features" not in r.stderr
+
+
+@pytest.mark.parametrize("bad", ["0", "auto:0", "auto:1", "auto:abc", "many"])
+def test_n_features_invalid_rejected(store, bad):
+    p, _ = store
+    r = _run(p, "--n-features", bad)
+    assert r.returncode != 0
+    assert "--n-features" in r.stderr

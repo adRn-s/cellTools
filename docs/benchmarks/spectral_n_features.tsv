@@ -1,0 +1,33 @@
+dataset	tool	n_features_arg	n_features_chosen	cells_kept	seconds	knn_acc	ari	n_labelled	n_labels	doublet_ap	n_scored
+archr_Low	scSpectral	50000	50000	8197	16.4	0.9987	0.9407	6137	10		
+archr_Low	scSpectral	auto	362561	8197	80.8	0.9963	0.9549	6137	10		
+archr_Low	scSpectral	auto:0.02	67336	8197	21.5	0.9987	0.9394	6137	10		
+archr_Low	scSpectral	auto:0.001	548696	8197	103.4	0.9954	0.9230	6137	10		
+archr_Low	scDoublet-atac	50000	50000	8197	26.6					0.7669	8197
+archr_Low	scDoublet-atac	auto	362561	8197	59.9					0.7580	8197
+archr_Low	scDoublet-atac	auto:0.02	67336	8197	28.1					0.7642	8197
+archr_Low	scDoublet-atac	auto:0.001	548696	8197	69.4					0.7634	8197
+archr_High	scSpectral	50000	50000	13753	35.5	0.9979	0.9408	9090	10		
+archr_High	scSpectral	auto	436290	13753	174.5	0.9955	0.9362	9090	10		
+archr_High	scSpectral	auto:0.02	86038	13753	49.0	0.9977	0.9590	9090	10		
+archr_High	scSpectral	auto:0.001	553359	13753	188.7	0.9950	0.9610	9090	10		
+archr_High	scDoublet-atac	50000	50000	13753	38.6					0.8064	13747
+archr_High	scDoublet-atac	auto	436290	13753	108.9					0.7926	13747
+archr_High	scDoublet-atac	auto:0.02	86038	13753	47.9					0.8013	13747
+archr_High	scDoublet-atac	auto:0.001	553359	13753	118.8					0.7942	13747
+haec_lane3	scSpectral	50000	50000	6253	17.5	nan	nan	nan	nan		
+haec_lane3	scSpectral	auto	388405	6253	83.4	nan	nan	nan	nan		
+haec_lane3	scSpectral	auto:0.02	118969	6253	29.3	nan	nan	nan	nan		
+haec_lane3	scSpectral	auto:0.001	554047	6253	86.5	nan	nan	nan	nan		
+haec_lane3	scDoublet-atac	50000	50000	6253	29.1					0.4414	6253
+haec_lane3	scDoublet-atac	auto	388405	6253	73.8					0.4541	6253
+haec_lane3	scDoublet-atac	auto:0.02	118969	6253	41.5					0.4521	6253
+haec_lane3	scDoublet-atac	auto:0.001	554047	6253	80.5					0.4491	6253
+shareseq_brain	scSpectral	50000	50000	1197	2.0	0.3525	0.1541	1197	19		
+shareseq_brain	scSpectral	auto	105484	1197	3.0	0.4553	0.1940	1197	19		
+shareseq_brain	scSpectral	auto:0.02	13404	1197	1.2	0.1888	0.0681	1197	19		
+shareseq_brain	scSpectral	auto:0.001	328707	1197	3.9	0.5414	0.2495	1197	19		
+brain10k	scSpectral	50000	50000	9604	49.6	0.9298	0.3835	9604	8		
+brain10k	scSpectral	auto	548853	9604	289.7	0.9291	0.5762	9604	8		
+brain10k	scSpectral	auto:0.02	251629	9604	209.9	0.9316	0.3817	9604	8		
+brain10k	scSpectral	auto:0.001	562757	9604	315.4	0.9293	0.5740	9604	8		

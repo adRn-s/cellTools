@@ -56,6 +56,32 @@ pub fn detected_features(counts: &CsrMatrix<u32>, pass: &[bool], min_frac: f64) 
     det.iter().filter(|&&d| d >= need).count()
 }
 
+/// `--n-features`: a fixed number, or `auto[:F]` (F in (0, 1), default 0.005).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NFeatures {
+    Fixed(usize),
+    Auto(f64),
+}
+
+pub fn parse_n_features(s: &str) -> Result<NFeatures, String> {
+    let bad = || format!("--n-features '{s}': a positive number, 'auto' or 'auto:F' (F in (0, 1))");
+    if s == "auto" {
+        return Ok(NFeatures::Auto(0.005));
+    }
+    if let Some(f) = s.strip_prefix("auto:") {
+        return f.parse::<f64>().ok().filter(|f| *f > 0.0 && *f < 1.0).map(NFeatures::Auto).ok_or_else(bad);
+    }
+    s.parse::<usize>().ok().filter(|&n| n >= 1).map(NFeatures::Fixed).ok_or_else(bad)
+}
+
+/// Resolves the spec to a number of features; `auto` is the detection rule of `auto_n_features`.
+pub fn resolve_n_features(spec: NFeatures, counts: &CsrMatrix<u32>, pass: &[bool]) -> usize {
+    match spec {
+        NFeatures::Fixed(n) => n,
+        NFeatures::Auto(f) => auto_n_features(counts, pass, f),
+    }
+}
+
 pub struct Spectral {
     pub eigenvalues: Vec<f64>,
     pub embedding: Mat<f64>,
@@ -466,6 +492,16 @@ mod tests {
         assert_eq!(detected_features(&m, &pass, 0.0001), 9);
         // the clamp keeps tiny matrices at the floor
         assert_eq!(auto_n_features(&m, &pass, 0.5), 10_000);
+    }
+
+    #[test]
+    fn n_features_spec_parses_numbers_and_auto() {
+        assert_eq!(parse_n_features("50000"), Ok(NFeatures::Fixed(50_000)));
+        assert_eq!(parse_n_features("auto"), Ok(NFeatures::Auto(0.005)));
+        assert_eq!(parse_n_features("auto:0.02"), Ok(NFeatures::Auto(0.02)));
+        for bad in ["0", "-3", "auto:0", "auto:1", "auto:x", "autox", "1.5", ""] {
+            assert!(parse_n_features(bad).is_err(), "{bad}");
+        }
     }
 
     use super::*;
