@@ -1,0 +1,13 @@
+# reference covers 10.3 Mb = 0.041 of the genome
+cluster	cells	fragments	peaks	precision_all	precision_top1000	enrichment_top1000
+Astrocyte	167	506924	6391	0.801	0.997	24.1
+Coarse Not Confidently Annotated	1459	3780415	12209	0.766	0.998	24.1
+Epithelial cell of eye	33	86363	4041	0.584	0.964	23.3
+Excitatory neuron	620	4506488	17654	0.495	0.998	24.1
+Glial cell	56	132912	3496	0.840	0.988	23.8
+Inhibitory neuron	448	2237669	10883	0.631	0.999	24.1
+Low UMI Barcode	113	151270	4205	0.917	0.994	24.0
+Macrophage	1474	2723106	9427	0.649	0.995	24.0
+Miscellaneous neuron	132	614248	6337	0.860	0.997	24.1
+Oligodendrocyte	5644	9361221	10842	0.722	1.000	24.1
+Unassigned	68	106703	3029	0.894	0.996	24.0

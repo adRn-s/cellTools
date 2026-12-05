@@ -52,7 +52,7 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 
 ### File formats (per sample, in `raw/`)
 
-- `*.atac.fragments.bed.gz`: 4 columns, `chrom start end barcode`, barcode like `R1.77,R2.15,R3.31,P1.32` (comma-separated). No header, no count or strand column, not tabix-indexed. The first lines of the brain file list each fragment twice.
+- `*.atac.fragments.bed.gz`: 4 columns, `chrom start end barcode`, barcode like `R1.77,R2.15,R3.31,P1.32` (comma-separated). No header, no count or strand column, not tabix-indexed. Every fragment is listed twice, not adjacent (brain chr1: 1,914,766 lines, 957,337 unique): deduplicate (`sort -u`) before counting fragments or calling peaks.
 - `*.peaks.bed.gz`: 3-column BED of peaks (brain: 428,041 peaks).
 - `*.counts.txt.gz`: ATAC peak x cell matrix in MatrixMarket coordinate format (brain: 428,041 x 3,293, 3,501,137 entries; rows follow `peaks.bed.gz`).
 - `*.barcodes.txt.gz`: ATAC cell barcodes, dot-separated (`R1.01.R2.04.R3.55.P1.40`).
