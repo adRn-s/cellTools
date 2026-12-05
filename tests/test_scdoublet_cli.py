@@ -46,10 +46,10 @@ def stores(tmp_path_factory):
     d = tmp_path_factory.mktemp("scdoublet_auto")
     counts, names = _make_counts()
     _write_h5(d / "toy.h5", counts, names)
-    q = run_qc(d / "toy.h5", d / "toy.qc.tsv", "--min-genes", "50")
+    q = run_qc(d / "toy.h5", d / "toy.qc.zarr", "--min-genes", "50")
     assert q.returncode == 0, q.stderr
     r = subprocess.run(
-        [find_rna(), "-i", str(d / "toy.h5"), "-o", str(d / "rna.zarr"), "--qc", str(d / "toy.qc.tsv"),
+        [find_rna(), "-i", str(d / "toy.qc.zarr"), "-o", str(d / "rna.zarr"),
          "--n-hvg", "200", "--n-pcs", "20", "-p", "2"],
         check=False, capture_output=True, text=True,
     )

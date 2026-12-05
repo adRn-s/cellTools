@@ -70,10 +70,10 @@ def store(tmp_path_factory):
     d = tmp_path_factory.mktemp("scdoublet")
     counts, names = _make_counts()
     _write_h5(d / "toy.h5", counts, names)
-    q = run_qc(d / "toy.h5", d / "toy.qc.tsv", "--min-genes", "50")
+    q = run_qc(d / "toy.h5", d / "toy.qc.zarr", "--min-genes", "50")
     assert q.returncode == 0, q.stderr
     r = subprocess.run(
-        [find_rna(), "-i", str(d / "toy.h5"), "-o", str(d / "rna.zarr"), "--qc", str(d / "toy.qc.tsv"),
+        [find_rna(), "-i", str(d / "toy.qc.zarr"), "-o", str(d / "rna.zarr"),
          "--n-hvg", "200", "--n-pcs", "20", "-p", "2"],
         check=False, capture_output=True, text=True,
     )
@@ -220,10 +220,10 @@ def unimodal_store(tmp_path_factory):
     counts = np.stack([rng.multinomial(int(t), prof) for t in rng.integers(1500, 3500, size=500)])
     names = [f"C{i:04d}-1" for i in range(500)]
     _write_h5(d / "uni.h5", counts, names)
-    q = run_qc(d / "uni.h5", d / "uni.qc.tsv", "--min-genes", "50")
+    q = run_qc(d / "uni.h5", d / "uni.qc.zarr", "--min-genes", "50")
     assert q.returncode == 0, q.stderr
     r = subprocess.run(
-        [find_rna(), "-i", str(d / "uni.h5"), "-o", str(d / "uni.zarr"), "--qc", str(d / "uni.qc.tsv"),
+        [find_rna(), "-i", str(d / "uni.qc.zarr"), "-o", str(d / "uni.zarr"),
          "--n-hvg", "200", "--n-pcs", "20", "-p", "2"],
         check=False, capture_output=True, text=True,
     )

@@ -48,6 +48,7 @@ def main(argv=None):
         "--min-tsse",
         help="Gate: TSS_enrichment >= this (a number or 'auto'; default 5). Needs --tss; without --tss the TSS gate is off",
     )
+    p.add_argument("--table", help="Also keep the metrics and pass_qc as a TSV (the store always gets them in obs)")
     p.add_argument("-n", "--threads", type=int, default=4, help="Threads (one contig per thread)")
     args = p.parse_args(argv)
 
@@ -70,6 +71,8 @@ def main(argv=None):
         if r.returncode not in (0, 2):  # 2 = no cell passes; the table is still written
             sys.exit(r.returncode)
         qc = pd.read_csv(tsv, sep="\t", index_col="barcode")
+        if args.table:
+            shutil.copyfile(tsv, args.table)
 
     qc = qc.reindex(adata.obs_names)
     for col in METRICS:

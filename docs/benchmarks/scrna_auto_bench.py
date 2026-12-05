@@ -36,9 +36,9 @@ def main(name):
     res = []
     def rna(tag, extra):
         out = f"{W}/{tag}.zarr"
-        qc = f"{W}/{tag}.qc.tsv"
+        qc = f"{W}/{tag}.qc.zarr"
         run([R + "scQC-rna-rs", "-i", h5, "-o", qc, "--mt-prefix", mt])
-        dt, err = run([R + "scRNA-rs", "-i", h5, "--qc", qc, "-o", out, "-p", "4"] + extra)
+        dt, err = run([R + "scRNA-rs", "-i", qc, "-o", out, "-p", "4"] + extra)
         info = re.findall(r"--select-pcs asymptote: (\d+) of|elbow: (\d+) of", err)
         return out, dt, err
     old, t_old, _ = rna("old", [])

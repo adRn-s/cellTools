@@ -1,5 +1,6 @@
 //! scRNA-rs: gene filter → normalize → HVG (default seurat_v3-style, see `hvg.rs`) → scale → PCA, written to an AnnData zarr.
-//! Cell QC is a separate step: scQC-rna-rs writes the table whose `pass_qc` column this tool reads (`--qc`).
+//! Cell QC is a separate step: scQC-rna-rs writes the store (counts + `pass_qc`) this tool reads; a 10x h5 plus
+//! a TSV (`--qc`) also works.
 
 use anndata::data::{DataFrameIndex, DynCsrMatrix};
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, ElemCollectionOp};
@@ -10,21 +11,21 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use celltools_graph::hvg;
-use celltools_graph::rna_core::{pca, read_gex, scale_columns};
+use celltools_graph::rna_core::{pca, read_gex, read_qc_store, scale_columns};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(name = "scRNA", about = "Gene filter, normalization, HVG and PCA on a 10x h5 (run scQC-rna first)")]
 struct Args {
-    #[arg(short, long, help = "10x filtered_feature_bc_matrix.h5")]
+    #[arg(short, long, help = "the zarr store that scQC-rna wrote (counts + pass_qc), or a 10x filtered_feature_bc_matrix.h5 with --qc")]
     input: PathBuf,
     #[arg(short, long, help = "output AnnData zarr")]
     output: PathBuf,
-    /// QC table from scQC-rna for the same h5 (columns barcode, pct_counts_mt, pass_qc). Cells with
-    /// pass_qc = false are dropped; every barcode of the h5 must be in the table.
+    /// Only with a 10x .h5 input: the TSV of scQC-rna --table for that h5 (columns barcode, pct_counts_mt,
+    /// pass_qc). Every barcode of the h5 must be in it. A scQC-rna store carries its own gate instead.
     #[arg(long)]
-    qc: PathBuf,
+    qc: Option<PathBuf>,
     #[arg(long, default_value_t = 3)]
     min_cells: usize,
     #[arg(long, default_value_t = 1e4)]
@@ -86,8 +87,21 @@ fn run() -> Result<()> {
     let a = Args::parse();
     let hvg_spec = a.hvg.resolve()?;
     faer::set_global_parallelism(faer::Par::rayon(a.threads));
-    // 1. Gene Expression only (the same view scQC-rna measured).
-    let m = read_gex(&a.input)?;
+    if a.output == a.input {
+        bail!("--output must differ from --input");
+    }
+    // 1. Counts (Gene Expression only) and the cell gate: from the scQC-rna store, or from a 10x h5 plus a TSV.
+    let (m, pct_mt, pass_cell) = if a.input.extension().is_some_and(|e| e == "h5") {
+        let qc = a.qc.as_ref().context("a 10x .h5 needs --qc <table> (scQC-rna --table); or give the store scQC-rna wrote")?;
+        let m = read_gex(&a.input)?;
+        let (pct_mt, pass) = read_qc_table(qc, &m.barcodes)?;
+        (m, pct_mt, pass)
+    } else {
+        if a.qc.is_some() {
+            bail!("--qc goes with a 10x .h5 input; a scQC-rna store carries its own pass_qc");
+        }
+        read_qc_store(&a.input)?
+    };
     let (counts, gene_ids, gene_names) = (m.counts, m.gene_ids, m.gene_names);
     let n_cells_in = counts.nrows();
 
@@ -100,11 +114,10 @@ fn run() -> Result<()> {
             n_genes[c] += 1;
         }
     }
-    let (pct_mt, pass_cell) = read_qc_table(&a.qc, &m.barcodes)?;
 
     let kept_cells: Vec<usize> = (0..n_cells_in).filter(|&c| pass_cell[c]).collect();
     if kept_cells.is_empty() {
-        eprintln!("scRNA: no cells pass QC in {}", a.qc.display());
+        eprintln!("scRNA: no cells pass QC (pass_qc is false for every cell of {})", a.input.display());
         std::process::exit(2);
     }
 

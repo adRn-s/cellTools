@@ -119,6 +119,15 @@ def test_wrapper_appends_metrics_and_pass_qc_to_the_store(frag, tmp_path):
         assert col in obs.columns
 
 
+def test_wrapper_table_option_keeps_a_tsv_copy(frag, tmp_path):
+    _, f = frag
+    z = _store(tmp_path / "s.zarr")
+    scqc_atac.main(["-i", str(z), "-f", f, "--table", str(tmp_path / "qc.tsv")])
+    t = pd.read_csv(tmp_path / "qc.tsv", sep="\t", index_col="barcode")
+    assert list(t.index) == CELLS and list(t.columns)[-1] == "pass_qc"
+    assert (t["pass_qc"].to_numpy() == anndata.read_zarr(z).obs["pass_qc"].to_numpy()).all()
+
+
 def test_wrapper_exits_2_when_nothing_passes_but_still_writes(frag, tmp_path):
     _, f = frag
     z = _store(tmp_path / "s.zarr")
