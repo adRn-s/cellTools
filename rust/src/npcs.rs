@@ -56,7 +56,10 @@ pub fn asymptote(var_ratio: &[f64], tau: f64) -> usize {
     let mut tail: Vec<f64> = y[k - k.div_ceil(4)..].to_vec();
     tail.sort_by(|a, b| a.total_cmp(b));
     let floor = tail[tail.len() / 2];
-    let height = y[0] - floor;
+    // A first component that towers over the second (two species, two populations) is not the scale of the rest of the
+    // curve: measure the height from the second one, or the tolerance swallows every real component after the first.
+    let top = if y[0] > 2.0 * y[1] && y[1] > floor { y[1] } else { y[0] };
+    let height = top - floor;
     if !(height > 0.0) {
         return 1;
     }
@@ -325,6 +328,16 @@ mod tests {
         // flat curve: nothing above the plateau, keep one; short curves are kept whole
         assert_eq!(asymptote(&vec![1.0; 20], 0.1), 1);
         assert_eq!(asymptote(&[1.0, 0.5], 0.1), 2);
+    }
+
+    #[test]
+    fn asymptote_ignores_a_dominant_first_component() {
+        // one huge component, one real one, then a slowly falling noise plateau (variance ratios of a two-population toy)
+        let mut v = vec![0.40, 0.0139];
+        v.extend((0..18).map(|i| 0.0091 - 0.0001 * i as f64));
+        assert!(asymptote(&v, 0.1) >= 8, "{}", asymptote(&v, 0.1));
+        // without a dominant first component the rule is unchanged
+        assert_eq!(asymptote(&scree(), 0.1), 5);
     }
 
     #[test]

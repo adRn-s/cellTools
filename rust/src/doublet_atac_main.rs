@@ -56,7 +56,7 @@ struct Args {
     threshold: String,
     #[arg(long, default_value = "auto-asymptote", help = "LSI components (after dropping the first) for the kNN space: a number, auto-elbow (chord elbow of the scree) or auto-asymptote[:TAU] (first component within TAU, default 0.1, of the scree plateau; both fit --max-pcs components)")]
     n_pcs: String,
-    #[arg(long, default_value_t = 50, help = "components fitted before cutting at the auto choice (auto modes only)")]
+    #[arg(long, default_value_t = 20, help = "components fitted before cutting at the auto choice (auto modes only)")]
     max_pcs: usize,
     #[arg(long, default_value_t = 1000.0, help = "cells with a row sum of X below this are not scored")]
     min_counts: f64,

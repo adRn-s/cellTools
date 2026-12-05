@@ -216,3 +216,15 @@ data are almost free of cross-species doublets, so AP is not defined usefully. W
 The old GM3T3 run flagged 130 single-species cells; the new one flags none of that kind except 3 low-minor calls.
 
 Not folded in: DOGMA (no genotype labels and fragments need a tabix index) and BMMC (no fragments, no labels): neither can give doublet truth.
+
+### 5a. Follow-ups: dominant first component, runtime
+
+- `asymptote` measures the plateau height from the second component when the first is more than twice as tall (two populations or species).
+  Toy two-population store: recall of planted doublets at the auto choice 0.82 -> 0.87 (10 PCs: 0.93). The labelled stores are unaffected
+  (their first component is not dominant): PCs 5 / 10 / 9 and AP 0.418 / 0.816 / 0.795 as before.
+- Runtime of the new defaults on haec (6355 cells, 508k features, 32 threads): 131 s -> 66 s with `--max-pcs` 20 instead of 50 (high 80 -> 59 s,
+  low 57 -> 40 s; same PCs, same AP within 0.0004). Where the rest goes: 26 s for the old defaults, +19 s for 508k instead of 50k features,
+  +5 s for the 20-component fit, +1-6 s each for auto k and auto ratio. The feature count is the price of the AP gain (section 4: 50k loses
+  0.02-0.03); `--n-features auto:0.01` halves it at -0.017 AP on `low`.
+- Benchmark coverage is three genotype-labelled stores plus two species mixes with almost no doublets (3 and 6 cross-species cells). No other
+  dataset in `data/README.md` has doublet truth: DOGMA has no genotype labels, BMMC no fragments and no labels.
