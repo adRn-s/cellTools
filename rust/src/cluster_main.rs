@@ -1,4 +1,4 @@
-//! scCluster-rs: Leiden clustering on connectivities graph.
+//! cellCluster-rs: Leiden clustering on connectivities graph.
 
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
 use anndata_zarr::Zarr;
@@ -9,7 +9,7 @@ use celltools_graph::cluster::{auto_resolution, leiden, leiden_hierarchical, res
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scCluster", about = "Leiden clustering on AnnData connectivities graph")]
+#[command(name = "cellCluster", about = "Leiden clustering on AnnData connectivities graph")]
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
@@ -47,7 +47,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scCluster: {e:#}");
+        eprintln!("cellCluster: {e:#}");
         std::process::exit(1);
     }
 }
@@ -123,7 +123,7 @@ fn run() -> Result<()> {
         let t0 = std::time::Instant::now();
         let grid = resolution_grid(a.resolution_min, a.resolution_max, a.resolution_step);
         let (rows, pick) = auto_resolution(&csr, &grid, a.auto_seeds, a.auto_min_ari, &params)?;
-        eprintln!("scCluster: --resolution auto: {} seeds per resolution, stable = mean pairwise ARI >= {}", a.auto_seeds, a.auto_min_ari);
+        eprintln!("cellCluster: --resolution auto: {} seeds per resolution, stable = mean pairwise ARI >= {}", a.auto_seeds, a.auto_min_ari);
         eprintln!("resolution\tn_clusters_mean\tn_clusters_sd\tari_mean\tari_min\tmodularity\tchosen");
         for (i, r) in rows.iter().enumerate() {
             eprintln!("{}\t{:.1}\t{:.2}\t{:.4}\t{:.4}\t{:.4}\t{}", r.resolution, r.n_clusters_mean, r.n_clusters_sd, r.ari_mean, r.ari_min, r.modularity, if i == pick { "*" } else { "" });
@@ -131,11 +131,11 @@ fn run() -> Result<()> {
         resolution = rows[pick].resolution;
         params.resolution = resolution;
         if rows[0].ari_mean < a.auto_min_ari {
-            eprintln!("scCluster: NOTE --resolution auto: no grid resolution reaches ARI {}; took the most stable one", a.auto_min_ari);
+            eprintln!("cellCluster: NOTE --resolution auto: no grid resolution reaches ARI {}; took the most stable one", a.auto_min_ari);
         } else if pick + 1 == rows.len() {
-            eprintln!("scCluster: NOTE --resolution auto: the whole grid is stable; the choice sits on the upper edge, raise --resolution-max");
+            eprintln!("cellCluster: NOTE --resolution auto: the whole grid is stable; the choice sits on the upper edge, raise --resolution-max");
         }
-        eprintln!("scCluster: --resolution auto chose {} ({:.1} s)", resolution, t0.elapsed().as_secs_f64());
+        eprintln!("cellCluster: --resolution auto chose {} ({:.1} s)", resolution, t0.elapsed().as_secs_f64());
     }
 
     let (labels, hierarchy_json) = match a.mode.as_str() {
@@ -169,7 +169,7 @@ fn run() -> Result<()> {
     }
 
     let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).max().copied().map(|v| v + 1).unwrap_or(0);
-    eprintln!("scCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, resolution, n);
+    eprintln!("cellCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, resolution, n);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())

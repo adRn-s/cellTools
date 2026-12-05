@@ -1,4 +1,4 @@
-//! scWNN-rs: port of `muon.pp.neighbors` (weighted nearest neighbours) for two modalities.
+//! cellWNN-rs: port of `muon.pp.neighbors` (weighted nearest neighbours) for two modalities.
 //!
 //! Inputs are two AnnData Zarr stores; cells are intersected by barcode and kept in
 //! store-1 order. Output is a new Zarr with `obsp/wnn_connectivities`, `obsp/wnn_distances`,
@@ -29,7 +29,7 @@ use std::time::Instant;
 const EPS: f64 = 1e-4;
 
 #[derive(Parser, Debug)]
-#[command(name = "scWNN", about = "Weighted Nearest Neighbor (muon WNN) across two modalities")]
+#[command(name = "cellWNN", about = "Weighted Nearest Neighbor (muon WNN) across two modalities")]
 struct Args {
     #[arg(long, help = "AnnData Zarr store, modality 1 (RNA)")]
     input1: PathBuf,
@@ -39,7 +39,7 @@ struct Args {
     rep1: String,
     #[arg(long, default_value = "X_spectral")]
     rep2: String,
-    #[arg(long, help = "Use only the first N dims of rep1 (default: all), or auto-elbow / auto-jackstraw for an X_pca rep1 (see scNeighbors --n-dims)")]
+    #[arg(long, help = "Use only the first N dims of rep1 (default: all), or auto-elbow / auto-jackstraw for an X_pca rep1 (see cellNeighbors --n-dims)")]
     n_dims1: Option<String>,
     #[arg(long, help = "Use only the first N dims of rep2 (default: all), or auto-elbow / auto-jackstraw for an X_pca rep2")]
     n_dims2: Option<String>,
@@ -67,7 +67,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scWNN: {e:#}");
+        eprintln!("cellWNN: {e:#}");
         std::process::exit(1);
     }
 }
@@ -230,12 +230,12 @@ fn run() -> Result<()> {
     if n <= a.n_multineighbors {
         bail!("only {n} shared barcodes; need more than --n-multineighbors ({})", a.n_multineighbors);
     }
-    eprintln!("scWNN: {} / {} RNA and {} ATAC cells shared", n, s1.names.len(), s2.names.len());
+    eprintln!("cellWNN: {} / {} RNA and {} ATAC cells shared", n, s1.names.len(), s2.names.len());
     let nk = match parse_k(&a.n_neighbors)? {
         KSpec::Fixed(k) => k,
         KSpec::Auto => {
             let k = auto_k(n).min(a.n_multineighbors.saturating_sub(1)).max(2);
-            eprintln!("scWNN: -k auto -> k={k} neighbours per cell (self not counted), round(0.5 sqrt({n})) floored at 5");
+            eprintln!("cellWNN: -k auto -> k={k} neighbours per cell (self not counted), round(0.5 sqrt({n})) floored at 5");
             k
         }
     };
@@ -273,7 +273,7 @@ fn run() -> Result<()> {
             })
             .collect()
     });
-    eprintln!("scWNN: per-modality kNN + bandwidth {:.1}s", t0.elapsed().as_secs_f64());
+    eprintln!("cellWNN: per-modality kNN + bandwidth {:.1}s", t0.elapsed().as_secs_f64());
 
     // Cross-modality affinity ratios -> softmax weights.
     let weights: Vec<[f64; 2]> = pool.install(|| {
@@ -366,7 +366,7 @@ fn run() -> Result<()> {
     out.obsp().add("wnn_distances", ArrayData::from(DynCsrMatrix::F32(dist_csr)))?;
 
     eprintln!(
-        "scWNN: {} cells, k={}, l2_norm={}, total {:.1}s",
+        "cellWNN: {} cells, k={}, l2_norm={}, total {:.1}s",
         n,
         nk,
         if l2 { "on" } else { "off" },

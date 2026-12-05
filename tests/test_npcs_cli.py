@@ -1,4 +1,4 @@
-"""Automatic number of PCs: scRNA --select-pcs, `--n-dims auto-*` downstream, scDoublet --n-pcs auto-*.
+"""Automatic number of PCs: cellRNA --select-pcs, `--n-dims auto-*` downstream, cellDoublet --n-pcs auto-*.
 
 Synthetic counts: 4 cell types with their own marker genes, so the data has 3 real between-type
 directions on top of Poisson noise. Both methods must land in a generous window around that.
@@ -9,9 +9,9 @@ import h5py
 import numpy as np
 import pytest
 
-from cellTools.scdoublet_rna import _find as find_doublet
+from cellTools.celldoublet_rna import _find as find_doublet
 from cellTools._bin import find_binary
-from cellTools.scrna import _find as find_rna
+from cellTools.cellrna import _find as find_rna
 from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
@@ -113,10 +113,10 @@ def test_scneighbors_auto_dims(stores, tmp_path):
         work = tmp_path / f"{name}_{key}.zarr"
         shutil.copytree(stores / f"{name}.zarr", work)
         spec = "auto-elbow" if key.endswith("elbow") else "auto-jackstraw"
-        r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(work), "--n-dims", spec, "-k", "10", "-p", "2"],
+        r = subprocess.run([find_binary("cellNeighbors-rs"), "-i", str(work), "--n-dims", spec, "-k", "10", "-p", "2"],
                            check=False, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
-        # the on-the-fly elbow of the default store equals the one scRNA stored
+        # the on-the-fly elbow of the default store equals the one cellRNA stored
         assert f"using the first {int(uns[key])} of 20" in r.stderr
 
 
@@ -124,11 +124,11 @@ def test_scneighbors_auto_jackstraw_needs_scrna_selection(stores, tmp_path):
     import shutil
     work = tmp_path / "d.zarr"
     shutil.copytree(stores / "default.zarr", work)
-    r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(work), "--n-dims", "auto-jackstraw", "-p", "2"],
+    r = subprocess.run([find_binary("cellNeighbors-rs"), "-i", str(work), "--n-dims", "auto-jackstraw", "-p", "2"],
                        check=False, capture_output=True, text=True)
     assert r.returncode != 0
     assert "--select-pcs" in r.stderr
-    r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(work), "--n-dims", "auto", "-p", "2"],
+    r = subprocess.run([find_binary("cellNeighbors-rs"), "-i", str(work), "--n-dims", "auto", "-p", "2"],
                        check=False, capture_output=True, text=True)
     assert r.returncode != 0 and "auto-elbow" in r.stderr
 
@@ -169,7 +169,7 @@ def test_scneighbors_auto_asymptote_stored_and_on_the_fly_agree(stores, tmp_path
     work = tmp_path / "plain.zarr"
     shutil.copytree(stores / "default.zarr", work)  # no stored choice: computed from uns/pca_variance_ratio
     for store in (out, work):
-        r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(store), "--n-dims", "auto-asymptote", "-k", "10",
+        r = subprocess.run([find_binary("cellNeighbors-rs"), "-i", str(store), "--n-dims", "auto-asymptote", "-k", "10",
                             "-p", "2"], check=False, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
         assert f"using the first {m} of 20" in r.stderr

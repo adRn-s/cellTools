@@ -1,9 +1,9 @@
-"""Row-alignment regression tests for scMuData._reindex: X and obsm must follow the barcode order."""
+"""Row-alignment regression tests for cellMuData._reindex: X and obsm must follow the barcode order."""
 import anndata
 import numpy as np
 import pandas as pd
 
-from cellTools import scmudata
+from cellTools import cellmudata
 
 
 def _adata(barcodes, emb):
@@ -38,7 +38,7 @@ EMB = {"a": 10.0, "b": 20.0, "c": 30.0, "d": 40.0}
 def test_reorder_keeps_obsm_aligned():
     atac = _adata(["c", "a", "b"], EMB)
     rna = _adata(["a", "b", "c"], EMB)
-    a, r, _ = scmudata._align(atac, rna, "inner")
+    a, r, _ = cellmudata._align(atac, rna, "inner")
     _check(a, ["a", "b", "c"], atac, EMB)
     _check(r, ["a", "b", "c"], rna, EMB)
 
@@ -46,7 +46,7 @@ def test_reorder_keeps_obsm_aligned():
 def test_inner_with_dropped_barcode_keeps_obsm_aligned():
     atac = _adata(["d", "c", "a", "b"], EMB)
     rna = _adata(["b", "a", "c"], EMB)
-    a, r, _ = scmudata._align(atac, rna, "inner")
+    a, r, _ = cellmudata._align(atac, rna, "inner")
     _check(a, ["a", "b", "c"], atac, EMB)
     _check(r, ["a", "b", "c"], rna, EMB)
 
@@ -54,7 +54,7 @@ def test_inner_with_dropped_barcode_keeps_obsm_aligned():
 def test_outer_pads_missing_rows_with_nan_obsm():
     atac = _adata(["c", "a"], EMB)
     rna = _adata(["b", "a"], EMB)
-    a, r, _ = scmudata._align(atac, rna, "outer")
+    a, r, _ = cellmudata._align(atac, rna, "outer")
     _check(a, ["a", "b", "c"], atac, EMB)
     _check(r, ["a", "b", "c"], rna, EMB)
     # b is missing from ATAC: its embedding must be NaN, not a neighbour's value
@@ -66,7 +66,7 @@ def test_obsp_and_layers_follow_row_order():
     atac.obsp["connectivities"] = np.array([[0, 1, 0], [1, 0, 2], [0, 2, 0]], dtype=float)
     atac.layers["raw"] = atac.X.copy() * 10
     rna = _adata(["a", "b", "c"], EMB)
-    a, _, _ = scmudata._align(atac, rna, "inner")
+    a, _, _ = cellmudata._align(atac, rna, "inner")
     # old order c,a,b -> new a,b,c: (a,b) = old[a,b] = 2 (old row 1, col 2)
     assert a.obsp["connectivities"][0, 1] == 2
     assert a.obsp["connectivities"][2, 0] == 1  # (b,c) = old (b,c)

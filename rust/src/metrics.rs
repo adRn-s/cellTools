@@ -350,7 +350,7 @@ pub fn mad_lower_bound(xs: &[f64], k: f64) -> f64 {
 /// Lower bound, in log1p space, of a `--min-*` gate given as a number or `"auto"` (MAD lower bound, k = 3).
 /// `log_values` are the log1p metric values of the cells the gate applies to, `flag` is the option name
 /// (e.g. `--min-genes`, shown in the error), `metric` names the metric in the stderr line that reports an
-/// `auto` choice (`{tool}: auto min_genes = 123.4 (...)`), with `decimals` digits. Shared by scQC-rna and scQC-atac.
+/// `auto` choice (`{tool}: auto min_genes = 123.4 (...)`), with `decimals` digits. Shared by cellQC-rna and cellQC-atac.
 pub fn gate_log_threshold(arg: &str, flag: &str, log_values: &[f64], tool: &str, metric: &str, decimals: usize) -> anyhow::Result<f64> {
     use anyhow::Context;
     if arg == "auto" {

@@ -1,16 +1,16 @@
 #!/usr/bin/env python
-"""Seed noise floor of scCluster (cellTools) on the brain10k tutorial stores, for comparison with
+"""Seed noise floor of cellCluster (cellTools) on the brain10k tutorial stores, for comparison with
 sc10k/results/compare/noise_floor_A.tsv and r10k/results/noise_floor_R.tsv.
 
-Graph is fixed (the store's own kNN graph, k=15, UMAP weights, produced by scNeighbors); only the
-scCluster seed changes. Two settings:
-  default   scCluster defaults: --restarts 10 keeps the best-modularity of seeds s..s+9, so seeds are
+Graph is fixed (the store's own kNN graph, k=15, UMAP weights, produced by cellNeighbors); only the
+cellCluster seed changes. Two settings:
+  default   cellCluster defaults: --restarts 10 keeps the best-modularity of seeds s..s+9, so seeds are
             spaced 10 apart (0,10,20,30,40) to avoid shared restarts.
   single    --restarts 1, seeds 0..4: the raw Leiden run-to-run noise, comparable to the scanpy/Seurat runs.
 Also: ARI of seed-0 labels against R and A leiden_r1_k15 on shared cells.
 
 Usage: python seed_floor.py [WORK_DIR=tutorial_work] [OUT=seed_floor_cellTools.tsv]
-Stores are copied to a temp dir first (scCluster modifies in place).
+Stores are copied to a temp dir first (cellCluster modifies in place).
 """
 import itertools
 import shutil
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(WORK / f"{name}.zarr", store)
         for setting, (restarts, seeds) in SETTINGS.items():
             for s in seeds:
-                subprocess.run(["scCluster", "-i", str(store), "--graph", graph, "--seed", str(s),
+                subprocess.run(["cellCluster", "-i", str(store), "--graph", graph, "--seed", str(s),
                                 "--restarts", str(restarts), "--key-added", f"{setting}_{s}", "-p", "16"],
                                check=True, capture_output=True)
         a = ad.read_zarr(zarr.open_group(str(store), mode="r", use_consolidated=False))

@@ -1,4 +1,4 @@
-//! scCountMatrix-atac: fragments.tsv.gz -> cells x features AnnData (Zarr). See SPEC.md in the internal docs repo.
+//! cellCountMatrix-atac: fragments.tsv.gz -> cells x features AnnData (Zarr). See SPEC.md in the internal docs repo.
 //!
 //! Feature set, exactly one of: `--bins N` (fixed tiles, default 500), `--peaks FILE` (BED3+),
 //! `--tss FILE` (GTF gene TSS windows, `--flank N`). All three share one counting and CSR path.
@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
-    name = "scCountMatrix-atac",
+    name = "cellCountMatrix-atac",
     version,
     about = "Count Tn5 insertions per cell and feature (tiles, peaks or TSS windows) into AnnData (Zarr)",
     group(ArgGroup::new("feature_set").args(["bins", "peaks", "tss"]))
@@ -50,7 +50,7 @@ struct Args {
     /// TSS window half-width in bp, window = [TSS - N, TSS + N] (default 2000). Only with --tss
     #[arg(long, requires = "tss")]
     flank: Option<u64>,
-    /// TSS record type when --tss is a GTF (ignored for BED). scQC defaults to transcript
+    /// TSS record type when --tss is a GTF (ignored for BED). cellQC defaults to transcript
     #[arg(long, default_value = "gene", value_parser = ["gene", "transcript"])]
     tss_feature: String,
     /// Keep only these contigs of --chrom-sizes, comma separated (applied after --exclude-chr)

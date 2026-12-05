@@ -1,6 +1,6 @@
-//! scDoublet-multiome-rs: combine the independent RNA and ATAC doublet calls of the same cells.
+//! cellDoublet-multiome-rs: combine the independent RNA and ATAC doublet calls of the same cells.
 //!
-//! Reads the `<stem>.doublet_scores.tsv` written by scDoublet-rna-rs and scDoublet-atac-rs (nothing is
+//! Reads the `<stem>.doublet_scores.tsv` written by cellDoublet-rna-rs and cellDoublet-atac-rs (nothing is
 //! recomputed, no other data is used), joins them on barcode and makes one call per cell:
 //! `any` (flagged by either modality), `both` (flagged by both) or `rank` (top fraction of the mean
 //! within-modality score rank). Optionally splits the RNA and/or ATAC store by that call.
@@ -26,9 +26,9 @@ enum Mode {
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scDoublet-multiome",
-    about = "Combine scDoublet-rna and scDoublet-atac calls of the same cells",
-    long_about = "Joins the <stem>.doublet_scores.tsv files of scDoublet-rna and scDoublet-atac on barcode and \
+    name = "cellDoublet-multiome",
+    about = "Combine cellDoublet-rna and cellDoublet-atac calls of the same cells",
+    long_about = "Joins the <stem>.doublet_scores.tsv files of cellDoublet-rna and cellDoublet-atac on barcode and \
 makes one doublet call per cell. Nothing is recomputed from counts and no downstream result is used.\n\n\
 Writes the combined table to --output. With --rna-store / --atac-store (and the matching --rna-output / \
 --atac-output) each store is split into <output> (kept cells) and <output stem>.doublets.zarr (removed cells), \
@@ -36,9 +36,9 @@ with obs doublet_score (mean within-modality rank) and predicted_doublet (the co
 missing or unscored in one modality is judged by the other alone."
 )]
 struct Args {
-    #[arg(long, help = "<stem>.doublet_scores.tsv from scDoublet-rna")]
+    #[arg(long, help = "<stem>.doublet_scores.tsv from cellDoublet-rna")]
     rna_scores: PathBuf,
-    #[arg(long, help = "<stem>.doublet_scores.tsv from scDoublet-atac")]
+    #[arg(long, help = "<stem>.doublet_scores.tsv from cellDoublet-atac")]
     atac_scores: PathBuf,
     #[arg(short, long, help = "combined per-cell table (tsv)")]
     output: PathBuf,
@@ -59,7 +59,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scDoublet-multiome: {e:#}");
+        eprintln!("cellDoublet-multiome: {e:#}");
         std::process::exit(1);
     }
 }
@@ -155,7 +155,7 @@ fn run() -> Result<()> {
     drop(f);
     let (nr, na, nb) = (rf.iter().filter(|&&x| x).count(), af.iter().filter(|&&x| x).count(), (0..n).filter(|&i| rf[i] && af[i]).count());
     eprintln!(
-        "scDoublet-multiome: {} barcodes ({} scored in both); RNA flags {}, ATAC flags {}, both {}; mode {:?} calls {} doublets",
+        "cellDoublet-multiome: {} barcodes ({} scored in both); RNA flags {}, ATAC flags {}, both {}; mode {:?} calls {} doublets",
         n,
         both_scored,
         nr,
@@ -185,13 +185,13 @@ fn split_store(store: &Path, out: &Path, by_name: &HashMap<&str, usize>, combine
     let pred: Vec<bool> = obs_names.iter().map(|b| by_name.get(b.as_str()).is_some_and(|&i| call[i])).collect();
     let unknown = obs_names.iter().filter(|b| !by_name.contains_key(b.as_str())).count();
     if unknown > 0 {
-        eprintln!("scDoublet-multiome: warning: {unknown} cells of {} are in neither score table and are kept", store.display());
+        eprintln!("cellDoublet-multiome: warning: {unknown} cells of {} are in neither score table and are kept", store.display());
     }
     let kept: Vec<usize> = (0..obs_names.len()).filter(|&i| !pred[i]).collect();
     let removed: Vec<usize> = (0..obs_names.len()).filter(|&i| pred[i]).collect();
     write_subset(&ad, &kept, out, &score, &pred)?;
     write_subset(&ad, &removed, &doublets_out, &score, &pred)?;
-    eprintln!("scDoublet-multiome: {}: {} kept, {} removed", store.display(), kept.len(), removed.len());
+    eprintln!("cellDoublet-multiome: {}: {} kept, {} removed", store.display(), kept.len(), removed.len());
     Ok(())
 }
 

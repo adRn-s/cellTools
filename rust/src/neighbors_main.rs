@@ -1,4 +1,4 @@
-//! scNeighbors-rs: kNN graph (exact or HNSW) + UMAP fuzzy connectivities from an obsm embedding.
+//! cellNeighbors-rs: kNN graph (exact or HNSW) + UMAP fuzzy connectivities from an obsm embedding.
 //! Writes obsp/{key}_connectivities and obsp/{key}_distances (n_obs x n_obs; rows of
 //! cells with a NaN embedding row are empty). `_distances` follows scanpy: directed kNN with
 //! euclidean distances, self stored at 0 first, then neighbours ascending by distance (k+1 entries
@@ -17,13 +17,13 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 #[derive(Parser, Debug)]
-#[command(name = "scNeighbors", about = "Compute kNN graph and connectivities from obsm embedding")]
+#[command(name = "cellNeighbors", about = "Compute kNN graph and connectivities from obsm embedding")]
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
     #[arg(long, default_value = "X_pca", help = "Input obsm key")]
     use_rep: String,
-    #[arg(long, help = "Use only the first N dimensions (default: all), or auto-elbow / auto-asymptote / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by scRNA --select-pcs)")]
+    #[arg(long, help = "Use only the first N dimensions (default: all), or auto-elbow / auto-asymptote / auto-jackstraw to take the count chosen for X_pca (elbow of uns/pca_variance_ratio, or uns/pca_n_pcs_jackstraw written by cellRNA --select-pcs)")]
     n_dims: Option<String>,
     #[arg(short = 'k', long, default_value = "15", help = "Non-self neighbours per cell, or auto (Scrublet's rule round(0.5 sqrt(n_cells)), at least 5; the chosen k goes to stderr). scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
     n_neighbors: String,
@@ -47,7 +47,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scNeighbors: {e:#}");
+        eprintln!("cellNeighbors: {e:#}");
         std::process::exit(1);
     }
 }
@@ -114,7 +114,7 @@ fn run() -> Result<()> {
         KSpec::Fixed(k) => k,
         KSpec::Auto => {
             let k = auto_k(pass.len());
-            eprintln!("scNeighbors: -k auto -> k={k} non-self neighbours (scanpy n_neighbors={}), round(0.5 sqrt({})) floored at 5", k + 1, pass.len());
+            eprintln!("cellNeighbors: -k auto -> k={k} non-self neighbours (scanpy n_neighbors={}), round(0.5 sqrt({})) floored at 5", k + 1, pass.len());
             k
         }
     };
@@ -138,7 +138,7 @@ fn run() -> Result<()> {
     let build_s = t0.elapsed().as_secs_f64();
     if a.method == "hnsw" && a.compare_exact {
         let (mean, _) = knn_recall(&knn, &knn_exact(&mat, k, a.threads));
-        eprintln!("scNeighbors: hnsw recall@{} = {:.4}", k, mean);
+        eprintln!("cellNeighbors: hnsw recall@{} = {:.4}", k, mean);
     }
 
     let conn = match a.weights.as_str() {
@@ -152,7 +152,7 @@ fn run() -> Result<()> {
     ad.obsp().add(&format!("{}_connectivities", a.key), ArrayData::from(as_dyn(expand(&conn, &pass, n)?)))?;
     ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(DynCsrNonCanonical::F32(expand_dist(dist, &pass, n))))?;
 
-    eprintln!("scNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), k, d, build_s);
+    eprintln!("cellNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), k, d, build_s);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())

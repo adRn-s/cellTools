@@ -1,4 +1,4 @@
-"""Phase 2 gate (b): scCountMatrix-atac output equals the independent ArchR-transcribed reference.
+"""Phase 2 gate (b): cellCountMatrix-atac output equals the independent ArchR-transcribed reference.
 
 Runs on the real chr21 slice (DATA.md in the internal docs repo). Skipped when the binary or data are absent.
 Build first: `cargo build --manifest-path rust/Cargo.toml`.
@@ -11,7 +11,7 @@ import pytest
 from reference_counts import reference_counts
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / ".venv/bin/scCountMatrix-atac"
+BIN = ROOT / ".venv/bin/cellCountMatrix-atac"
 FRAG = ROOT / "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
 SIZES = ROOT / "data/reference/GRCh38.chrom.sizes"
 

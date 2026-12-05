@@ -1,11 +1,11 @@
-"""scSplit CLI tests: run the real scSplit-rs binary (via the wrapper) on tiny inputs."""
+"""cellSplit CLI tests: run the real cellSplit-rs binary (via the wrapper) on tiny inputs."""
 import subprocess
 import sys
 
 import pysam
 import pytest
 
-from cellTools.scsplit import main
+from cellTools.cellsplit import main
 
 
 def _bam(path):
@@ -72,7 +72,7 @@ def test_wrapper_passes_exit_code_and_stderr_through(tmp_path):
     _bam(tmp_path / "x.bam")
     (tmp_path / "c.tsv").write_text("AAA\tc1\textra\n")
     r = subprocess.run(
-        [sys.executable, "-m", "cellTools.scsplit", "-i", str(tmp_path / "x.bam"),
+        [sys.executable, "-m", "cellTools.cellsplit", "-i", str(tmp_path / "x.bam"),
          "-c", str(tmp_path / "c.tsv"), "-o", str(tmp_path / "o")],
         capture_output=True, text=True, check=False,
     )

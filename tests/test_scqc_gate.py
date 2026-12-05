@@ -1,4 +1,4 @@
-"""Gate test for scQC: validate on real PBMC 3k chr21 slice."""
+"""Gate test for cellQC: validate on real PBMC 3k chr21 slice."""
 import gzip
 import os
 import subprocess
@@ -7,7 +7,7 @@ import anndata
 import pandas as pd
 import pytest
 
-from cellTools import scqc_atac as scqc
+from cellTools import cellqc_atac as cellqc
 
 CHROM_SIZES = "data/reference/GRCh38.chrom.sizes"
 FRAG = "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
@@ -46,7 +46,7 @@ def _make_tss_bed(out_path):
 
 def _build_zarr(zarr_out):
     subprocess.run([
-        ".venv/bin/scCountMatrix-atac",
+        ".venv/bin/cellCountMatrix-atac",
         "-i", FRAG,
         "-o", str(zarr_out),
         "--chrom-sizes", CHROM_SIZES,
@@ -56,15 +56,15 @@ def _build_zarr(zarr_out):
 
 
 @needs_pbmc
-def test_scqc_full_pipeline(tmp_path):
-    """End-to-end: scCountMatrix-atac -> scQC -> verify obs columns and ranges."""
+def test_cellqc_full_pipeline(tmp_path):
+    """End-to-end: cellCountMatrix-atac -> cellQC -> verify obs columns and ranges."""
     zarr_out = tmp_path / "chr21.zarr"
     _build_zarr(zarr_out)
 
     tss_path = tmp_path / "tss.bed"
     _make_tss_bed(tss_path)
 
-    scqc.main([
+    cellqc.main([
         "-i", str(zarr_out),
         "-f", FRAG,
         "-t", str(tss_path),
@@ -98,13 +98,13 @@ def test_scqc_full_pipeline(tmp_path):
 
 
 @needs_pbmc
-def test_scqc_matches_snapatac2_fragments(tmp_path):
+def test_cellqc_matches_snapatac2_fragments(tmp_path):
     """Compare n_fragments against SnapATAC2 import_fragments."""
     snap = pytest.importorskip("snapatac2")
 
     zarr_out = tmp_path / "chr21.zarr"
     _build_zarr(zarr_out)
-    scqc.main(["-i", str(zarr_out), "-f", FRAG, "--min-fragments", "0"])
+    cellqc.main(["-i", str(zarr_out), "-f", FRAG, "--min-fragments", "0"])
 
     adata = anndata.read_zarr(zarr_out)
     snap_ad = snap.pp.import_fragments(
@@ -124,7 +124,7 @@ def test_scqc_matches_snapatac2_fragments(tmp_path):
     print(f"Fragment count match: ours={our_nfrag:.0f}, snap={snap_nfrag:.0f}")
 
 
-def test_scqc_smoke(tmp_path):
+def test_cellqc_smoke(tmp_path):
     """Smoke test with dummy data to ensure CLI runs without error."""
     import numpy as np
 
@@ -139,7 +139,7 @@ def test_scqc_smoke(tmp_path):
     import pysam
     pysam.tabix_index(str(frag_raw), preset="bed", force=True)
 
-    scqc.main(["-i", str(tmp_path / "test.zarr"), "-f", str(frag_raw) + ".gz", "--min-fragments", "0"])
+    cellqc.main(["-i", str(tmp_path / "test.zarr"), "-f", str(frag_raw) + ".gz", "--min-fragments", "0"])
 
     adata = anndata.read_zarr(tmp_path / "test.zarr")
     assert "TSS_enrichment" in adata.obs.columns
@@ -157,9 +157,9 @@ def _write_frags(path, rows):
 
 
 def _run_qc(frag, tmp_path, peaks=None, tss=None):
-    """Run scQC-rs on a fragments file; return {column: {barcode: value}}."""
+    """Run cellQC-rs on a fragments file; return {column: {barcode: value}}."""
     out = tmp_path / "qc.tsv"
-    cmd = [scqc._find(), "-f", str(frag), "-o", str(out), "--min-fragments", "0"]
+    cmd = [cellqc._find(), "-f", str(frag), "-o", str(out), "--min-fragments", "0"]
     if peaks:
         cmd += ["--peaks", str(peaks)]
     if tss:

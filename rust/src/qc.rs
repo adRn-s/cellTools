@@ -1,12 +1,12 @@
-//! scQC-atac: per-cell QC metrics and the pass/fail gate from a tabix-indexed 10x fragments file, written as a TSV.
+//! cellQC-atac: per-cell QC metrics and the pass/fail gate from a tabix-indexed 10x fragments file, written as a TSV.
 //!
 //! One pass per contig (contigs run in parallel). Per barcode: fragment count, mean/median fragment
 //! length, nucleosome ratio, and optionally FRiP and TSS enrichment. FRiP and TSS enrichment follow
-//! SnapATAC2 v2.10.0 (`snapatac2-core/src/preprocessing/qc.rs`); rules in SPEC.md (internal docs repo), "scQC".
+//! SnapATAC2 v2.10.0 (`snapatac2-core/src/preprocessing/qc.rs`); rules in SPEC.md (internal docs repo), "cellQC".
 //! Both fragment ends are Tn5 insertions (0-based `start` and `end - 1`); the `count` column is ignored.
 //!
 //! The last column, `pass_qc`, is the gate `n_fragments >= --min-fragments` and (with `--tss`)
-//! `TSS_enrichment >= --min-tsse`; scSpectral-atac reads it. Nothing is filtered here. `auto` thresholds are a MAD
+//! `TSS_enrichment >= --min-tsse`; cellSpectral-atac reads it. Nothing is filtered here. `auto` thresholds are a MAD
 //! bound over the rows written, so give `--barcodes` (the cells of the count matrix) or the empty droplets
 //! of the fragments file set the bound.
 
@@ -30,7 +30,7 @@ const HALF: i64 = 5;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scQC-atac",
+    name = "cellQC-atac",
     version,
     about = "Per-cell QC metrics (fragment stats, FRiP, TSS enrichment) and pass/fail gate from a 10x fragments.tsv.gz"
 )]
@@ -363,10 +363,10 @@ fn main() -> Result<()> {
 
     // Gate in log1p space: "auto" is the MAD lower bound over the rows written.
     let log_nf: Vec<f64> = n_frag.iter().map(|&x| x.max(0.0).ln_1p()).collect();
-    let min_nf = gate_log_threshold(&a.min_fragments, "--min-fragments", &log_nf, "scQC-atac", "n_fragments", 1)?;
+    let min_nf = gate_log_threshold(&a.min_fragments, "--min-fragments", &log_nf, "cellQC-atac", "n_fragments", 1)?;
     let tsse_gate: Option<(Vec<f64>, f64)> = if tss.is_some() {
         let log_t: Vec<f64> = tsse.iter().map(|&x| x.max(0.0).ln_1p()).collect();
-        let t = gate_log_threshold(a.min_tsse.as_deref().unwrap_or("5"), "--min-tsse", &log_t, "scQC-atac", "TSS_enrichment", 2)?;
+        let t = gate_log_threshold(a.min_tsse.as_deref().unwrap_or("5"), "--min-tsse", &log_t, "cellQC-atac", "TSS_enrichment", 2)?;
         Some((log_t, t))
     } else {
         None
@@ -389,9 +389,9 @@ fn main() -> Result<()> {
     }
     out.flush()?;
     let n_pass = pass.iter().filter(|&&p| p).count();
-    eprintln!("scQC-atac: {n_pass} of {} cells pass (min_fragments={:.1})", names.len(), min_nf.exp_m1());
+    eprintln!("cellQC-atac: {n_pass} of {} cells pass (min_fragments={:.1})", names.len(), min_nf.exp_m1());
     if n_pass == 0 {
-        eprintln!("scQC-atac: no cells pass QC");
+        eprintln!("cellQC-atac: no cells pass QC");
         std::process::exit(2);
     }
     Ok(())

@@ -1,4 +1,4 @@
-//! scAlignmentSieve-atac: barcode-aware filter/shift for scATAC-seq BAM
+//! cellAlignmentSieve-atac: barcode-aware filter/shift for scATAC-seq BAM
 
 mod alignment_sieve;
 
@@ -7,7 +7,7 @@ use clap::Parser;
 use alignment_sieve::{run_sieve, SieveConfig};
 
 #[derive(Parser, Debug)]
-#[command(name = "scAlignmentSieve-atac-rs", version, about = "Barcode-aware filter/shift for scATAC-seq BAM (uses hp core)")]
+#[command(name = "cellAlignmentSieve-atac-rs", version, about = "Barcode-aware filter/shift for scATAC-seq BAM (uses hp core)")]
 struct Args {
     /// Input BAM (coordinate-sorted, with CB tag)
     #[arg(short, long)]

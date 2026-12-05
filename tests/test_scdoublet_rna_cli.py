@@ -1,7 +1,7 @@
-"""scDoublet-rna CLI on a synthetic store: two well separated populations plus planted doublets.
+"""cellDoublet-rna CLI on a synthetic store: two well separated populations plus planted doublets.
 
 Builds a 10x-style h5 (population A, population B, and doublets that are the exact sum of one A
-and one B cell), runs scRNA-rs to make the store, then scDoublet-rna-rs on it.
+and one B cell), runs cellRNA-rs to make the store, then cellDoublet-rna-rs on it.
 """
 import subprocess
 
@@ -9,8 +9,8 @@ import h5py
 import numpy as np
 import pytest
 
-from cellTools.scdoublet_rna import _find as find_doublet
-from cellTools.scrna import _find as find_rna
+from cellTools.celldoublet_rna import _find as find_doublet
+from cellTools.cellrna import _find as find_rna
 from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
@@ -171,7 +171,7 @@ def test_help_documents_rates():
 
 
 def test_input_graphs_are_not_carried_over(store, tmp_path):
-    """A store that went through scNeighbors (non-canonical obsp) still works; obsp is dropped."""
+    """A store that went through cellNeighbors (non-canonical obsp) still works; obsp is dropped."""
     import shutil
 
     from cellTools._bin import find_binary
@@ -179,7 +179,7 @@ def test_input_graphs_are_not_carried_over(store, tmp_path):
     inp, names = store
     withg = tmp_path / "withg.zarr"
     shutil.copytree(inp, withg)
-    r = subprocess.run([find_binary("scNeighbors-rs"), "-i", str(withg), "-k", "10", "-p", "2"],
+    r = subprocess.run([find_binary("cellNeighbors-rs"), "-i", str(withg), "-k", "10", "-p", "2"],
                        check=False, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     out = tmp_path / "o.zarr"

@@ -1,4 +1,4 @@
-//! Highly-variable-gene (HVG) selection, shared by scRNA-rs (and reusable by scDoublet-rs).
+//! Highly-variable-gene (HVG) selection, shared by cellRNA-rs (and reusable by cellDoublet-rs).
 //!
 //! Three algorithms, named after what they compute (package names are presets, see [`Preset`]):
 //!
@@ -103,7 +103,7 @@ pub const DEFAULT_MIN_MEAN: f64 = 0.0125;
 pub const DEFAULT_MAX_MEAN: f64 = 3.0;
 pub const DEFAULT_MIN_DISP: f64 = 0.5;
 
-/// Command-line surface (flattened into scRNA-rs). Every field is optional so that explicit
+/// Command-line surface (flattened into cellRNA-rs). Every field is optional so that explicit
 /// flags can be told apart from preset / default values.
 #[derive(clap::Args, Debug, Default, Clone)]
 pub struct HvgArgs {

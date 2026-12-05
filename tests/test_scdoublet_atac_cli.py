@@ -1,4 +1,4 @@
-"""scDoublet-atac CLI on a synthetic tile store: two accessibility profiles plus planted doublets.
+"""cellDoublet-atac CLI on a synthetic tile store: two accessibility profiles plus planted doublets.
 
 Doublets are the exact sum of one population-A and one population-B cell. A few very shallow cells
 check that cells below --min-counts are kept and left unscored.
@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from cellTools.scdoublet_atac import _find as find_doublet
+from cellTools.celldoublet_atac import _find as find_doublet
 
 anndata = pytest.importorskip("anndata")
 

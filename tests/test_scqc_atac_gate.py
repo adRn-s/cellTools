@@ -1,4 +1,4 @@
-"""scQC-atac: the pass_qc gate, the --barcodes whitelist and the exit codes, on synthetic fragments.
+"""cellQC-atac: the pass_qc gate, the --barcodes whitelist and the exit codes, on synthetic fragments.
 
 30 cells have 1800-2090 fragments, 10 cells have 10 (the low outliers), and `other` is a barcode that is
 not in the store. The store also has `ghost`, a cell with no fragment at all.
@@ -9,7 +9,7 @@ import subprocess
 import pandas as pd
 import pytest
 
-from cellTools import scqc_atac
+from cellTools import cellqc_atac
 
 anndata = pytest.importorskip("anndata")
 pysam = pytest.importorskip("pysam")
@@ -39,7 +39,7 @@ def frag(tmp_path_factory):
 def _run(frag, tmp_path, *extra):
     d, f = frag
     out = tmp_path / "qc.tsv"
-    r = subprocess.run([scqc_atac._find(), "-f", f, "-o", str(out), *extra], capture_output=True, text=True, check=False)
+    r = subprocess.run([cellqc_atac._find(), "-f", f, "-o", str(out), *extra], capture_output=True, text=True, check=False)
     return r, out
 
 
@@ -110,7 +110,7 @@ def _store(path):
 def test_wrapper_appends_metrics_and_pass_qc_to_the_store(frag, tmp_path):
     _, f = frag
     z = _store(tmp_path / "s.zarr")
-    scqc_atac.main(["-i", str(z), "-f", f])
+    cellqc_atac.main(["-i", str(z), "-f", f])
     obs = anndata.read_zarr(z).obs
     assert list(obs.index) == CELLS
     assert obs["pass_qc"].dtype == bool
@@ -122,7 +122,7 @@ def test_wrapper_appends_metrics_and_pass_qc_to_the_store(frag, tmp_path):
 def test_wrapper_table_option_keeps_a_tsv_copy(frag, tmp_path):
     _, f = frag
     z = _store(tmp_path / "s.zarr")
-    scqc_atac.main(["-i", str(z), "-f", f, "--table", str(tmp_path / "qc.tsv")])
+    cellqc_atac.main(["-i", str(z), "-f", f, "--table", str(tmp_path / "qc.tsv")])
     t = pd.read_csv(tmp_path / "qc.tsv", sep="\t", index_col="barcode")
     assert list(t.index) == CELLS and list(t.columns)[-1] == "pass_qc"
     assert (t["pass_qc"].to_numpy() == anndata.read_zarr(z).obs["pass_qc"].to_numpy()).all()
@@ -132,6 +132,6 @@ def test_wrapper_exits_2_when_nothing_passes_but_still_writes(frag, tmp_path):
     _, f = frag
     z = _store(tmp_path / "s.zarr")
     with pytest.raises(SystemExit) as e:
-        scqc_atac.main(["-i", str(z), "-f", f, "--min-fragments", "1e9"])
+        cellqc_atac.main(["-i", str(z), "-f", f, "--min-fragments", "1e9"])
     assert e.value.code == 2
     assert not anndata.read_zarr(z).obs["pass_qc"].any()

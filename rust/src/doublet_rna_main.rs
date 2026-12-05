@@ -1,4 +1,4 @@
-//! scDoublet-rna-rs: Scrublet-style doublet detection on an scRNA-rs AnnData Zarr.
+//! cellDoublet-rna-rs: Scrublet-style doublet detection on an cellRNA-rs AnnData Zarr.
 //!
 //! Simulates doublets by summing raw counts of random cell pairs, normalises them like the store
 //! (log1p(counts / total * target_sum)), scales with the observed cells' HVG statistics, projects
@@ -21,15 +21,15 @@ use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scDoublet-rna",
-    about = "Scrublet-style doublet detection on an scRNA AnnData Zarr",
-    long_about = "Scrublet-style doublet detection on an scRNA AnnData Zarr (needs layers/counts, \
-var/highly_variable and X = log1p(counts / total * target_sum), as written by scRNA).\n\n\
+    name = "cellDoublet-rna",
+    about = "Scrublet-style doublet detection on an cellRNA AnnData Zarr",
+    long_about = "Scrublet-style doublet detection on an cellRNA AnnData Zarr (needs layers/counts, \
+var/highly_variable and X = log1p(counts / total * target_sum), as written by cellRNA).\n\n\
 Writes <output> (kept cells), <output stem>.doublets.zarr (removed cells; always written), \
 <output stem>.doublet_scores.tsv (all cells) and <output stem>.doublet_hist.tsv (score histograms)."
 )]
 struct Args {
-    #[arg(short, long, help = "input AnnData zarr written by scRNA")]
+    #[arg(short, long, help = "input AnnData zarr written by cellRNA")]
     input: PathBuf,
     #[arg(short, long, help = "output zarr with the kept cells; sidecars use its stem (x.zarr -> x.doublets.zarr, x.doublet_scores.tsv)")]
     output: PathBuf,
@@ -80,7 +80,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scDoublet-rna: {e:#}");
+        eprintln!("cellDoublet-rna: {e:#}");
         std::process::exit(1);
     }
 }
@@ -112,11 +112,11 @@ fn run() -> Result<()> {
     let obs = ad.read_obs()?;
     let var = ad.read_var()?;
     let total: Vec<f64> = {
-        let s = obs.column("total_counts").context("obs column 'total_counts' missing (not an scRNA store?)")?.cast(&polars::prelude::DataType::Float64)?;
+        let s = obs.column("total_counts").context("obs column 'total_counts' missing (not an cellRNA store?)")?.cast(&polars::prelude::DataType::Float64)?;
         s.f64()?.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect()
     };
     let mut hvg: Vec<bool> = {
-        let s = var.column("highly_variable").context("var column 'highly_variable' missing (not an scRNA store?)")?;
+        let s = var.column("highly_variable").context("var column 'highly_variable' missing (not an cellRNA store?)")?;
         s.bool()?.into_iter().map(|v| v.unwrap_or(false)).collect()
     };
     let counts = {
@@ -141,7 +141,7 @@ fn run() -> Result<()> {
         None => infer_target_sum(&x, &counts, &total)?,
     };
 
-    // Optional re-selection of the HVGs from layers/counts (same methods as scRNA).
+    // Optional re-selection of the HVGs from layers/counts (same methods as cellRNA).
     let hvg_spec = a.hvg.resolve()?;
     if hvg_spec.explicit || a.n_hvg.is_some() {
         let rows: Vec<Vec<(usize, f32)>> = (0..n)
@@ -152,7 +152,7 @@ fn run() -> Result<()> {
             .collect();
         let sel = hvg::select(&hvg_spec.spec, &rows, &total, target, g, a.n_hvg.unwrap_or(2000), a.threads)?;
         hvg = sel.rank.iter().map(|r| r.is_some()).collect();
-        eprintln!("scDoublet-rna: re-selected {} HVGs with {} (store column ignored)", hvg.iter().filter(|&&b| b).count(), hvg_spec.spec.method_name());
+        eprintln!("cellDoublet-rna: re-selected {} HVGs with {} (store column ignored)", hvg.iter().filter(|&&b| b).count(), hvg_spec.spec.method_name());
     }
 
     // HVG columns of the observed cells (the store's `highly_variable` unless re-selected).
@@ -206,7 +206,7 @@ fn run() -> Result<()> {
             let n_js = js.as_ref().map(|j| npcs::selected_prefix(&j.p, a.jackstraw_alpha));
             let k = e.or(n_js).unwrap_or(0);
             npcs::write_stats_tsv(&sidecar(&a.output, "pca_stats.tsv"), &fit.ratio, e, js.as_ref(), n_js)?;
-            eprintln!("scDoublet: --n-pcs {}: using {k} of {fit_k} fitted PCs", a.n_pcs);
+            eprintln!("cellDoublet: --n-pcs {}: using {k} of {fit_k} fitted PCs", a.n_pcs);
             if k == 0 {
                 bail!("--n-pcs {}: no PC is significant; give a number instead", a.n_pcs);
             }
@@ -288,7 +288,7 @@ fn run() -> Result<()> {
     if sim_spec == SimRatio::Auto {
         let (r, rel) = auto_sim_ratio(&emb, n, a.expected_doublet_rate, a.sim_reliability, a.threads);
         let want = (r * n as f64).round() as usize;
-        eprintln!("scDoublet-rna: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
+        eprintln!("cellDoublet-rna: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
         if want > n_sim {
             // pair streams are prefixes of each other, so only the new pairs are projected
             sim_pc.extend(project(&simulate_pairs(n, want, a.seed)[n_sim..]));
@@ -298,12 +298,12 @@ fn run() -> Result<()> {
     }
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
-    let (k, k_adj, mut obs_score, mut sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-rna")?;
+    let (k, k_adj, mut obs_score, mut sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "cellDoublet-rna")?;
     if pc_sets.len() > 1 {
-        eprintln!("scDoublet-rna: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
+        eprintln!("cellDoublet-rna: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
         for &kk in &pc_sets[1..] {
             let e = build(&sim_pc, kk);
-            let (_, _, f, s) = neighbor_scores(&e, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-rna")?;
+            let (_, _, f, s) = neighbor_scores(&e, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "cellDoublet-rna")?;
             obs_score.iter_mut().zip(&f).for_each(|(x, y)| *x += y);
             sim_score.iter_mut().zip(&s).for_each(|(x, y)| *x += y);
         }
@@ -313,10 +313,10 @@ fn run() -> Result<()> {
     }
 
     // ---- threshold ---------------------------------------------------------------------------
-    let (threshold, rule) = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate, "scDoublet-rna")?;
+    let (threshold, rule) = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate, "cellDoublet-rna")?;
     let n_dbl = obs_score.iter().filter(|&&s| s > threshold).count();
     eprintln!(
-        "scDoublet-rna: threshold = {:.4} ({}); {} predicted doublets of {} cells ({:.2}%, expected {:.2}%); k={} (adjusted {}), {} simulated, {} PCs, target_sum={}",
+        "cellDoublet-rna: threshold = {:.4} ({}); {} predicted doublets of {} cells ({:.2}%, expected {:.2}%); k={} (adjusted {}), {} simulated, {} PCs, target_sum={}",
         threshold,
         rule,
         n_dbl,
@@ -331,7 +331,7 @@ fn run() -> Result<()> {
     );
 
     // ---- outputs --------------------------------------------------------------------------------
-    write_outputs(&ad, &a.output, &names, &obs_score, &sim_score, threshold, "scDoublet-rna")
+    write_outputs(&ad, &a.output, &names, &obs_score, &sim_score, threshold, "cellDoublet-rna")
 }
 
 /// Infer `target_sum` from the store: X = log1p(counts / total * target_sum).
@@ -360,7 +360,7 @@ fn infer_target_sum(x: &CsrMatrix<f32>, counts: &CsrMatrix<f32>, total: &[f64]) 
     if spread > 1e-2 {
         bail!("X is not log1p(counts / total_counts * target_sum) with one target_sum (estimates {:.4e}..{:.4e}); pass --target-sum if the store was normalised differently", est[0], est[est.len() - 1]);
     }
-    // scRNA's default 1e4 is stored as f32: snap to it when within float noise.
+    // cellRNA's default 1e4 is stored as f32: snap to it when within float noise.
     let snapped = med.round();
     Ok(if (med - snapped).abs() / snapped.max(1.0) < 1e-3 { snapped } else { med })
 }

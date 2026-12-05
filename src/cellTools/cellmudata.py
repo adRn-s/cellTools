@@ -1,4 +1,4 @@
-"""scMuData: consolidate ATAC (Zarr) and RNA (H5AD) into a MuData object.
+"""cellMuData: consolidate ATAC (Zarr) and RNA (H5AD) into a MuData object.
 
 Aligns barcodes across modalities (inner or outer join) and records a
 barcode summary in ``mdata.uns['barcode_summary']``.
@@ -112,8 +112,8 @@ def _align(atac: anndata.AnnData, rna: anndata.AnnData, join: str) -> tuple[annd
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="scMuData", description="Consolidate ATAC and RNA into MuData.")
-    p.add_argument("-a", "--atac", required=True, help="ATAC Zarr (scCountMatrix-atac output)")
+    p = argparse.ArgumentParser(prog="cellMuData", description="Consolidate ATAC and RNA into MuData.")
+    p.add_argument("-a", "--atac", required=True, help="ATAC Zarr (cellCountMatrix-atac output)")
     p.add_argument("-r", "--rna", required=True, help="RNA H5AD (Scanpy output)")
     p.add_argument("-o", "--output", required=True, help="Output .h5mu")
     p.add_argument("--join", choices=["inner", "outer"], default="inner",

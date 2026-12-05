@@ -5,55 +5,55 @@ edition = "2021"
 publish = false
 
 [[bin]]
-name = "scCountMatrix-atac-rs"
+name = "cellCountMatrix-atac-rs"
 path = "src/main.rs"
 
 [[bin]]
-name = "scSplit-rs"
+name = "cellSplit-rs"
 path = "src/split.rs"
 
 [[bin]]
-name = "scQC-atac-rs"
+name = "cellQC-atac-rs"
 path = "src/qc.rs"
 
 [[bin]]
-name = "scFragCoverage-atac-rs"
+name = "cellFragCoverage-atac-rs"
 path = "src/frag_coverage.rs"
 
 [[bin]]
-name = "scAlignmentSieve-atac-rs"
+name = "cellAlignmentSieve-atac-rs"
 path = "src/alignment_sieve_main.rs"
 
 [[bin]]
-name = "scQC-rna-rs"
+name = "cellQC-rna-rs"
 path = "src/qc_rna.rs"
 
 [[bin]]
-name = "scRNA-rs"
+name = "cellRNA-rs"
 path = "src/rna.rs"
 
 [[bin]]
-name = "scSpectral-atac-rs"
+name = "cellSpectral-atac-rs"
 path = "src/spectral_main.rs"
 
 [[bin]]
-name = "scEval-rs"
+name = "cellEval-rs"
 path = "src/eval_main.rs"
 
 [[bin]]
-name = "scNeighbors-rs"
+name = "cellNeighbors-rs"
 path = "src/neighbors_main.rs"
 
 [[bin]]
-name = "scWNN-rs"
+name = "cellWNN-rs"
 path = "src/wnn_main.rs"
 
 [[bin]]
-name = "scCluster-rs"
+name = "cellCluster-rs"
 path = "src/cluster_main.rs"
 
 [[bin]]
-name = "scPeakCall-atac-rs"
+name = "cellPeakCall-atac-rs"
 path = "src/peakcall.rs"
 
 [dependencies]
@@ -88,21 +88,21 @@ name = "celltools_graph"
 path = "src/lib.rs"
 
 [[bin]]
-name = "scGeneMatrix-atac-rs"
+name = "cellGeneMatrix-atac-rs"
 path = "src/gene_matrix.rs"
 
 [[bin]]
-name = "scDoublet-rna-rs"
+name = "cellDoublet-rna-rs"
 path = "src/doublet_rna_main.rs"
 
 [[bin]]
-name = "scDoublet-atac-rs"
+name = "cellDoublet-atac-rs"
 path = "src/doublet_atac_main.rs"
 
 [[bin]]
-name = "scDoublet-multiome-rs"
+name = "cellDoublet-multiome-rs"
 path = "src/doublet_multiome_main.rs"
 
 [[bin]]
-name = "scDoublet-amulet-rs"
+name = "cellDoublet-amulet-rs"
 path = "src/doublet_amulet_main.rs"

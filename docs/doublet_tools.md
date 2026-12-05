@@ -1,17 +1,17 @@
 # Doublet tools
 
-Reference for `scDoublet` (dispatcher), `scDoublet-rna`, `scDoublet-atac`, `scDoublet-amulet` and `scDoublet-multiome`: purpose, inputs, outputs, every flag with its default, the auto settings, the threshold rules and the caveats. The README has a short summary of each tool. Measured numbers are in [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md) and [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md).
+Reference for `cellDoublet` (dispatcher), `cellDoublet-rna`, `cellDoublet-atac`, `cellDoublet-amulet` and `cellDoublet-multiome`: purpose, inputs, outputs, every flag with its default, the auto settings, the threshold rules and the caveats. The README has a short summary of each tool. Measured numbers are in [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md) and [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md).
 
-Contents: [scDoublet](#scdoublet-dispatcher), [scDoublet-rna](#scdoublet-rna), [scDoublet-atac](#scdoublet-atac), [scDoublet-amulet](#scdoublet-amulet), [scDoublet-multiome](#scdoublet-multiome), [Shared settings](#shared-settings-of-the-matrix-tools-scdoublet-rna-and-scdoublet-atac).
+Contents: [cellDoublet](#scdoublet-dispatcher), [cellDoublet-rna](#scdoublet-rna), [cellDoublet-atac](#scdoublet-atac), [cellDoublet-amulet](#scdoublet-amulet), [cellDoublet-multiome](#scdoublet-multiome), [Shared settings](#shared-settings-of-the-matrix-tools-scdoublet-rna-and-scdoublet-atac).
 
-## scDoublet (dispatcher)
+## cellDoublet (dispatcher)
 
 Python dispatcher that picks the doublet algorithm from its inputs.
 
 Inputs: each `-i` is an AnnData Zarr.
-- A store with `layers/counts` and `var/highly_variable` is an scRNA store: `scDoublet-rna`.
-- Any other store is an ATAC count matrix: `scDoublet-atac`, or `scDoublet-amulet` with `--atac-method amulet --fragments FILE`.
-- One RNA plus one ATAC store of the same cells runs both independently, then `scDoublet-multiome` (`--mode any|both|rank`), and splits both original stores by the combined call.
+- A store with `layers/counts` and `var/highly_variable` is an cellRNA store: `cellDoublet-rna`.
+- Any other store is an ATAC count matrix: `cellDoublet-atac`, or `cellDoublet-amulet` with `--atac-method amulet --fragments FILE`.
+- One RNA plus one ATAC store of the same cells runs both independently, then `cellDoublet-multiome` (`--mode any|both|rank`), and splits both original stores by the combined call.
 
 Outputs:
 - One input: `-o` is the kept store.
@@ -19,15 +19,15 @@ Outputs:
 
 Flags:
 - `--modality rna|atac` overrides the detection.
-- `--mode any|both|rank`: the `scDoublet-multiome` mode (two inputs).
-- `--atac-method amulet` with `--fragments FILE`: use `scDoublet-amulet` for the ATAC store.
+- `--mode any|both|rank`: the `cellDoublet-multiome` mode (two inputs).
+- `--atac-method amulet` with `--fragments FILE`: use `cellDoublet-amulet` for the ATAC store.
 - Common flags are forwarded to the tools: `--threshold`, `--n-neighbors`, `--expected-doublet-rate`, `--seed`, `-p`, `--q-threshold`, and `--min-fragments` for amulet. Others go through `--rna-args` / `--atac-args`.
 
 Caveat: 10x `.h5`, `.h5mu` and fragments files given as `-i` are refused with a hint.
 
-## scDoublet-rna
+## cellDoublet-rna
 
-Rust (`scDoublet-rna-rs`). Scrublet-style doublet detection on the `scRNA` Zarr. It needs `layers/counts`, `var/highly_variable` and `X = log1p(counts / total * target_sum)` as written by `scRNA`.
+Rust (`cellDoublet-rna-rs`). Scrublet-style doublet detection on the `cellRNA` Zarr. It needs `layers/counts`, `var/highly_variable` and `X = log1p(counts / total * target_sum)` as written by `cellRNA`.
 
 Method: sums the raw counts of random cell pairs (`--sim-ratio`), normalises like the store, scales with the observed cells' HVG statistics, projects into a PCA fitted on the observed cells (`--n-pcs`), and scores every cell by its fraction of simulated neighbours, with Scrublet's `--expected-doublet-rate` adjustment. Exact kNN, so the result is deterministic for a fixed `--seed` and `-p`.
 
@@ -39,7 +39,7 @@ Outputs:
 - With an auto `--n-pcs`, `<stem>.pca_stats.tsv`.
 - `obsp` graphs of the input are not carried over (stale after dropping cells).
 
-Flags (`-i` input scRNA zarr, `-o` output zarr with the kept cells; sidecars use its stem):
+Flags (`-i` input cellRNA zarr, `-o` output zarr with the kept cells; sidecars use its stem):
 
 | flag | default | meaning |
 |---|---|---|
@@ -59,9 +59,9 @@ Flags (`-i` input scRNA zarr, `-o` output zarr with the kept cells; sidecars use
 | `--seed` | 0 | seed for the doublet pair simulation |
 | `--n-hvg` | unset | re-select this many HVGs from `layers/counts` instead of the store's `var/highly_variable` (setting this or any `--hvg-*` flag; default method `loess_variance`, 2000 genes) |
 | `-p`, `--threads` | 4 | threads |
-| `--hvg-*` | | HVG selection, same meaning as in `scRNA` (below) |
+| `--hvg-*` | | HVG selection, same meaning as in `cellRNA` (below) |
 
-HVGs: by default the store's `var/highly_variable` is used. `--n-hvg` or any `--hvg-method/--hvg-preset/--hvg-*` flag (same meaning as in `scRNA`) re-selects the HVGs from `layers/counts` for the simulation instead. Without any `--hvg-*` flag the run is `seurat_v3` (identical to previous releases). The flags:
+HVGs: by default the store's `var/highly_variable` is used. `--n-hvg` or any `--hvg-method/--hvg-preset/--hvg-*` flag (same meaning as in `cellRNA`) re-selects the HVGs from `layers/counts` for the simulation instead. Without any `--hvg-*` flag the run is `seurat_v3` (identical to previous releases). The flags:
 - `--hvg-preset seurat_v3|seurat|cell_ranger|pearson_residuals`: a bundle of `--hvg-method` and its parameters. `seurat_v3` = loess_variance, span 0.3 (Seurat `vst`, scanpy `seurat_v3`, scvi-tools / MultiVI; the default); `seurat` = binned_dispersion, 20 equal-width bins, z-score, log scale (scanpy `seurat`, Seurat `disp`); `cell_ranger` = binned_dispersion, 20 percentile bins, median/MAD, linear scale; `pearson_residuals` = pearson_residuals, theta 100. Explicit `--hvg-*` flags override the bundle.
 - `--hvg-method loess_variance|binned_dispersion|pearson_residuals`: `loess_variance` is the variance of loess-standardized clipped raw counts; `binned_dispersion` the dispersion of the log-normalized data normalized within mean bins; `pearson_residuals` the variance of analytic Pearson residuals of the raw counts.
 - `--hvg-span` (loess_variance, 0.3).
@@ -70,46 +70,46 @@ HVGs: by default the store's `var/highly_variable` is used. `--n-hvg` or any `--
 - `--hvg-theta` (pearson_residuals, 100; inf = Poisson).
 - `--hvg-batch-file`: TSV `barcode<TAB>batch` (optional header starting with `barcode`; every kept cell needs a label) for per-batch selection; not combinable with cutoff mode.
 
-## scDoublet-atac
+## cellDoublet-atac
 
-Rust (`scDoublet-atac-rs`). The same Scrublet scheme on an ATAC tile/peak Zarr (raw counts in `X`, as written by `scCountMatrix-atac`). Doublets are simulated as sums of random cell pairs and scored in the LSI space of the observed cells. It uses only the count matrix, so it runs before QC, spectral embedding or clustering.
+Rust (`cellDoublet-atac-rs`). The same Scrublet scheme on an ATAC tile/peak Zarr (raw counts in `X`, as written by `cellCountMatrix-atac`). Doublets are simulated as sums of random cell pairs and scored in the LSI space of the observed cells. It uses only the count matrix, so it runs before QC, spectral embedding or clustering.
 
-Outputs, the kNN, the Bayesian score, `--threshold` rules, `--n-neighbors auto` and `obsp` handling are those of `scDoublet-rna`. Exact kNN, deterministic for a fixed `--seed` and `-p`. Cells with an `X` row sum below `--min-counts` are not scored: they stay in `<output>` with a NaN score.
+Outputs, the kNN, the Bayesian score, `--threshold` rules, `--n-neighbors auto` and `obsp` handling are those of `cellDoublet-rna`. Exact kNN, deterministic for a fixed `--seed` and `-p`. Cells with an `X` row sum below `--min-counts` are not scored: they stay in `<output>` with a NaN score.
 
-Flags (`-i` input zarr from `scCountMatrix-atac`, `-o` output zarr with the kept cells):
+Flags (`-i` input zarr from `cellCountMatrix-atac`, `-o` output zarr with the kept cells):
 
 | flag | default | meaning |
 |---|---|---|
-| `--sim-ratio` | `auto` | simulated doublets per scored cell: a number or `auto` (as in `scDoublet-rna`) |
-| `--sim-reliability` | 0.95 | as in `scDoublet-rna` |
+| `--sim-ratio` | `auto` | simulated doublets per scored cell: a number or `auto` (as in `cellDoublet-rna`) |
+| `--sim-reliability` | 0.95 | as in `cellDoublet-rna` |
 | `--expected-doublet-rate` | 0.06 | expected fraction of doublets among the scored cells |
 | `--n-neighbors` | `auto` | a number or `auto` |
-| `--k-criterion` | `logloss` | as in `scDoublet-rna` |
+| `--k-criterion` | `logloss` | as in `cellDoublet-rna` |
 | `--threshold` | `auto` | `auto`, `valley`, `expected`, `estimate` or a number |
 | `--n-pcs` | `auto-ensemble` | LSI components (after dropping the first): a number, `auto-ensemble[:TAU]`, `auto-asymptote[:TAU]`, `auto-elbow` |
 | `--max-pcs` | 20 | LSI components fitted before cutting at the auto choice |
 | `--min-counts` | 1000 | cells with an `X` row sum below this are not scored |
 | `--n-features` | `auto` | features for the LSI: a number or `auto[:F]` (the former default was 50000) |
-| `--filter-quantile` | 0.005 | drop this fraction of the least and most accessible features (the `scSpectral-atac` selection) |
+| `--filter-quantile` | 0.005 | drop this fraction of the least and most accessible features (the `cellSpectral-atac` selection) |
 | `--seed` | 0 | seed for the pair simulation and the randomised SVD |
 | `-p`, `--threads` | 4 | threads |
 
 Auto settings specific to ATAC:
-- `--n-pcs auto-ensemble[:TAU]`: the `auto-asymptote` choice k, scored again at 2k and 4k (capped at `--max-pcs`) with the Bayesian scores averaged. No single PC count is best on every dataset (the best is 5 on one HAEC lane and 20-30 on another), and the ensemble beat the plain scree choice on all five labelled stores. `auto-elbow` and `auto-asymptote[:TAU]` are as in `scDoublet-rna`, fitting `--max-pcs` 20 LSI components: the same choices and AP as 50 on the labelled stores at 20-35% less time; stderr says how many were used.
+- `--n-pcs auto-ensemble[:TAU]`: the `auto-asymptote` choice k, scored again at 2k and 4k (capped at `--max-pcs`) with the Bayesian scores averaged. No single PC count is best on every dataset (the best is 5 on one HAEC lane and 20-30 on another), and the ensemble beat the plain scree choice on all five labelled stores. `auto-elbow` and `auto-asymptote[:TAU]` are as in `cellDoublet-rna`, fitting `--max-pcs` 20 LSI components: the same choices and AP as 50 on the labelled stores at 20-35% less time; stderr says how many were used.
 - `--n-features auto[:F][,max=N]`: the number of features detected in at least the fraction F (default 0.005) of the scored cells, clamped to 10000-1000000 (508k / 207k / 173k tiles on three cell-line sets, 130k = all peaks on brain10k). The count scales with the feature space and the number of cells, which a fixed 50000 does not. `,max=N` (opt-in) lowers it to N; the stderr line then says whether the ceiling applied (average precision against 50000 and `auto`: [benchmarks/spectral_n_features.md](benchmarks/spectral_n_features.md)).
-- `--sim-ratio auto` and `--k-criterion` are those of `scDoublet-rna`.
+- `--sim-ratio auto` and `--k-criterion` are those of `cellDoublet-rna`.
 
-Effect of the autos: on the three demuxlet-labelled stores the four autos together raised average precision from 0.387 / 0.703 / 0.686 to 0.418 / 0.816 / 0.795 at about twice the runtime. These four autos are now the defaults of both matrix tools. `--n-pcs 30 --n-features 50000 --sim-ratio 2 --n-neighbors <k0>` reproduces the old behaviour; `scDoublet-amulet --min-fragments` stays 500 (see [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md)).
+Effect of the autos: on the three demuxlet-labelled stores the four autos together raised average precision from 0.387 / 0.703 / 0.686 to 0.418 / 0.816 / 0.795 at about twice the runtime. These four autos are now the defaults of both matrix tools. `--n-pcs 30 --n-features 50000 --sim-ratio 2 --n-neighbors <k0>` reproduces the old behaviour; `cellDoublet-amulet --min-fragments` stays 500 (see [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md)).
 
 Caveat, the 6% fallback: the 6% rate is conservative. On genotype-labelled cell-line mixes (25-34% doublets) it gave precision about 0.99 but recall 0.15-0.25. If you know your loading rate, pass `--threshold expected --expected-doublet-rate R`; without one, use `--threshold estimate` (see below; [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)).
 
-## scDoublet-amulet
+## cellDoublet-amulet
 
-Rust (`scDoublet-amulet-rs`). AMULET-style ATAC doublet detection (Thibodeau et al. 2021) from a `fragments.tsv[.gz]` (10x format, must be sorted by chromosome) of the cells in an ATAC Zarr (`-i`, barcodes = `obs_names`; only barcodes in the store are read). Independent of `scDoublet-atac`: it reads fragments, not the matrix.
+Rust (`cellDoublet-amulet-rs`). AMULET-style ATAC doublet detection (Thibodeau et al. 2021) from a `fragments.tsv[.gz]` (10x format, must be sorted by chromosome) of the cells in an ATAC Zarr (`-i`, barcodes = `obs_names`; only barcodes in the store are read). Independent of `cellDoublet-atac`: it reads fragments, not the matrix.
 
 Method: a diploid singlet has no locus covered by three or more fragments, so it counts, per cell, the autosomal loci with coverage >= 3 (fragments up to `--max-fragment-length` are used; `--blacklist BED` drops fragments in repeats or blacklisted regions) and compares with a null whose mean scales with the cell's fragment count (`ln mu = a + b ln n`, fitted without the strongest outliers, so doublets do not inflate it). It calls Benjamini-Hochberg q <= `--q-threshold`.
 
-Outputs: the same stores as `scDoublet-atac` (`<output>` kept cells, `<output stem>.doublets.zarr` removed cells, always written; `<stem>.doublet_scores.tsv` with barcode, `doublet_score` = -log10 p, `predicted_doublet`) plus `<stem>.doublet_overlaps.tsv` (per cell: fragments, overlap loci, expected loci, p, q).
+Outputs: the same stores as `cellDoublet-atac` (`<output>` kept cells, `<output stem>.doublets.zarr` removed cells, always written; `<stem>.doublet_scores.tsv` with barcode, `doublet_score` = -log10 p, `predicted_doublet`) plus `<stem>.doublet_overlaps.tsv` (per cell: fragments, overlap loci, expected loci, p, q).
 
 Flags (`-i` input zarr, `-f/--fragments` fragments file, `-o` output zarr):
 
@@ -128,11 +128,11 @@ Flags (`-i` input zarr, `-f/--fragments` fragments file, `-o` output zarr):
 
 Null: the default `--null auto` compares Poisson, nb2 and nb1 by AIC on the non-outlier cells. `--trim` is the fraction of cells used for the dispersion fit (default 0.9, stable for 0.8-0.95; values below about 0.7 inflate the dispersion and under-call, see [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)). Measured numbers: [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md).
 
-Caveat, **needs deep libraries**: on genotype-labelled 10x scATAC cell lines (5-7k fragments per cell, median 0 overlap loci) its AUC is 0.57 and on a multiome lane 0.53, against 0.85-0.87 for `scDoublet-atac` on the cell lines ([benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)). Use `scDoublet-atac` by default and AMULET only on deeper data.
+Caveat, **needs deep libraries**: on genotype-labelled 10x scATAC cell lines (5-7k fragments per cell, median 0 overlap loci) its AUC is 0.57 and on a multiome lane 0.53, against 0.85-0.87 for `cellDoublet-atac` on the cell lines ([benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)). Use `cellDoublet-atac` by default and AMULET only on deeper data.
 
-## scDoublet-multiome
+## cellDoublet-multiome
 
-Rust (`scDoublet-multiome-rs`). Combines the `<stem>.doublet_scores.tsv` of `scDoublet-rna` and `scDoublet-atac` (`--rna-scores`, `--atac-scores`), joined on barcode; nothing is recomputed from counts and no downstream result is used.
+Rust (`cellDoublet-multiome-rs`). Combines the `<stem>.doublet_scores.tsv` of `cellDoublet-rna` and `cellDoublet-atac` (`--rna-scores`, `--atac-scores`), joined on barcode; nothing is recomputed from counts and no downstream result is used.
 
 Flags:
 - `--mode any|both|rank` (default `any`): `any` flags cells called by either tool with its own threshold, `both` only cells called by both, `rank` the top `--expected-doublet-rate` fraction of the mean within-modality score rank.
@@ -145,7 +145,7 @@ Validation status: the combined modes have not been validated against trustworth
 
 Output: `-o` is the combined per-cell TSV (barcode, both scores and flags, `combined_rank`, `predicted_doublet`).
 
-## Shared settings of the matrix tools (scDoublet-rna and scDoublet-atac)
+## Shared settings of the matrix tools (cellDoublet-rna and cellDoublet-atac)
 
 ### `--threshold`
 
@@ -155,7 +155,7 @@ Output: `-o` is the combined per-cell TSV (barcode, both scores and flags, `comb
 - `estimate`: opt-in, both matrix tools. Flags the top 2 x fraction of observed scores above the median simulated score (never below `--expected-doublet-rate`). F1 0.60 against 0.30-0.37 at 6% on the two cell-line mixes; falls back to 6% when the estimate exceeds 35%; over-calls on libraries without doublets, hence not the `auto` default ([benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)).
 - a number: the score cut-off.
 
-The 6% fallback under-calls on high-doublet loadings (see the caveat under `scDoublet-atac`).
+The 6% fallback under-calls on high-doublet loadings (see the caveat under `cellDoublet-atac`).
 
 ### `--n-neighbors auto` (both matrix tools)
 
@@ -172,7 +172,7 @@ The smallest criterion wins; a candidate within 1 unit (delta AIC 2) of the best
 - `auto-elbow`: the chord elbow.
 - Both keep at least 3 PCs (a plateau right after a dominant first component, as in species or cell-line mixes, would leave a one-dimensional space).
 - `auto-ensemble[:TAU]` (default): the `auto-asymptote` choice k scored again at 2k and 4k, scores averaged.
-- `scDoublet-rna` also has `auto-jackstraw`. The `auto-asymptote`, `auto-elbow` and `auto-jackstraw` modes fit `--max-pcs` (50 for RNA, 20 for ATAC) PCs, cut at the choice and write `<stem>.pca_stats.tsv`.
+- `cellDoublet-rna` also has `auto-jackstraw`. The `auto-asymptote`, `auto-elbow` and `auto-jackstraw` modes fit `--max-pcs` (50 for RNA, 20 for ATAC) PCs, cut at the choice and write `<stem>.pca_stats.tsv`.
 
 ### `--sim-ratio auto`
 

@@ -13,7 +13,7 @@ use rust_htslib::bam::{self, Read};
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scFragCoverage-atac",
+    name = "cellFragCoverage-atac",
     version,
     about = "Binned coverage track (bigWig/bedGraph) from a 10x fragments.tsv.gz"
 )]

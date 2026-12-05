@@ -1,5 +1,5 @@
-//! scRNA-rs: gene filter → normalize → HVG (default seurat_v3-style, see `hvg.rs`) → scale → PCA, written to an AnnData zarr.
-//! Cell QC is a separate step: scQC-rna-rs writes the store (counts + `pass_qc`) this tool reads; a 10x h5 plus
+//! cellRNA-rs: gene filter → normalize → HVG (default seurat_v3-style, see `hvg.rs`) → scale → PCA, written to an AnnData zarr.
+//! Cell QC is a separate step: cellQC-rna-rs writes the store (counts + `pass_qc`) this tool reads; a 10x h5 plus
 //! a TSV (`--qc`) also works.
 
 use anndata::data::{DataFrameIndex, DynCsrMatrix};
@@ -16,14 +16,14 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scRNA", about = "Gene filter, normalization, HVG and PCA on a 10x h5 (run scQC-rna first)")]
+#[command(name = "cellRNA", about = "Gene filter, normalization, HVG and PCA on a 10x h5 (run cellQC-rna first)")]
 struct Args {
-    #[arg(short, long, help = "the zarr store that scQC-rna wrote (counts + pass_qc), or a 10x filtered_feature_bc_matrix.h5 with --qc")]
+    #[arg(short, long, help = "the zarr store that cellQC-rna wrote (counts + pass_qc), or a 10x filtered_feature_bc_matrix.h5 with --qc")]
     input: PathBuf,
     #[arg(short, long, help = "output AnnData zarr")]
     output: PathBuf,
-    /// Only with a 10x .h5 input: the TSV of scQC-rna --table for that h5 (columns barcode, pct_counts_mt,
-    /// pass_qc). Every barcode of the h5 must be in it. A scQC-rna store carries its own gate instead.
+    /// Only with a 10x .h5 input: the TSV of cellQC-rna --table for that h5 (columns barcode, pct_counts_mt,
+    /// pass_qc). Every barcode of the h5 must be in it. A cellQC-rna store carries its own gate instead.
     #[arg(long)]
     qc: Option<PathBuf>,
     #[arg(long, default_value_t = 3)]
@@ -50,7 +50,7 @@ struct Args {
     /// (first PC within 0.1 of the scree plateau, at least 3; stored in `uns/pca_n_pcs_asymptote`,
     /// `--n-dims auto-asymptote` downstream), jackstraw or both (elbow + jackstraw). `X_pca` always keeps all `--n-pcs` columns; the choice goes to
     /// `uns/pca_n_pcs_elbow` / `uns/pca_n_pcs_jackstraw` and `<output>.pca_stats.tsv`, and
-    /// scNeighbors/scEval/scWNN pick it up with `--n-dims auto-elbow|auto-jackstraw`.
+    /// cellNeighbors/cellEval/cellWNN pick it up with `--n-dims auto-elbow|auto-jackstraw`.
     /// The elbow is the maximum distance to the chord of the singular-value curve over the
     /// `--n-pcs` fitted PCs (so it depends on that window); JackStraw keeps the leading PCs with
     /// KS p < `--jackstraw-alpha`.
@@ -78,7 +78,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scRNA: {e:#}");
+        eprintln!("cellRNA: {e:#}");
         std::process::exit(1);
     }
 }
@@ -90,22 +90,22 @@ fn run() -> Result<()> {
     if a.output == a.input {
         bail!("--output must differ from --input");
     }
-    // 1. Counts (Gene Expression only) and the cell gate: from the scQC-rna store, or from a 10x h5 plus a TSV.
+    // 1. Counts (Gene Expression only) and the cell gate: from the cellQC-rna store, or from a 10x h5 plus a TSV.
     let (m, pct_mt, pass_cell) = if a.input.extension().is_some_and(|e| e == "h5") {
-        let qc = a.qc.as_ref().context("a 10x .h5 needs --qc <table> (scQC-rna --table); or give the store scQC-rna wrote")?;
+        let qc = a.qc.as_ref().context("a 10x .h5 needs --qc <table> (cellQC-rna --table); or give the store cellQC-rna wrote")?;
         let m = read_gex(&a.input)?;
         let (pct_mt, pass) = read_qc_table(qc, &m.barcodes)?;
         (m, pct_mt, pass)
     } else {
         if a.qc.is_some() {
-            bail!("--qc goes with a 10x .h5 input; a scQC-rna store carries its own pass_qc");
+            bail!("--qc goes with a 10x .h5 input; a cellQC-rna store carries its own pass_qc");
         }
         read_qc_store(&a.input)?
     };
     let (counts, gene_ids, gene_names) = (m.counts, m.gene_ids, m.gene_names);
     let n_cells_in = counts.nrows();
 
-    // 2. Per-cell metrics (totals feed the normalization), cell gate from the scQC-rna table, then gene filter.
+    // 2. Per-cell metrics (totals feed the normalization), cell gate from the cellQC-rna table, then gene filter.
     let mut total = vec![0f64; n_cells_in];
     let mut n_genes = vec![0usize; n_cells_in];
     for (c, row) in counts.row_iter().enumerate() {
@@ -117,7 +117,7 @@ fn run() -> Result<()> {
 
     let kept_cells: Vec<usize> = (0..n_cells_in).filter(|&c| pass_cell[c]).collect();
     if kept_cells.is_empty() {
-        eprintln!("scRNA: no cells pass QC (pass_qc is false for every cell of {})", a.input.display());
+        eprintln!("cellRNA: no cells pass QC (pass_qc is false for every cell of {})", a.input.display());
         std::process::exit(2);
     }
 
@@ -176,7 +176,7 @@ fn run() -> Result<()> {
     let hvg_rank = sel.rank;
     if matches!(hvg_spec.spec, hvg::Spec::BinnedDispersion { cutoffs: Some(_), .. }) {
         let k = hvg_rank.iter().filter(|r| r.is_some()).count();
-        eprintln!("scRNA: cutoff mode selected {k} HVGs (PCA cost grows with the square of this; cap it with --hvg-max-genes)");
+        eprintln!("cellRNA: cutoff mode selected {k} HVGs (PCA cost grows with the square of this; cap it with --hvg-max-genes)");
     }
     let hvg_idx: Vec<usize> = (0..g).filter(|&j| hvg_rank[j].is_some()).collect();
     let n_hvg = hvg_idx.len();
@@ -295,7 +295,7 @@ fn run() -> Result<()> {
         let removed: Vec<usize> = (0..n_cells_in).filter(|&c| !pass_cell[c]).collect();
         let path = a.output.with_extension("removed.zarr");
         write_removed(&path, &counts, &removed, &keep_gene, &gene_new, g, &m.barcodes, &gene_names_kept, &gene_ids_kept, &total, &n_genes, &pct_mt)?;
-        eprintln!("scRNA: {} cells failed QC, written to {}", removed.len(), path.display());
+        eprintln!("cellRNA: {} cells failed QC, written to {}", removed.len(), path.display());
     }
     Ok(())
 }
@@ -327,23 +327,23 @@ fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelecti
     let path = PathBuf::from(format!("{}.pca_stats.tsv", a.output.display()));
     npcs::write_stats_tsv(&path, var_ratio, elbow, js.as_ref(), n_js)?;
     if let Some(m) = asym {
-        eprintln!("scRNA: --select-pcs asymptote: {m} of {k} PCs (first PC within 0.1 of the scree plateau, min 3)");
+        eprintln!("cellRNA: --select-pcs asymptote: {m} of {k} PCs (first PC within 0.1 of the scree plateau, min 3)");
     }
     if let Some(e) = elbow {
-        eprintln!("scRNA: elbow: {e} of {k} PCs (max distance to the chord of the singular-value curve)");
+        eprintln!("cellRNA: elbow: {e} of {k} PCs (max distance to the chord of the singular-value curve)");
     }
     if let Some(n) = n_js {
         eprintln!(
-            "scRNA: JackStraw: {n} of {k} PCs with KS p < {} ({} replicates, {:.0}% of HVGs permuted, {js_secs:.1} s)",
+            "cellRNA: JackStraw: {n} of {k} PCs with KS p < {} ({} replicates, {:.0}% of HVGs permuted, {js_secs:.1} s)",
             a.jackstraw_alpha,
             a.jackstraw_replicates,
             a.jackstraw_prop * 100.0
         );
         if n == 0 {
-            eprintln!("scRNA: JackStraw: PC1 is not significant; downstream --n-dims auto-jackstraw will refuse");
+            eprintln!("cellRNA: JackStraw: PC1 is not significant; downstream --n-dims auto-jackstraw will refuse");
         }
     }
-    eprintln!("scRNA: PC selection table: {}", path.display());
+    eprintln!("cellRNA: PC selection table: {}", path.display());
     Ok(PcSelection { elbow, asymptote: asym, jackstraw: n_js })
 }
 
@@ -407,7 +407,7 @@ fn write_removed(
     Ok(())
 }
 
-/// `pct_counts_mt` and `pass_qc` per h5 barcode (in h5 order) from the scQC-rna table. Errors when a
+/// `pct_counts_mt` and `pass_qc` per h5 barcode (in h5 order) from the cellQC-rna table. Errors when a
 /// barcode of the h5 is missing from the table or a column is absent or unparsable.
 fn read_qc_table(path: &std::path::Path, barcodes: &[String]) -> Result<(Vec<f64>, Vec<bool>)> {
     let text = std::fs::read_to_string(path).with_context(|| format!("read --qc {}", path.display()))?;

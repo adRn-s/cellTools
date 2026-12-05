@@ -1,4 +1,4 @@
-//! RNA scaling and PCA shared by scRNA-rs and scDoublet-rna-rs.
+//! RNA scaling and PCA shared by cellRNA-rs and cellDoublet-rna-rs.
 
 use crate::h5::read_10x_h5;
 use anyhow::Result;
@@ -86,7 +86,7 @@ pub fn pca_fit(x: &Mat<f32>, k: usize) -> PcaFit {
     PcaFit { scores, ratio, components }
 }
 
-/// Gene Expression features of a 10x h5, shared by scQC-rna-rs and scRNA-rs so both see the same cells x genes.
+/// Gene Expression features of a 10x h5, shared by cellQC-rna-rs and cellRNA-rs so both see the same cells x genes.
 pub struct Gex {
     /// cells x genes
     pub counts: CsrMatrix<u32>,
@@ -123,7 +123,7 @@ pub fn filter_genes_by_mask(m: &CsrMatrix<u32>, keep: &[bool]) -> CsrMatrix<u32>
     CsrMatrix::try_from_csr_data(m.nrows(), n_keep, offsets, cols, vals).expect("valid CSR")
 }
 
-/// Per-cell QC of a scQC-rna run: the metrics, the gate and the thresholds that made it.
+/// Per-cell QC of a cellQC-rna run: the metrics, the gate and the thresholds that made it.
 pub struct RnaQc<'a> {
     pub total: &'a [f64],
     pub n_genes: &'a [usize],
@@ -135,9 +135,9 @@ pub struct RnaQc<'a> {
     pub mt_prefix: &'a str,
 }
 
-/// The scQC-rna store: raw counts of every cell in `X` (u32), `obs` total_counts, n_genes_by_counts,
+/// The cellQC-rna store: raw counts of every cell in `X` (u32), `obs` total_counts, n_genes_by_counts,
 /// pct_counts_mt and the gate `pass_qc`, `var` gene_ids, and the thresholds in `uns/qc_*`. One bundle that
-/// scRNA reads on its own, so counts and gate cannot be paired with the wrong file.
+/// cellRNA reads on its own, so counts and gate cannot be paired with the wrong file.
 pub fn write_qc_store(path: &Path, m: &Gex, qc: &RnaQc) -> Result<()> {
     use anndata::data::{DataFrameIndex, DynCsrMatrix};
     use anndata::{AnnData, AnnDataOp, ArrayData, ElemCollectionOp};
@@ -167,7 +167,7 @@ pub fn write_qc_store(path: &Path, m: &Gex, qc: &RnaQc) -> Result<()> {
     Ok(())
 }
 
-/// Reads a scQC-rna store back: the counts, `pct_counts_mt` and `pass_qc` (per cell, store order).
+/// Reads a cellQC-rna store back: the counts, `pct_counts_mt` and `pass_qc` (per cell, store order).
 pub fn read_qc_store(path: &Path) -> Result<(Gex, Vec<f64>, Vec<bool>)> {
     use anndata::data::DynCsrMatrix;
     use anndata::{AnnData, AnnDataOp, Backend};
@@ -179,7 +179,7 @@ pub fn read_qc_store(path: &Path) -> Result<(Gex, Vec<f64>, Vec<bool>)> {
     let gene_names = ad.var_names().into_vec();
     let obs = ad.read_obs()?;
     let var = ad.read_var()?;
-    let hint = |c: &str| format!("{}: obs column '{c}' missing (not a scQC-rna store?)", path.display());
+    let hint = |c: &str| format!("{}: obs column '{c}' missing (not a cellQC-rna store?)", path.display());
     let pct_mt: Vec<f64> = obs.column("pct_counts_mt").with_context(|| hint("pct_counts_mt"))?.cast(&DataType::Float64)?.f64()?.into_iter().map(|v| v.unwrap_or(f64::NAN)).collect();
     let pass: Vec<bool> = obs.column("pass_qc").with_context(|| hint("pass_qc"))?.cast(&DataType::Boolean)?.bool()?.into_iter().map(|v| v.unwrap_or(false)).collect();
     let gene_ids: Vec<String> = match var.column("gene_ids") {
@@ -197,7 +197,7 @@ pub fn read_qc_store(path: &Path) -> Result<(Gex, Vec<f64>, Vec<bool>)> {
         DynCsrMatrix::I32(m) => retype(m, |v| v.max(0) as u32)?,
         DynCsrMatrix::F32(m) => retype(m, |v| v.round().max(0.0) as u32)?,
         DynCsrMatrix::F64(m) => retype(m, |v| v.round().max(0.0) as u32)?,
-        _ => bail!("{}: unsupported X type (scQC-rna writes u32 counts)", path.display()),
+        _ => bail!("{}: unsupported X type (cellQC-rna writes u32 counts)", path.display()),
     };
     if counts.nrows() != barcodes.len() || counts.ncols() != gene_names.len() || pct_mt.len() != barcodes.len() {
         bail!("{}: X, obs and var disagree in shape", path.display());

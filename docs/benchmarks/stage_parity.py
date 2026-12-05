@@ -17,7 +17,7 @@ Known differences, handled rather than failed:
 - Genes: scverse var_names are symbols, cellTools uses Ensembl ids. No gene-level check
   is made, so nothing is joined.
 - ATAC: both use the Cell Ranger peak set, but the embeddings differ: scverse TF-IDF + LSI
-  (components 2:30), cellTools cosine spectral (scSpectral-atac). Only graph and label checks
+  (components 2:30), cellTools cosine spectral (cellSpectral-atac). Only graph and label checks
   are made; the embeddings are not compared. The ATAC kNN overlap is printed, not gated.
 - WNN: scverse WNN uses the LSI ATAC embedding, cellTools the spectral one, so the
   WNN graph and the RNA modality weights are not expected to match tightly (peaks run:
@@ -108,7 +108,7 @@ def leiden(C, seed, res=1.0):
 
 def modularity(C, labels):
     """Newman-Girvan modularity of `labels` on symmetric `C`: sum_{i,j same cluster} (A_ij - k_i k_j / 2m) / 2m.
-    Same definition as rust `metrics::modularity` (scCluster sweep, scEval)."""
+    Same definition as rust `metrics::modularity` (cellCluster sweep, cellEval)."""
     C = C.tocoo()
     labels = np.asarray(labels)
     deg = np.asarray(C.tocsr().sum(1)).ravel()
@@ -212,7 +212,7 @@ def wnn(sv, ours):
 def wnn_seurat(sv, ours):
     """WNN vs Seurat (r10k) on the sc10k A embeddings (RNA PCA + TF-IDF LSI), k=15, Seurat kernels + L2 (defaults).
 
-    `ours/wnn.zarr` must come from scWNN run on the sc10k A embeddings, not on the pipeline's
+    `ours/wnn.zarr` must come from cellWNN run on the sc10k A embeddings, not on the pipeline's
     spectral ATAC embedding (that one differs from Seurat's, see module docstring). The
     r10k Seurat results are read from RESULTS_R10K.
 

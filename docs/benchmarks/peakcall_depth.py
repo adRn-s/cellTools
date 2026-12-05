@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """How many cells (fragments) does MACS3 need for stable peaks?
 
-Takes the cells of one large cluster, writes their Tn5 insertion sites (as scPeakCall-atac does), then for
-each n in a ladder subsamples n cells (several seeds), calls peaks with the scPeakCall-atac MACS3 settings
+Takes the cells of one large cluster, writes their Tn5 insertion sites (as cellPeakCall-atac does), then for
+each n in a ladder subsamples n cells (several seeds), calls peaks with the cellPeakCall-atac MACS3 settings
 and compares the 501 bp union windows with those of the full cluster:
   recall   = fraction of the full-cluster windows (top-1000 by -log10 q) found at the subsample
   jaccard  = Jaccard of the two window sets (window = summit +- 250, overlap = any bp)
@@ -103,7 +103,7 @@ def precision(peaks, ref, top=None):
 
 
 def windows(peaks, width=501):
-    """Greedy non-overlapping windows by significance (as scPeakCall-atac's union)."""
+    """Greedy non-overlapping windows by significance (as cellPeakCall-atac's union)."""
     kept = []
     for s, q in sorted(peaks, key=lambda p: -p[1]):
         if all(abs(s - k) >= width for k, _ in kept):

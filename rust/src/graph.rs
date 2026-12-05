@@ -1,5 +1,5 @@
 //! kNN search (exact and HNSW), recall, and graph construction shared by the
-//! scNeighbors / scWNN / scCluster subcommands.
+//! cellNeighbors / cellWNN / cellCluster subcommands.
 
 use anndists::dist::DistL2;
 use anyhow::{bail, Result};
@@ -307,7 +307,7 @@ fn csr_from_triplets(n: usize, trip: &[(usize, usize, f32)]) -> CsrMatrix<f32> {
     CsrMatrix::try_from_csr_data(n, n, offsets, cols, vals).expect("valid CSR")
 }
 
-/// `-k` value of scNeighbors / scWNN: a count, or `auto`.
+/// `-k` value of cellNeighbors / cellWNN: a count, or `auto`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum KSpec {
     Fixed(usize),
@@ -326,7 +326,7 @@ pub fn parse_k(s: &str) -> Result<KSpec> {
 }
 
 /// `-k auto`: Scrublet's rule k0 = round(0.5 sqrt(n_cells)) non-self neighbours (the same k0 as
-/// `scDoublet --n-neighbors auto`), at least 5 and at most `n_cells - 1`.
+/// `cellDoublet --n-neighbors auto`), at least 5 and at most `n_cells - 1`.
 pub fn auto_k(n_cells: usize) -> usize {
     crate::doublet::default_n_neighbors(n_cells).max(5).min(n_cells.saturating_sub(1)).max(1)
 }

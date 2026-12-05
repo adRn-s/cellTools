@@ -18,7 +18,7 @@ pysam = pytest.importorskip("pysam")
 sio = pytest.importorskip("scipy.io")
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / ".venv/bin/scCountMatrix-atac"
+BIN = ROOT / ".venv/bin/cellCountMatrix-atac"
 D = ROOT / "data/pbmc_granulocyte_sorted_3k"
 FRAG = D / "chr21_cells.fragments.tsv.gz"
 BAM = D / "pbmc_granulocyte_sorted_3k_atac_possorted_bam.bam"
@@ -28,7 +28,7 @@ LEN = 46709983
 
 pytestmark = pytest.mark.skipif(
     not (BIN.exists() and RSCRIPT.exists() and BAM.exists() and FRAG.exists()),
-    reason="scCountMatrix-atac, ArchR env, or 10x data missing",
+    reason="cellCountMatrix-atac, ArchR env, or 10x data missing",
 )
 
 

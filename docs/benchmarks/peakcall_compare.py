@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Compare two scPeakCall-atac runs (e.g. --min-cells 50 vs --min-cells auto) on the same data.
+"""Compare two cellPeakCall-atac runs (e.g. --min-cells 50 vs --min-cells auto) on the same data.
 
 usage: peakcall_compare.py LABEL RUN_A RUN_B [--reference PEAKS.bed[.gz]] [--seconds A B]
 
-Each RUN is an scPeakCall-atac output directory (summary.tsv, union.bed). Prints one TSV row (header with
+Each RUN is an cellPeakCall-atac output directory (summary.tsv, union.bed). Prints one TSV row (header with
 --header):
   clusters kept/peaks/union windows of each run, the union-set overlap (Jaccard of the 501 bp windows,
   a window of one set counts as shared when it overlaps a window of the other), and, with --reference

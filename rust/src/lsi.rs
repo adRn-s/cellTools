@@ -1,5 +1,5 @@
 //! Latent semantic indexing (TF-IDF + truncated SVD) of a sparse cells x features count matrix, with
-//! projection of new rows. Used by `scDoublet-atac-rs` to place simulated doublets in the space of the
+//! projection of new rows. Used by `cellDoublet-atac-rs` to place simulated doublets in the space of the
 //! observed cells.
 //!
 //! Row transform (Signac-style): `v_j = ln(1 + x_j / sum(x) * idf_j * 1e4)` over the selected features,

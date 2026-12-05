@@ -16,14 +16,14 @@ anndata = pytest.importorskip("anndata")
 sio = pytest.importorskip("scipy.io")
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / ".venv/bin/scCountMatrix-atac"
+BIN = ROOT / ".venv/bin/cellCountMatrix-atac"
 FRAG = ROOT / "data/pbmc_granulocyte_sorted_3k/chr21_cells.fragments.tsv.gz"
 GTF = ROOT / "data/reference/gencode.v32.annotation.gtf.gz"
 PEAKS = ROOT / "data/pbmc_granulocyte_sorted_3k/pbmc_granulocyte_sorted_3k_atac_peaks.bed"
 RSCRIPT = Path(os.environ.get("ARCHR_RSCRIPT", Path.home() / "miniforge3/envs/archr/bin/Rscript"))
 
 pytestmark = pytest.mark.skipif(
-    not (BIN.exists() and RSCRIPT.exists() and FRAG.exists()), reason="scCountMatrix-atac, ArchR env or chr21 data missing"
+    not (BIN.exists() and RSCRIPT.exists() and FRAG.exists()), reason="cellCountMatrix-atac, ArchR env or chr21 data missing"
 )
 
 

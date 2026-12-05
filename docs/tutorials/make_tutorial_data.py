@@ -11,7 +11,7 @@ Output directory:
     peaks.bed                10x peaks on chr21
     genes.gtf.gz             GENCODE v32 records on chr21
     chrom.sizes              chr21 only
-    cell_calls.tsv           barcode<TAB>is_cell (10x call), for comparing against scQC filtering
+    cell_calls.tsv           barcode<TAB>is_cell (10x call), for comparing against cellQC filtering
 
 Source: 10x Genomics, "PBMC from a healthy donor, granulocytes removed through cell sorting (3k)",
 Cell Ranger ARC 2.0.0, GRCh38. Downloads ~125 MB in total (per_barcode_metrics.csv 78 MB, GTF 43 MB).

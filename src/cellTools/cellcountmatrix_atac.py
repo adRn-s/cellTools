@@ -1,4 +1,4 @@
-"""scCountMatrix-atac: wrapper that locates and calls the Rust binary."""
+"""cellCountMatrix-atac: wrapper that locates and calls the Rust binary."""
 import subprocess
 import sys
 
@@ -6,7 +6,7 @@ from cellTools._bin import find_binary
 
 
 def _find():
-    return find_binary("scCountMatrix-atac-rs")
+    return find_binary("cellCountMatrix-atac-rs")
 
 
 def main():

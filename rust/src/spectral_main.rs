@@ -1,5 +1,5 @@
-//! scSpectral-atac-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
-//! Cell QC is a separate step: scQC-atac writes `obs/pass_qc`, the gate this tool uses.
+//! cellSpectral-atac-rs: ATAC tile matrix → feature selection → cosine spectral embedding.
+//! Cell QC is a separate step: cellQC-atac writes `obs/pass_qc`, the gate this tool uses.
 
 use anndata::data::DynCsrMatrix;
 use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend, ElemCollectionOp};
@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scSpectral-atac", about = "Cosine spectral embedding on an ATAC tile Zarr")]
+#[command(name = "cellSpectral-atac", about = "Cosine spectral embedding on an ATAC tile Zarr")]
 struct Args {
     #[arg(short, long, help = "AnnData Zarr store (modified in place)")]
     input: PathBuf,
@@ -30,7 +30,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scSpectral-atac: {e:#}");
+        eprintln!("cellSpectral-atac: {e:#}");
         std::process::exit(1);
     }
 }
@@ -57,9 +57,9 @@ fn run() -> Result<()> {
         let elem = guard.as_mut().context("obs missing")?;
         elem.data().context("read obs")?.clone()
     };
-    // The cell gate is scQC-atac's: obs/pass_qc.
+    // The cell gate is cellQC-atac's: obs/pass_qc.
     let pass: Vec<bool> = {
-        let col = obs_df.column("pass_qc").context("missing obs column 'pass_qc' (did scQC-atac run?)")?;
+        let col = obs_df.column("pass_qc").context("missing obs column 'pass_qc' (did cellQC-atac run?)")?;
         let b = col.cast(&polars::prelude::DataType::Boolean)?;
         b.bool()?.into_iter().map(|v| v.unwrap_or(false)).collect()
     };
@@ -88,7 +88,7 @@ fn run() -> Result<()> {
     }
     let choice = resolve_n_features_choice(spec, &counts, &pass);
     let n_features = choice.n;
-    if let Some(msg) = n_features_message("scSpectral-atac", &a.n_features, spec, &choice, &format!("{} cells passing QC", passing_rows.len())) {
+    if let Some(msg) = n_features_message("cellSpectral-atac", &a.n_features, spec, &choice, &format!("{} cells passing QC", passing_rows.len())) {
         eprintln!("{msg}");
     }
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
@@ -112,7 +112,7 @@ fn run() -> Result<()> {
         let next = res.eigenvalues.get(c + 1).copied().unwrap_or(0.0);
         writeln!(f, "{}\t{:.6}\t{:.6}", c + 1, res.eigenvalues[c], res.eigenvalues[c] - next)?;
     }
-    eprintln!("scSpectral-atac: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
+    eprintln!("cellSpectral-atac: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
     Ok(())

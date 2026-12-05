@@ -1,4 +1,4 @@
-//! Store and sidecar I/O shared by `scDoublet-rna-rs` and `scDoublet-atac-rs`.
+//! Store and sidecar I/O shared by `cellDoublet-rna-rs` and `cellDoublet-atac-rs`.
 
 use crate::doublet::{histogram, threshold_minimum, KCriterion};
 use anndata::data::{Data, DynCsrMatrix, SelectInfoElem, Selectable};
@@ -250,7 +250,7 @@ pub fn write_hist_tsv(path: &Path, obs: &[f64], sim: &[f64], threshold: f64) -> 
 
 /// Write the cells `idx` of `ad` (X, layers, obsm, var, varm, varp, uns) to a fresh store with the
 /// `doublet_score` / `predicted_doublet` obs columns appended. `obsp` is not carried over: a kNN
-/// graph restricted to a cell subset is no longer a kNN graph (and scNeighbors' non-canonical
+/// graph restricted to a cell subset is no longer a kNN graph (and cellNeighbors' non-canonical
 /// `*_distances` cannot be row-sliced), so it has to be recomputed on the kept cells.
 pub fn write_subset(ad: &AnnData<Zarr>, idx: &[usize], path: &Path, score: &[f64], pred: &[bool]) -> Result<()> {
     crate::store::prepare_output(path)?;
@@ -289,7 +289,7 @@ pub fn write_outputs(ad: &AnnData<Zarr>, output: &Path, names: &[String], score:
     write_hist_tsv(&sidecar(output, "doublet_hist.tsv"), score, sim, threshold)?;
     let graphs = ad.obsp().keys();
     if !graphs.is_empty() {
-        eprintln!("{tool}: warning: obsp {:?} not carried to the outputs (graphs over a cell subset are stale); rerun scNeighbors on the kept store", graphs);
+        eprintln!("{tool}: warning: obsp {:?} not carried to the outputs (graphs over a cell subset are stale); rerun cellNeighbors on the kept store", graphs);
     }
     let kept: Vec<usize> = (0..n).filter(|&i| !predicted[i]).collect();
     let removed: Vec<usize> = (0..n).filter(|&i| predicted[i]).collect();

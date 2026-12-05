@@ -6,7 +6,7 @@ k=20 and k=15. cellTools has only Leiden, so the comparison column is R/A leiden
 
 Two embedding variants:
   A-emb    cellTools graph + Leiden on A's own embeddings (isolates graph construction and clustering).
-  own-emb  cellTools' own embeddings on the same cells: scRNA-rs PCA (30 PCs used) and scSpectral-atac-rs on the
+  own-emb  cellTools' own embeddings on the same cells: cellRNA-rs PCA (30 PCs used) and cellSpectral-atac-rs on the
            tutorial tiles (QC thresholds set to 0; cells then subset to A's ATAC cells).
 
 Binaries: master's built *-rs binaries, called by absolute path (read-only). The worktree has none built.
@@ -109,10 +109,10 @@ store[("A", "rna")] = write_store(W / "A_rna.zarr", names_rna,
 store[("A", "atac")] = write_store(W / "A_atac.zarr", names_atac,
                                    {"X_lsi_2_30": np.asarray(atac_a.obsm["X_lsi_2_30"])})
 
-run(bin_("scQC-rna"), "-i", H5, "-o", W / "own_full_rna.qc.zarr")
-run(bin_("scRNA"), "-i", W / "own_full_rna.qc.zarr", "-o", fresh(W / "own_full_rna.zarr"), "--n-hvg", 2000, "--n-pcs", 50, "-p", T)
+run(bin_("cellQC-rna"), "-i", H5, "-o", W / "own_full_rna.qc.zarr")
+run(bin_("cellRNA"), "-i", W / "own_full_rna.qc.zarr", "-o", fresh(W / "own_full_rna.zarr"), "--n-hvg", 2000, "--n-pcs", 50, "-p", T)
 full = read_store(W / "own_full_rna.zarr")
-assert set(names_rna) <= set(full.obs_names), "A RNA cells missing from scRNA-rs output"
+assert set(names_rna) <= set(full.obs_names), "A RNA cells missing from cellRNA-rs output"
 full = full[names_rna].copy()
 store[("own", "rna")] = write_store(W / "own_rna.zarr", names_rna, {"X_pca": full.obsm["X_pca"]})
 
@@ -124,25 +124,25 @@ sub.varm.clear()
 sub.varp.clear()
 sub.obs["pass_qc"] = True  # no gate: every cell of the comparison set is embedded
 sub.write_zarr(fresh(W / "own_atac_in.zarr"))
-run(bin_("scSpectral-atac"), "-i", W / "own_atac_in.zarr", "--n-features", 50000, "-p", T)
+run(bin_("cellSpectral-atac"), "-i", W / "own_atac_in.zarr", "--n-features", 50000, "-p", T)
 spec = read_store(W / "own_atac_in.zarr")
 assert "X_spectral" in spec.obsm, list(spec.obsm)
-assert list(spec.obs_names) == list(names_atac), "scSpectral-atac changed cell set"
+assert list(spec.obs_names) == list(names_atac), "cellSpectral-atac changed cell set"
 store[("own", "atac")] = write_store(W / "own_atac.zarr", names_atac, {"X_spectral": spec.obsm["X_spectral"]})
 
-# ---------- 2. graphs: scNeighbors per modality, scWNN across ----------
+# ---------- 2. graphs: cellNeighbors per modality, cellWNN across ----------
 for v in ("A", "own"):
     for mod in ("rna", "atac"):
         rep, nd = REP[v][mod]
         for k in KS:
-            cmd = [bin_("scNeighbors"), "-i", store[(v, mod)], "--use-rep", rep, "-k", k,
+            cmd = [bin_("cellNeighbors"), "-i", store[(v, mod)], "--use-rep", rep, "-k", k,
                    "--key", f"ct{k}", "-p", T]
             if nd:
                 cmd += ["--n-dims", nd]
             run(*cmd)
     for k in KS:
         out = fresh(W / f"{v}_wnn_k{k}.zarr")
-        cmd = [bin_("scWNN"), "--input1", store[(v, "rna")], "--input2", store[(v, "atac")],
+        cmd = [bin_("cellWNN"), "--input1", store[(v, "rna")], "--input2", store[(v, "atac")],
                "--rep1", REP[v]["rna"][0], "--rep2", REP[v]["atac"][0], "--name1", "rna", "--name2", "atac",
                "-k", k, "--no-l2-norm", "--muon", "-o", out, "-p", T]  # like-for-like with muon
         if REP[v]["rna"][1]:
@@ -164,7 +164,7 @@ clusters = {}
 for (v, mod, k), (path, gkey) in graph_key.items():
     for setting, (restarts, seeds) in SETTINGS.items():
         for s in seeds:
-            run(bin_("scCluster"), "-i", path, "--graph", gkey, "--key-added", f"k{k}_{setting}_s{s}",
+            run(bin_("cellCluster"), "-i", path, "--graph", gkey, "--key-added", f"k{k}_{setting}_s{s}",
                 "--seed", s, "--restarts", restarts, "--min-cluster-size", 0, "--resolution", 1, "-p", T)
     obs = read_store(path).obs
     clusters[(v, mod, k)] = obs[[c for c in obs.columns if c.startswith(f"k{k}_")]].astype(str)

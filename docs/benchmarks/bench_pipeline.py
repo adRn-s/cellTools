@@ -41,7 +41,7 @@ AZIMUTH = DATA / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
 RNA_PCS = 30  # PCs used for the RNA kNN graph (sc10k setting); silhouette uses all 50
 BROAD_F1 = ["Glial", "Neuron", "Immune"]  # Azimuth broad classes scored by macro-F1 (rarer classes excluded)
 
-# scQC-atac writes a TSV; scSpectral-atac reads the gate, obs/pass_qc, from the store.
+# cellQC-atac writes a TSV; cellSpectral-atac reads the gate, obs/pass_qc, from the store.
 MERGE_QC = """
 import sys, shutil, anndata as ad, pandas as pd, zarr
 store, tsv = sys.argv[1:]
@@ -118,7 +118,7 @@ def main():
     ap.add_argument("--work", type=Path, default=Path(tempfile.gettempdir()) / "bench")
     ap.add_argument("--out", type=Path, default=Path(__file__).parent)
     ap.add_argument("--wnn-mode", choices=["seurat", "muon"], default="seurat",
-                    help="scWNN kernels: seurat (defaults: L2 + Seurat kernels) or muon (--no-l2-norm --muon, muon parity)")
+                    help="cellWNN kernels: seurat (defaults: L2 + Seurat kernels) or muon (--no-l2-norm --muon, muon parity)")
     a = ap.parse_args()
     t = a.threads
     a.out.mkdir(parents=True, exist_ok=True)
@@ -136,31 +136,31 @@ def main():
         b = lambda n: a.bin_dir / f"{n}-rs"
 
         # RNA
-        run(rows, "rna", "scQC-rna", rep, t, [b("scQC-rna"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.qc.zarr"])
-        run(rows, "rna", "scRNA", rep, t, [b("scRNA"), "-i", w / "rna.qc.zarr", "-o", w / "rna.zarr", "-p", t])
-        run(rows, "rna", "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
-        run(rows, "rna", "scCluster", rep, t, [b("scCluster"), "-i", w / "rna.zarr", "--seed", 0, "-p", t])
+        run(rows, "rna", "cellQC-rna", rep, t, [b("cellQC-rna"), "-i", f"{PFX}filtered_feature_bc_matrix.h5", "-o", w / "rna.qc.zarr"])
+        run(rows, "rna", "cellRNA", rep, t, [b("cellRNA"), "-i", w / "rna.qc.zarr", "-o", w / "rna.zarr", "-p", t])
+        run(rows, "rna", "cellNeighbors", rep, t, [b("cellNeighbors"), "-i", w / "rna.zarr", "--use-rep", "X_pca", "--n-dims", RNA_PCS, "-k", 15, "-p", t])
+        run(rows, "rna", "cellCluster", rep, t, [b("cellCluster"), "-i", w / "rna.zarr", "--seed", 0, "-p", t])
 
         # ATAC: peaks (default) or tiles; the rest of the chain is shared
         if a.atac_features == "peaks":
             sfx, feat = "", ["--peaks", f"{PFX}atac_peaks.bed"]
         else:
             sfx, feat = "_tiles", ["--bins", 5000]
-        run(rows, "atac" + sfx, "scCountMatrix-atac", rep, t, [b("scCountMatrix-atac"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
+        run(rows, "atac" + sfx, "cellCountMatrix-atac", rep, t, [b("cellCountMatrix-atac"), "-i", f"{PFX}atac_fragments.tsv.gz", "-o", w / "atac.zarr",
             "--chrom-sizes", REF / "GRCh38.chrom.sizes", *feat, "--barcodes", barcodes, "-p", t])
-        run(rows, "atac" + sfx, "scQC-atac", rep, t, [b("scQC-atac"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
+        run(rows, "atac" + sfx, "cellQC-atac", rep, t, [b("cellQC-atac"), "-f", f"{PFX}atac_fragments.tsv.gz", "-o", w / "qc.tsv",
             "--peaks", f"{PFX}atac_peaks.bed", "--tss", REF / "gencode.v50.primary_assembly.annotation.gtf.gz",
             "--barcodes", barcodes, "-p", t])
         run(rows, "atac" + sfx, "merge_qc", rep, t, [sys.executable, "-c", MERGE_QC, w / "atac.zarr", w / "qc.tsv"])
-        run(rows, "atac" + sfx, "scSpectral-atac", rep, t, [b("scSpectral-atac"), "-i", w / "atac.zarr", "-p", t])
-        run(rows, "atac" + sfx, "scNeighbors", rep, t, [b("scNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
-        run(rows, "atac" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
+        run(rows, "atac" + sfx, "cellSpectral-atac", rep, t, [b("cellSpectral-atac"), "-i", w / "atac.zarr", "-p", t])
+        run(rows, "atac" + sfx, "cellNeighbors", rep, t, [b("cellNeighbors"), "-i", w / "atac.zarr", "--use-rep", "X_spectral", "-k", 15, "-p", t])
+        run(rows, "atac" + sfx, "cellCluster", rep, t, [b("cellCluster"), "-i", w / "atac.zarr", "--seed", 0, "-p", t])
 
         # Multiome
         wnn_flags = ["--no-l2-norm", "--muon"] if a.wnn_mode == "muon" else []
-        run(rows, "multiome" + sfx, "scWNN", rep, t, [b("scWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
+        run(rows, "multiome" + sfx, "cellWNN", rep, t, [b("cellWNN"), "--input1", w / "rna.zarr", "--input2", w / "atac.zarr",
             "--n-dims1", RNA_PCS, *wnn_flags, "-o", w / "wnn.zarr", "-p", t])
-        run(rows, "multiome" + sfx, "scCluster", rep, t, [b("scCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
+        run(rows, "multiome" + sfx, "cellCluster", rep, t, [b("cellCluster"), "-i", w / "wnn.zarr", "--graph", "wnn_connectivities",
             "--key-added", "wnn_leiden", "--seed", 0, "-p", t])
 
         mrows += metrics(w, azimuth, rep, sfx)

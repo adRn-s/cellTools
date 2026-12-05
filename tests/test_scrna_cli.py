@@ -1,4 +1,4 @@
-"""Fast synthetic test for scQC-rna and scRNA: mito QC flags, the --qc hand-off and PCA shape.
+"""Fast synthetic test for cellQC-rna and cellRNA: mito QC flags, the --qc hand-off and PCA shape.
 
 Writes a 50-cell x 300-gene 10x-style h5 in the test. 5 genes are MT-; 3 cells
 have >20% mito counts and must fail QC. All cells express >= 200 genes so only
@@ -10,7 +10,7 @@ import h5py
 import numpy as np
 import pytest
 
-from cellTools.scrna import _find
+from cellTools.cellrna import _find
 from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
@@ -73,11 +73,11 @@ def test_scrna_flags_mito_cells_and_writes_pca(tmp_path):
 
     ad = anndata.read_zarr(out)
     assert ad.obsm["X_pca"].shape == (N_CELLS - len(HIGH_MITO), 10)
-    assert not (tmp_path / "rna.zarr.qc.tsv").exists()  # scRNA writes no QC table itself
+    assert not (tmp_path / "rna.zarr.qc.tsv").exists()  # cellRNA writes no QC table itself
 
 
 def test_qc_store_bundles_counts_metrics_gate_and_thresholds(tmp_path):
-    """The scQC-rna store holds every cell: raw counts, the metrics, pass_qc and the thresholds (auto resolved)."""
+    """The cellQC-rna store holds every cell: raw counts, the metrics, pass_qc and the thresholds (auto resolved)."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
@@ -128,7 +128,7 @@ def test_scrna_invalid_threshold_rejected(tmp_path):
 
 
 def test_scrna_h5_with_tsv_gives_the_same_result_as_the_store(tmp_path):
-    """The optional path (10x h5 + scQC-rna --table) must match the default one (the scQC-rna store)."""
+    """The optional path (10x h5 + cellQC-rna --table) must match the default one (the cellQC-rna store)."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
@@ -145,7 +145,7 @@ def test_scrna_h5_with_tsv_gives_the_same_result_as_the_store(tmp_path):
 
 
 def test_scrna_input_mistakes_are_refused(tmp_path):
-    """An h5 needs --qc; a store must not get one; a store without pass_qc is not a scQC-rna store; no overwriting the input."""
+    """An h5 needs --qc; a store must not get one; a store without pass_qc is not a cellQC-rna store; no overwriting the input."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
@@ -165,7 +165,7 @@ def test_scrna_input_mistakes_are_refused(tmp_path):
     del s.obs["pass_qc"]
     s.write_zarr(tmp_path / "nogate.zarr")
     r = subprocess.run([_find(), "-i", str(tmp_path / "nogate.zarr"), "-o", out], capture_output=True, text=True)
-    assert r.returncode == 1 and "not a scQC-rna store" in r.stderr
+    assert r.returncode == 1 and "not a cellQC-rna store" in r.stderr
 
 
 def test_scrna_tsv_must_cover_every_barcode(tmp_path):

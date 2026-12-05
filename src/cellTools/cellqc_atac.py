@@ -1,7 +1,7 @@
-"""scQC-atac: cell-level QC and pass/fail gate for scATAC-seq.
+"""cellQC-atac: cell-level QC and pass/fail gate for scATAC-seq.
 
-Runs the scQC-atac-rs binary on the fragments file for the cells of an AnnData Zarr store, then appends its
-metrics and ``obs/pass_qc`` (the gate ``scSpectral-atac`` reads) to adata.obs. Exit code 2 means no cell passes
+Runs the cellQC-atac-rs binary on the fragments file for the cells of an AnnData Zarr store, then appends its
+metrics and ``obs/pass_qc`` (the gate ``cellSpectral-atac`` reads) to adata.obs. Exit code 2 means no cell passes
 (the store is still updated).
 """
 import argparse
@@ -20,11 +20,11 @@ METRICS = ["n_fragments", "mean_fragment_length", "median_fragment_length", "nuc
 
 
 def _find():
-    return find_binary("scQC-atac-rs")
+    return find_binary("cellQC-atac-rs")
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="scQC-atac", description="Cell-level QC and pass/fail gate for scATAC-seq.")
+    p = argparse.ArgumentParser(prog="cellQC-atac", description="Cell-level QC and pass/fail gate for scATAC-seq.")
     p.add_argument("-i", "--input", required=True, help="Input AnnData Zarr store")
     p.add_argument("-f", "--fragments", required=True, help="Fragments file (bgzip+tabix)")
     p.add_argument("-p", "--peaks", help="Peaks BED (for FRiP)")
@@ -84,7 +84,7 @@ def main(argv=None):
 
     # write beside the input and swap in only after success, so a failed write keeps the original store
     src = Path(args.input)
-    tmp_store = src.with_name(src.name + ".scqc-tmp")
+    tmp_store = src.with_name(src.name + ".cellqc-tmp")
     if tmp_store.exists():
         shutil.rmtree(tmp_store)
     adata.write_zarr(tmp_store)

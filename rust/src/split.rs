@@ -220,7 +220,7 @@ fn split_fragments(
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "scSplit", version, about = "Split a CB-tagged BAM or 10x fragments.tsv.gz into one file per cluster.")]
+#[command(name = "cellSplit", version, about = "Split a CB-tagged BAM or 10x fragments.tsv.gz into one file per cluster.")]
 struct Args {
     #[arg(short, long, required = true, help = "BAM (.bam) or tabix-indexed fragments (.tsv.gz)")]
     input: String,

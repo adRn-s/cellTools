@@ -1,4 +1,4 @@
-"""scWNN defaults match Seurat: per-cell L2 normalisation (off with --no-l2-norm) and Seurat kernels (muon kernels with --muon)."""
+"""cellWNN defaults match Seurat: per-cell L2 normalisation (off with --no-l2-norm) and Seurat kernels (muon kernels with --muon)."""
 import shutil
 import subprocess
 
@@ -30,7 +30,7 @@ def _wnn(tmp_path, name, rna, atac, *extra):
     _store(d / "m2.zarr", "X_spectral", atac)
     out = d / "wnn.zarr"
     r = subprocess.run(
-        [_bin("scWNN"), "--input1", str(d / "m1.zarr"), "--input2", str(d / "m2.zarr"),
+        [_bin("cellWNN"), "--input1", str(d / "m1.zarr"), "--input2", str(d / "m2.zarr"),
          "-o", str(out), "--n-multineighbors", "100", *extra],
         check=True, capture_output=True, text=True,
     )

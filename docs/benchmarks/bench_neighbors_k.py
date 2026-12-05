@@ -1,8 +1,8 @@
-"""Benchmark `-k 15` against `-k auto` (and a k sweep) for scNeighbors and scWNN on labelled stores.
+"""Benchmark `-k 15` against `-k auto` (and a k sweep) for cellNeighbors and cellWNN on labelled stores.
 
 Each input store holds one embedding in `obsm` and the reference labels in `obs/label` (made by
 the prep steps described in docs/benchmarks/neighbors_k_auto.md). Per (dataset, k) the script
-runs scNeighbors or scWNN, then scCluster (Leiden) at three seeds, and reports
+runs cellNeighbors or cellWNN, then cellCluster (Leiden) at three seeds, and reports
 
   * k_chosen, wall seconds of the graph tool (stderr says the k that `auto` chose),
   * kNN label purity: fraction of non-self neighbours with the cell's label (cell-weighted and
@@ -32,7 +32,7 @@ from sklearn.metrics import normalized_mutual_info_score as nmi
 KS = ["5", "10", "15", "30", "50", "100", "auto"]
 SEEDS = [0, 1, 2]
 THREADS = "4"
-# name -> (stores, rep arguments); two stores = scWNN
+# name -> (stores, rep arguments); two stores = cellWNN
 DATASETS = {
     "bmmc_rna": (["bmmc_rna"], "X_pca"),
     "bmmc_atac": (["bmmc_atac"], "X_spectral"),
@@ -78,7 +78,7 @@ def purity(store, key, labels):
 
 def cluster(store, graph, res, seed):
     key = f"l_{res}_{seed}"
-    run([binary("scCluster-rs"), "-i", str(store), "--graph", graph, "--key-added", key,
+    run([binary("cellCluster-rs"), "-i", str(store), "--graph", graph, "--key-added", key,
          "--resolution", str(res), "--seed", str(seed), "--restarts", "1", "-p", THREADS])
     return key
 
@@ -93,11 +93,11 @@ def bench(name, work, writer):
         run_dir.parent.mkdir(parents=True, exist_ok=True)
         if len(stores) == 1:
             shutil.copytree(base / f"{stores[0]}.zarr", run_dir)
-            secs, err = run([binary("scNeighbors-rs"), "-i", str(run_dir), "--use-rep", rep, "-k", k, "-p", THREADS])
+            secs, err = run([binary("cellNeighbors-rs"), "-i", str(run_dir), "--use-rep", rep, "-k", k, "-p", THREADS])
             graph, dist = "neighbors_connectivities", "neighbors_distances"
             labs = labels
         else:
-            secs, err = run([binary("scWNN-rs"), "--input1", str(base / f"{stores[0]}.zarr"),
+            secs, err = run([binary("cellWNN-rs"), "--input1", str(base / f"{stores[0]}.zarr"),
                              "--input2", str(base / f"{stores[1]}.zarr"), "-o", str(run_dir), "-k", k, "-p", THREADS])
             graph, dist = "wnn_connectivities", "wnn_distances"
             names = read(run_dir).obs_names

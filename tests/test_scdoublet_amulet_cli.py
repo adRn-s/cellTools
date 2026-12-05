@@ -1,4 +1,4 @@
-"""scDoublet-amulet CLI on synthetic fragments: diploid-like singlets plus planted doublets.
+"""cellDoublet-amulet CLI on synthetic fragments: diploid-like singlets plus planted doublets.
 
 A singlet puts one or two fragments at each of its accessible sites (never more than two overlapping,
 apart from a few artefacts); a doublet is the union of two singlets, so shared sites reach three or four.
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from cellTools.scdoublet_amulet import _find
+from cellTools.celldoublet_amulet import _find
 
 anndata = pytest.importorskip("anndata")
 

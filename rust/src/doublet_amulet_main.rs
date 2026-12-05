@@ -1,4 +1,4 @@
-//! scDoublet-amulet-rs: AMULET-style ATAC doublet detection from a fragments file.
+//! cellDoublet-amulet-rs: AMULET-style ATAC doublet detection from a fragments file.
 //!
 //! Counts, per cell, the genomic loci covered by three or more fragments (impossible in a diploid
 //! singlet apart from artefacts), compares the count with a depth-aware Poisson null fitted on all
@@ -31,7 +31,7 @@ enum NullArg {
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scDoublet-amulet",
+    name = "cellDoublet-amulet",
     about = "AMULET-style ATAC doublet detection from a fragments file",
     long_about = "AMULET-style ATAC doublet detection (Thibodeau et al. 2021): counts, per cell, the genomic loci \
 covered by three or more fragments on the autosomes, fits a Poisson null whose mean scales with the cell's \
@@ -46,7 +46,7 @@ cells scored are those whose expected overlap loci under the fitted null reach -
 expects almost no loci cannot show a significant excess and only dilutes the Benjamini-Hochberg correction."
 )]
 struct Args {
-    #[arg(short, long, help = "AnnData zarr whose obs_names are the cell barcodes (e.g. from scCountMatrix-atac)")]
+    #[arg(short, long, help = "AnnData zarr whose obs_names are the cell barcodes (e.g. from cellCountMatrix-atac)")]
     input: PathBuf,
     #[arg(short, long, help = "fragments.tsv or fragments.tsv.gz (sorted by chromosome)")]
     fragments: PathBuf,
@@ -72,7 +72,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scDoublet-amulet: {e:#}");
+        eprintln!("cellDoublet-amulet: {e:#}");
         std::process::exit(1);
     }
 }
@@ -171,7 +171,7 @@ fn fit_model(a: &Args, n_frag: &[u64], n_loci: &[u64], scored: &[usize]) -> Resu
                 best = (aic, m, pm);
             }
         }
-        aic_note = format!("scDoublet-amulet: --null auto, AIC:{table} chose {:?}", best.1);
+        aic_note = format!("cellDoublet-amulet: --null auto, AIC:{table} chose {:?}", best.1);
         model = best.1;
         par = best.2;
     }
@@ -298,7 +298,7 @@ fn run() -> Result<()> {
             // `scored` is the set `f` was fitted on: the loop stops on a stable set or keeps the last fitted one
             let cut = scored.iter().map(|&i| n_frag[i]).min().unwrap_or(0);
             eprintln!(
-                "scDoublet-amulet: --min-fragments auto: {} of {n} cells expect >= {} overlap loci under the fitted null (smallest scored cell has {cut} fragments)",
+                "cellDoublet-amulet: --min-fragments auto: {} of {n} cells expect >= {} overlap loci under the fitted null (smallest scored cell has {cut} fragments)",
                 scored.len(),
                 a.min_expected_loci
             );
@@ -326,7 +326,7 @@ fn run() -> Result<()> {
     }
     let n_dbl = pred.iter().filter(|&&x| x).count();
     eprintln!(
-        "scDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), {:?} parameter {:.3}; {} scored cells ({} not scored); {} doublets at q <= {} ({:.2}%)",
+        "cellDoublet-amulet: {} chromosomes, {} of {} cells matched; null ln(mu) = {:.3} + {:.3} ln(n), {:?} parameter {:.3}; {} scored cells ({} not scored); {} doublets at q <= {} ({:.2}%)",
         seen.iter().filter(|c| is_autosome(c)).count(),
         matched.len(),
         n,
@@ -358,14 +358,14 @@ fn run() -> Result<()> {
     }
     let graphs = ad.obsp().keys();
     if !graphs.is_empty() {
-        eprintln!("scDoublet-amulet: warning: obsp {:?} not carried to the outputs (graphs over a cell subset are stale); rerun scNeighbors on the kept store", graphs);
+        eprintln!("cellDoublet-amulet: warning: obsp {:?} not carried to the outputs (graphs over a cell subset are stale); rerun cellNeighbors on the kept store", graphs);
     }
     let kept: Vec<usize> = (0..n).filter(|&i| !pred[i]).collect();
     let removed: Vec<usize> = (0..n).filter(|&i| pred[i]).collect();
     write_subset(&ad, &kept, &a.output, &score, &pred)?;
     write_subset(&ad, &removed, &doublets_out, &score, &pred)?;
     if removed.is_empty() {
-        eprintln!("scDoublet-amulet: no doublets predicted; {} is a valid store with zero cells", doublets_out.display());
+        eprintln!("cellDoublet-amulet: no doublets predicted; {} is a valid store with zero cells", doublets_out.display());
     }
     Ok(())
 }

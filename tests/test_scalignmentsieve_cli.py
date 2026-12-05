@@ -1,4 +1,4 @@
-"""scAlignmentSieve-atac-rs end to end on a tiny pysam-built BAM.
+"""cellAlignmentSieve-atac-rs end to end on a tiny pysam-built BAM.
 
 Window and shift expectations follow the fragment_window unit tests in
 rust/src/alignment_sieve.rs and the hp apply_shift rules.
@@ -17,11 +17,11 @@ SEQ = "ACGT" * (READ_LEN // 4) + "AC"
 
 
 def _bin():
-    exe = ROOT / "rust" / "target" / "release" / "scAlignmentSieve-atac-rs"
+    exe = ROOT / "rust" / "target" / "release" / "cellAlignmentSieve-atac-rs"
     if not exe.exists():
-        exe2 = shutil.which("scAlignmentSieve-atac-rs")
+        exe2 = shutil.which("cellAlignmentSieve-atac-rs")
         if exe2 is None:
-            pytest.skip("scAlignmentSieve-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
+            pytest.skip("cellAlignmentSieve-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
         return exe2
     return str(exe)
 

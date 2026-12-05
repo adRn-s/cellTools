@@ -16,9 +16,9 @@ def run(cmd):
     if r.returncode: print("FAIL", cmd, r.stderr[-500:]); raise SystemExit(1)
     return dt, r.stderr
 def downstream(store, ndims, labels, ref_leiden):
-    args = [R + "scNeighbors-rs", "-i", store, "-p", "4"] + (["--n-dims", ndims] if ndims else [])
+    args = [R + "cellNeighbors-rs", "-i", store, "-p", "4"] + (["--n-dims", ndims] if ndims else [])
     t1, err1 = run(args)
-    t2, _ = run([R + "scCluster-rs", "-i", store, "-p", "4"] if False else [R + "scCluster-rs", "-i", store])
+    t2, _ = run([R + "cellCluster-rs", "-i", store, "-p", "4"] if False else [R + "cellCluster-rs", "-i", store])
     a = anndata.read_zarr(store)
     lv = a.obs["leiden"].astype(str).values
     out = dict(t_nn=t1, t_leiden=t2, n_clusters=len(set(lv)), n_cells=a.n_obs,
@@ -37,8 +37,8 @@ def main(name):
     def rna(tag, extra):
         out = f"{W}/{tag}.zarr"
         qc = f"{W}/{tag}.qc.zarr"
-        run([R + "scQC-rna-rs", "-i", h5, "-o", qc, "--mt-prefix", mt])
-        dt, err = run([R + "scRNA-rs", "-i", qc, "-o", out, "-p", "4"] + extra)
+        run([R + "cellQC-rna-rs", "-i", h5, "-o", qc, "--mt-prefix", mt])
+        dt, err = run([R + "cellRNA-rs", "-i", qc, "-o", out, "-p", "4"] + extra)
         info = re.findall(r"--select-pcs asymptote: (\d+) of|elbow: (\d+) of", err)
         return out, dt, err
     old, t_old, _ = rna("old", [])

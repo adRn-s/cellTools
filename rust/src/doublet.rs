@@ -1,6 +1,6 @@
 //! Scrublet-style doublet scoring: pair simulation, neighbour-based scores, histogram threshold.
 //!
-//! Pure functions, no I/O. `scDoublet-rna-rs` wires them to the AnnData store.
+//! Pure functions, no I/O. `cellDoublet-rna-rs` wires them to the AnnData store.
 
 use crate::graph::Knn;
 use anyhow::{bail, Result};

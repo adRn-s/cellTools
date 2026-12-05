@@ -1,4 +1,4 @@
-"""scSpectral-atac-rs behaviour on a synthetic two-cluster ATAC store.
+"""cellSpectral-atac-rs behaviour on a synthetic two-cluster ATAC store.
 
 Two planted clusters use disjoint tile blocks plus a shared background block, so the
 embedding has distinct, non-degenerate leading eigenvalues.
@@ -21,11 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _bin():
-    exe = ROOT / "rust" / "target" / "release" / "scSpectral-atac-rs"
+    exe = ROOT / "rust" / "target" / "release" / "cellSpectral-atac-rs"
     if not exe.exists():
-        exe2 = shutil.which("scSpectral-atac-rs")
+        exe2 = shutil.which("cellSpectral-atac-rs")
         if exe2 is None:
-            pytest.skip("scSpectral-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
+            pytest.skip("cellSpectral-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
         return exe2
     return str(exe)
 
@@ -42,7 +42,7 @@ def _counts(seed=0):
 
 
 def _store(path, x, *, pass_qc=None, drop_qc=False):
-    """Store with the obs/pass_qc gate that scQC-atac writes (all cells pass by default)."""
+    """Store with the obs/pass_qc gate that cellQC-atac writes (all cells pass by default)."""
     n = x.shape[0]
     a = ad.AnnData(X=sp.csr_matrix(x))
     a.obs_names = [f"c{i}" for i in range(n)]
@@ -132,7 +132,7 @@ def test_deterministic_across_runs_and_thread_counts(store, tmp_path):
 def test_failed_qc_cells_get_nan_rows(tmp_path):
     x, _ = _counts()
     gate = np.ones(2 * N_PER, dtype=bool)
-    gate[-10:] = False  # failed scQC-atac
+    gate[-10:] = False  # failed cellQC-atac
     p = _store(tmp_path / "qc.zarr", x, pass_qc=gate)
     r = _run(p, "--n-features", "300", "--n-comps", "5")
     assert r.returncode == 0, r.stderr
@@ -158,11 +158,11 @@ def test_missing_obs_column_fails_with_hint(tmp_path):
     p = _store(tmp_path / "noqc.zarr", x, drop_qc=True)
     r = _run(p)
     assert r.returncode == 1
-    assert "missing obs column 'pass_qc'" in r.stderr and "scQC-atac" in r.stderr
+    assert "missing obs column 'pass_qc'" in r.stderr and "cellQC-atac" in r.stderr
 
 
 def test_gate_flags_are_gone(store):
-    """The thresholds moved to scQC-atac: scSpectral-atac no longer accepts them."""
+    """The thresholds moved to cellQC-atac: cellSpectral-atac no longer accepts them."""
     p, _ = store
     assert _run(p, "--min-fragments", "10").returncode == 2
     assert _run(p, "--min-tsse", "1").returncode == 2
@@ -171,7 +171,7 @@ def test_gate_flags_are_gone(store):
 def test_missing_input_fails(tmp_path):
     r = _run(tmp_path / "absent.zarr")
     assert r.returncode == 1
-    assert "scSpectral-atac:" in r.stderr
+    assert "cellSpectral-atac:" in r.stderr
 
 
 def test_non_numeric_arg_rejected(store):

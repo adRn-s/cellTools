@@ -1,8 +1,8 @@
-//! scQC-rna-rs: per-cell RNA QC from a 10x h5, written as an AnnData zarr with the raw counts, the metrics and
+//! cellQC-rna-rs: per-cell RNA QC from a 10x h5, written as an AnnData zarr with the raw counts, the metrics and
 //! the `pass_qc` gate of every cell (see `rna_core::write_qc_store`).
 //!
-//! Filters nothing: scRNA-rs reads this store on its own, so the thresholds are settled here and counts and
-//! gate travel together. `--table` also writes the metrics as a TSV (`scRNA -i <h5> --qc <table>` reads it).
+//! Filters nothing: cellRNA-rs reads this store on its own, so the thresholds are settled here and counts and
+//! gate travel together. `--table` also writes the metrics as a TSV (`cellRNA -i <h5> --qc <table>` reads it).
 
 use anyhow::{Context, Result};
 use celltools_graph::metrics::gate_log_threshold;
@@ -12,13 +12,13 @@ use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "scQC-rna", about = "Per-cell RNA QC (total counts, genes, % mito) and pass/fail gate from a 10x h5")]
+#[command(name = "cellQC-rna", about = "Per-cell RNA QC (total counts, genes, % mito) and pass/fail gate from a 10x h5")]
 struct Args {
     #[arg(short, long, help = "10x filtered_feature_bc_matrix.h5")]
     input: PathBuf,
-    #[arg(short, long, help = "output AnnData zarr: raw counts, QC metrics and pass_qc of every cell; the input of scRNA")]
+    #[arg(short, long, help = "output AnnData zarr: raw counts, QC metrics and pass_qc of every cell; the input of cellRNA")]
     output: PathBuf,
-    #[arg(long, help = "also write the metrics and pass_qc as a TSV, for scRNA -i <h5> --qc <this file>")]
+    #[arg(long, help = "also write the metrics and pass_qc as a TSV, for cellRNA -i <h5> --qc <this file>")]
     table: Option<PathBuf>,
     /// Cell gate: n_genes >= this. "auto" derives it from the data
     /// (MAD lower bound on log1p n_genes, k=3).
@@ -33,7 +33,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scQC-rna: {e:#}");
+        eprintln!("cellQC-rna: {e:#}");
         std::process::exit(1);
     }
 }
@@ -43,7 +43,7 @@ fn run() -> Result<()> {
     let m = read_gex(&a.input)?;
     let is_mt: Vec<bool> = m.gene_names.iter().map(|g| g.starts_with(&a.mt_prefix)).collect();
     if !is_mt.iter().any(|&x| x) {
-        eprintln!("scQC-rna: warning: --mt-prefix '{}' matches no genes (match is case-sensitive; mouse uses 'mt-')", a.mt_prefix);
+        eprintln!("cellQC-rna: warning: --mt-prefix '{}' matches no genes (match is case-sensitive; mouse uses 'mt-')", a.mt_prefix);
     }
     let n = m.counts.nrows();
     let mut total = vec![0f64; n];
@@ -62,7 +62,7 @@ fn run() -> Result<()> {
 
     let log_ng: Vec<f64> = n_genes.iter().map(|&g| (g as f64).ln_1p()).collect();
     // Gate on log1p n_genes: "auto" is the MAD lower bound (no round-trip, no clamp needed).
-    let log_min_genes = gate_log_threshold(&a.min_genes, "--min-genes", &log_ng, "scQC-rna", "n_genes", 1)?;
+    let log_min_genes = gate_log_threshold(&a.min_genes, "--min-genes", &log_ng, "cellQC-rna", "n_genes", 1)?;
     let pass: Vec<bool> = (0..n).map(|c| log_ng[c] >= log_min_genes && pct_mt[c] < a.max_pct_mt).collect();
 
     let min_genes = log_min_genes.exp_m1();
@@ -77,9 +77,9 @@ fn run() -> Result<()> {
         f.flush()?;
     }
     let n_pass = pass.iter().filter(|&&p| p).count();
-    eprintln!("scQC-rna: {n_pass} of {n} cells pass (min_genes={:.1}, max_pct_mt={}), store: {}", min_genes, a.max_pct_mt, a.output.display());
+    eprintln!("cellQC-rna: {n_pass} of {n} cells pass (min_genes={:.1}, max_pct_mt={}), store: {}", min_genes, a.max_pct_mt, a.output.display());
     if n_pass == 0 {
-        eprintln!("scQC-rna: no cells pass QC");
+        eprintln!("cellQC-rna: no cells pass QC");
         std::process::exit(2);
     }
     Ok(())

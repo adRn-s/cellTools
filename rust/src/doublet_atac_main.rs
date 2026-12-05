@@ -1,9 +1,9 @@
-//! scDoublet-atac-rs: Scrublet-style doublet detection on an ATAC tile/peak AnnData Zarr.
+//! cellDoublet-atac-rs: Scrublet-style doublet detection on an ATAC tile/peak AnnData Zarr.
 //!
 //! Simulates doublets by summing the count rows of random cell pairs, places them in the LSI
 //! (TF-IDF + SVD) space fitted on the observed cells, and scores every observed cell by the
 //! fraction of simulated neighbours (Scrublet's Bayesian adjustment). Uses only the count matrix:
-//! no clustering, labels or other downstream results. Same outputs as scDoublet-rna-rs.
+//! no clustering, labels or other downstream results. Same outputs as cellDoublet-rna-rs.
 
 use anndata::{AnnData, AnnDataOp, Backend};
 use anndata_zarr::Zarr;
@@ -21,17 +21,17 @@ use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "scDoublet-atac",
+    name = "cellDoublet-atac",
     about = "Scrublet-style doublet detection on an ATAC tile/peak AnnData Zarr",
     long_about = "Scrublet-style doublet detection on an ATAC cells x tiles (or peaks) AnnData Zarr as \
-written by scCountMatrix-atac (raw counts in X). Doublets are simulated as sums of random cell pairs and scored \
+written by cellCountMatrix-atac (raw counts in X). Doublets are simulated as sums of random cell pairs and scored \
 in the LSI space of the observed cells.\n\n\
 Writes <output> (kept cells), <output stem>.doublets.zarr (removed cells; always written), \
 <output stem>.doublet_scores.tsv (all cells) and <output stem>.doublet_hist.tsv (score histograms). \
 Cells below --min-counts are not scored: they stay in <output> with a NaN score."
 )]
 struct Args {
-    #[arg(short, long, help = "input AnnData zarr written by scCountMatrix-atac")]
+    #[arg(short, long, help = "input AnnData zarr written by cellCountMatrix-atac")]
     input: PathBuf,
     #[arg(short, long, help = "output zarr with the kept cells; sidecars use its stem (x.zarr -> x.doublets.zarr, x.doublet_scores.tsv)")]
     output: PathBuf,
@@ -72,7 +72,7 @@ struct Args {
 
 fn main() {
     if let Err(e) = run() {
-        eprintln!("scDoublet-atac: {e:#}");
+        eprintln!("cellDoublet-atac: {e:#}");
         std::process::exit(1);
     }
 }
@@ -127,7 +127,7 @@ fn run() -> Result<()> {
     let spec = celltools_graph::spectral::parse_n_features(&a.n_features).map_err(|e| anyhow::anyhow!(e))?;
     let choice = celltools_graph::spectral::resolve_n_features_choice(spec, &counts_u32, &pass);
     let n_features = choice.n;
-    if let Some(msg) = celltools_graph::spectral::n_features_message("scDoublet-atac", &a.n_features, spec, &choice, &format!("{nf} scored cells")) {
+    if let Some(msg) = celltools_graph::spectral::n_features_message("cellDoublet-atac", &a.n_features, spec, &choice, &format!("{nf} scored cells")) {
         eprintln!("{msg}");
     }
     let features = select_features(&counts_u32, &pass, n_features, a.filter_quantile);
@@ -157,7 +157,7 @@ fn run() -> Result<()> {
                 PcsRule::Fixed(k) => k,
             };
             let k = celltools_graph::npcs::with_floor(k, fit_k);
-            eprintln!("scDoublet-atac: --n-pcs {}: using {k} of {fit_k} fitted LSI components (at least {})", a.n_pcs, celltools_graph::npcs::MIN_SCREE_PCS);
+            eprintln!("cellDoublet-atac: --n-pcs {}: using {k} of {fit_k} fitted LSI components (at least {})", a.n_pcs, celltools_graph::npcs::MIN_SCREE_PCS);
             k
         }
     };
@@ -201,7 +201,7 @@ fn run() -> Result<()> {
     if sim_spec == SimRatio::Auto {
         let (r, rel) = auto_sim_ratio(&emb, nf, a.expected_doublet_rate, a.sim_reliability, a.threads);
         let want = (r * nf as f64).round() as usize;
-        eprintln!("scDoublet-atac: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
+        eprintln!("cellDoublet-atac: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
         if want > n_sim {
             // pair streams are prefixes of each other, so only the new pairs are projected
             sim_pc.extend(project(&simulate_pairs(nf, want, a.seed)[n_sim..]));
@@ -212,13 +212,13 @@ fn run() -> Result<()> {
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
     let pc_sets = if is_ensemble { celltools_graph::npcs::ensemble_sizes(k_pc, fit_k) } else { vec![k_pc] };
-    let (k, k_adj, mut fit_score, mut sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-atac")?;
+    let (k, k_adj, mut fit_score, mut sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "cellDoublet-atac")?;
     if pc_sets.len() > 1 {
         // the scree choice is scored again in larger spaces and the Bayesian scores are averaged
-        eprintln!("scDoublet-atac: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
+        eprintln!("cellDoublet-atac: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
         for &kk in &pc_sets[1..] {
             let e = build(&sim_pc, kk);
-            let (_, _, f, s) = neighbor_scores(&e, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "scDoublet-atac")?;
+            let (_, _, f, s) = neighbor_scores(&e, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "cellDoublet-atac")?;
             fit_score.iter_mut().zip(&f).for_each(|(x, y)| *x += y);
             sim_score.iter_mut().zip(&s).for_each(|(x, y)| *x += y);
         }
@@ -232,10 +232,10 @@ fn run() -> Result<()> {
     }
 
     // ---- threshold and outputs --------------------------------------------------------------------
-    let (threshold, rule) = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate, "scDoublet-atac")?;
+    let (threshold, rule) = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate, "cellDoublet-atac")?;
     let n_dbl = fit_score.iter().filter(|&&s| s > threshold).count();
     eprintln!(
-        "scDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
+        "cellDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
         threshold,
         rule,
         n_dbl,
@@ -249,5 +249,5 @@ fn run() -> Result<()> {
         k_pc,
         features.len()
     );
-    write_outputs(&ad, &a.output, &names, &score, &sim_score, threshold, "scDoublet-atac")
+    write_outputs(&ad, &a.output, &names, &score, &sim_score, threshold, "cellDoublet-atac")
 }

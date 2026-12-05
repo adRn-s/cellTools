@@ -1,11 +1,11 @@
-"""scDoublet-multiome CLI: combine hand-made RNA and ATAC score tables and split two small stores."""
+"""cellDoublet-multiome CLI: combine hand-made RNA and ATAC score tables and split two small stores."""
 import subprocess
 
 import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from cellTools.scdoublet_multiome import _find
+from cellTools.celldoublet_multiome import _find
 
 anndata = pytest.importorskip("anndata")
 

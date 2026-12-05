@@ -1,4 +1,4 @@
-"""Compare scRNA stores written with different --hvg-* settings (see hvg_methods_brain10k.md).
+"""Compare cellRNA stores written with different --hvg-* settings (see hvg_methods_brain10k.md).
 
 Usage: python compare_hvg_methods.py default seurat ...   (reads data/hvg/<name>.zarr; the first
 argument named `default` is the reference). Needs scanpy, anndata, scikit-learn, igraph, leidenalg-free

@@ -5,7 +5,7 @@
 //!   refit, pool the null loadings per PC, empirical p-value per gene and PC, one-sided KS test
 //!   of each PC's gene p-values against Uniform(0,1)).
 //! * [`resolve_n_dims`]: the `--n-dims auto-elbow|auto-jackstraw` rule shared by the downstream
-//!   commands (scNeighbors, scEval, scWNN) and `--n-pcs auto-*` of scDoublet.
+//!   commands (cellNeighbors, cellEval, cellWNN) and `--n-pcs auto-*` of cellDoublet.
 
 use anndata::{AnnData, AnnDataOp, ElemCollectionOp};
 use anndata_zarr::Zarr;
@@ -75,7 +75,7 @@ pub fn with_floor(k: usize, fitted: usize) -> usize {
     k.max(MIN_SCREE_PCS.min(fitted))
 }
 
-/// How a `--n-pcs` value that is a number or a scree rule is chosen (LSI of `scDoublet-atac`).
+/// How a `--n-pcs` value that is a number or a scree rule is chosen (LSI of `cellDoublet-atac`).
 #[derive(Debug, PartialEq)]
 pub enum PcsRule {
     Fixed(usize),
@@ -283,7 +283,7 @@ pub fn parse_dims(s: &str) -> Result<DimsSpec> {
 /// `None` (flag absent) and a number behave as before: all `width` columns, or `min(N, width)`.
 /// `auto-elbow` reads `uns/pca_n_pcs_elbow` and otherwise computes the elbow from
 /// `uns/pca_variance_ratio`; `auto-jackstraw` needs `uns/pca_n_pcs_jackstraw` (written by
-/// `scRNA --select-pcs jackstraw`). Both are only defined for `X_pca`.
+/// `cellRNA --select-pcs jackstraw`). Both are only defined for `X_pca`.
 pub fn resolve_n_dims(ad: &AnnData<Zarr>, rep: &str, spec: Option<&str>, width: usize) -> Result<usize> {
     let Some(s) = spec else { return Ok(width) };
     let auto = |what: &str| -> Result<()> {
@@ -330,7 +330,7 @@ pub fn resolve_n_dims(ad: &AnnData<Zarr>, rep: &str, spec: Option<&str>, width: 
         DimsSpec::AutoJackstraw => {
             auto("auto-jackstraw")?;
             ad.uns().get_item::<u32>("pca_n_pcs_jackstraw").ok().flatten().context(
-                "auto-jackstraw: uns/pca_n_pcs_jackstraw not in the store; run scRNA with --select-pcs jackstraw (or both)",
+                "auto-jackstraw: uns/pca_n_pcs_jackstraw not in the store; run cellRNA with --select-pcs jackstraw (or both)",
             )? as usize
         }
     };

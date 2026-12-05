@@ -1,11 +1,11 @@
 #!/usr/bin/env python
-"""Benchmark of `scCluster --resolution auto` against the default resolution 1.0.
+"""Benchmark of `cellCluster --resolution auto` against the default resolution 1.0.
 
 Usage: python cluster_resolution_auto.py OUT.tsv NAME=STORE:GRAPH:LABELCOL ...
 (LABELCOL may be empty for unlabelled stores; stores need a graph in obsp and are modified in place,
 so pass copies). Per store: resolution 1.0 and auto (default tau 0.9; 0.8 and 0.95 once) at seeds 0, 10, 20,
--p 4. Reports chosen resolution, clusters, ARI/NMI vs labels (scEval), mean pairwise ARI between the
-three seeds (stability) and wall time of the scCluster call.
+-p 4. Reports chosen resolution, clusters, ARI/NMI vs labels (cellEval), mean pairwise ARI between the
+three seeds (stability) and wall time of the cellCluster call.
 """
 import itertools, re, subprocess, sys, time
 import anndata as ad, numpy as np, zarr
@@ -15,11 +15,11 @@ out, specs = sys.argv[1], sys.argv[2:]
 rows = []
 def run(store, graph, name, key, extra, seed):
     t = time.time()
-    r = subprocess.run(["scCluster", "-i", store, "--graph", graph, "--key-added", key, "--seed", str(seed), "-p", "4", *extra],
+    r = subprocess.run(["cellCluster", "-i", store, "--graph", graph, "--key-added", key, "--seed", str(seed), "-p", "4", *extra],
                        capture_output=True, text=True, check=True)
     return time.time() - t, r.stderr
 def evalm(store, graph, key, ref):
-    o = subprocess.run(["scEval", "-i", store, "--labels", key, "--reference", ref, "--graph", graph, "--use-rep", "X_pca" if False else "X_pca",
+    o = subprocess.run(["cellEval", "-i", store, "--labels", key, "--reference", ref, "--graph", graph, "--use-rep", "X_pca" if False else "X_pca",
                         "--metrics", "ari,nmi", "-p", "4"], capture_output=True, text=True)
     m = {l.split("\t")[0]: l.split("\t")[1] for l in o.stdout.strip().splitlines()[1:]}
     return float(m.get("ari", "nan")), float(m.get("nmi", "nan"))

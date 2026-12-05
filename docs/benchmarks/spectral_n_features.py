@@ -1,11 +1,11 @@
-"""Fixed --n-features 50000 vs auto (and capped auto) for scSpectral-atac (and scDoublet-atac average precision).
+"""Fixed --n-features 50000 vs auto (and capped auto) for cellSpectral-atac (and cellDoublet-atac average precision).
 
 Usage: python docs/benchmarks/spectral_n_features.py WORKDIR [DATA_DIR] [--bin-dir rust/target/release] [-p 4]
            [--settings 50000 auto "auto,max=100000" ...] [--seeds 0 1 2] [--only archr_Low ...] [--no-doublet]
 
-Each dataset store is copied to WORKDIR (inputs are never touched), scSpectral-atac-rs runs once per setting, and the
+Each dataset store is copied to WORKDIR (inputs are never touched), cellSpectral-atac-rs runs once per setting, and the
 embedding is scored against labels: leave-one-out kNN accuracy (k=15, components 2..) and the adjusted Rand index of
-KMeans(k = number of labels) on the labelled cells. scDoublet-atac-rs is scored by average precision against demuxlet
+KMeans(k = number of labels) on the labelled cells. cellDoublet-atac-rs is scored by average precision against demuxlet
 SNG/DBL on the labelled-doublet datasets. Appends one row per run to WORKDIR/results.tsv.
 """
 import argparse
@@ -70,7 +70,7 @@ def prepare(src, dst, needs_qc):
         shutil.copytree(src, dst)
         return
     a = read_store(src)
-    # no TSS data in the count stores: gate on the counts only, like scQC-atac's default --min-fragments 1000
+    # no TSS data in the count stores: gate on the counts only, like cellQC-atac's default --min-fragments 1000
     a.obs["pass_qc"] = np.asarray(a.X.sum(axis=1)).ravel() >= 1000
     a.write_zarr(str(dst))
 
@@ -105,7 +105,7 @@ def main():
     ap.add_argument("-p", "--threads", default="4")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--settings", nargs="*", default=SETTINGS, help="--n-features values, e.g. 50000 auto auto:0.02 auto,max=100000")
-    ap.add_argument("--seeds", nargs="*", type=int, default=[0], help="--seed of scSpectral and scDoublet-atac")
+    ap.add_argument("--seeds", nargs="*", type=int, default=[0], help="--seed of cellSpectral and cellDoublet-atac")
     ap.add_argument("--no-doublet", action="store_true")
     a = ap.parse_args()
     W = Path(a.workdir)
@@ -121,7 +121,7 @@ def main():
         for seed, s in itertools.product(a.seeds, a.settings):
             st = W / f"{name}.{slug(s)}.s{seed}.zarr"
             prepare(src, st, needs_qc)
-            sec, r = run([str(B / "scSpectral-atac-rs"), "-i", str(st), "--n-features", s, "--seed", str(seed), "-p", a.threads])
+            sec, r = run([str(B / "cellSpectral-atac-rs"), "-i", str(st), "--n-features", s, "--seed", str(seed), "-p", a.threads])
             if r.returncode:
                 print(name, s, "FAILED", r.stderr[-300:])
                 continue
@@ -130,7 +130,7 @@ def main():
             acc = ari = nl = nlab = float("nan")
             if labels is not None:
                 acc, ari, nl, nlab = embedding_quality(st, labels)
-            row = [name, seed, "scSpectral", s, nfeat, kept, f"{sec:.1f}", f"{acc:.4f}", f"{ari:.4f}", nl, nlab, "", ""]
+            row = [name, seed, "cellSpectral", s, nfeat, kept, f"{sec:.1f}", f"{acc:.4f}", f"{ari:.4f}", nl, nlab, "", ""]
             with open(res, "a") as f:
                 f.write("\t".join(map(str, row)) + "\n")
             print(*row, flush=True)
@@ -142,7 +142,7 @@ def main():
             out = W / f"{name}.dbl.{slug(s)}.s{seed}.zarr"
             if out.exists():
                 shutil.rmtree(out)
-            sec, r = run([str(B / "scDoublet-atac-rs"), "-i", str(src), "-o", str(out), "--n-features", s, "--seed", str(seed), "-p", a.threads])
+            sec, r = run([str(B / "cellDoublet-atac-rs"), "-i", str(src), "-o", str(out), "--n-features", s, "--seed", str(seed), "-p", a.threads])
             if r.returncode:
                 print(name, s, "DBL FAILED", r.stderr[-300:])
                 continue
@@ -152,7 +152,7 @@ def main():
             lab = kind.reindex(sc.index)
             m = sc.notna() & lab.isin(["SNG", "DBL"])
             ap_ = average_precision_score(lab[m] == "DBL", sc[m])
-            row = [name, seed, "scDoublet-atac", s, nfeat, int(sc.notna().sum()), f"{sec:.1f}", "", "", "", "", f"{ap_:.4f}", int(m.sum())]
+            row = [name, seed, "cellDoublet-atac", s, nfeat, int(sc.notna().sum()), f"{sec:.1f}", "", "", "", "", f"{ap_:.4f}", int(m.sum())]
             with open(res, "a") as f:
                 f.write("\t".join(map(str, row)) + "\n")
             print(*row, flush=True)

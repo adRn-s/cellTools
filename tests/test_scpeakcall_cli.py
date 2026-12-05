@@ -1,4 +1,4 @@
-"""scPeakCall-atac-rs end to end on synthetic fragments with two planted cluster-specific peaks.
+"""cellPeakCall-atac-rs end to end on synthetic fragments with two planted cluster-specific peaks.
 
 Cluster A inserts at chr1:20,000 and a shared site at chr1:60,000; cluster B at chr1:40,000 and the
 shared site. A third small cluster is below --min-cells. A blacklist covers chr1:20,000 in a second run.
@@ -18,12 +18,12 @@ SITES = {"A": [20_000, 60_000], "B": [40_000, 60_000]}
 
 
 def _bin():
-    exe = ROOT / "rust" / "target" / "release" / "scPeakCall-atac-rs"
+    exe = ROOT / "rust" / "target" / "release" / "cellPeakCall-atac-rs"
     if exe.exists():
         return str(exe)
-    found = shutil.which("scPeakCall-atac-rs")
+    found = shutil.which("cellPeakCall-atac-rs")
     if found is None:
-        pytest.skip("scPeakCall-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
+        pytest.skip("cellPeakCall-atac-rs not built (cargo build --release --manifest-path rust/Cargo.toml)")
     return found
 
 

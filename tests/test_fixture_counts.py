@@ -28,7 +28,7 @@ def _sizes():
 def _count(tmp_path, *extra):
     out = tmp_path / "o.zarr"
     r = subprocess.run(
-        [find_binary("scCountMatrix-atac-rs"), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES),
+        [find_binary("cellCountMatrix-atac-rs"), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES),
          "-p", "2", "--standard", "archr", *extra],
         capture_output=True, text=True, check=False,
     )
@@ -124,7 +124,7 @@ def _fragments_for_gene(min_frag=10, max_frag=2000):
 def test_gene_matrix_equals_bruteforce(tmp_path):
     out = tmp_path / "g.zarr"
     r = subprocess.run(
-        [find_binary("scGeneMatrix-atac-rs"), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES),
+        [find_binary("cellGeneMatrix-atac-rs"), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES),
          "--genes", str(GTF), "-p", "2"],
         capture_output=True, text=True, check=False,
     )
@@ -145,7 +145,7 @@ def test_gene_matrix_obs_order_deterministic(tmp_path):
     for i in range(2):
         out = tmp_path / f"g{i}.zarr"
         subprocess.run(
-            [find_binary("scGeneMatrix-atac-rs"), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES),
+            [find_binary("cellGeneMatrix-atac-rs"), "-i", str(FRAG), "-o", str(out), "--chrom-sizes", str(SIZES),
              "--genes", str(GTF), "-p", "4"],
             capture_output=True, text=True, check=True,
         )
