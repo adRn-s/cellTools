@@ -46,7 +46,7 @@ struct Args {
     #[arg(
         long,
         default_value = "50",
-        help = "skip clusters with fewer cells: a number, or `auto[:FRAGMENTS]` (keep clusters whose pseudobulk has at least FRAGMENTS fragments, default 250000, and at least 10 cells)"
+        help = "skip clusters with fewer cells: a number, or `auto[:FRAGMENTS]` (keep clusters whose pseudobulk has at least FRAGMENTS fragments, default 90 per Mb of --chrom-sizes, about 250000 for mm10, and at least 10 cells)"
     )]
     min_cells: String,
     #[arg(long, default_value_t = 0.05, help = "MACS3 q-value cutoff")]
@@ -59,10 +59,12 @@ struct Args {
     threads: usize,
 }
 
-/// Fragments a cluster's pseudobulk needs for `--min-cells auto`. Below it the peaks of SHARE-seq brain
-/// clusters fall to 0.67-0.92 precision against the published peaks (>= 0.95 above it) and MACS3 on
-/// 10x brain subsamples loses top-peak recall (docs/benchmarks/peakcall_min_cells_auto.md).
-const AUTO_MIN_FRAGMENTS: u64 = 250_000;
+/// Pseudobulk depth `--min-cells auto` asks for, in fragments per Mb of `--chrom-sizes` (MACS3 works
+/// on the density of insertion sites, so the count follows the genome size: about 245000 for mm10,
+/// 280000 for hg38; a one-chromosome run needs proportionally fewer). Below it the peaks of SHARE-seq
+/// brain clusters fall to 0.67-0.92 precision against the published peaks (>= 0.95 above it) and MACS3
+/// on 10x brain subsamples loses top-peak recall (docs/benchmarks/peakcall_min_cells_auto.md).
+const AUTO_FRAGMENTS_PER_MB: f64 = 90.0;
 /// Clusters below this many cells are never kept by `auto`, whatever their depth.
 const AUTO_MIN_CELLS_FLOOR: usize = 10;
 
@@ -73,10 +75,11 @@ enum MinCells {
     Auto { fragments: u64 },
 }
 
-fn parse_min_cells(s: &str) -> Result<MinCells> {
+/// `gsize`: total length of `--chrom-sizes`, which scales the default depth of `auto`.
+fn parse_min_cells(s: &str, gsize: u64) -> Result<MinCells> {
     let s = s.trim();
     if s == "auto" {
-        return Ok(MinCells::Auto { fragments: AUTO_MIN_FRAGMENTS });
+        return Ok(MinCells::Auto { fragments: (AUTO_FRAGMENTS_PER_MB * gsize as f64 / 1e6).round().max(1.0) as u64 });
     }
     if let Some(f) = s.strip_prefix("auto:") {
         let fragments: u64 = f.parse().with_context(|| format!("--min-cells auto:FRAGMENTS needs a whole number, got {f:?}"))?;
@@ -541,7 +544,7 @@ fn run() -> Result<()> {
     fs::create_dir_all(&clusters_dir).with_context(|| format!("create {}", clusters_dir.display()))?;
     fs::create_dir_all(&tmp)?;
 
-    let rule = parse_min_cells(&a.min_cells)?;
+    let rule = parse_min_cells(&a.min_cells, gsize)?;
     let sp = split_sites(&a.fragments, &barcode_cluster, &rule, &tmp)?;
     let k = sp.labels.len();
     eprintln!("{k} clusters, {} fragments", sp.fragments.iter().sum::<u64>());
@@ -628,13 +631,21 @@ mod tests {
 
     #[test]
     fn min_cells_parses_number_auto_and_auto_with_depth() {
-        assert_eq!(parse_min_cells("50").unwrap(), MinCells::Fixed(50));
-        assert_eq!(parse_min_cells("0").unwrap(), MinCells::Fixed(0));
-        assert_eq!(parse_min_cells("auto").unwrap(), MinCells::Auto { fragments: AUTO_MIN_FRAGMENTS });
-        assert_eq!(parse_min_cells("auto:250000").unwrap(), MinCells::Auto { fragments: 250_000 });
+        let g = 2_730_000_000;
+        assert_eq!(parse_min_cells("50", g).unwrap(), MinCells::Fixed(50));
+        assert_eq!(parse_min_cells("0", g).unwrap(), MinCells::Fixed(0));
+        assert_eq!(parse_min_cells("auto:250000", g).unwrap(), MinCells::Auto { fragments: 250_000 });
         for bad in ["", "auto:", "auto:0", "auto:1.5", "autos", "-3", "5x"] {
-            assert!(parse_min_cells(bad).is_err(), "{bad:?} should be rejected");
+            assert!(parse_min_cells(bad, g).is_err(), "{bad:?} should be rejected");
         }
+    }
+
+    #[test]
+    fn auto_depth_scales_with_the_genome_length() {
+        // 90 fragments per Mb: mm10 (2.73 Gb) about 245k, a 249 Mb chromosome 22k, never 0.
+        assert_eq!(parse_min_cells("auto", 2_730_000_000).unwrap(), MinCells::Auto { fragments: 245_700 });
+        assert_eq!(parse_min_cells("auto", 248_956_422).unwrap(), MinCells::Auto { fragments: 22_406 });
+        assert_eq!(parse_min_cells("auto", 100).unwrap(), MinCells::Auto { fragments: 1 });
     }
 
     #[test]

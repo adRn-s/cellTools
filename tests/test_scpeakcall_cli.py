@@ -211,3 +211,9 @@ def test_min_cells_rejects_garbage(data, tmp_path):
     for bad in ("many", "auto:", "auto:0", "-1"):
         r = _run_min(data, tmp_path / "o", f"--min-cells={bad}")
         assert r.returncode != 0, bad
+
+
+def test_plain_auto_scales_the_depth_with_chrom_sizes(data, tmp_path):
+    r = _run_min(data, tmp_path / "o", "--min-cells", "auto")  # 100 kb genome: 90 per Mb = 9 fragments
+    assert r.returncode == 0, r.stderr
+    assert "min-cells auto (>= 9 fragments and >= 10 cells); 2 kept" in r.stderr
