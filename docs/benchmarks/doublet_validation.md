@@ -69,6 +69,10 @@ Why it is not the `auto` default:
 - SHARE skin (34k cells, no labels) gives 25%, brain10k ATAC 7.0%; neither can be checked. brain10k ATAC and GM3T3/K562 (valley found) are unaffected.
 - On the toy stores of the test suite it over-calls: a unimodal store without doublets gets 32% and a planted-doublet store goes
   above its false-positive limit, so `auto` keeps the 6% contract.
+- RNA tool (`scDoublet-rna --threshold estimate`, same code): HAEC lane 3 RNA (weak labels, 35% DBL): 6% fallback called 386, precision 0.865,
+  recall 0.149, F1 0.25; `estimate` (13.4%) called 864, precision 0.678, recall 0.261, F1 0.38. On brain10k RNA (no labels) it gives
+  16.6%, about twice the roughly 8% a 10k-cell 10x run is loaded for, while brain10k ATAC gives 7.0%: likely an over-call on a
+  continuous tissue, another reason to keep it opt-in. A known or loading-table rate is the safer choice there.
 - It still under-calls on the cell-line mixes (true rate 25-34%) because same-genotype and homotypic doublets are not simulated-detectable.
 
 ## Trim sensitivity (`scDoublet-amulet --trim`)

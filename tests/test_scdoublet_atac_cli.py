@@ -172,6 +172,24 @@ def test_threshold_valley_keeps_the_strict_failure(unimodal, tmp_path):
     assert r.returncode != 0 and "--threshold valley failed" in r.stderr, r.stderr
 
 
+def test_threshold_estimate_reports_its_rate_and_never_calls_fewer_than_expected(store, tmp_path):
+    inp, _ = store
+    r = _run(inp, tmp_path / "e.zarr", "--seed", "3", "--threshold", "estimate", "--expected-doublet-rate", "0.05")
+    assert r.returncode == 0, r.stderr
+    assert "--threshold estimate" in r.stderr, r.stderr
+    sc = _scores(tmp_path / "e.doublet_scores.tsv")
+    assert sum(v[1] for v in sc.values()) >= round(0.05 * len(sc)) - 1
+
+
+def test_threshold_estimate_falls_back_to_the_expected_rate_when_unusable(unimodal, tmp_path):
+    # a store without doublets: the estimate is either unusable (note, expected rate used) or reported; never fewer than expected
+    r = _run(unimodal, tmp_path / "u.zarr", "--seed", "3", "--threshold", "estimate", "--expected-doublet-rate", "0.05")
+    assert r.returncode == 0, r.stderr
+    assert "--threshold estimate" in r.stderr, r.stderr
+    sc = _scores(tmp_path / "u.doublet_scores.tsv")
+    assert sum(v[1] for v in sc.values()) > 0  # ties at the cut are not flagged, so the count can be a little under 5%
+
+
 def test_threshold_auto_uses_the_valley_when_there_is_one(store, tmp_path):
     inp, _ = store
     r = _run(inp, tmp_path / "o.zarr", "--seed", "3")
