@@ -3,6 +3,12 @@
 Early-QC only: nothing here uses clusters, labels, markers or DE. Data (not committed): brain10k (ATAC and RNA, 10x multiome),
 SHARE-seq mix stores (3T3 hg19/mm10, brain, lung, skin, GM3T3, K562). Timings are wall clock on a shared 8-thread box.
 
+This file is a log: sections 1-4 describe the state when they were written, and section 5 onwards changes it. Current state: the autos
+are the defaults, the ATAC and RNA tools both use `--n-pcs auto-ensemble` (5c, 5f), and `--n-neighbors auto` uses the wider grid and
+`--k-criterion` of the README. Where an earlier section says "opt-in", "unchanged" or `auto-asymptote` is the default, it is superseded
+by section 5. ArchR cell-line data (GSE162690) is hg19, not hg38. The ArchR counts in section 4 are on the 500 bp store; the cell cut-off
+is not recorded there (`doublet_validation.md` uses 5 kb tiles and >= 3000 fragments, so cell counts and AUC differ).
+
 ## 1. scDoublet-amulet `--min-fragments auto` (`--min-expected-loci 1`)
 
 | dataset | `--min-fragments 500` | `auto`: scored of cells (smallest scored depth) | calls at q <= 0.01 (500 -> auto) |
@@ -26,7 +32,7 @@ and `--min-expected-loci` moves the bar.
 the old strict failure. No valley on: SHARE 3T3 hg19, 3T3 mm10, brain, lung, GM3T3, skin, brain10k ATAC and brain10k RNA (valley exits 1).
 Valley found on SHARE K562 (cut 0.258, 2 calls). `--threshold 0.2` on brain10k ATAC still flags 349 cells (unchanged).
 
-`--n-neighbors auto`: grid 0.5/0.7/1/1.4/2 x k0 (k0 = round(0.5 sqrt(n))), held-out AUC of simulated against observed scores,
+`--n-neighbors auto` (first version; later widened to 0.18-4 x k0 with `--k-criterion`, see section 4; this is the table of the narrow grid): grid 0.5/0.7/1/1.4/2 x k0 (k0 = round(0.5 sqrt(n))), held-out AUC of simulated against observed scores,
 a k within 0.002 AUC of the best is as good and the closest to k0 wins. Chosen k (k0), calls at the fallback rule, seconds (default k / auto k):
 
 | dataset (scored cells) | k0 | auto k | calls default k | calls auto k | secs |
@@ -43,7 +49,7 @@ a k within 0.002 AUC of the best is as good and the closest to k0 wins. Chosen k
 
 Caveat: on the datasets with signal (brain10k ATAC AUC 0.89, RNA 0.84) the AUC falls steadily with k, so auto lands on the smaller
 edge; on the sparse SHARE-seq sets the AUC is below 0.5 (the simulated doublets look *more* typical than observed cells) and rises
-with k, so auto lands on the larger edge. The search is bounded on purpose and the default is unchanged.
+with k, so auto lands on the larger edge. The search is bounded on purpose (at the time the default was unchanged; `auto` is the default since section 5).
 
 ## 3. First sweep (superseded by section 4)
 
@@ -114,7 +120,7 @@ Metric: average precision (AP) and ROC-AUC of `doublet_score` for DBL against SN
 
 | store | source | scored, labelled cells | doublets |
 |---|---|---|---|
-| `high` | GSE162690 cell-line mix, high loading (tiles, 500 bp, hg38) | 22477 | 28.2% |
+| `high` | GSE162690 cell-line mix, high loading (tiles, 500 bp, hg19) | 22477 | 28.2% |
 | `low` | GSE162690 cell-line mix, low loading | 13987 | 20.3% |
 | `haec` | haec_multiome lane 3 (pooled donors; ATAC tiles, RNA store) | 6355 | 34.7% |
 
@@ -193,12 +199,12 @@ with the feature count (508k features: +60 s on haec).
 setting is within noise (AP 0.498-0.508 for 10-30 PCs, ratios 1-4, auto k): pooled donors share their cell types, so expression cannot
 tell their doublets apart, and the autos are neutral there.
 
-Defaults are unchanged: the autos are opt-in. The evidence above says the defaults (30 PCs, 50000 features) are worse on these data; switching
+(Superseded by section 5: the autos became the defaults.) Defaults were unchanged: the autos were opt-in. The evidence above says the defaults (30 PCs, 50000 features) are worse on these data; switching
 them is a decision about reproducing earlier runs (brain10k matrix ATAC at `--threshold 0.2` flags 349 with the old defaults).
 
 ## 5. Autos are now the defaults; species-mix check
 
-Decision: `--n-pcs auto-asymptote`, `--sim-ratio auto`, `--n-features auto` (ATAC) and `--n-neighbors auto` are the defaults of `scDoublet-atac-rs`
+Decision (`--n-pcs` later became `auto-ensemble` for both tools, 5c and 5f): `--n-pcs auto-asymptote`, `--sim-ratio auto`, `--n-features auto` (ATAC) and `--n-neighbors auto` are the defaults of `scDoublet-atac-rs`
 and `scDoublet-rna-rs`. The old values (`--n-pcs 30 --n-features 50000 --sim-ratio 2`, `--n-neighbors` = round(0.5 sqrt(n))) still work as explicit
 arguments. `scDoublet-amulet --min-fragments` stays 500 (auto moves 0-5 calls per dataset, no labelled gain). Unit tests that plant doublets in a
 two-population toy store pin `--n-pcs 10` and `--n-neighbors`: on that store the scree is one dominant component and noise, `auto-asymptote` keeps
@@ -274,7 +280,7 @@ and averages the Bayesian scores, so it can no longer land on the worst count. A
 | mean | 0.541 | 0.590 | 0.602 | |
 
 The ensemble is at least as good as the single scree choice on every store and recovers 0.03 of the 0.05 lost on lane 7 (it is still 0.02 below the old
-30 PCs there). Cost: two extra kNN passes, haec 66 s -> 71 s. `scDoublet-rna` keeps `auto-asymptote` (no labelled store separates RNA settings; the HAEC RNA
+30 PCs there). Cost: two extra kNN passes, haec 66 s -> 71 s. `scDoublet-rna` kept `auto-asymptote` at this point (changed in 5f; no labelled store separated RNA settings; the HAEC RNA
 store is flat).
 
 ### 5d. Held-out check: HAEC lanes 4 and 5
@@ -308,7 +314,7 @@ the old defaults' AUC is higher (lane 1 0.606 vs 0.565, lane 2 0.583 vs 0.567, l
 defaults rank the top of the list better (what the expected-rate cut uses) but not the bulk. On the two cell-line mixes both metrics favour the new defaults by a wide margin.
 
 Toy store (ATAC, two populations plus planted doublets): recall at a 7% cut is 0.78 at 3 PCs, 0.95 at 10 PCs, 0.98 with `auto-asymptote` (after the dominant-first-component
-fix) and 1.00 with `auto-ensemble`, so the underfit of section 5a is gone for ATAC. `scDoublet-rna` keeps `auto-asymptote` (RNA toy: 0.87 vs 0.93 at 10 PCs, 4 of 60 planted doublets).
+fix) and 1.00 with `auto-ensemble`, so the underfit of section 5a is gone for ATAC. `scDoublet-rna` kept `auto-asymptote` here (changed in 5f) (RNA toy: 0.87 vs 0.93 at 10 PCs, 4 of 60 planted doublets).
 
 Not available: doublet labels for DOGMA (no genotype labels) and BMMC (no fragments, no labels).
 

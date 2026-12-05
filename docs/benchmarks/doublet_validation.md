@@ -46,7 +46,7 @@ that (precision at k = number of labelled doublets: 0.68). If the real doublet r
 
 Near chance. Median overlap loci per cell is 0 for singlets and doublets at 5-7k fragments per cell; depth alone gives AUC 0.60-0.63 on
 ArchR. Likely causes (not tested): 10x scATAC v1 depth is too low for coverage-3 loci, and cancer cell lines are aneuploid. On
-brain10k (deeper, no labels) AMULET calls overlap the matrix-ATAC calls strongly, so treat AMULET as an opt-in method that needs deep
+brain10k (deeper, no labels) AMULET's 487 calls (auto/nb2, 4.82%) share 225 cells with the 349 matrix-ATAC calls (`--threshold 0.2`, the earlier defaults), 46% of AMULET's calls and 64% of the matrix calls, well above the roughly 17 cells expected by chance; so treat AMULET as an opt-in method that needs deep
 libraries, and check the median overlap-loci count in `<stem>.doublet_overlaps.tsv` before trusting its calls.
 
 ## Trim sensitivity (`scDoublet-amulet --trim`)
