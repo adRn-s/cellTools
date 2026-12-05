@@ -43,8 +43,12 @@ struct Args {
     blacklist: Option<PathBuf>,
     #[arg(long, help = "output directory (created)")]
     outdir: PathBuf,
-    #[arg(long, default_value_t = 50, help = "skip clusters with fewer cells")]
-    min_cells: usize,
+    #[arg(
+        long,
+        default_value = "50",
+        help = "skip clusters with fewer cells: a number, or `auto[:FRAGMENTS]` (keep clusters whose pseudobulk has at least FRAGMENTS fragments, default 250000, and at least 10 cells)"
+    )]
+    min_cells: String,
     #[arg(long, default_value_t = 0.05, help = "MACS3 q-value cutoff")]
     q: f64,
     #[arg(long, default_value_t = 501, help = "union window width in bp")]
@@ -53,6 +57,53 @@ struct Args {
     macs3: String,
     #[arg(short = 'p', long, default_value_t = 1, help = "threads; MACS3 runs on max(1, p-1) workers")]
     threads: usize,
+}
+
+/// Fragments a cluster's pseudobulk needs for `--min-cells auto`. Below it the peaks of SHARE-seq brain
+/// clusters fall to 0.67-0.92 precision against the published peaks (>= 0.95 above it) and MACS3 on
+/// 10x brain subsamples loses top-peak recall (docs/benchmarks/peakcall_min_cells_auto.md).
+const AUTO_MIN_FRAGMENTS: u64 = 250_000;
+/// Clusters below this many cells are never kept by `auto`, whatever their depth.
+const AUTO_MIN_CELLS_FLOOR: usize = 10;
+
+/// Which clusters are called: a fixed cell count (default 50) or a pseudobulk fragment depth.
+#[derive(Debug, Clone, PartialEq)]
+enum MinCells {
+    Fixed(usize),
+    Auto { fragments: u64 },
+}
+
+fn parse_min_cells(s: &str) -> Result<MinCells> {
+    let s = s.trim();
+    if s == "auto" {
+        return Ok(MinCells::Auto { fragments: AUTO_MIN_FRAGMENTS });
+    }
+    if let Some(f) = s.strip_prefix("auto:") {
+        let fragments: u64 = f.parse().with_context(|| format!("--min-cells auto:FRAGMENTS needs a whole number, got {f:?}"))?;
+        if fragments == 0 {
+            bail!("--min-cells auto:FRAGMENTS must be >= 1");
+        }
+        return Ok(MinCells::Auto { fragments });
+    }
+    Ok(MinCells::Fixed(s.parse().with_context(|| format!("--min-cells needs a number or auto[:FRAGMENTS], got {s:?}"))?))
+}
+
+impl MinCells {
+    /// Smallest cluster that is split out in the single fragment pass.
+    fn cell_floor(&self) -> usize {
+        match self {
+            MinCells::Fixed(n) => *n,
+            MinCells::Auto { .. } => AUTO_MIN_CELLS_FLOOR,
+        }
+    }
+
+    /// After the pass: which of the split clusters are called (depth rule of `auto`; `Fixed` keeps all).
+    fn keep_by_depth(&self, fragments: &[u64]) -> Vec<bool> {
+        match self {
+            MinCells::Fixed(_) => vec![true; fragments.len()],
+            MinCells::Auto { fragments: f } => fragments.iter().map(|&n| n >= *f).collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -277,21 +328,23 @@ struct Split {
 fn split_sites(
     fragments: &Path,
     barcode_cluster: &HashMap<String, String>,
-    min_cells: usize,
+    rule: &MinCells,
     tmp: &Path,
 ) -> Result<Split> {
     let mut cells: HashMap<&str, usize> = HashMap::new();
     for c in barcode_cluster.values() {
         *cells.entry(c.as_str()).or_default() += 1;
     }
-    let mut kept: Vec<(&str, usize)> = cells.iter().filter(|(_, &n)| n >= min_cells).map(|(c, &n)| (*c, n)).collect();
+    let floor = rule.cell_floor();
+    let mut kept: Vec<(&str, usize)> = cells.iter().filter(|(_, &n)| n >= floor).map(|(c, &n)| (*c, n)).collect();
     kept.sort_by(|a, b| a.0.cmp(b.0));
-    let skipped = cells.len() - kept.len();
-    if skipped > 0 {
-        eprintln!("note: {skipped} cluster(s) with < {min_cells} cells skipped");
-    }
+    let mut skipped: Vec<(String, usize, Option<u64>)> = cells
+        .iter()
+        .filter(|(_, &n)| n < floor)
+        .map(|(c, &n)| (c.to_string(), n, None))
+        .collect();
     if kept.is_empty() {
-        bail!("no cluster has >= {min_cells} cells");
+        bail!("no cluster has >= {floor} cells");
     }
     let mut seen: HashMap<String, &str> = HashMap::new();
     for (c, _) in &kept {
@@ -341,13 +394,64 @@ fn split_sites(
     for w in writers {
         w.finish()?.flush()?;
     }
-    Ok(Split {
-        labels: kept.iter().map(|(c, _)| c.to_string()).collect(),
-        cells: kept.iter().map(|(_, n)| *n).collect(),
-        fragments: fragments_n,
-        sites: sites_n,
-        bed,
-    })
+    let keep = rule.keep_by_depth(&fragments_n);
+    let mut sp = Split { labels: vec![], cells: vec![], fragments: vec![], sites: vec![], bed: vec![] };
+    for (i, (c, n)) in kept.iter().enumerate() {
+        if keep[i] {
+            sp.labels.push(c.to_string());
+            sp.cells.push(*n);
+            sp.fragments.push(fragments_n[i]);
+            sp.sites.push(sites_n[i]);
+            sp.bed.push(bed[i].clone());
+        } else {
+            fs::remove_file(&bed[i])?;
+            skipped.push((c.to_string(), *n, Some(fragments_n[i])));
+        }
+    }
+    report_selection(rule, &sp, &mut skipped);
+    if sp.labels.is_empty() {
+        bail!("no cluster reaches --min-cells {}", describe(rule));
+    }
+    Ok(sp)
+}
+
+fn describe(rule: &MinCells) -> String {
+    match rule {
+        MinCells::Fixed(n) => n.to_string(),
+        MinCells::Auto { fragments } => format!("auto (>= {fragments} fragments and >= {AUTO_MIN_CELLS_FLOOR} cells)"),
+    }
+}
+
+/// stderr: the rule, the effective minimum cluster size it gave, and every skipped cluster.
+fn report_selection(rule: &MinCells, sp: &Split, skipped: &mut [(String, usize, Option<u64>)]) {
+    skipped.sort_by(|a, b| a.0.cmp(&b.0));
+    if let MinCells::Auto { .. } = rule {
+        let smallest = sp.cells.iter().min().copied().unwrap_or(0);
+        let largest_skipped = skipped.iter().map(|s| s.1).max().unwrap_or(0);
+        eprintln!(
+            "min-cells {}; {} kept (smallest {smallest} cells), {} skipped (largest {largest_skipped} cells)",
+            describe(rule),
+            sp.labels.len(),
+            skipped.len()
+        );
+    }
+    if skipped.is_empty() {
+        return;
+    }
+    let list: Vec<String> = skipped
+        .iter()
+        .map(|(c, n, f)| match f {
+            Some(f) => format!("{c} ({n} cells, {f} fragments)"),
+            None => format!("{c} ({n} cells)"),
+        })
+        .collect();
+    let why = match rule {
+        MinCells::Fixed(n) => format!("with < {n} cells skipped"),
+        MinCells::Auto { fragments } => {
+            format!("skipped (auto: < {fragments} fragments or < {AUTO_MIN_CELLS_FLOOR} cells)")
+        }
+    };
+    eprintln!("note: {} cluster(s) {why}: {}", skipped.len(), list.join(", "));
 }
 
 /// Run MACS3 on one cluster's sites; returns the final narrowPeak path.
@@ -437,7 +541,8 @@ fn run() -> Result<()> {
     fs::create_dir_all(&clusters_dir).with_context(|| format!("create {}", clusters_dir.display()))?;
     fs::create_dir_all(&tmp)?;
 
-    let sp = split_sites(&a.fragments, &barcode_cluster, a.min_cells, &tmp)?;
+    let rule = parse_min_cells(&a.min_cells)?;
+    let sp = split_sites(&a.fragments, &barcode_cluster, &rule, &tmp)?;
     let k = sp.labels.len();
     eprintln!("{k} clusters, {} fragments", sp.fragments.iter().sum::<u64>());
 
@@ -519,6 +624,37 @@ mod tests {
     }
     fn sizes() -> Vec<(String, u64)> {
         vec![("chr1".into(), 10_000), ("chr2".into(), 10_000)]
+    }
+
+    #[test]
+    fn min_cells_parses_number_auto_and_auto_with_depth() {
+        assert_eq!(parse_min_cells("50").unwrap(), MinCells::Fixed(50));
+        assert_eq!(parse_min_cells("0").unwrap(), MinCells::Fixed(0));
+        assert_eq!(parse_min_cells("auto").unwrap(), MinCells::Auto { fragments: AUTO_MIN_FRAGMENTS });
+        assert_eq!(parse_min_cells("auto:250000").unwrap(), MinCells::Auto { fragments: 250_000 });
+        for bad in ["", "auto:", "auto:0", "auto:1.5", "autos", "-3", "5x"] {
+            assert!(parse_min_cells(bad).is_err(), "{bad:?} should be rejected");
+        }
+    }
+
+    #[test]
+    fn fixed_rule_filters_on_cells_only_and_auto_on_depth_with_a_cell_floor() {
+        let fixed = MinCells::Fixed(50);
+        assert_eq!(fixed.cell_floor(), 50);
+        assert_eq!(fixed.keep_by_depth(&[0, 5, 1_000_000]), vec![true, true, true]);
+        let auto = MinCells::Auto { fragments: 1000 };
+        assert_eq!(auto.cell_floor(), AUTO_MIN_CELLS_FLOOR);
+        assert_eq!(auto.keep_by_depth(&[999, 1000, 1001]), vec![false, true, true]);
+    }
+
+    #[test]
+    fn selection_report_names_skipped_clusters_and_the_effective_minimum() {
+        let sp = Split { labels: vec!["A".into()], cells: vec![80], fragments: vec![5], sites: vec![10], bed: vec![] };
+        let mut skipped = vec![("Z".to_string(), 12, Some(300)), ("B".to_string(), 3, None)];
+        report_selection(&MinCells::Auto { fragments: 1000 }, &sp, &mut skipped);
+        assert_eq!(skipped[0].0, "B"); // sorted by label
+        assert_eq!(describe(&MinCells::Fixed(50)), "50");
+        assert!(describe(&MinCells::Auto { fragments: 1000 }).starts_with("auto (>= 1000 fragments"));
     }
 
     #[test]

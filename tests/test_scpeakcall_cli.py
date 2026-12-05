@@ -151,3 +151,63 @@ def test_two_column_check_rejects_bad_cluster_file(data, tmp_path):
     )
     assert r.returncode == 1
     assert "expected 2 tab-separated columns" in r.stderr
+
+
+def _run_min(data, out, *min_cells):
+    return subprocess.run(
+        [_bin(), "--fragments", str(data / "frags.tsv.gz"), "--clusters", str(data / "clusters.tsv"),
+         "--chrom-sizes", str(data / "sizes.tsv"), "--macs3", _macs3(), "--outdir", str(out), *min_cells],
+        capture_output=True, text=True, check=False,
+    )
+
+
+def test_skipped_clusters_are_named_on_stderr(data, tmp_path):
+    r = _run(data, tmp_path / "o")
+    assert r.returncode == 0, r.stderr
+    assert "1 cluster(s) with < 20 cells skipped: C (5 cells)" in r.stderr
+
+
+def test_default_min_cells_is_still_50(data, tmp_path):
+    r = _run_min(data, tmp_path / "o")  # A and B have 60 cells, C has 5
+    assert r.returncode == 0, r.stderr
+    assert "with < 50 cells skipped: C (5 cells)" in r.stderr
+    assert "min-cells auto" not in r.stderr and "kept (smallest" not in r.stderr
+
+
+def test_auto_keeps_deep_clusters_skips_tiny_ones_and_reports_the_rule(data, tmp_path):
+    fixed, auto = tmp_path / "fixed", tmp_path / "auto"
+    assert _run(data, fixed).returncode == 0
+    r = _run_min(data, auto, "--min-cells", "auto:3000")  # A and B hold about 3.8k fragments each
+    assert r.returncode == 0, r.stderr
+    assert "min-cells auto (>= 3000 fragments and >= 10 cells); 2 kept (smallest 60 cells), 1 skipped" in r.stderr
+    assert "1 cluster(s) skipped (auto: < 3000 fragments or < 10 cells): C (5 cells)" in r.stderr
+    assert (auto / "union.bed").read_text() == (fixed / "union.bed").read_text()
+    assert [l.split("\t")[0] for l in (auto / "summary.tsv").read_text().splitlines()[1:]] == ["A", "B", "union"]
+
+
+def test_auto_depth_cut_between_two_clusters_keeps_only_the_deeper_one(data, tmp_path):
+    fixed = tmp_path / "fixed"
+    assert _run(data, fixed).returncode == 0
+    rows = [l.split("\t") for l in (fixed / "summary.tsv").read_text().splitlines()[1:3]]
+    depth = {r_[0]: int(r_[2]) for r_ in rows}
+    assert depth["A"] != depth["B"], depth
+    deep, shallow = sorted(depth, key=depth.get, reverse=True)
+    cut = depth[shallow] + 1
+    out = tmp_path / "o"
+    r = _run_min(data, out, "--min-cells", f"auto:{cut}")
+    assert r.returncode == 0, r.stderr
+    assert f"{shallow} (60 cells, {depth[shallow]} fragments)" in r.stderr
+    assert [l.split("\t")[0] for l in (out / "summary.tsv").read_text().splitlines()[1:]] == [deep, "union"]
+    assert not (out / "tmp").exists()
+
+
+def test_auto_fails_clearly_when_no_cluster_is_deep_enough(data, tmp_path):
+    r = _run_min(data, tmp_path / "o", "--min-cells", "auto:100000000")
+    assert r.returncode == 1
+    assert "no cluster reaches --min-cells auto (>= 100000000 fragments" in r.stderr
+
+
+def test_min_cells_rejects_garbage(data, tmp_path):
+    for bad in ("many", "auto:", "auto:0", "-1"):
+        r = _run_min(data, tmp_path / "o", f"--min-cells={bad}")
+        assert r.returncode != 0, bad
