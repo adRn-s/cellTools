@@ -69,35 +69,35 @@ seed_floor	A	atac	15	seed_ari_min	single	0.6547	9840	10 pairs, seeds [0, 1, 2, 3
 seed_floor	A	atac	15	seed_ari_max	single	0.7469	9840	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
 ari_seed0	A	atac	15	ari_vs_R	single	0.6421	9840	seed 0
 ari_seed0	A	atac	15	ari_vs_A	single	0.6331	9840	seed 0
-graph_overlap	A	wnn	20	edge_jaccard_vs_A	-	0.8619	9630	
-graph_overlap	A	wnn	20	cell_jaccard_vs_A	-	0.8716	9630	
-graph_overlap	A	wnn	20	edge_jaccard_vs_R	-	0.4330	9630	
-graph_overlap	A	wnn	20	cell_jaccard_vs_R	-	0.4547	9630	
-seed_floor	A	wnn	20	seed_ari_mean	def	0.6359	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	A	wnn	20	seed_ari_min	def	0.5348	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	A	wnn	20	seed_ari_max	def	0.7698	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-ari_seed0	A	wnn	20	ari_vs_R	def	0.5683	9630	seed 0
-ari_seed0	A	wnn	20	ari_vs_A	def	0.6375	9630	seed 0
-seed_floor	A	wnn	20	seed_ari_mean	single	0.6542	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	A	wnn	20	seed_ari_min	single	0.5919	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	A	wnn	20	seed_ari_max	single	0.7320	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-ari_seed0	A	wnn	20	ari_vs_R	single	0.5796	9630	seed 0
-ari_seed0	A	wnn	20	ari_vs_A	single	0.5615	9630	seed 0
-k20_vs_k15	A	wnn	20	ari_seed0	def	0.5956	9630	
-graph_overlap	A	wnn	15	edge_jaccard_vs_A	-	0.8532	9630	
-graph_overlap	A	wnn	15	cell_jaccard_vs_A	-	0.8641	9630	
-graph_overlap	A	wnn	15	edge_jaccard_vs_R	-	0.4090	9630	
-graph_overlap	A	wnn	15	cell_jaccard_vs_R	-	0.4298	9630	
-seed_floor	A	wnn	15	seed_ari_mean	def	0.6664	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	A	wnn	15	seed_ari_min	def	0.5551	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	A	wnn	15	seed_ari_max	def	0.7494	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-ari_seed0	A	wnn	15	ari_vs_R	def	0.5927	9630	seed 0
-ari_seed0	A	wnn	15	ari_vs_A	def	0.6416	9630	seed 0
-seed_floor	A	wnn	15	seed_ari_mean	single	0.6656	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	A	wnn	15	seed_ari_min	single	0.5677	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	A	wnn	15	seed_ari_max	single	0.7471	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-ari_seed0	A	wnn	15	ari_vs_R	single	0.5510	9630	seed 0
-ari_seed0	A	wnn	15	ari_vs_A	single	0.5654	9630	seed 0
+graph_overlap	A	wnn	20	edge_jaccard_vs_A	-	0.8489	9630	
+graph_overlap	A	wnn	20	cell_jaccard_vs_A	-	0.8575	9630	
+graph_overlap	A	wnn	20	edge_jaccard_vs_R	-	0.4348	9630	
+graph_overlap	A	wnn	20	cell_jaccard_vs_R	-	0.4562	9630	
+seed_floor	A	wnn	20	seed_ari_mean	def	0.6417	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	A	wnn	20	seed_ari_min	def	0.4932	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	A	wnn	20	seed_ari_max	def	0.8106	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+ari_seed0	A	wnn	20	ari_vs_R	def	0.5943	9630	seed 0
+ari_seed0	A	wnn	20	ari_vs_A	def	0.6013	9630	seed 0
+seed_floor	A	wnn	20	seed_ari_mean	single	0.6648	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	A	wnn	20	seed_ari_min	single	0.5434	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	A	wnn	20	seed_ari_max	single	0.8101	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+ari_seed0	A	wnn	20	ari_vs_R	single	0.5444	9630	seed 0
+ari_seed0	A	wnn	20	ari_vs_A	single	0.5400	9630	seed 0
+k20_vs_k15	A	wnn	20	ari_seed0	def	0.6034	9630	
+graph_overlap	A	wnn	15	edge_jaccard_vs_A	-	0.8341	9630	
+graph_overlap	A	wnn	15	cell_jaccard_vs_A	-	0.8432	9630	
+graph_overlap	A	wnn	15	edge_jaccard_vs_R	-	0.4109	9630	
+graph_overlap	A	wnn	15	cell_jaccard_vs_R	-	0.4313	9630	
+seed_floor	A	wnn	15	seed_ari_mean	def	0.6755	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	A	wnn	15	seed_ari_min	def	0.6018	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	A	wnn	15	seed_ari_max	def	0.8106	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+ari_seed0	A	wnn	15	ari_vs_R	def	0.5056	9630	seed 0
+ari_seed0	A	wnn	15	ari_vs_A	def	0.6096	9630	seed 0
+seed_floor	A	wnn	15	seed_ari_mean	single	0.6584	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	A	wnn	15	seed_ari_min	single	0.5591	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	A	wnn	15	seed_ari_max	single	0.7709	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+ari_seed0	A	wnn	15	ari_vs_R	single	0.5056	9630	seed 0
+ari_seed0	A	wnn	15	ari_vs_A	single	0.6096	9630	seed 0
 graph_overlap	own	rna	20	edge_jaccard_vs_A	-	0.9411	10043	
 graph_overlap	own	rna	20	cell_jaccard_vs_A	-	0.9396	10043	
 graph_overlap	own	rna	20	edge_jaccard_vs_R	-	0.8361	10043	
@@ -156,35 +156,35 @@ seed_floor	own	atac	15	seed_ari_min	single	0.6156	9840	10 pairs, seeds [0, 1, 2,
 seed_floor	own	atac	15	seed_ari_max	single	0.7995	9840	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
 ari_seed0	own	atac	15	ari_vs_R	single	0.3263	9840	seed 0
 ari_seed0	own	atac	15	ari_vs_A	single	0.3104	9840	seed 0
-graph_overlap	own	wnn	20	edge_jaccard_vs_A	-	0.1230	9630	
-graph_overlap	own	wnn	20	cell_jaccard_vs_A	-	0.1661	9630	
-graph_overlap	own	wnn	20	edge_jaccard_vs_R	-	0.1175	9630	
-graph_overlap	own	wnn	20	cell_jaccard_vs_R	-	0.1575	9630	
-seed_floor	own	wnn	20	seed_ari_mean	def	0.8993	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	own	wnn	20	seed_ari_min	def	0.8758	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	own	wnn	20	seed_ari_max	def	0.9275	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-ari_seed0	own	wnn	20	ari_vs_R	def	0.3806	9630	seed 0
-ari_seed0	own	wnn	20	ari_vs_A	def	0.4062	9630	seed 0
-seed_floor	own	wnn	20	seed_ari_mean	single	0.7858	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	own	wnn	20	seed_ari_min	single	0.7075	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	own	wnn	20	seed_ari_max	single	0.9026	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-ari_seed0	own	wnn	20	ari_vs_R	single	0.3639	9630	seed 0
-ari_seed0	own	wnn	20	ari_vs_A	single	0.3918	9630	seed 0
-k20_vs_k15	own	wnn	20	ari_seed0	def	0.9188	9630	
-graph_overlap	own	wnn	15	edge_jaccard_vs_A	-	0.1124	9630	
-graph_overlap	own	wnn	15	cell_jaccard_vs_A	-	0.1509	9630	
-graph_overlap	own	wnn	15	edge_jaccard_vs_R	-	0.1065	9630	
-graph_overlap	own	wnn	15	cell_jaccard_vs_R	-	0.1413	9630	
-seed_floor	own	wnn	15	seed_ari_mean	def	0.8711	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	own	wnn	15	seed_ari_min	def	0.8078	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-seed_floor	own	wnn	15	seed_ari_max	def	0.9415	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
-ari_seed0	own	wnn	15	ari_vs_R	def	0.4127	9630	seed 0
-ari_seed0	own	wnn	15	ari_vs_A	def	0.3637	9630	seed 0
-seed_floor	own	wnn	15	seed_ari_mean	single	0.6863	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	own	wnn	15	seed_ari_min	single	0.5999	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-seed_floor	own	wnn	15	seed_ari_max	single	0.8862	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
-ari_seed0	own	wnn	15	ari_vs_R	single	0.4059	9630	seed 0
-ari_seed0	own	wnn	15	ari_vs_A	single	0.3587	9630	seed 0
+graph_overlap	own	wnn	20	edge_jaccard_vs_A	-	0.1222	9630	
+graph_overlap	own	wnn	20	cell_jaccard_vs_A	-	0.1648	9630	
+graph_overlap	own	wnn	20	edge_jaccard_vs_R	-	0.1169	9630	
+graph_overlap	own	wnn	20	cell_jaccard_vs_R	-	0.1565	9630	
+seed_floor	own	wnn	20	seed_ari_mean	def	0.8313	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	own	wnn	20	seed_ari_min	def	0.7897	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	own	wnn	20	seed_ari_max	def	0.9098	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+ari_seed0	own	wnn	20	ari_vs_R	def	0.3704	9630	seed 0
+ari_seed0	own	wnn	20	ari_vs_A	def	0.3971	9630	seed 0
+seed_floor	own	wnn	20	seed_ari_mean	single	0.7042	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	own	wnn	20	seed_ari_min	single	0.6028	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	own	wnn	20	seed_ari_max	single	0.8854	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+ari_seed0	own	wnn	20	ari_vs_R	single	0.3652	9630	seed 0
+ari_seed0	own	wnn	20	ari_vs_A	single	0.3937	9630	seed 0
+k20_vs_k15	own	wnn	20	ari_seed0	def	0.8478	9630	
+graph_overlap	own	wnn	15	edge_jaccard_vs_A	-	0.1114	9630	
+graph_overlap	own	wnn	15	cell_jaccard_vs_A	-	0.1492	9630	
+graph_overlap	own	wnn	15	edge_jaccard_vs_R	-	0.1058	9630	
+graph_overlap	own	wnn	15	cell_jaccard_vs_R	-	0.1401	9630	
+seed_floor	own	wnn	15	seed_ari_mean	def	0.8058	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	own	wnn	15	seed_ari_min	def	0.7645	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+seed_floor	own	wnn	15	seed_ari_max	def	0.8723	9630	10 pairs, seeds [0, 10, 20, 30, 40], restarts 10
+ari_seed0	own	wnn	15	ari_vs_R	def	0.4121	9630	seed 0
+ari_seed0	own	wnn	15	ari_vs_A	def	0.3554	9630	seed 0
+seed_floor	own	wnn	15	seed_ari_mean	single	0.7761	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	own	wnn	15	seed_ari_min	single	0.7010	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+seed_floor	own	wnn	15	seed_ari_max	single	0.8510	9630	10 pairs, seeds [0, 1, 2, 3, 4], restarts 1
+ari_seed0	own	wnn	15	ari_vs_R	single	0.3923	9630	seed 0
+ari_seed0	own	wnn	15	ari_vs_A	single	0.3463	9630	seed 0
 reference	R	rna	20	ari_R_vs_A_seed0	-	0.5620	10043	
 reference	R	rna	15	ari_R_vs_A_seed0	-	0.5683	10043	
 reference	R	atac	20	ari_R_vs_A_seed0	-	0.6115	9840	
