@@ -129,6 +129,25 @@ def test_deterministic_across_runs_and_thread_counts(store, tmp_path):
     np.testing.assert_array_equal(_read(p).obsm["X_spectral"], _read(q).obsm["X_spectral"])
 
 
+def test_iters_default_is_100_and_the_flag_changes_the_result(store, tmp_path):
+    p, _ = store
+    x, _ = _counts()
+    q = _store(tmp_path / "t100.zarr", x)
+    r1 = _store(tmp_path / "t1.zarr", x)
+    assert _run(p, "--n-features", "300", "--n-comps", "5").returncode == 0
+    assert _run(q, "--n-features", "300", "--n-comps", "5", "--iters", "100").returncode == 0
+    assert _run(r1, "--n-features", "300", "--n-comps", "5", "--iters", "1").returncode == 0
+    np.testing.assert_array_equal(_read(p).obsm["X_spectral"], _read(q).obsm["X_spectral"])  # default == 100
+    assert not np.array_equal(_read(p).obsm["X_spectral"], _read(r1).obsm["X_spectral"])  # one iteration is not converged
+
+
+def test_iters_zero_is_rejected(store):
+    p, _ = store
+    r = _run(p, "--iters", "0")
+    assert r.returncode == 2
+    assert "--iters" in r.stderr
+
+
 def test_failed_qc_cells_get_nan_rows(tmp_path):
     x, _ = _counts()
     gate = np.ones(2 * N_PER, dtype=bool)

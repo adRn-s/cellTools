@@ -303,6 +303,12 @@ fn apply_block(x: &Csr, xt: &Csr, sqrt_dinv: &[f64], d_inv: &[f64], q: &[f64], k
     out
 }
 
+/// Block power iterations of `spectral_cosine` unless the caller says otherwise. The leading ~10 components settle within 30,
+/// but the trailing ones sit on a flat eigenvalue bulk and need more for the k=15 neighbours to stop depending on the seed:
+/// kNN-set overlap between seeds at 30 / 100 / 400 iterations is 0.37 / 0.70 / 0.99 on SHARE-seq skin, 0.84 / 0.999 / 1.0 on
+/// brain10k peaks (docs/benchmarks/spectral_iters.md). Time is linear in the count; label agreement does not change with it.
+pub const DEFAULT_ITERS: usize = 100;
+
 pub fn spectral_cosine(
     counts: &CsrMatrix<u32>,
     rows: &[usize],
@@ -310,6 +316,7 @@ pub fn spectral_cosine(
     n_comps: usize,
     weighted_by_sd: bool,
     seed: u64,
+    iters: usize,
 ) -> Spectral {
     let n = rows.len();
     let f = features.len();
@@ -418,7 +425,7 @@ pub fn spectral_cosine(
         }
     }
     orthonormalize(&mut q, k);
-    for _ in 0..30 {
+    for _ in 0..iters {
         q = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
         orthonormalize(&mut q, k);
     }
@@ -613,7 +620,7 @@ mod tests {
         let counts = small_counts();
         let rows: Vec<usize> = (0..6).collect();
         let features: Vec<usize> = (0..4).collect();
-        let res = spectral_cosine(&counts, &rows, &features, 2, false, 0);
+        let res = spectral_cosine(&counts, &rows, &features, 2, false, 0, 30);
         for i in 0..5 {
             for c in 0..res.embedding.ncols() {
                 assert!(res.embedding[(i, c)].is_finite(), "row {i} comp {c} not finite");

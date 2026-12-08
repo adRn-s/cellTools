@@ -7,7 +7,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
-use celltools_graph::spectral::{n_features_message, parse_n_features, resolve_n_features_choice, select_features, spectral_cosine};
+use celltools_graph::spectral::{n_features_message, parse_n_features, resolve_n_features_choice, select_features, spectral_cosine, DEFAULT_ITERS};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -22,6 +22,9 @@ struct Args {
     filter_quantile: f64,
     #[arg(long, default_value_t = 50)]
     n_comps: usize,
+    #[arg(long, default_value_t = DEFAULT_ITERS as u64, value_parser = clap::value_parser!(u64).range(1..),
+          help = "block power iterations. The leading ~10 components settle in 30, the trailing ones need more for the kNN graph to stop depending on --seed (SHARE-seq skin, overlap between seeds: 30 -> 0.37, 100 -> 0.70, 400 -> 0.99). Time is linear in this; cluster-to-label agreement does not change with it")]
+    iters: u64,
     #[arg(long, default_value_t = 0)]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
@@ -92,7 +95,7 @@ fn run() -> Result<()> {
         eprintln!("{msg}");
     }
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
-    let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed);
+    let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed, a.iters as usize);
 
     let k = res.eigenvalues.len();
     let mut full = ndarray::Array2::<f64>::from_elem((n, k), f64::NAN);
