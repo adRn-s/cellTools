@@ -418,7 +418,8 @@ pub fn spectral_cosine(
         }
     }
     orthonormalize(&mut q, k);
-    for _ in 0..30 {
+    let iters: usize = std::env::var("CELLSPECTRAL_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
+    for _ in 0..iters {
         q = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
         orthonormalize(&mut q, k);
     }
