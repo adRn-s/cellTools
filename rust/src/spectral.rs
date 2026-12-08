@@ -418,9 +418,18 @@ pub fn spectral_cosine(
         }
     }
     orthonormalize(&mut q, k);
-    for _ in 0..30 {
-        q = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
+    // EXPERIMENT (analysis/spectral-iters): CELLSPECTRAL_ITERS overrides the 30 iterations, CELLSPECTRAL_TRACE=1 prints the
+    // per-iteration change of the block to stderr. Not a final interface.
+    let iters: usize = std::env::var("CELLSPECTRAL_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
+    let trace = std::env::var("CELLSPECTRAL_TRACE").is_ok();
+    for it in 0..iters {
+        let y = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
+        let y_keep = trace.then(|| y.clone());
+        let prev = std::mem::replace(&mut q, y);
         orthonormalize(&mut q, k);
+        if let Some(y) = y_keep {
+            trace_change(it + 1, &prev, &y, &q, k, n_comps);
+        }
     }
 
     let aq = apply_block(&x, &xt, &sqrt_dinv, &d_inv, &q, k);
@@ -489,6 +498,34 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 /// Modified Gram-Schmidt over the `k` columns of the row-major `n x k` matrix `q`, in place.
+/// EXPERIMENT: for the first m columns (m = 10 and n_comps) of the block, print to stderr
+/// `TRACE iter m ang res`: ang = 1 - mean principal-angle cosine between the previous and the new iterate,
+/// res = relative residual ||Y_m - Q_m (Q_m^T Y_m)||_F / ||Y_m||_F of the previous iterate (Y = A Q before orthonormalising).
+fn trace_change(iter: usize, prev: &[f64], y: &[f64], new: &[f64], k: usize, n_comps: usize) {
+    let n = prev.len() / k;
+    for m in [10usize, n_comps] {
+        let mut s = vec![0.0f64; m * m];
+        let mut g = vec![0.0f64; m * m];
+        let mut ynorm2 = 0.0;
+        for i in 0..n {
+            let (p, nw, yi) = (&prev[i * k..i * k + m], &new[i * k..i * k + m], &y[i * k..i * k + m]);
+            for a in 0..m {
+                ynorm2 += yi[a] * yi[a];
+                for b in 0..m {
+                    s[a * m + b] += p[a] * nw[b];
+                    g[a * m + b] += p[a] * yi[b];
+                }
+            }
+        }
+        let sm = Mat::<f64>::from_fn(m, m, |a, b| s[a * m + b]);
+        let sv = sm.singular_values().expect("svd");
+        let ang = 1.0 - sv.iter().sum::<f64>() / m as f64;
+        let g2: f64 = g.iter().map(|v| v * v).sum();
+        let res = ((ynorm2 - g2).max(0.0) / ynorm2).sqrt();
+        eprintln!("TRACE {iter} {m} {ang:.6e} {res:.6e}");
+    }
+}
+
 fn orthonormalize(q: &mut [f64], k: usize) {
     let n = q.len() / k;
     let mut cols: Vec<Vec<f64>> = (0..k)
