@@ -23,7 +23,7 @@ struct Args {
     #[arg(long, default_value_t = 50)]
     n_comps: usize,
     #[arg(long, default_value_t = DEFAULT_ITERS as u64, value_parser = clap::value_parser!(u64).range(1..),
-          help = "block power iterations. The leading ~10 components settle in 30, the trailing ones need more for the kNN graph to stop depending on --seed (SHARE-seq skin, overlap between seeds: 30 -> 0.37, 100 -> 0.70, 400 -> 0.99). Time is linear in this; cluster-to-label agreement does not change with it")]
+          help = "block power iterations. The leading ~10 components settle in 30, the trailing ones need more for the kNN graph to stop depending on --seed (SHARE-seq skin, overlap between seeds: 30 -> 0.37, 100 -> 0.70, 400 -> 0.99). Time is linear in this; agreement of the clusters with labels changed by 0.02 or less in our tests (slightly lower with more iterations on brain10k)")]
     iters: u64,
     #[arg(long, default_value_t = 0)]
     seed: u64,
