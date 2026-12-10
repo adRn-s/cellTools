@@ -3,7 +3,7 @@
 Slices chr21 for the 2707 test cells out of the full 10x BAM (module fixture, pysam), runs ArchR with `nChunk = 1`
 (chunks would make ArchR count reads crossing a chunk border twice), then compares the tile matrices entry-wise.
 
-Needs the ArchR R env (see test_sccountmatrix_archr.py) and the full possorted BAM.
+Needs the ArchR R env (see test_cellcountmatrix_archr.py) and the full possorted BAM.
 """
 
 import os

@@ -1,6 +1,6 @@
 """`--peaks` matrix vs ArchR 1.0.3 `PeakMatrix` (from our peaks BED) on the chr21 slice.
 
-Needs the ArchR R env (see test_sccountmatrix_archr.py). Features are matched by name (`chrom:start-end`).
+Needs the ArchR R env (see test_cellcountmatrix_archr.py). Features are matched by name (`chrom:start-end`).
 ArchR's `addPeakMatrix` caps each cell-peak count at `ceiling = 4` by default; we do not cap, so the default
 ArchR matrix equals `min(ours, 4)`, and with `ceiling = 1e9` it equals ours exactly.
 """

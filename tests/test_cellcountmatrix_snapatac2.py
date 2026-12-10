@@ -1,6 +1,6 @@
 """`--standard snapatac2` peaks and TSS windows vs SnapATAC2 `make_peak_matrix` (paired-insertion), chr21 slice.
 
-Tiles are covered in test_sccountmatrix_gate.py::test_snapatac2_tiles_match.
+Tiles are covered in test_cellcountmatrix_gate.py::test_snapatac2_tiles_match.
 SnapATAC2 takes 'chr:start-end' feature strings with a 0-based start (BED-like); our TSS windows are 1-based inclusive.
 """
 

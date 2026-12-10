@@ -55,10 +55,10 @@ The `sc*` commands are thin wrappers around the `*-rs` binaries. A wrapper looks
 
 ```bash
 # Fast suite (CI parity, no real data needed)
-uv run --extra test pytest -q --ignore=tests/test_scmudata_gate.py --ignore=tests/test_sccountmatrix_gate.py
+uv run --extra test pytest -q --ignore=tests/test_cellmudata_gate.py --ignore=tests/test_cellcountmatrix_gate.py
 
 # Gate tests (need data/ directory)
-uv run --extra test pytest -q tests/test_scqc_gate.py
+uv run --extra test pytest -q tests/test_cellqc_gate.py
 ```
 
 ## Roadmap

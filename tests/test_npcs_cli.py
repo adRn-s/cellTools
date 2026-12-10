@@ -106,7 +106,7 @@ def test_jackstraw_deterministic_for_a_seed(stores):
     assert (stores / "both.zarr.pca_stats.tsv").read_text() == (stores / "both2.zarr.pca_stats.tsv").read_text()
 
 
-def test_scneighbors_auto_dims(stores, tmp_path):
+def test_cellneighbors_auto_dims(stores, tmp_path):
     import shutil
     uns = anndata.read_zarr(stores / "both.zarr").uns
     for name, key in [("both", "pca_n_pcs_elbow"), ("both", "pca_n_pcs_jackstraw"), ("default", "pca_n_pcs_elbow")]:
@@ -120,7 +120,7 @@ def test_scneighbors_auto_dims(stores, tmp_path):
         assert f"using the first {int(uns[key])} of 20" in r.stderr
 
 
-def test_scneighbors_auto_jackstraw_needs_scrna_selection(stores, tmp_path):
+def test_cellneighbors_auto_jackstraw_needs_cellrna_selection(stores, tmp_path):
     import shutil
     work = tmp_path / "d.zarr"
     shutil.copytree(stores / "default.zarr", work)
@@ -134,7 +134,7 @@ def test_scneighbors_auto_jackstraw_needs_scrna_selection(stores, tmp_path):
 
 
 @pytest.mark.parametrize("mode", ["auto-elbow", "auto-jackstraw"])
-def test_scdoublet_auto_n_pcs(stores, tmp_path, mode):
+def test_celldoublet_auto_n_pcs(stores, tmp_path, mode):
     out = tmp_path / "dbl.zarr"
     r = subprocess.run(
         [find_doublet(), "-i", str(stores / "default.zarr"), "-o", str(out), "--n-pcs", mode, "--max-pcs", "20",
@@ -161,7 +161,7 @@ def test_select_pcs_asymptote_writes_uns_and_leaves_embedding(stores, tmp_path):
     assert np.array_equal(ad.obsm["X_pca"], anndata.read_zarr(stores / "default.zarr").obsm["X_pca"])
 
 
-def test_scneighbors_auto_asymptote_stored_and_on_the_fly_agree(stores, tmp_path):
+def test_cellneighbors_auto_asymptote_stored_and_on_the_fly_agree(stores, tmp_path):
     import shutil
     out = tmp_path / "asy.zarr"
     assert _scrna(stores / "toy.h5", out, "--select-pcs", "asymptote").returncode == 0
