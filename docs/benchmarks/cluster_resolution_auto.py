@@ -7,8 +7,15 @@ so pass copies). Per store: resolution 1.0 and auto (default tau 0.9; 0.8 and 0.
 -p 4. Reports chosen resolution, clusters, ARI/NMI vs labels (cellEval), mean pairwise ARI between the
 three seeds (stability) and wall time of the cellCluster call.
 """
-import itertools, re, subprocess, sys, time
-import anndata as ad, numpy as np, zarr
+import itertools
+import re
+import subprocess
+import sys
+import time
+
+import anndata as ad
+import numpy as np
+import zarr
 from sklearn.metrics import adjusted_rand_score as ari
 
 out, specs = sys.argv[1], sys.argv[2:]
@@ -20,8 +27,8 @@ def run(store, graph, name, key, extra, seed):
     return time.time() - t, r.stderr
 def evalm(store, graph, key, ref):
     o = subprocess.run(["cellEval", "-i", store, "--labels", key, "--reference", ref, "--graph", graph, "--use-rep", "X_pca" if False else "X_pca",
-                        "--metrics", "ari,nmi", "-p", "4"], capture_output=True, text=True)
-    m = {l.split("\t")[0]: l.split("\t")[1] for l in o.stdout.strip().splitlines()[1:]}
+                        "--metrics", "ari,nmi", "-p", "4"], capture_output=True, text=True, check=False)
+    m = {ln.split("\t")[0]: ln.split("\t")[1] for ln in o.stdout.strip().splitlines()[1:]}
     return float(m.get("ari", "nan")), float(m.get("nmi", "nan"))
 for spec in specs:
     name, rest = spec.split("=", 1)
@@ -42,7 +49,7 @@ for spec in specs:
                 print(f"== {name} auto table\n{err}", file=sys.stderr)
         a = ad.read_zarr(zarr.open_group(store, mode="r", use_consolidated=False))
         labs = [a.obs[k] for k in keys]
-        ncs = [l.dropna().nunique() for l in labs]
+        ncs = [lab.dropna().nunique() for lab in labs]
         stab = np.nan
         if len(keys) > 1:
             ps = []

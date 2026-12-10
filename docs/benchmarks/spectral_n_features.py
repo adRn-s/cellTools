@@ -19,7 +19,6 @@ from pathlib import Path
 import anndata as ad
 import numpy as np
 import pandas as pd
-import scipy.sparse as sp
 import zarr
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score, average_precision_score
@@ -49,7 +48,7 @@ def datasets(D):
     for lib in ("Low", "High"):
         kind, line = demuxlet(D / f"archr_celllines/GSE162690_demuxlet_CellLine{lib}_mergedBAMs.best.txt.gz")
         out[f"archr_{lib}"] = (D / f"doublet_validation/archr/{lib}.counts.zarr", True, line.dropna(), kind)
-    kind, donor = demuxlet(D / "haec_multiome/lane3/GSM7120593_CR74-75_1.demuxlet.concat.best.gz")
+    kind, _donor = demuxlet(D / "haec_multiome/lane3/GSM7120593_CR74-75_1.demuxlet.concat.best.gz")
     out["haec_lane3"] = (D / "doublet_validation/haec/atac_counts.zarr", True, None, kind)
     ct = pd.read_csv(D / "shareseq/raw/GSM4156599_brain_celltype.txt.gz", sep="\t")
     # the tile store carries the ATAC barcodes in the form of the matrix files; the celltype table lists both forms
@@ -93,7 +92,7 @@ def embedding_quality(path, labels):
 
 def run(cmd):
     t = time.perf_counter()
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, check=False)
     return time.perf_counter() - t, r
 
 

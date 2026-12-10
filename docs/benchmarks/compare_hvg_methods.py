@@ -3,8 +3,14 @@
 Usage: python compare_hvg_methods.py default seurat ...   (reads data/hvg/<name>.zarr; the first
 argument named `default` is the reference). Needs scanpy, anndata, scikit-learn, igraph, leidenalg-free
 Leiden (flavor=igraph)."""
-import sys, warnings, numpy as np, anndata as ad, scanpy as sc
+import sys
+import warnings
+
+import anndata as ad
+import numpy as np
+import scanpy as sc
 from sklearn.metrics import adjusted_rand_score as ari
+
 warnings.filterwarnings("ignore")
 names = sys.argv[1:]
 S = {}

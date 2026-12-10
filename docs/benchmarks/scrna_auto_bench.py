@@ -1,7 +1,17 @@
-import subprocess, time, sys, json, os, shutil, re
-import numpy as np, pandas as pd, anndata
-from sklearn.metrics import adjusted_rand_score as ARI, normalized_mutual_info_score as NMI
-S = os.path.dirname(os.path.abspath(__file__)); B = S + "/bench"
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+import anndata
+import numpy as np
+import pandas as pd
+from sklearn.metrics import adjusted_rand_score as ARI
+from sklearn.metrics import normalized_mutual_info_score as NMI
+
+S =os.path.dirname(os.path.abspath(__file__)); B = S + "/bench"
 R = "/scratch/local/nano/home/bioinfo/scdeeptools.feat-scrna-pcs-hvg-auto/rust/target/release/"
 D = "/scratch/local/nano/home/bioinfo/scdeeptools/data/"
 INPUT = dict(
@@ -12,7 +22,7 @@ INPUT = dict(
     shareseq=(B + "/in/shareseq.h5", B + "/in/shareseq.labels.tsv", "mt-"),
 )
 def run(cmd):
-    t = time.time(); r = subprocess.run(cmd, capture_output=True, text=True); dt = time.time() - t
+    t = time.time(); r = subprocess.run(cmd, capture_output=True, text=True, check=False); dt = time.time() - t
     if r.returncode: print("FAIL", cmd, r.stderr[-500:]); raise SystemExit(1)
     return dt, r.stderr
 def downstream(store, ndims, labels, ref_leiden):
@@ -24,8 +34,8 @@ def downstream(store, ndims, labels, ref_leiden):
     out = dict(t_nn=t1, t_leiden=t2, n_clusters=len(set(lv)), n_cells=a.n_obs,
                dims=int(re.search(r"d=(\d+)", err1).group(1)) if re.search(r"d=(\d+)", err1) else None)
     if labels is not None:
-        l = labels.reindex(a.obs_names); m = l.notna().values
-        out["ari"] = ARI(l[m], lv[m]); out["nmi"] = NMI(l[m], lv[m]); out["n_lab"] = int(m.sum())
+        lab = labels.reindex(a.obs_names); m = lab.notna().values
+        out["ari"] = ARI(lab[m], lv[m]); out["nmi"] = NMI(lab[m], lv[m]); out["n_lab"] = int(m.sum())
     if ref_leiden is not None and len(ref_leiden) == len(lv):
         out["ari_vs_old"] = ARI(ref_leiden, lv)
     return out, lv
@@ -39,13 +49,11 @@ def main(name):
         qc = f"{W}/{tag}.qc.zarr"
         run([R + "cellQC-rna-rs", "-i", h5, "-o", qc, "--mt-prefix", mt])
         dt, err = run([R + "cellRNA-rs", "-i", qc, "-o", out, "-p", "4"] + extra)
-        info = re.findall(r"--select-pcs asymptote: (\d+) of|elbow: (\d+) of", err)
         return out, dt, err
     old, t_old, _ = rna("old", [])
     asy, t_asy, err_asy = rna("asy", ["--select-pcs", "asymptote"])
     n_asy = int(re.search(r"asymptote: (\d+) of", err_asy).group(1))
-    a = anndata.read_zarr(old)
-    ro, lo = downstream(old, None, labels, None); ro.update(config="old: 50 PCs, 2000 HVG", t_rna=t_old, pcs=50, hvg=2000); res.append(ro)
+    ro, lo =downstream(old, None, labels, None); ro.update(config="old: 50 PCs, 2000 HVG", t_rna=t_old, pcs=50, hvg=2000); res.append(ro)
     for nd in (10, 20, 30):
         r, _ = downstream(old, str(nd), labels, lo); r.update(config=f"fixed {nd} PCs", t_rna=t_old, pcs=nd, hvg=2000); res.append(r)
     r, _ = downstream(asy, "auto-elbow", labels, lo); r.update(config="auto-elbow", t_rna=t_asy, pcs=r["dims"], hvg=2000); res.append(r)

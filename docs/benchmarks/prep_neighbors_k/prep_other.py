@@ -1,5 +1,9 @@
-import anndata as ad, numpy as np, pandas as pd, scipy.sparse as sp
-M = "/scratch/local/nano/home/bioinfo/scdeeptools/data"
+import anndata as ad
+import numpy as np
+import pandas as pd
+import scipy.sparse as sp
+
+M ="/scratch/local/nano/home/bioinfo/scdeeptools/data"
 W = "/scratch/local/nano/home/bioinfo/bench_k/stores"
 
 def store(path, names, reps, label):

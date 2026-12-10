@@ -1,5 +1,8 @@
-import anndata as ad, numpy as np, scipy.sparse as sp
-W = "/scratch/local/nano/home/bioinfo/bench_k/stores"
+import anndata as ad
+import numpy as np
+import scipy.sparse as sp
+
+W ="/scratch/local/nano/home/bioinfo/bench_k/stores"
 for s in ["brain", "skin"]:
     a = ad.read_zarr(f"{W}/ss_{s}.zarr")
     ok = np.isfinite(a.obsm["X_spectral"]).all(axis=1)

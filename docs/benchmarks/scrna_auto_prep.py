@@ -1,6 +1,14 @@
-import sys, gzip, numpy as np, pandas as pd, scipy.sparse as sp, scipy.io as sio, h5py, anndata
+import sys
+
+import anndata
+import h5py
+import numpy as np
+import pandas as pd
+import scipy.io as sio
+import scipy.sparse as sp
+
 D = "/scratch/local/nano/home/bioinfo/scdeeptools/data/"
-O = "/scratch/local/nano/home/.claude/tmp/claude-1000/-scratch-local-nano-home-bioinfo-scdeeptools/790277cb-fc28-4335-9d2c-8adde794e389/scratchpad/bench/in/"
+OUT = "/scratch/local/nano/home/.claude/tmp/claude-1000/-scratch-local-nano-home-bioinfo-scdeeptools/790277cb-fc28-4335-9d2c-8adde794e389/scratchpad/bench/in/"
 
 def write10x(path, m, barcodes, names, ids=None):
     # m: genes x cells csc, int
@@ -16,7 +24,7 @@ def write10x(path, m, barcodes, names, ids=None):
         ft.create_dataset("feature_type", data=np.array([b"Gene Expression"] * len(names)))
 
 def labels(name, bc, lab):
-    pd.DataFrame(dict(barcode=bc, label=lab)).to_csv(O + name + ".labels.tsv", sep="\t", index=False)
+    pd.DataFrame(dict(barcode=bc, label=lab)).to_csv(OUT + name + ".labels.tsv", sep="\t", index=False)
 
 which = sys.argv[1]
 if which == "dogma":
@@ -25,7 +33,7 @@ if which == "dogma":
     feat = pd.read_csv(p + "features.tsv.gz", sep="\t", header=None)
     bc = pd.read_csv(p + "barcodes.tsv.gz", header=None)[0].tolist()
     gex = (feat[2] == "Gene Expression").values
-    write10x(O + "dogma.h5", m[gex], bc, feat[1][gex].tolist(), feat[0][gex].tolist())
+    write10x(OUT + "dogma.h5", m[gex], bc, feat[1][gex].tolist(), feat[0][gex].tolist())
 elif which == "bmmc":
     a = anndata.read_h5ad(D + "bmmc/GSE194122_openproblems_neurips2021_multiome_BMMC_processed.h5ad", backed="r")
     gex = (a.var["feature_types"] == "GEX").values
@@ -33,13 +41,13 @@ elif which == "bmmc":
     idx = np.sort(rng.choice(a.n_obs, 20000, replace=False))
     sub = a[idx, gex].to_memory()
     m = sub.layers["counts"].T
-    write10x(O + "bmmc.h5", m, sub.obs_names.tolist(), sub.var_names.tolist())
+    write10x(OUT + "bmmc.h5", m, sub.obs_names.tolist(), sub.var_names.tolist())
     labels("bmmc", sub.obs_names.tolist(), sub.obs["cell_type"].astype(str).tolist())
 elif which == "shareseq":
     df = pd.read_csv(D + "shareseq/raw/GSM4156610_brain.rna.counts.txt.gz", sep="\t", index_col=0)
     ct = pd.read_csv(D + "shareseq/raw/GSM4156599_brain_celltype.txt.gz", sep="\t")
     df.columns = [c.replace(",", ".") for c in df.columns]
-    write10x(O + "shareseq.h5", df.values, df.columns.tolist(), df.index.tolist())
+    write10x(OUT + "shareseq.h5", df.values, df.columns.tolist(), df.index.tolist())
     mp = ct.drop_duplicates("rna.bc").set_index("rna.bc")["celltype"]
     bc = [b for b in df.columns if b in mp.index]
     print("labelled", len(bc), "of", df.shape[1])

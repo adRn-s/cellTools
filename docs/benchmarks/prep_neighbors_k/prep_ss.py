@@ -1,6 +1,8 @@
-import sys, gzip
-import anndata as ad, numpy as np, pandas as pd
-M = "/scratch/local/nano/home/bioinfo/scdeeptools/data/shareseq"
+import anndata as ad
+import numpy as np
+import pandas as pd
+
+M ="/scratch/local/nano/home/bioinfo/scdeeptools/data/shareseq"
 W = "/scratch/local/nano/home/bioinfo/bench_k/stores"
 for name, gsm in [("brain", "GSM4156599_brain"), ("skin", "GSM4156597_skin")]:
     a = ad.read_zarr(f"{M}/zarr/{name}.zarr")

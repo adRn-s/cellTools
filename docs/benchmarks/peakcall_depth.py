@@ -136,7 +136,7 @@ def main():
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--reference", help="BED of peaks called on all cells (adds prec_* columns)")
     a = ap.parse_args()
-    gsize = next(int(l.split("\t")[1]) for l in open(a.chrom_sizes) if l.split("\t")[0] == a.chrom)
+    gsize = next(int(ln.split("\t")[1]) for ln in open(a.chrom_sizes) if ln.split("\t")[0] == a.chrom)
     bcs = sorted(read_clusters(a.clusters, a.cluster))
     ref = read_ref(a.reference, a.chrom) if a.reference else None
     per = load_sites(a.fragments, set(bcs), a.chrom)

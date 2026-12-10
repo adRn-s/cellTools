@@ -59,7 +59,7 @@ def leiden(emb, names, work, bins, seed, threads):
     for cmd in ([bins / "cellNeighbors-rs", "-i", st, "--use-rep", "X_emb", "-k", K, "-p", threads],
                 [bins / "cellCluster-rs", "-i", st, "--seed", seed, "--restarts", 1, "--min-cluster-size", 0,
                  "--resolution", 1, "-p", threads]):
-        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+        r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, check=False)
         if r.returncode:
             raise SystemExit(f"{cmd[0].name} failed: {r.stderr[-500:]}")
     obs = ad.read_zarr(zarr.open_group(str(st), mode="r", use_consolidated=False)).obs
@@ -98,7 +98,7 @@ def main():
         st = w / f"s{s}.zarr"
         shutil.copytree(base, st)
         r = subprocess.run([str(a.bin_dir / "cellSpectral-atac-rs"), "-i", str(st), "--seed", str(s), "-p", str(a.threads)],
-                           capture_output=True, text=True, env=env)
+                           capture_output=True, text=True, env=env, check=False)
         if r.returncode:
             raise SystemExit(r.stderr[-500:])
         embs[s] = np.asarray(read_store(st).obsm["X_spectral"])[gate]

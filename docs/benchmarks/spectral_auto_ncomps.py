@@ -28,13 +28,20 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import scipy.sparse as sp
-from sklearn.metrics import f1_score, recall_score, adjusted_rand_score
+from sklearn.metrics import adjusted_rand_score, f1_score, recall_score
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from atac_embedding_diag import (brain10k_peaks, datasets, knn_sets, label_metrics, leiden_labels,  # noqa: E402
-                                 overlap, prepare, read_store)
+from atac_embedding_diag import (  # noqa: E402
+    brain10k_peaks,
+    datasets,
+    knn_sets,
+    label_metrics,
+    leiden_labels,
+    overlap,
+    prepare,
+    read_store,
+)
 
 ROOT = HERE.parents[1]
 FLOOR = 3
@@ -152,7 +159,7 @@ def main():
             st = w / f"spectral_{s}.zarr"
             shutil.copytree(base, st)
             r = subprocess.run([str(a.bin_dir / "cellSpectral-atac-rs"), "-i", str(st), "--seed", str(s), "-p",
-                                str(a.threads)], capture_output=True, text=True)
+                                str(a.threads)], capture_output=True, text=True, check=False)
             if r.returncode:
                 raise SystemExit(f"cellSpectral-atac failed on {name}: {r.stderr[-500:]}")
             embs[s] = np.asarray(read_store(st).obsm["X_spectral"])[gate]
@@ -174,7 +181,6 @@ def main():
             krows.append((name, -1, "median:" + rn, k))
         ks = sorted(set(cand.values()))
         print(f"[{name}] candidate k {ks}; median rule k: {dict(cand)}", flush=True)
-        knn0 = None
         for k in ks:
             knn = {}
             for s in a.seeds:

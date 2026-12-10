@@ -32,7 +32,6 @@ import hdf5plugin  # noqa: F401
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-import zarr
 from anndata.io import read_elem
 from sklearn.metrics import adjusted_mutual_info_score, adjusted_rand_score
 
@@ -49,7 +48,7 @@ VARIANTS = {"spectral": slice(0, 50), "spectral_2_30": slice(1, 30), "spectral_2
 
 
 def run(*cmd):
-    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, check=False)
     if r.returncode:
         raise SystemExit(f"{Path(str(cmd[0])).name} failed: {r.stderr[-600:]}")
 

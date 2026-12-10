@@ -48,13 +48,13 @@ def main():
     run, refp = sys.argv[1], sys.argv[2]
     genome = float(sys.argv[3]) if len(sys.argv) > 3 else 2.7e9
     ref = read_bed(refp)
-    seen = {l.split("\t")[0] for l in open(f"{run}/union.bed")}
+    seen = {ln.split("\t")[0] for ln in open(f"{run}/union.bed")}
     ref = {c: v for c, v in ref.items() if c in seen}  # a one-chromosome run is scored on that chromosome
     covered = sum(e - s for st, en in ref.values() for s, e in zip(st, en))
     chance = covered / genome
     print(f"# reference covers {covered / 1e6:.1f} Mb = {chance:.3f} of the genome")
     print("cluster\tcells\tfragments\tpeaks\tprecision_all\tprecision_top1000\tenrichment_top1000")
-    rows = [l.split("\t") for l in open(f"{run}/summary.tsv").read().splitlines()[1:]]
+    rows = [ln.split("\t") for ln in open(f"{run}/summary.tsv").read().splitlines()[1:]]
     for r in rows:
         if r[0] == "union":
             continue

@@ -26,7 +26,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import scipy.sparse as sp
 from sklearn.metrics import adjusted_rand_score
 
 HERE = Path(__file__).resolve().parent
@@ -54,7 +53,7 @@ def run_spectral(exe, base, work, tag, seed, iters, threads, trace=False):
         env["CELLSPECTRAL_TRACE"] = "1"
     ld = load()
     r = subprocess.run(["/usr/bin/time", "-f", "TIME %e %M", str(exe), "-i", str(st), "--seed", str(seed), "-p", str(threads)],
-                       capture_output=True, text=True, env=env)
+                       capture_output=True, text=True, env=env, check=False)
     if r.returncode:
         raise SystemExit(f"cellSpectral-atac failed: {r.stderr[-500:]}")
     m = re.search(r"TIME (\S+) (\S+)\s*$", r.stderr)
@@ -142,7 +141,6 @@ def main():
                     rows.append((name, "quality", it, s, "leiden_ari_vs_seed0", adjusted_rand_score(lab[(s0, it)], lab[(s, it)])))
                 print(f"[{name}] quality iters={it} done", flush=True)
             save()
-        stops = {}
         if "curve" in a.stages:
             for s in a.seeds:
                 err = run_spectral(exe, base, w, f"c{s}", s, MAXIT, a.threads, trace=True)[4]
