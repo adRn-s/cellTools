@@ -16,7 +16,7 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
 | `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype) | yes |
 | `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype) | yes |
-| `auto_qc_runs/` | Outputs of `scDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
+| `auto_qc_runs/` | Outputs of `cellDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## brain10k/
 
@@ -31,7 +31,7 @@ Cell counts below were counted locally from the downloaded files, except where m
 - GEO: GSE140203 (public Oct 2020; BioProject PRJNA588784, SRA SRP229493). Platforms GPL21626, GPL21697, GPL24247, GPL24676.
 - Layout:
   - `GSE140203_RAW.tar` (7.9 GB as downloaded; size matches GEO) and `raw/` (its 52 extracted files, 5.1 GB). The tar duplicates `raw/` and can be deleted. GEO's file list is `filelist.txt`.
-  - `bl/` (`hg19.bed`, `mm10.bed`: blacklists), `frag/` (`hg19.bed.gz`, `mm10.bed.gz`: fragments prepared from `raw/`), `zarr/` (per-sample count-matrix stores: `brain`, `lung`, `skin`, `K562`, `GM3T3`, `3T3_hg19`, `3T3_mm10`) and `out/` (`scDoublet` results). These four folders were made by our ATAC doublet test runs, not downloaded.
+  - `bl/` (`hg19.bed`, `mm10.bed`: blacklists), `frag/` (`hg19.bed.gz`, `mm10.bed.gz`: fragments prepared from `raw/`), `zarr/` (per-sample count-matrix stores: `brain`, `lung`, `skin`, `K562`, `GM3T3`, `3T3_hg19`, `3T3_mm10`) and `out/` (`cellDoublet` results). These four folders were made by our ATAC doublet test runs, not downloaded.
 - Technology: SHARE-seq, split-pool combinatorial barcoding in plates. Not droplet-based. Barcode = four rounds (R1, R2, R3, P1).
 - Reference genomes: mouse samples mm10; human cell lines hg19; the species-mix samples are split into one hg19 and one mm10 file set.
 
@@ -119,7 +119,7 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 
 ## auto_qc_runs/
 
-Output of `scDoublet` threshold and AMULET test runs (`scDoublet/`: `.doublets.zarr`, score and histogram TSVs, `run.log`). Produced by us, 2.8 GB in the worktree copy at `scdoublet-rna/data/auto_qc_runs/`, not a source dataset. The master checkout has its own `auto_qc_runs/`.
+Output of `cellDoublet` threshold and AMULET test runs (folder `scDoublet/`, named after the tool's old name: `.doublets.zarr`, score and histogram TSVs, `run.log`). Produced by us, 2.8 GB in the worktree copy at `scdoublet-rna/data/auto_qc_runs/`, not a source dataset. The master checkout has its own `auto_qc_runs/`.
 
 ## Peculiarities
 

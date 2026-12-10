@@ -1,6 +1,6 @@
 """`--tss` windows vs ArchR 1.0.3 `addFeatureMatrix` on TSS +- 2000 bp windows (GTF `gene` records), chr21 slice.
 
-Needs the ArchR R env (see test_sccountmatrix_archr.py). ArchR sorts features by coordinate, so columns are matched by
+Needs the ArchR R env (see test_cellcountmatrix_archr.py). ArchR sorts features by coordinate, so columns are matched by
 window (the TSS +- flank, clipped to the contig).
 """
 

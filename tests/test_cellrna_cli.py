@@ -50,7 +50,7 @@ def _write_h5(path, rng):
         feat.create_dataset("feature_type", data=np.array([b"Gene Expression"] * N_GENES))
 
 
-def test_scrna_flags_mito_cells_and_writes_pca(tmp_path):
+def test_cellrna_flags_mito_cells_and_writes_pca(tmp_path):
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
@@ -95,7 +95,7 @@ def test_qc_store_bundles_counts_metrics_gate_and_thresholds(tmp_path):
     assert 200 < s.uns["qc_min_genes"] <= 222  # the number auto picked (zero MAD: the median, 221 genes), not a string
 
 
-def test_scrna_auto_thresholds_flag_same_cells(tmp_path):
+def test_cellrna_auto_thresholds_flag_same_cells(tmp_path):
     """--min-genes auto must still drop the 3 high-mito cells (default --max-pct-mt 20)."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
@@ -118,7 +118,7 @@ def test_scrna_auto_thresholds_flag_same_cells(tmp_path):
     assert ad.n_obs == N_CELLS - len(HIGH_MITO)
 
 
-def test_scrna_invalid_threshold_rejected(tmp_path):
+def test_cellrna_invalid_threshold_rejected(tmp_path):
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
@@ -127,7 +127,7 @@ def test_scrna_invalid_threshold_rejected(tmp_path):
     assert "invalid --min-genes" in r.stderr
 
 
-def test_scrna_h5_with_tsv_gives_the_same_result_as_the_store(tmp_path):
+def test_cellrna_h5_with_tsv_gives_the_same_result_as_the_store(tmp_path):
     """The optional path (10x h5 + cellQC-rna --table) must match the default one (the cellQC-rna store)."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
@@ -144,7 +144,7 @@ def test_scrna_h5_with_tsv_gives_the_same_result_as_the_store(tmp_path):
     assert (za.X != zb.X).nnz == 0
 
 
-def test_scrna_input_mistakes_are_refused(tmp_path):
+def test_cellrna_input_mistakes_are_refused(tmp_path):
     """An h5 needs --qc; a store must not get one; a store without pass_qc is not a cellQC-rna store; no overwriting the input."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
@@ -168,7 +168,7 @@ def test_scrna_input_mistakes_are_refused(tmp_path):
     assert r.returncode == 1 and "not a cellQC-rna store" in r.stderr
 
 
-def test_scrna_tsv_must_cover_every_barcode(tmp_path):
+def test_cellrna_tsv_must_cover_every_barcode(tmp_path):
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
@@ -181,7 +181,7 @@ def test_scrna_tsv_must_cover_every_barcode(tmp_path):
     assert "is not in the table" in r.stderr
 
 
-def test_scrna_follows_edited_pass_qc(tmp_path):
+def test_cellrna_follows_edited_pass_qc(tmp_path):
     """The gate lives in the store: flipping one pass_qc to false drops exactly that cell."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
@@ -200,7 +200,7 @@ def test_scrna_follows_edited_pass_qc(tmp_path):
     assert ad.n_obs == N_CELLS - len(HIGH_MITO) - 1
 
 
-def test_scrna_write_removed_stores_failed_cells(tmp_path):
+def test_cellrna_write_removed_stores_failed_cells(tmp_path):
     """--write-removed writes the 3 high-mito cells' raw counts; default writes no such file."""
     rng = np.random.default_rng(0)
     h5 = tmp_path / "toy.h5"
