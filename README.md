@@ -10,9 +10,9 @@ Threads: most commands take `-p/--threads` (default 4); `cellFragCoverage-atac` 
 
 Tutorial: [`docs/tutorials/brain10k_multiome.ipynb`](docs/tutorials/brain10k_multiome.ipynb) (10x GEM-X brain 10k, whole genome, about 3.6 GB download from 10x Genomics by `docs/tutorials/make_brain10k_data.py`: RNA, ATAC and WNN multiome with `cellRNA`, `cellSpectral-atac`, `cellNeighbors`, `cellWNN`, `cellCluster`, `cellEval`; reference numbers in `docs/tutorials/brain10k_reference.tsv`).
 
-Benchmark: [`docs/benchmarks/brain10k_vs_scverse.ipynb`](docs/benchmarks/brain10k_vs_scverse.ipynb) (10x GEM-X brain 10k, whole genome, vs SnapATAC2, both at 16 threads: same FRiP/TSS values, about 10x faster (59.65 s vs 594.33 s); re-run with `docs/benchmarks/bench.py`). Peak memory is not compared: the SnapATAC2 run reports one process-wide RSS value, so the memory ratio is not valid.
+Benchmark: [`docs/benchmarks/brain10k_vs_scverse.ipynb`](docs/benchmarks/brain10k_vs_scverse.ipynb) (10x GEM-X brain 10k, whole genome, vs SnapATAC2, both at 16 threads: same FRiP/TSS values, about 10x faster (61.78 s vs 591.39 s, re-run on the `cell*` build); re-run with `docs/benchmarks/bench.py`). Peak memory is not compared: the SnapATAC2 run reports one process-wide RSS value, so the memory ratio is not valid.
 
-Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb) (RNA, ATAC and WNN vs scanpy, SnapATAC2 and muon: cells, clusters, silhouette, ARI vs Azimuth, UMAPs, wall time and memory at 16 threads; re-run with `docs/benchmarks/bench_pipeline.py`).
+Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb) (RNA, ATAC and WNN vs scanpy, SnapATAC2 and muon: cells, clusters, silhouette, ARI vs Azimuth, UMAPs, wall time and memory at 16 threads; re-run with `docs/benchmarks/bench_pipeline.py`). The same run against `../r10k` (Seurat/Signac) is `brain10k_vs_seurat.ipynb`, and against `../vi10k` (Scanpy, muon, scVI, MultiVI) `brain10k_vs_vi10k.ipynb`, built by `docs/benchmarks/vi10k_compare.py`: cluster ARI, the cellTools graph and clustering on vi10k's own embeddings, WNN weights, deep-model agreement. `ref10k_compare.py` scores cellTools against all three analyses at once.
 
 ## Tools
 

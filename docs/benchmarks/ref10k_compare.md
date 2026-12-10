@@ -35,4 +35,5 @@ cellTools numbers are from the build with `cellSpectral-atac --iters 100` (the d
 - Tutorials re-run into a scratch folder (not stored): `pbmc_qc` keeps 2236 of 3638 barcodes, `brain10k_multiome` 9716 ATAC cells and 9509 shared cells, 0 errors in both.
 - `like_for_like.py` (`like_for_like_cellTools.tsv`) and `stage_parity.py --scverse ../sc10k/results`: RNA gates pass; the three WNN gates that
   depend on the ATAC embedding fail with the known reason (spectral vs LSI).
-- Not re-run: `brain10k_vs_scverse.ipynb` (SnapATAC2 timing, saved CSV inputs) and the `vi10k` scVI/MultiVI comparison (`vi10k/results/compare_scvi.tsv`).
+- The full `vi10k` comparison (graph level, cellTools on vi10k's embeddings, WNN weights, scVI/MultiVI) is in `brain10k_vs_vi10k.ipynb` and `vi10k_compare.tsv`; all six notebooks
+  (two tutorials, SnapATAC2 timing, scverse, Seurat, vi10k) were re-executed in place on this build, `bench.py` included.

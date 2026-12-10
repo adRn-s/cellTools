@@ -1,0 +1,80 @@
+section	modality	setting	metric	value	n
+clusters	rna	leiden_r0.8	ari_cellTools_k15_r1	0.7474	10043
+clusters	rna	leiden_r1	ari_cellTools_k15_r1	0.8018	10043
+clusters	rna	leiden_r0.8_k15	ari_cellTools_k15_r1	0.5834	10043
+clusters	rna	leiden_r1_k15	ari_cellTools_k15_r1	0.5712	10043
+clusters	rna	cellTools	n_clusters	30.0	10045
+clusters	rna	vi10k_r1_k15	n_clusters	27.0	
+clusters	atac	leiden_r0.8	ari_cellTools_k15_r1	0.451	9840
+clusters	atac	leiden_r1	ari_cellTools_k15_r1	0.4423	9840
+clusters	atac	leiden_r0.8_k15	ari_cellTools_k15_r1	0.4683	9840
+clusters	atac	leiden_r1_k15	ari_cellTools_k15_r1	0.4411	9840
+clusters	atac	cellTools	n_clusters	23.0	10261
+clusters	atac	vi10k_r1_k15	n_clusters	24.0	
+clusters	wnn	leiden_r0.8	ari_cellTools_k15_r1	0.3571	9506
+clusters	wnn	leiden_r1	ari_cellTools_k15_r1	0.3469	9506
+clusters	wnn	leiden_r0.8_k15	ari_cellTools_k15_r1	0.3611	9506
+clusters	wnn	leiden_r1_k15	ari_cellTools_k15_r1	0.3251	9506
+clusters	wnn	cellTools	n_clusters	29.0	9509
+clusters	wnn	vi10k_r1_k15	n_clusters	26.0	
+graph	rna	cellTools_graph_vs_exact_kNN_on_vi10k_embedding	knn_overlap_k15	0.9943	10043
+graph	atac	cellTools_graph_vs_exact_kNN_on_vi10k_embedding	knn_overlap_k15	0.1833	9840
+vi_emb	rna	k15_def	ari_vs_vi10k_mean	0.5578	10043
+vi_emb	rna	k15_def	ari_vs_vi10k_seed0	0.5722	
+vi_emb	rna	k15_def	seed_vs_seed_ari_mean	0.8923	
+vi_emb	rna	k15_single	ari_vs_vi10k_mean	0.6683	10043
+vi_emb	rna	k15_single	ari_vs_vi10k_seed0	0.7373	
+vi_emb	rna	k15_single	seed_vs_seed_ari_mean	0.7012	
+vi_emb	rna	k20_def	ari_vs_vi10k_mean	0.7975	10043
+vi_emb	rna	k20_def	ari_vs_vi10k_seed0	0.7842	
+vi_emb	rna	k20_def	seed_vs_seed_ari_mean	0.8722	
+vi_emb	rna	k20_single	ari_vs_vi10k_mean	0.6888	10043
+vi_emb	rna	k20_single	ari_vs_vi10k_seed0	0.7618	
+vi_emb	rna	k20_single	seed_vs_seed_ari_mean	0.7218	
+vi_emb	atac	k15_def	ari_vs_vi10k_mean	0.7053	9840
+vi_emb	atac	k15_def	ari_vs_vi10k_seed0	0.7003	
+vi_emb	atac	k15_def	seed_vs_seed_ari_mean	0.7764	
+vi_emb	atac	k15_single	ari_vs_vi10k_mean	0.6976	9840
+vi_emb	atac	k15_single	ari_vs_vi10k_seed0	0.7326	
+vi_emb	atac	k15_single	seed_vs_seed_ari_mean	0.7044	
+vi_emb	atac	k20_def	ari_vs_vi10k_mean	0.7434	9840
+vi_emb	atac	k20_def	ari_vs_vi10k_seed0	0.7668	
+vi_emb	atac	k20_def	seed_vs_seed_ari_mean	0.7708	
+vi_emb	atac	k20_single	ari_vs_vi10k_mean	0.6428	9840
+vi_emb	atac	k20_single	ari_vs_vi10k_seed0	0.6788	
+vi_emb	atac	k20_single	seed_vs_seed_ari_mean	0.6043	
+vi_emb	wnn	muon_l2_def	ari_vs_vi10k_mean	0.5982	9630
+vi_emb	wnn	muon_l2_single	ari_vs_vi10k_mean	0.5887	9630
+weights	wnn	cellWNN_muon_l2_on_vi10k_embeddings	pearson_rna_weight_vs_vi10k_k15	0.9278	9630
+weights	wnn	cellWNN_muon_l2_on_vi10k_embeddings	mean_rna_weight	0.4211	
+vi_emb	wnn	muon_def	ari_vs_vi10k_mean	0.5298	9630
+vi_emb	wnn	muon_single	ari_vs_vi10k_mean	0.5494	9630
+weights	wnn	cellWNN_muon_on_vi10k_embeddings	pearson_rna_weight_vs_vi10k_k15	0.4054	9630
+weights	wnn	cellWNN_muon_on_vi10k_embeddings	mean_rna_weight	0.4524	
+vi_emb	wnn	seurat_def	ari_vs_vi10k_mean	0.5898	9630
+vi_emb	wnn	seurat_single	ari_vs_vi10k_mean	0.5834	9630
+weights	wnn	cellWNN_seurat_on_vi10k_embeddings	pearson_rna_weight_vs_vi10k_k15	0.848	9630
+weights	wnn	cellWNN_seurat_on_vi10k_embeddings	mean_rna_weight	0.3444	
+weights	wnn	cellTools_own_embeddings	pearson_rna_weight_vs_vi10k_k15	0.289	9506
+weights	wnn	cellTools_own_embeddings	pearson_rna_weight_vs_vi10k_k20	0.2893	9506
+weights	wnn	cellTools_own_embeddings	mean_rna_weight	0.5268	
+weights	wnn	vi10k_k15	mean_rna_weight	0.4397	
+weights	wnn	vi10k_k20	mean_rna_weight	0.441	
+models	rna	scvi	n_clusters	20.0	10043
+models	rna	scvi	ari_vs_cellTools	0.3823	10043
+models	rna	scvi	ari_vs_vi10k_classical	0.3861	10043
+models	rna	scvi	ari_vs_azimuth_model	0.2502	10043
+models	rna	scvi	ari_vs_azimuth_cellTools	0.1902	10045
+models	rna	scvi	ari_vs_azimuth_vi10k_classical	0.2226	10043
+models	wnn	multivi	n_clusters	30.0	9630
+models	wnn	multivi	ari_vs_cellTools	0.2908	9506
+models	wnn	multivi	ari_vs_vi10k_classical	0.3286	9630
+models	wnn	multivi	ari_vs_azimuth_model	0.0866	9630
+models	wnn	multivi	ari_vs_azimuth_cellTools	0.1987	9509
+models	wnn	multivi	ari_vs_azimuth_vi10k_classical	0.1259	9630
+depth	atac	cellTools_spectral	abs_r_comp1	0.5048	
+depth	atac	cellTools_spectral	abs_r_comp2	0.1062	
+depth	atac	cellTools_spectral	abs_r_comp3	0.4604	
+depth	atac	vi10k_lsi	abs_r_comp1	0.8387	
+depth	atac	vi10k_lsi	abs_r_comp2	0.514	
+depth	atac	vi10k_lsi	abs_r_comp3	0.0702	
