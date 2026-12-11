@@ -60,11 +60,3 @@ uv run --extra test pytest -q --ignore=tests/test_cellmudata_gate.py --ignore=te
 # Gate tests (need data/ directory)
 uv run --extra test pytest -q tests/test_cellqc_gate.py
 ```
-
-## Roadmap
-
-- `cellDoublet-rna`: Scrublet-style doublet scoring, done. Flagged cells are dropped from the main Zarr and written to a second Zarr for inspection.
-- `cellDoublet-atac` (Scrublet-style, LSI space) and `cellDoublet-amulet` (overlapping fragments): done, independent algorithms.
-- `cellDoublet-multiome`: done. Aggregates the RNA and ATAC score tables of the same cells (each computed independently, from raw counts only) into one call.
-- `cellDoublet`: done. One command that detects the input (RNA, ATAC or multiome) and runs the matching tool(s).
-- Doublet tools never use clusters, labels, DE or any other downstream result.
