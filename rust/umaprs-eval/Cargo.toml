@@ -1,0 +1,27 @@
+# Evaluation-only crate: runs umap-rs (https://github.com/wilsonzlin/umap-rs) on a cellRNA zarr store.
+# Not part of the cellTools build; has its own [workspace] so rust/Cargo.toml never sees it.
+# Build: CARGO_TARGET_DIR=$TMPDIR/cargo-target-umaprs cargo build --release --manifest-path rust/umaprs-eval/Cargo.toml
+[package]
+name = "umaprs-eval"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+umap-rs = "=0.4.5"
+anndata = "0.7.0"
+anndata-zarr = "0.2.0"
+zarrs = "0.23"
+ndarray = "0.17"
+rayon = "1"
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+rand = "0.9"
+rand_chacha = "0.9"
+serde_json = "1"
+
+[[bin]]
+name = "umaprs-layout"
+path = "src/main.rs"
