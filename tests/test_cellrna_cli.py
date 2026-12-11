@@ -9,9 +9,9 @@ import subprocess
 import h5py
 import numpy as np
 import pytest
+from rna_qc import run_qc
 
 from cellTools.cellrna import _find
-from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
 
@@ -134,9 +134,9 @@ def test_cellrna_h5_with_tsv_gives_the_same_result_as_the_store(tmp_path):
     _write_h5(h5, rng)
     assert run_qc(h5, tmp_path / "qc.zarr", "--table", str(tmp_path / "qc.tsv")).returncode == 0
     common = ["--n-pcs", "10", "--n-hvg", "100", "-p", "2", "--seed", "0"]
-    a = subprocess.run([_find(), "-i", str(tmp_path / "qc.zarr"), "-o", str(tmp_path / "a.zarr"), *common], capture_output=True, text=True)
+    a = subprocess.run([_find(), "-i", str(tmp_path / "qc.zarr"), "-o", str(tmp_path / "a.zarr"), *common], capture_output=True, text=True, check=False)
     b = subprocess.run([_find(), "-i", str(h5), "--qc", str(tmp_path / "qc.tsv"), "-o", str(tmp_path / "b.zarr"), *common],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     assert a.returncode == 0 and b.returncode == 0, a.stderr + b.stderr
     za, zb = anndata.read_zarr(tmp_path / "a.zarr"), anndata.read_zarr(tmp_path / "b.zarr")
     assert list(za.obs_names) == list(zb.obs_names) and list(za.var_names) == list(zb.var_names)
@@ -150,21 +150,21 @@ def test_cellrna_input_mistakes_are_refused(tmp_path):
     h5 = tmp_path / "toy.h5"
     _write_h5(h5, rng)
     out = str(tmp_path / "x.zarr")
-    r = subprocess.run([_find(), "-i", str(h5), "-o", out], capture_output=True, text=True)
+    r = subprocess.run([_find(), "-i", str(h5), "-o", out], capture_output=True, text=True, check=False)
     assert r.returncode == 1 and "needs --qc" in r.stderr
 
     store, tsv = tmp_path / "qc.zarr", tmp_path / "qc.tsv"
     assert run_qc(h5, store, "--table", str(tsv)).returncode == 0
-    r = subprocess.run([_find(), "-i", str(store), "--qc", str(tsv), "-o", out], capture_output=True, text=True)
+    r = subprocess.run([_find(), "-i", str(store), "--qc", str(tsv), "-o", out], capture_output=True, text=True, check=False)
     assert r.returncode == 1 and "carries its own pass_qc" in r.stderr
-    r = subprocess.run([_find(), "-i", str(store), "-o", str(store)], capture_output=True, text=True)
+    r = subprocess.run([_find(), "-i", str(store), "-o", str(store)], capture_output=True, text=True, check=False)
     assert r.returncode == 1 and "must differ" in r.stderr
     assert (store / "zarr.json").exists()  # the input survived
 
     s = anndata.read_zarr(store)
     del s.obs["pass_qc"]
     s.write_zarr(tmp_path / "nogate.zarr")
-    r = subprocess.run([_find(), "-i", str(tmp_path / "nogate.zarr"), "-o", out], capture_output=True, text=True)
+    r = subprocess.run([_find(), "-i", str(tmp_path / "nogate.zarr"), "-o", out], capture_output=True, text=True, check=False)
     assert r.returncode == 1 and "not a cellQC-rna store" in r.stderr
 
 
@@ -176,7 +176,7 @@ def test_cellrna_tsv_must_cover_every_barcode(tmp_path):
     assert run_qc(h5, tmp_path / "qc.zarr", "--table", str(tsv)).returncode == 0
     lines = tsv.read_text().splitlines()
     tsv.write_text("\n".join(lines[:-1]) + "\n")  # drop the last barcode
-    r = subprocess.run([_find(), "-i", str(h5), "-o", str(tmp_path / "x.zarr"), "--qc", str(tsv)], capture_output=True, text=True)
+    r = subprocess.run([_find(), "-i", str(h5), "-o", str(tmp_path / "x.zarr"), "--qc", str(tsv)], capture_output=True, text=True, check=False)
     assert r.returncode == 1
     assert "is not in the table" in r.stderr
 
@@ -193,7 +193,7 @@ def test_cellrna_follows_edited_pass_qc(tmp_path):
     s.write_zarr(tmp_path / "edited.zarr")
     out = tmp_path / "rna.zarr"
     r = subprocess.run([_find(), "-i", str(tmp_path / "edited.zarr"), "-o", str(out), "--n-pcs", "10", "--n-hvg", "100"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
     ad = anndata.read_zarr(out)
     assert "CELL000-1" not in set(ad.obs_names)
@@ -207,12 +207,12 @@ def test_cellrna_write_removed_stores_failed_cells(tmp_path):
     _write_h5(h5, rng)
     assert run_qc(h5, tmp_path / "toy.qc.zarr").returncode == 0
     base = ["-i", str(tmp_path / "toy.qc.zarr"), "--n-pcs", "10", "--n-hvg", "100", "-p", "2"]
-    r = subprocess.run([_find(), *base, "-o", str(tmp_path / "plain.zarr")], capture_output=True, text=True)
+    r = subprocess.run([_find(), *base, "-o", str(tmp_path / "plain.zarr")], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
     assert not (tmp_path / "plain.removed.zarr").exists()
 
     out = tmp_path / "rna.zarr"
-    r = subprocess.run([_find(), *base, "-o", str(out), "--write-removed"], capture_output=True, text=True)
+    r = subprocess.run([_find(), *base, "-o", str(out), "--write-removed"], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
     kept = anndata.read_zarr(out)
     removed = anndata.read_zarr(tmp_path / "rna.removed.zarr")

@@ -203,7 +203,7 @@ def test_non_numeric_arg_rejected(store):
 
 
 def test_n_features_auto_prints_choice_and_clamps(store):
-    p, truth = store
+    p, _truth = store
     r = _run(p, "--n-features", "auto", "--n-comps", "5")
     assert r.returncode == 0, r.stderr
     # 320 tiles: far below the 10000 floor, so the clamp gives 10000 and every nonzero tile is kept

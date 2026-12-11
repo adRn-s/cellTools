@@ -75,7 +75,7 @@ def _run(data, out, *extra):
 
 
 def _union(out):
-    return [l.split("\t") for l in (out / "union.bed").read_text().splitlines()]
+    return [ln.split("\t") for ln in (out / "union.bed").read_text().splitlines()]
 
 
 def test_union_has_cluster_specific_and_shared_peaks_without_overlap(data, tmp_path):
@@ -95,7 +95,7 @@ def test_union_has_cluster_specific_and_shared_peaks_without_overlap(data, tmp_p
     assert near(20_000) == ["A"] and near(40_000) == ["B"]
     summ = (out / "summary.tsv").read_text().splitlines()
     assert summ[0].split("\t") == ["cluster", "cells", "fragments", "peaks", "union_peaks", "frip"]
-    assert [l.split("\t")[0] for l in summ[1:]] == ["A", "B", "union"]
+    assert [ln.split("\t")[0] for ln in summ[1:]] == ["A", "B", "union"]
     frip = float(summ[-1].split("\t")[-1])
     assert 0.5 < frip <= 1.0
     assert not (out / "tmp").exists()
@@ -182,13 +182,13 @@ def test_auto_keeps_deep_clusters_skips_tiny_ones_and_reports_the_rule(data, tmp
     assert "min-cells auto (>= 3000 fragments and >= 10 cells); 2 kept (smallest 60 cells), 1 skipped" in r.stderr
     assert "1 cluster(s) skipped (auto: < 3000 fragments or < 10 cells): C (5 cells)" in r.stderr
     assert (auto / "union.bed").read_text() == (fixed / "union.bed").read_text()
-    assert [l.split("\t")[0] for l in (auto / "summary.tsv").read_text().splitlines()[1:]] == ["A", "B", "union"]
+    assert [ln.split("\t")[0] for ln in (auto / "summary.tsv").read_text().splitlines()[1:]] == ["A", "B", "union"]
 
 
 def test_auto_depth_cut_between_two_clusters_keeps_only_the_deeper_one(data, tmp_path):
     fixed = tmp_path / "fixed"
     assert _run(data, fixed).returncode == 0
-    rows = [l.split("\t") for l in (fixed / "summary.tsv").read_text().splitlines()[1:3]]
+    rows = [ln.split("\t") for ln in (fixed / "summary.tsv").read_text().splitlines()[1:3]]
     depth = {r_[0]: int(r_[2]) for r_ in rows}
     assert depth["A"] != depth["B"], depth
     deep, shallow = sorted(depth, key=depth.get, reverse=True)
@@ -197,7 +197,7 @@ def test_auto_depth_cut_between_two_clusters_keeps_only_the_deeper_one(data, tmp
     r = _run_min(data, out, "--min-cells", f"auto:{cut}")
     assert r.returncode == 0, r.stderr
     assert f"{shallow} (60 cells, {depth[shallow]} fragments)" in r.stderr
-    assert [l.split("\t")[0] for l in (out / "summary.tsv").read_text().splitlines()[1:]] == [deep, "union"]
+    assert [ln.split("\t")[0] for ln in (out / "summary.tsv").read_text().splitlines()[1:]] == [deep, "union"]
     assert not (out / "tmp").exists()
 
 

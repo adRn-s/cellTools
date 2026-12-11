@@ -8,11 +8,11 @@ import subprocess
 import h5py
 import numpy as np
 import pytest
-
-from cellTools.celldoublet_rna import _find as find_doublet
-from cellTools._bin import find_binary
-from cellTools.cellrna import _find as find_rna
 from rna_qc import run_qc
+
+from cellTools._bin import find_binary
+from cellTools.celldoublet_rna import _find as find_doublet
+from cellTools.cellrna import _find as find_rna
 
 anndata = pytest.importorskip("anndata")
 

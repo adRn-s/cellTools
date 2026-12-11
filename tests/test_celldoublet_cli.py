@@ -4,16 +4,15 @@ The RNA toy data (two populations plus planted doublets) comes from test_celldou
 store has the same barcodes, with doublets as the sum of one A and one B cell.
 """
 import subprocess
-import sys
 
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from rna_qc import run_qc
+from test_celldoublet_rna_cli import N_PER_POP, N_PLANTED, _make_counts, _write_h5
 
 from cellTools.celldoublet import detect, main
 from cellTools.cellrna import _find as find_rna
-from rna_qc import run_qc
-from test_celldoublet_rna_cli import N_PER_POP, N_PLANTED, _make_counts, _write_h5
 
 anndata = pytest.importorskip("anndata")
 

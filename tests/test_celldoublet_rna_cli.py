@@ -8,10 +8,10 @@ import subprocess
 import h5py
 import numpy as np
 import pytest
+from rna_qc import run_qc
 
 from cellTools.celldoublet_rna import _find as find_doublet
 from cellTools.cellrna import _find as find_rna
-from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
 
@@ -191,7 +191,7 @@ def test_input_graphs_are_not_carried_over(store, tmp_path):
 
 
 def test_hvg_reselection_with_store_parameters_reproduces_store_scores(store, tmp_path):
-    inp, names = store
+    inp, _names = store
     a = _run(inp, tmp_path / "a.zarr", "--seed", "3", "--threshold", "0.3")
     b = _run(inp, tmp_path / "b.zarr", "--seed", "3", "--threshold", "0.3", "--n-hvg", "200", "--hvg-preset", "seurat_v3")
     assert a.returncode == 0 and b.returncode == 0, a.stderr + b.stderr
@@ -268,8 +268,8 @@ def test_rna_n_pcs_asymptote_sim_ratio_auto_and_k_criterion(store, tmp_path):
     sc = _scores(tmp_path / "a.doublet_scores.tsv")
     # the scree of a two-population toy is short (3 PCs kept), so a little below the 30-PC recall
     assert np.mean([sc[n][1] for n in names if n.startswith("DBL")]) >= 0.6, r.stderr
-    r2 = _run(inp, tmp_path / "b.zarr", "--seed", "3", "--n-pcs", "auto-asymptote", "--max-pcs", "30",
-              "--sim-ratio", "auto", "--n-neighbors", "auto", "--k-criterion", "logloss")
+    _run(inp, tmp_path / "b.zarr", "--seed", "3", "--n-pcs", "auto-asymptote", "--max-pcs", "30",
+         "--sim-ratio", "auto", "--n-neighbors", "auto", "--k-criterion", "logloss")
     assert (tmp_path / "a.doublet_scores.tsv").read_text() == (tmp_path / "b.doublet_scores.tsv").read_text()
     for bad in (["--sim-ratio", "0"], ["--sim-ratio", "x"], ["--k-criterion", "r2"], ["--n-pcs", "auto-asymptote:5"]):
         assert _run(inp, tmp_path / "bad.zarr", *bad).returncode != 0, bad

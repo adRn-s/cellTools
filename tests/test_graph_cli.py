@@ -168,9 +168,9 @@ def test_cluster_resolution_auto(blobs):
     assert adjusted_rand_score(truth, a.obs["auto"]) > 0.99
     # explicit numbers and bad values keep working
     subprocess.run([_bin("cellCluster"), "-i", str(p), "--resolution", "0.5"], check=True)
-    bad = subprocess.run([_bin("cellCluster"), "-i", str(p), "--resolution", "fast"], capture_output=True, text=True)
+    bad = subprocess.run([_bin("cellCluster"), "-i", str(p), "--resolution", "fast"], capture_output=True, text=True, check=False)
     assert bad.returncode != 0 and "auto" in bad.stderr
-    bad = subprocess.run([_bin("cellCluster"), "-i", str(p), "--resolution", "auto", "--mode", "sweep"], capture_output=True, text=True)
+    bad = subprocess.run([_bin("cellCluster"), "-i", str(p), "--resolution", "auto", "--mode", "sweep"], capture_output=True, text=True, check=False)
     assert bad.returncode != 0
 
 
@@ -207,7 +207,7 @@ def test_neighbors_k_auto_floor_and_bad_values(tmp_path):
     r = subprocess.run([_bin("cellNeighbors"), "-i", str(p), "-k", "auto"], check=True, capture_output=True, text=True)
     assert "k=5 non-self" in r.stderr  # round(0.5 sqrt(60)) = 4, floored at 5
     for bad in ("0", "fifteen"):
-        r = subprocess.run([_bin("cellNeighbors"), "-i", str(p), "-k", bad], capture_output=True, text=True)
+        r = subprocess.run([_bin("cellNeighbors"), "-i", str(p), "-k", bad], capture_output=True, text=True, check=False)
         assert r.returncode != 0 and "positive integer or 'auto'" in r.stderr
 
 

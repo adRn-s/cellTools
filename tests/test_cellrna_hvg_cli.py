@@ -8,9 +8,9 @@ import subprocess
 import h5py
 import numpy as np
 import pytest
+from rna_qc import run_qc
 
 from cellTools.cellrna import _find
-from rna_qc import run_qc
 
 anndata = pytest.importorskip("anndata")
 

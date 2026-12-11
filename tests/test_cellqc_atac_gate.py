@@ -37,7 +37,7 @@ def frag(tmp_path_factory):
 
 
 def _run(frag, tmp_path, *extra):
-    d, f = frag
+    _, f = frag
     out = tmp_path / "qc.tsv"
     r = subprocess.run([cellqc_atac._find(), "-f", f, "-o", str(out), *extra], capture_output=True, text=True, check=False)
     return r, out
