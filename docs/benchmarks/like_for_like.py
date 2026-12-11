@@ -144,7 +144,7 @@ for v in ("A", "own"):
         out = fresh(W / f"{v}_wnn_k{k}.zarr")
         cmd = [bin_("cellWNN"), "--input1", store[(v, "rna")], "--input2", store[(v, "atac")],
                "--rep1", REP[v]["rna"][0], "--rep2", REP[v]["atac"][0], "--name1", "rna", "--name2", "atac",
-               "-k", k, "--no-l2-norm", "--muon", "-o", out, "-p", T]  # like-for-like with muon
+               "-k", k, "--no-l2-norm", "--muon", "-o", out, "-p", T]  # like-for-like with muon: sc10k a3_wnn.py never calls mu.pp.l2norm, and muon.pp.neighbors itself does not normalise (checked against scverse/muon src/muon/pp.py, 2026-12)
         if REP[v]["rna"][1]:
             cmd += ["--n-dims1", REP[v]["rna"][1]]
         run(*cmd)
