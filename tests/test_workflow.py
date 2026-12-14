@@ -22,7 +22,7 @@ from cellTools.workflow import (  # noqa: E402
     field_meta,
     script,
 )
-from cellTools.workflow.schema import PHASE_MODELS  # noqa: E402
+from cellTools.workflow.schema import PHASE_MODELS, ClusterExplore  # noqa: E402
 
 BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "doublets": "cellDoublet-rna-rs",
             "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs"}
@@ -267,11 +267,14 @@ def test_load_drops_runs_whose_store_is_missing(tmp_path):
 def test_explore_runs_on_a_copy(tmp_path):
     wf = _wf(tmp_path)
     wf.explore.cluster.resolution_max = 1.0
+    wf.explore.cluster.seeds = 3
     st = build_explore(wf, "cluster")
     out = tmp_path / "out"
     assert st.copy_from == str(out / "04_graph.zarr") and st.output == str(out / "explore/cluster_sweep.zarr")
     assert st.argv[:5] == ["cellCluster", "-i", st.output, "--mode", "sweep"]
     assert ["--resolution-max", "1.0"] == st.argv[st.argv.index("--resolution-max"):][:2]
+    assert ["--sweep-seeds", "3"] == st.argv[st.argv.index("--sweep-seeds"):][:2]
+    assert ClusterExplore().seeds == 5
     assert not any(s.output == st.output for s in build(wf))
     with pytest.raises(ValueError):
         build_explore(wf, "qc")

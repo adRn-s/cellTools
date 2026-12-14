@@ -214,6 +214,13 @@ class ClusterExplore(_Model):
     resolution_min: float = P(0.2, "--resolution-min", "Lowest resolution of the sweep.")
     resolution_max: float = P(2.0, "--resolution-max", "Highest resolution of the sweep.")
     resolution_step: float = P(0.2, "--resolution-step", "Step of the sweep.")
+    seeds: int = P(
+        5, "--sweep-seeds",
+        "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs "
+        "agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this "
+        "many times the time of a single run per resolution (1 = one run, no stability). The stability "
+        "is a reproducibility diagnostic, not a recommendation of a resolution: see "
+        "docs/benchmarks/cluster_resolution_auto.md.")
 
 
 class Explore(_Model):

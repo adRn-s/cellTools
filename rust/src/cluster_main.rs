@@ -25,6 +25,8 @@ struct Args {
     auto_seeds: usize,
     #[arg(long, default_value_t = 0.9, help = "--resolution auto: a resolution is stable when the mean pairwise ARI of its seeded runs is at least this; the finest stable one (before the first drop) is chosen")]
     auto_min_ari: f64,
+    #[arg(long, default_value_t = 1, help = "--mode sweep: seeded single Leiden runs per resolution (seeds seed..seed+N-1); 1 = one run as before, N >= 2 also reports the seed-to-seed pairwise ARI (N times the time)")]
+    sweep_seeds: usize,
     #[arg(long, default_value_t = 0)]
     seed: u64,
     #[arg(long, default_value = "flat", help = "Cluster mode: flat | hierarchical | sweep")]
@@ -65,6 +67,9 @@ fn run() -> Result<()> {
     if auto && a.mode == "sweep" {
         bail!("--resolution auto does not combine with --mode sweep (the sweep already lists every resolution)");
     }
+    if a.sweep_seeds == 0 {
+        bail!("--sweep-seeds must be >= 1");
+    }
     if auto {
         if a.resolution_step <= 0.0 || a.resolution_min > a.resolution_max {
             bail!("--resolution auto needs --resolution-min <= --resolution-max and --resolution-step > 0");
@@ -100,15 +105,29 @@ fn run() -> Result<()> {
             csr.values_mut().iter_mut().for_each(|v| *v = 1.0);
         }
 
-        let sweep_results = resolution_sweep(&csr, a.resolution_min, a.resolution_max, a.resolution_step, &params);
-
-        println!("resolution\tn_clusters\tmodularity");
         let mut dec = Decisions::new("cellCluster", "cluster");
         dec.count("cells", ad.n_obs());
         let mut criterion = Vec::new();
-        for (res, nc, mod_v) in sweep_results {
-            println!("{res}\t{nc}\t{mod_v}");
-            criterion.push(json!({"resolution": res, "clusters": nc, "mean_pairwise_ari": null, "modularity": mod_v}));
+        if a.sweep_seeds >= 2 {
+            let grid = resolution_grid(a.resolution_min, a.resolution_max, a.resolution_step);
+            let t0 = std::time::Instant::now();
+            println!("resolution\tn_clusters\tn_clusters_sd\tmean_pairwise_ari\tmin_pairwise_ari\tmodularity");
+            for (i, &res) in grid.iter().enumerate() {
+                let (rows, _) = auto_resolution(&csr, &[res], a.sweep_seeds, 1.0, &params)?;
+                let r = &rows[0];
+                println!("{}\t{:.1}\t{:.2}\t{:.4}\t{:.4}\t{:.4}", r.resolution, r.n_clusters_mean, r.n_clusters_sd, r.ari_mean, r.ari_min, r.modularity);
+                let el = t0.elapsed().as_secs_f64();
+                let left = el / (i + 1) as f64 * (grid.len() - i - 1) as f64;
+                eprintln!("cellCluster: sweep resolution {} done ({}/{}, {} seeds each, {:.1} s elapsed, about {:.0} s left)", r.resolution, i + 1, grid.len(), a.sweep_seeds, el, left);
+                criterion.push(json!({"resolution": r.resolution, "clusters": r.n_clusters_mean, "clusters_sd": r.n_clusters_sd, "mean_pairwise_ari": r.ari_mean, "min_pairwise_ari": r.ari_min, "modularity": r.modularity}));
+            }
+        } else {
+            let sweep_results = resolution_sweep(&csr, a.resolution_min, a.resolution_max, a.resolution_step, &params);
+            println!("resolution\tn_clusters\tmodularity");
+            for (res, nc, mod_v) in sweep_results {
+                println!("{res}\t{nc}\t{mod_v}");
+                criterion.push(json!({"resolution": res, "clusters": nc, "mean_pairwise_ari": null, "modularity": mod_v}));
+            }
         }
         dec.diagnostic("mode", "sweep");
         dec.diagnostic("criterion", criterion);
