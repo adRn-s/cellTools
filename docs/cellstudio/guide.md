@@ -29,8 +29,9 @@ pip install "cellTools[ui,umap]"
 cellStudio --input filtered_feature_bc_matrix.h5 --outdir my_analysis
 ```
 
-The `ui` extra is the server, `umap` adds umap-learn for the UMAP phase. The Rust tools (`cellQC-rna`,
-`cellRNA`, ...) must be on `PATH` or found as described in the README ("Build").
+The `ui` extra is the server, `umap` adds umap-learn for the UMAP phase, `mcp` adds `cellStudio-mcp`, the
+MCP server that lets an agent operate a running cellStudio (see [mcp.md](mcp.md)). The Rust tools
+(`cellQC-rna`, `cellRNA`, ...) must be on `PATH` or found as described in the README ("Build").
 
 Flags, as printed by `cellStudio --help`:
 
@@ -231,7 +232,7 @@ anndata or scanpy; the downstream `cell*` commands read them as usual.
 - UMAP uses umap-learn (`engine` is a field so another engine can be added).
 - Local only. No authentication. It binds to loopback by default. Do not expose it beyond loopback: anyone
   who can reach the port can run commands and read files as you. Another `--host` prints a warning.
-- One job at a time.
+- One job at a time (also for an agent working through the MCP server: it has the same rights as the UI).
 - Doublet removal is optional, and when enabled it drops cells. It has no review step: you see the score
   histogram and the threshold, not the individual calls.
 - No differential expression, annotation or integration yet.
