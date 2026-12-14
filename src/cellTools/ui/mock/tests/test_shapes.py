@@ -52,7 +52,7 @@ class Client:
             return e.code, e.headers, e.read()
 
     def json(self, method, path, body=None):
-        code, headers, raw = self.call(method, path, body)
+        code, _headers, raw = self.call(method, path, body)
         return code, json.loads(raw)
 
 
