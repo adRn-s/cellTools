@@ -62,6 +62,7 @@ class MockWorkflow:
         self.doc["settings"]["outdir"] = outdir
         self.doc["settings"]["threads"] = 4
         self.doc["tool_versions"] = {}
+        self.cached: set = set()   # (phase, params_hash) of results the real server would hold in its cache
 
     # -- views ---------------------------------------------------------------------------
     def active(self, phase: str) -> bool:
@@ -105,6 +106,14 @@ class MockWorkflow:
         run = self.doc["runs"].get(phase)
         return run is not None and run["params_hash"] == self.params_hash(phase)
 
+    def cache_hit(self, phase: str) -> bool:
+        return (phase, self.params_hash(phase)) in self.cached and all(self.is_current(u) for u in self.upstream(phase))
+
+    def cache_view(self) -> dict:
+        hit = {p: self.active(p) and self.cache_hit(p) for p in PHASES}
+        return dict(enabled=True, limit_bytes=10 * 10**9, entries=len(self.cached), bytes=len(self.cached) * 40 * 10**6,
+                    in_use_bytes=len(self.doc["runs"]) * 40 * 10**6, hit=dict(hit, explore=False))
+
     def view(self, tool_decisions=None, running_job=None) -> dict:
         """The shape of ``GET /api/workflow`` of the real server."""
         d = copy.deepcopy(self.doc)
@@ -119,7 +128,7 @@ class MockWorkflow:
             status=d["status"], runs=d["runs"], decisions=d["decisions"],
             is_current={p: self.is_current(p) for p in PHASES}, active={p: self.active(p) for p in PHASES},
             input_ok=True, tool_decisions=tool_decisions, warnings=warnings,
-            tool_versions=d["tool_versions"], running_job=running_job)
+            tool_versions=d["tool_versions"], running_job=running_job, cache=self.cache_view())
 
     # -- actions -------------------------------------------------------------------------
     def log(self, phase: str, action: str, **detail) -> None:
@@ -154,6 +163,7 @@ class MockWorkflow:
             raise Conflict("phase %r is locked; reopen it first" % phase)
         self.doc["runs"][phase] = dict(params_hash=self.params_hash(phase), output=output,
                                        finished=now(), resolved=resolved)
+        self.cached.add((phase, self.doc["runs"][phase]["params_hash"]))
         self.log(phase, "run", output=output, resolved=resolved)
 
     def lock(self, phase: str) -> None:

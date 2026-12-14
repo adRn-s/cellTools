@@ -33,6 +33,7 @@ export const api = {
   explore: (phase) => json('POST', `/api/phases/${phase}/explore`),
   lock: (phase) => json('POST', `/api/phases/${phase}/lock`),
   reopen: (phase) => json('POST', `/api/phases/${phase}/reopen`),
+  clearCache: () => json('POST', '/api/cache/clear'),
   phaseLog: (phase) => text('GET', `/api/phases/${phase}/log`),
   job: (id) => json('GET', `/api/jobs/${id}`),
   cancel: (id) => json('POST', `/api/jobs/${id}/cancel`),

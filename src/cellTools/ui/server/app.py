@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from cellTools.ui.server import core, data
+from cellTools.ui.server.cache import DEFAULT_LIMIT_GB
 from cellTools.ui.server.jobs import JobRunner
 from cellTools.workflow import Workflow
 
@@ -65,12 +66,13 @@ class LoadBody(BaseModel):
 
 
 def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, autosave: bool = True,
-               runner: JobRunner | None = None, dev: bool = False) -> FastAPI:
+               runner: JobRunner | None = None, dev: bool = False,
+               cache_size_gb: float = DEFAULT_LIMIT_GB) -> FastAPI:
     """The cellStudio API for ``workflow``; ``static_dir`` (default ``cellTools/ui/static``) is served at /.
 
     ``dev``: no-cache static files, a reload script in index.html and the SSE endpoint
     ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise."""
-    session = core.Session(workflow, runner, autosave)
+    session = core.Session(workflow, runner, autosave, cache_size_gb)
     app = FastAPI(title="cellStudio", docs_url="/docs", openapi_url="/api/openapi.json")
     app.state.session = session
 
@@ -103,6 +105,10 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     @app.post("/api/input/fingerprint")
     def fingerprint():
         return core.fingerprint_job(session).info()
+
+    @app.post("/api/cache/clear")
+    def clear_cache():
+        return core.clear_cache(session)
 
     @app.post("/api/phases/cluster/explore")
     def explore():

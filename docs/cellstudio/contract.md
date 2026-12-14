@@ -80,7 +80,7 @@ passes) stays.
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/schema` | JSON schema of `Workflow` with the field metadata (`flag`, `guide`, `recommend.label`, `advanced`, `pending`), the phase order, `STATUS_LABELS` |
-| `GET /api/workflow` | state: parameters, `status`, `runs`, `decisions`, `is_current` per phase, `input_ok` |
+| `GET /api/workflow` | state: parameters, `status`, `runs`, `decisions`, `is_current` per phase, `input_ok`, `cache` (`enabled`, `limit_bytes`, `entries`, `bytes`, `in_use_bytes`, `hit` per phase and `explore`) |
 | `PUT /api/workflow/params` | `{phase, values}`; 409 if the phase is locked, 422 if a value is invalid |
 | `POST /api/workflow/load` | `{path, input?, outdir?}` (a saved file; 409 + message on `InputMismatchError`) |
 | `GET /api/workflow/save?fmt=yaml\|json` | the shareable file (no threads) |
@@ -88,6 +88,7 @@ passes) stays.
 | `POST /api/phases/{phase}/run` | job: runs the stage(s) of the phase with the current parameters; on success calls `mark_run` with the `resolved` of its decisions.json |
 | `POST /api/phases/{phase}/lock`, `/reopen` | returns the new workflow state; 409 with the reason |
 | `POST /api/phases/cluster/explore` | job: the diagnostic sweep (`build_explore`) |
+| `POST /api/cache/clear` | returns the workflow state; replaces the visible symlinks by plain files and deletes the cache; 409 while a job runs |
 | `GET /api/jobs/{id}` | `{state: queued\|running\|done\|failed\|cancelled, exit, phase, started, finished}` |
 | `GET /api/jobs/{id}/events` | server-sent events: `{"type":"log","line":"..."}` and `{"type":"state","state":...}` |
 | `POST /api/jobs/{id}/cancel` | kills the process group |
@@ -181,6 +182,12 @@ path. An `auto` is hashed as written, so it is re-derived exactly when something
 Loading a file with a different input verifies the fingerprint (`InputMismatchError`, 409).
 
 **Not built yet.** Apply-recommended buttons and the suggested-threshold overlay (in progress), a
-UMAP of all cells coloured by QC result, differential expression, the cache, the MCP, a Rust UMAP
+UMAP of all cells coloured by QC result, differential expression, the MCP, a Rust UMAP
 engine. `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have
 no version of their own (crate 0.0.0), so cellTools stands for the tree they were built from.
+
+**Cache.** Built (design and limits in [cache.md](cache.md)). Results are stored in `<outdir>/cache/` and
+the stores in `<outdir>` are symlinks into it. A run with parameters and upstream state already computed
+is a "cache hit": no tool runs, `mark_run` is still called with the cached `resolved`. The stores in
+`<outdir>` are therefore links, not plain directories (section 1 and the "Files on disk" list assume
+plain ones; the exported script still copies with `cp -r`). `GET /api/workflow` has a new `cache` key.

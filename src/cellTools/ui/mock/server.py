@@ -252,6 +252,8 @@ class App:
                     % (ex["resolution_min"], ex["resolution_max"], ex["resolution_step"], ex["seeds"])] + [
                 "resolution %.3g: %d clusters, mean ARI %s" % (r["resolution"], r["clusters"],
                                                                 r["mean_pairwise_ari"]) for r in self.explore_rows()]
+        if job.kind == "run" and self.wf.cache_hit(job.phase):
+            return ["cache hit: %s" % self.wf.params_hash(job.phase)]
         tool = dict(qc="cellQC-rna", features="cellRNA", doublets="cellDoublet-rna", graph="cellNeighbors",
                     umap="umap-learn", cluster="cellCluster")[job.phase]
         return ["$ %s --input %s --seed %s" % (tool, wf["settings"]["input"], wf["settings"]["seed"]),
@@ -438,6 +440,11 @@ def make_handler(app: App):
                                          {"Content-Disposition": 'attachment; filename="workflow.json"'})
                     return self.send(200, to_yaml(doc).encode(), "application/x-yaml",
                                      {"Content-Disposition": 'attachment; filename="workflow.yaml"'})
+                if (method, p) == ("POST", "cache/clear"):
+                    if app.current and app.current.state == "running":
+                        raise Conflict("a job is running")
+                    wf.cached.clear()
+                    return self.json(app.state())
                 if (method, p) == ("POST", "input/fingerprint"):
                     return self.json(app.start_job("input", "fingerprint").view())
                 m = re.fullmatch(r"phases/(\w+)/(run|lock|reopen|explore)", p)

@@ -1,7 +1,7 @@
 import { html, render, useRef, useEffect, useState } from './vendor.js';
 import { state, update, useStore } from './store.js';
 import { api } from './api.js';
-import { refresh, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere } from './actions.js';
+import { refresh, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere, clearCache } from './actions.js';
 import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
 import { ParamsForm } from './form.js';
@@ -65,7 +65,7 @@ function PhaseBar({ phase }) {
     <div><h2>${TITLES[phase]}</h2><p class="muted">${BLURB[phase]}</p></div>
     <div class="buttons">
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
-      <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase)} onClick=${() => startJob(phase, 'run')}>Run</button>
+      <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase)} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
       <button type="button" aria-expanded=${!!(state.job && state.job.phase === phase)} onClick=${() => showLog(phase)}>Log</button>
       ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
       ${st === 'locked'
@@ -104,6 +104,19 @@ function PhaseScreen({ phase }) {
   </div>`;
 }
 
+const mb = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`;
+
+function CacheCard() {
+  const c = state.wf.cache, busy = jobRunning();
+  return html`<section class="card">
+    <h3>Cache of earlier results</h3>
+    <p>A result computed for some parameter values stays in <code>${state.wf.settings.outdir}/cache</code>. Going back to values you already tried loads it in under a second instead of computing it again. Old results are dropped, least recently used first, once the cache is over its limit; the results shown now are never dropped.</p>
+    ${c.enabled ? html`<dl class="facts"><dt>size</dt><dd>${mb(c.bytes)} in ${c.entries} results (${mb(c.in_use_bytes)} shown now), limit ${mb(c.limit_bytes)}</dd></dl>
+      <div class="buttons"><button type="button" disabled=${busy || !c.entries} title="Delete the cached results. Results shown now stay as plain files; running a phase again computes it." onClick=${clearCache}>Clear cache</button></div>`
+      : html`<p class="muted">The cache is off (cellStudio was started with <code>--cache-size 0</code>).</p>`}
+  </section>`;
+}
+
 function InputScreen() {
   const wf = state.wf, st = wf.settings, busy = jobRunning();
   const gb = (st.input_bytes / 1e6).toFixed(1);
@@ -119,7 +132,9 @@ function InputScreen() {
       <div class="buttons"><button type="button" class="primary" disabled=${busy} onClick=${() => startJob('input', 'fingerprint')}>${st.input_sha256 ? 'Take it again' : 'Take fingerprint'}</button>
         ${st.input_sha256 && html`<button type="button" onClick=${() => { location.hash = 'qc'; }}>Continue to QC</button>`}</div>
       <${Note} n=${state.notes.input} />
-    </section></div>`;
+    </section>
+    <${CacheCard} />
+  </div>`;
 }
 
 function LoadDialog({ dlg }) {

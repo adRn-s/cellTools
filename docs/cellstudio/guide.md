@@ -42,6 +42,7 @@ Flags, as printed by `cellStudio --help`:
 | `--port PORT` | port (default 8765) |
 | `--host HOST` | bind address (default `127.0.0.1`, loopback only) |
 | `--no-browser` | do not open a browser tab |
+| `--cache-size GB` | limit of the result cache in GB (default 10, 0 = off); see [cache.md](cache.md) |
 
 The page is at `http://127.0.0.1:8765/`. Reopening the same `--outdir` resumes where you left off: the
 workflow is autosaved to `<outdir>/workflow.yaml` after every state change.
@@ -224,6 +225,13 @@ Under `--outdir`:
 The `decisions.json` sidecars hold what the tool resolved (`resolved`, `rules`), counts, warnings
 and diagnostics, and are what the app reads. UMAP has no sidecar. The stores are AnnData Zarr and open with
 anndata or scanpy; the downstream `cell*` commands read them as usual.
+
+### The cache
+
+`<outdir>/cache/` keeps every result you computed, one directory per phase and parameter set. The files in
+the table above are symbolic links into it, so a result costs no extra disk while it is shown. If you copy
+or archive `--outdir`, follow the links (`cp -rL`, `rsync -L`, `tar -h`), or press **Clear cache** on the Input screen first:
+that turns the links back into plain files. See [cache.md](cache.md).
 
 ## Limits
 

@@ -1,0 +1,303 @@
+"""Content-addressed cache of phase results under ``<outdir>/cache/<name>-<key>/``.
+
+A phase's outputs (its store, its sidecars and tables: every file ``<stem>`` or ``<stem>.*`` beside the
+store) are moved into one entry after a successful run, and the visible names become relative symlinks
+into the entry. Running the same parameters again relinks the entry instead of recomputing. See
+``docs/cellstudio/cache.md`` for the design. Not thread-safe by itself: callers hold ``Session.lock``.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import time
+import uuid
+from importlib import metadata
+from pathlib import Path
+from typing import Any
+
+from cellTools.workflow import Workflow
+from cellTools.workflow.commands import TOOLS
+
+CACHE_DIR = "cache"
+MANIFEST = "entry.json"
+EXPLORE = "explore"  # entry name of the cluster sweep (the others are phase names)
+DEFAULT_LIMIT_GB = 10.0
+
+
+# ---- key ---------------------------------------------------------------------------------------
+def _version(name: str) -> str:
+    try:
+        return metadata.version(name)
+    except metadata.PackageNotFoundError:
+        return ""
+
+
+def _binary_stamp(tool: str | None, env: dict[str, str]) -> str:
+    """Size and mtime of the Rust binary of ``tool`` (``<tool>-rs``): a rebuild without a version bump
+    must not serve old results. Empty when the binary is not found (e.g. the umap stage has none)."""
+    if not tool:
+        return ""
+    name = f"{tool}-rs"
+    for d in (env.get("CELLTOOLS_BIN_DIR"), *env.get("PATH", "").split(os.pathsep)):
+        if d and os.path.isfile(p := os.path.join(d, name)) and os.access(p, os.X_OK):
+            st = os.stat(p)
+            return f"{st.st_size}:{st.st_mtime_ns}"
+    return ""
+
+
+def _input_identity(wf: Workflow) -> str:
+    """The input's contents (its fingerprint); without one, its size and mtime, so a file replaced in
+    place is not mistaken for the old one. Never the path alone."""
+    s = wf.settings
+    if s.input_sha256:
+        return s.input_sha256
+    try:
+        st = os.stat(s.input)
+    except OSError:
+        return ""
+    return f"stat:{st.st_size}:{st.st_mtime_ns}"
+
+
+def key(wf: Workflow, name: str, env: dict[str, str]) -> str:
+    """Cache key of the phase ``name``, or of the cluster sweep (``EXPLORE``). It extends
+    ``Workflow.params_hash`` (parameters as written, seed, upstream) with the input's identity and the
+    versions of the code that computes the result."""
+    if name == EXPLORE:
+        what: dict[str, Any] = {"explore": wf.explore.cluster.model_dump(), "seed": wf.settings.seed,
+                                "graph": wf.params_hash("graph")}
+        tool = TOOLS["cluster"]
+    else:
+        what = {"params": wf.params_hash(name)}
+        tool = TOOLS.get(name)
+    payload = {"name": name, **what, "input": _input_identity(wf), "cellTools": _version("cellTools"),
+               "umap-learn": _version("umap-learn") if name == "umap" else "", "binary": _binary_stamp(tool, env)}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:20]
+
+
+def usable(wf: Workflow, name: str) -> bool:
+    """A result is only comparable to its key when what it was computed from is current."""
+    return all(wf.is_current(p) for p in (["graph"] if name == EXPLORE else wf.upstream(name)))
+
+
+# ---- layout ------------------------------------------------------------------------------------
+def cache_root(outdir: Path) -> Path:
+    return outdir / CACHE_DIR
+
+
+def entry_dir(outdir: Path, name: str, k: str) -> Path:
+    return cache_root(outdir) / f"{name}-{k}"
+
+
+def outputs(output: Path) -> list[Path]:
+    """Everything beside ``output`` that belongs to it: ``<stem>`` and ``<stem>.*`` (store, tables, sidecars)."""
+    stem = output.name.removesuffix(".zarr")
+    try:
+        names = os.listdir(output.parent)
+    except FileNotFoundError:
+        return []
+    return [output.parent / n for n in sorted(names) if n == output.name or n.startswith(stem + ".")]
+
+
+def _measure(path: Path) -> tuple[int, int]:
+    """(files, bytes) under ``path``; a plain file counts as one."""
+    if not path.is_dir() or path.is_symlink():
+        return 1, path.lstat().st_size
+    files = size = 0
+    for root, _, fnames in os.walk(path):
+        for f in fnames:
+            files += 1
+            size += os.lstat(os.path.join(root, f)).st_size
+    return files, size
+
+
+def _remove(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _manifest(entry: Path) -> dict[str, Any] | None:
+    try:
+        m = json.loads((entry / MANIFEST).read_text())
+    except (OSError, ValueError):
+        return None
+    return m if isinstance(m, dict) and isinstance(m.get("names"), list) else None
+
+
+def entries(outdir: Path) -> list[Path]:
+    root = cache_root(outdir)
+    if not root.is_dir():
+        return []
+    return [e for e in sorted(root.iterdir()) if not e.name.startswith(".") and (e / MANIFEST).is_file()]
+
+
+def _visible_dir(outdir: Path, entry: Path) -> Path:
+    return outdir / EXPLORE if entry.name.startswith(EXPLORE + "-") else outdir
+
+
+def in_use(outdir: Path) -> set[str]:
+    """Names of the entries a visible symlink points into (the current results): never evicted."""
+    used: set[str] = set()
+    for d in (outdir, outdir / EXPLORE):
+        if not d.is_dir():
+            continue
+        for p in d.iterdir():
+            if p.is_symlink():
+                target = Path(os.path.realpath(p))
+                if target.parent.parent.name == CACHE_DIR:
+                    used.add(target.parent.name)
+    return used
+
+
+# ---- read side ---------------------------------------------------------------------------------
+def has(outdir: Path, name: str, k: str) -> bool:
+    """Cheap test for the UI: an entry with a manifest exists (``lookup`` checks the content)."""
+    return (entry_dir(outdir, name, k) / MANIFEST).is_file()
+
+
+def lookup(outdir: Path, name: str, k: str) -> Path | None:
+    """The entry, if complete: manifest present, every named file there, file count and bytes as stored.
+    An entry that fails is deleted, so it is never served and the next run rebuilds it."""
+    entry = entry_dir(outdir, name, k)
+    m = _manifest(entry)
+    if m is None:
+        return None
+    try:
+        files = size = 0
+        for n in m["names"]:
+            f, b = _measure(entry / n)
+            files, size = files + f, size + b
+        ok = (files, size) == (m["files"], m["bytes"])
+    except (OSError, KeyError):
+        ok = False
+    if not ok:
+        shutil.rmtree(entry, ignore_errors=True)
+        return None
+    os.utime(entry / MANIFEST)  # LRU stamp
+    return entry
+
+
+def created(entry: Path) -> str:
+    return (_manifest(entry) or {}).get("created", "")
+
+
+def link(entry: Path, output: Path) -> None:
+    """Make the visible outputs next to ``output`` be exactly the entry's, as relative symlinks
+    (a copy where the filesystem has no symlinks)."""
+    names = set(_manifest(entry)["names"])
+    for p in outputs(output):
+        if p.name not in names:
+            _remove(p)
+    for n in names:
+        dest, src = output.parent / n, entry / n
+        tmp = output.parent / f".{n}.{uuid.uuid4().hex[:8]}"
+        try:
+            os.symlink(os.path.relpath(src, output.parent), tmp)
+        except OSError:  # FAT/SMB: no symlinks
+            _remove(dest)
+            if src.is_dir():
+                shutil.copytree(src, dest)
+            else:
+                shutil.copy2(src, dest)
+            continue
+        if dest.exists() and not dest.is_symlink():
+            _remove(dest)
+        os.replace(tmp, dest)
+
+
+# ---- write side --------------------------------------------------------------------------------
+def detach(output: Path) -> None:
+    """Remove the symlinks among a stage's outputs before the tool runs, so it never writes through
+    one into a cache entry. Real files and directories stay for the tool to overwrite."""
+    for p in outputs(output):
+        if p.is_symlink():
+            p.unlink()
+
+
+def store(outdir: Path, name: str, k: str, output: Path, limit: int) -> Path:
+    """Move the freshly computed outputs beside ``output`` into the entry and link them back; then
+    evict down to ``limit`` bytes. The entry is built under a temporary name and renamed on success."""
+    found = [p for p in outputs(output) if not p.is_symlink()]
+    root = cache_root(outdir)
+    root.mkdir(exist_ok=True)
+    tmp = root / f".tmp-{name}-{k}-{uuid.uuid4().hex[:8]}"
+    tmp.mkdir()
+    try:
+        for p in found:
+            os.rename(p, tmp / p.name)
+        files = size = 0
+        for p in found:
+            f, b = _measure(tmp / p.name)
+            files, size = files + f, size + b
+        (tmp / MANIFEST).write_text(json.dumps(
+            {"key": k, "name": name, "names": [p.name for p in found], "files": files, "bytes": size,
+             "created": time.strftime("%Y-%m-%d %H:%M:%S")}))
+        final = entry_dir(outdir, name, k)
+        if final.exists():  # an explicit re-run of a cached result replaces it
+            shutil.rmtree(final)
+        os.rename(tmp, final)
+    except BaseException:
+        for p in found:  # give the outputs back to their place before failing
+            if (tmp / p.name).exists() and not p.exists():
+                os.rename(tmp / p.name, p)
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    link(final, output)
+    evict(outdir, limit)
+    return final
+
+
+def sweep_tmp(outdir: Path) -> None:
+    """Delete half-built entries (a killed server); the cache is never read while a job runs."""
+    root = cache_root(outdir)
+    if root.is_dir():
+        for p in root.iterdir():
+            if p.name.startswith(".tmp-"):
+                shutil.rmtree(p, ignore_errors=True)
+
+
+# ---- size management ---------------------------------------------------------------------------
+def _size(entry: Path) -> int:
+    return int((_manifest(entry) or {}).get("bytes", 0))
+
+
+def info(outdir: Path, limit: int) -> dict[str, Any]:
+    es = entries(outdir)
+    used = in_use(outdir)
+    return {"enabled": limit > 0, "limit_bytes": limit, "entries": len(es),
+            "bytes": sum(_size(e) for e in es), "in_use_bytes": sum(_size(e) for e in es if e.name in used)}
+
+
+def evict(outdir: Path, limit: int) -> int:
+    """Delete least recently used entries that no visible result links to, until the cache fits in
+    ``limit`` bytes. Returns the bytes freed. Entries in use may exceed the cap."""
+    es = entries(outdir)
+    total = sum(_size(e) for e in es)
+    used = in_use(outdir)
+    freed = 0
+    for e in sorted((e for e in es if e.name not in used), key=lambda e: (e / MANIFEST).stat().st_mtime):
+        if total <= limit:
+            break
+        s = _size(e)
+        shutil.rmtree(e)
+        total, freed = total - s, freed + s
+    return freed
+
+
+def clear(outdir: Path) -> int:
+    """Empty the cache. Results currently shown are not lost: their files move back to the visible
+    place as plain files. Returns the bytes the cache held."""
+    freed = 0
+    for e in entries(outdir):
+        dest = _visible_dir(outdir, e)
+        freed += _size(e)
+        for n in (_manifest(e) or {}).get("names", []):
+            vis = dest / n
+            if vis.is_symlink() and os.path.realpath(vis) == os.path.realpath(e / n):
+                vis.unlink()
+                os.rename(e / n, vis)
+        shutil.rmtree(e)
+    return freed
