@@ -6,9 +6,9 @@ import { useData, Empty } from '../ui.js';
 
 export function GraphScreen() {
   const has = !!state.wf.runs.graph;
-  const dec = useData(() => (has ? api.data('graph', 'decisions') : null), [has, state.dataVersion]);
-  if (!has) return html`<${Empty}><h3>Run the graph</h3><p>The nearest-neighbour graph uses the PCs chosen on the scree of the features phase (<code>features.use_pcs</code>: ${String(state.wf.features.use_pcs ?? 'all')}).</p></${Empty}>`;
-  if (!dec.data) return html`<${Empty}>Loading...</${Empty}>`;
+  const dec = { data: state.wf.tool_decisions.graph };
+  if (!has) return html`<${Empty}><h3>Run the graph</h3><p>The nearest-neighbour graph uses the PCs chosen on the scree of the features phase (<code>features.use_pcs</code>: ${String(state.wf.parameters.features.use_pcs ?? 'all')}).</p></${Empty}>`;
+  if (!dec.data) return html`<${Empty}>The graph was built, but its decisions.json is missing.</${Empty}>`;
   const d = dec.data;
   return html`<section class="plotbox"><header><b>Graph</b></header>
     <dl class="facts"><dt>cells</dt><dd>${d.counts.cells.toLocaleString()}</dd>

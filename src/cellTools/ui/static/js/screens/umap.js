@@ -37,16 +37,19 @@ function Cloud({ d, by }) {
 
 export function UmapScreen() {
   const has = !!state.wf.runs.umap;
-  const [by, setBy] = useState('cluster');
+  const [by0, setBy] = useState('cluster');
   const emb = useData(() => (has ? api.columns('umap', 'embedding') : null), [has, state.dataVersion]);
   if (!has) return html`<${Empty}><h3>Run umap to see the layout</h3><p>The layout is for display only; it does not change the clusters.</p></${Empty}>`;
   if (emb.err) return html`<div class="note note-error">${emb.err}</div>`;
   if (!emb.data) return html`<${Empty}>Loading...</${Empty}>`;
   const d = emb.data;
   const metrics = ['total_counts', 'n_genes', 'pct_mt'].filter((m) => d.cols[m]);
+  const by = d.cols[by0] ? by0 : metrics[0];
   const cats = d.categories.cluster || [];
+  const qcIn = ((state.wf.tool_decisions.qc || {}).counts || {}).cells_in;
   return html`<section class="plotbox"><header><b>UMAP</b> colour by
-    <${Segmented} label="colour" value=${by} onChange=${setBy} options=${[['cluster', 'cluster'], ...metrics.map((m) => [m, m])]} /></header>
+    <${Segmented} label="colour" value=${by} onChange=${setBy} options=${[...(d.cols.cluster ? [['cluster', 'cluster']] : []), ...metrics.map((m) => [m, m])]} /></header>
+    <p class="muted">${d.n.toLocaleString()} cells${qcIn ? ` of ${qcIn.toLocaleString()}` : ''}: only the cells that passed QC${state.wf.parameters.doublets.enabled ? ' and doublet removal' : ''} are in the embedding.</p>
     <${Cloud} d=${d} by=${by} />
     ${by === 'cluster'
       ? html`<div class="legend wrap">${cats.map((c, i) => html`<span class="sw"><i style=${'background:' + CAT[i % CAT.length]}></i>${c}</span>`)}</div>`

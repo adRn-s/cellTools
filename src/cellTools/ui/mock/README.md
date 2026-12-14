@@ -21,3 +21,16 @@ every decisions.json except QC. No tool runs; a "run" streams about 15 fake log 
 Tests: `pytest src/cellTools/ui/mock/tests/test_mock.py`; `node --test src/cellTools/ui/mock/tests/unit.mjs`;
 end to end in headless chromium (`CHROME=...` to choose the binary):
 `python -m cellTools.ui.mock --port 8777 --speed 20 & node src/cellTools/ui/mock/tests/e2e.mjs http://127.0.0.1:8777 [shots-dir]`.
+
+## Same shapes as the real server
+
+The mock answers with the shapes of `cellTools.ui.server` (workflow state with nested `parameters`,
+`tool_decisions`, `warnings`, `running_job`; job info; decisions.json; scree rows; sweep rows).
+`tests/test_shapes.py` starts both on local ports, drives them with the same calls and compares every
+JSON body by key structure; with `CELLSTUDIO_TEST_H5` and `CELLTOOLS_BIN_DIR` set it also runs the
+real chain (fingerprint, QC, features, graph, umap, cluster, explore, doublets):
+
+    uv run --offline --extra ui --extra umap --with pytest pytest src/cellTools/ui/mock/tests/test_shapes.py
+
+`tests/e2e_real.mjs` drives the browser through the same chain on the real server. Regenerate
+`fixtures/schema.json` with `gen_schema.py` when the schema changes.

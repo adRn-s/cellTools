@@ -43,7 +43,7 @@ try {
   check('dragging min_genes line wrote the form field (' + mg + ')', mg > 200);
   check('counter dropped (' + (await counter()) + ')', Number(await counter()) < kept0);
   await new Promise((r) => setTimeout(r, 600));
-  const wfv = await b.eval(`fetch('/api/workflow').then((r) => r.json()).then((w) => w.qc.min_genes)`);
+  const wfv = await b.eval(`fetch('/api/workflow').then((r) => r.json()).then((w) => w.parameters.qc.min_genes)`);
   check('the edit reached the server, no run was started', wfv === mg && (await b.eval(`document.querySelector('.log header .chip').textContent`)) === 'done');
   check('run needed chip appears', await b.eval(`[...document.querySelectorAll('.phase-head .chip')].some((c) => c.textContent === 'run needed')`));
   await shot('qc-2');

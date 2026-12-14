@@ -10,6 +10,7 @@ from .data import load_schema
 
 SCHEMA = load_schema()
 PHASES = SCHEMA["phases"]
+SCHEMA_JSON = SCHEMA["schema"]
 DEPS = {"qc": (), "features": ("qc",), "doublets": ("features",), "graph": ("doublets",),
         "umap": ("graph",), "cluster": ("graph",)}
 MODELS = {"qc": "QC", "features": "Features", "doublets": "Doublets", "graph": "Graph",
@@ -29,7 +30,7 @@ def now() -> str:
 
 
 def field_props(phase: str) -> dict:
-    return SCHEMA["schema"]["$defs"][MODELS[phase]]["properties"]
+    return SCHEMA_JSON["$defs"][MODELS[phase]]["properties"]
 
 
 def _check_type(name: str, spec: dict, v) -> None:
@@ -59,7 +60,8 @@ class MockWorkflow:
         self.doc = defaults
         self.doc["settings"]["input"] = input_path
         self.doc["settings"]["outdir"] = outdir
-        self.doc["tool_versions"] = {"cellQC-rna": "0.0.0", "cellRNA": "0.0.0"}
+        self.doc["settings"]["threads"] = 4
+        self.doc["tool_versions"] = {}
 
     # -- views ---------------------------------------------------------------------------
     def active(self, phase: str) -> bool:
@@ -74,6 +76,15 @@ class MockWorkflow:
             else:
                 todo = list(DEPS[p]) + todo
         return out
+
+    def ancestors(self, phase: str) -> list:
+        seen, todo = set(), self.upstream(phase)
+        while todo:
+            p = todo.pop()
+            if p not in seen:
+                seen.add(p)
+                todo += self.upstream(p)
+        return [p for p in PHASES if p in seen]
 
     def tool_params(self, phase: str) -> dict:
         out = {}
@@ -94,12 +105,21 @@ class MockWorkflow:
         run = self.doc["runs"].get(phase)
         return run is not None and run["params_hash"] == self.params_hash(phase)
 
-    def view(self) -> dict:
+    def view(self, tool_decisions=None, running_job=None) -> dict:
+        """The shape of ``GET /api/workflow`` of the real server."""
         d = copy.deepcopy(self.doc)
-        d["is_current"] = {p: self.is_current(p) for p in PHASES}
-        d["active"] = {p: self.active(p) for p in PHASES}
-        d["input_ok"] = True
-        return d
+        tool_decisions = tool_decisions or {}
+        warnings = {p: [str(w) for w in tool_decisions[p].get("warnings", [])] for p in self.doc["runs"]
+                    if p in tool_decisions and tool_decisions[p].get("warnings")}
+        for p in self.doc["runs"]:
+            if p not in tool_decisions:
+                warnings[p] = ["%s wrote no decisions.json: resolved values unknown" % p]
+        return dict(
+            parameters={p: d[p] for p in PHASES}, settings=d["settings"], explore=d["explore"],
+            status=d["status"], runs=d["runs"], decisions=d["decisions"],
+            is_current={p: self.is_current(p) for p in PHASES}, active={p: self.active(p) for p in PHASES},
+            input_ok=True, tool_decisions=tool_decisions, warnings=warnings,
+            tool_versions=d["tool_versions"], running_job=running_job)
 
     # -- actions -------------------------------------------------------------------------
     def log(self, phase: str, action: str, **detail) -> None:
@@ -132,8 +152,8 @@ class MockWorkflow:
         self.check(phase)
         if not self.active(phase):
             raise Conflict("phase %r is switched off" % phase)
-        for earlier in PHASES[:PHASES.index(phase)]:
-            if self.active(earlier) and self.doc["status"][earlier] != "locked":
+        for earlier in self.ancestors(phase):
+            if self.doc["status"][earlier] != "locked":
                 raise Conflict("lock %r before %r" % (earlier, phase))
         if not self.is_current(phase):
             raise Conflict("run %r with its current parameters before locking it" % phase)
@@ -143,7 +163,7 @@ class MockWorkflow:
     def reopen(self, phase: str) -> list:
         self.check(phase)
         self.doc["status"][phase] = "open"
-        stale = [p for p in PHASES[PHASES.index(phase) + 1:] if self.doc["status"][p] == "locked"]
+        stale = [p for p in PHASES if phase in self.ancestors(p) and self.doc["status"][p] == "locked"]
         for p in stale:
             self.doc["status"][p] = "stale"
         self.log(phase, "reopen", made_stale=stale)

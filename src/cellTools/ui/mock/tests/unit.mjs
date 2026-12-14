@@ -92,7 +92,7 @@ test('ticks and number formatting', () => {
   assert.equal(roundTo(0.07234, 2), 0.07);
 });
 
-const schema = JSON.parse(readFileSync(here + '../fixtures/schema.json')).schema;
+const schema = JSON.parse(readFileSync(here + '../fixtures/schema.json')).info.schema;
 const spec = (phase, name) => phaseFields(schema, phase).find((f) => f.name === name).spec;
 
 test('describeField covers every field of the real schema', () => {
@@ -119,7 +119,8 @@ test('describeField covers every field of the real schema', () => {
   assert.equal(kinds['cluster.unweighted'].kind, 'bool');
   assert.equal(kinds['umap.engine'].kind, 'enum');
   // pending, advanced and recommend metadata come through
-  assert.equal(spec('umap', 'n_neighbors').pending, true);
+  assert.equal(spec('umap', 'n_neighbors').pending, false);   // real since the umap stage landed
+  assert.equal(spec('qc', 'max_genes').pending, false);
   assert.equal(spec('cluster', 'quality').advanced, true);
   assert.equal(spec('cluster', 'resolution').recommend.label, 'shows stability only, not a recommendation');
 });

@@ -40,6 +40,10 @@ cellCluster = "cellTools.cellcluster:main"
 cellEval = "cellTools.celleval:main"
 cellStudio = "cellTools.ui.server.cli:main"
 
+[tool.setuptools.package-data]
+# the cellStudio web app (served by cellTools.ui.server) and the mock API fixtures
+"cellTools.ui" = ["static/**/*", "mock/fixtures/*"]
+
 [tool.setuptools_scm]
 
 [tool.ruff]

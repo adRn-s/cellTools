@@ -50,7 +50,7 @@ function Field({ phase, name, spec, wf, locked, rules }) {
   const [open, setOpen] = useState(false);
   const d = describeField(spec);
   const pending = !!spec.pending;
-  const value = wf[phase][name];
+  const value = wf.parameters[phase][name];
   const resolved = resolvedOf(wf, phase, name, spec);
   const stale = !wf.is_current[spec.tool_phase || phase];
   return html`<div class=${'field' + (pending ? ' pending' : '')}>
