@@ -88,6 +88,7 @@ passes) stays.
 | `POST /api/phases/{phase}/run` | job: runs the stage(s) of the phase with the current parameters; on success calls `mark_run` with the `resolved` of its decisions.json |
 | `POST /api/phases/{phase}/lock`, `/reopen` | returns the new workflow state; 409 with the reason |
 | `POST /api/phases/cluster/explore` | job: the diagnostic sweep (`build_explore`) |
+| `POST /api/phases/qc/explore` | job (kind `explore`, phase `qc`): lays out ALL cells for the QC screen (`build_qc_view`: `cellQC-rna` with every gate off, `cellRNA --n-pcs 30`, umap-learn) under `<outdir>/explore/`; 409 before QC has run or when the input changed, 422 on missing settings. Never a run, never `mark_run` |
 | `GET /api/jobs/{id}` | `{state: queued\|running\|done\|failed\|cancelled, exit, phase, started, finished}` |
 | `GET /api/jobs/{id}/events` | server-sent events: `{"type":"log","line":"..."}` and `{"type":"state","state":...}` |
 | `POST /api/jobs/{id}/cancel` | kills the process group |
@@ -117,6 +118,7 @@ Small tables are JSON. Per-cell arrays use `application/x-cellstudio-columns` (g
 | `GET /api/data/...` | content |
 |---|---|
 | `qc/cells` | columns: `total_counts`, `n_genes`, `pct_mt`, `complexity`, `pass_qc` (uint8) |
+| `qc/umap` | columns: `x`, `y`, `removed_by` (uint8, categories `pass, min_genes, max_genes, min_counts, max_counts, min_complexity, min_pct_mt, max_pct_mt, several`), `total_counts`, `n_genes`, `pct_mt`, `complexity`. All cells, laid out once by the explore job and joined by barcode to the CURRENT `01_qc.tsv` and the applied `diagnostics.thresholds` of the QC decisions: a new QC run recolours without a new layout. 404 until the layout exists |
 | `qc/decisions`, `features/decisions`, ... | the decisions.json of the phase's last run |
 | `features/scree` | JSON rows from `pca_stats.tsv`: PC, variance ratio, elbow flag, JackStraw p |
 | `doublets/scores` | columns `score`, `predicted` (uint8); `doublets/hist`: JSON bins |
@@ -166,8 +168,8 @@ columns are `total_counts, n_genes_by_counts, pct_counts_mt, complexity, pass_qc
 them to the names of section 4.
 
 **API.** `GET /api/workflow` returns `{parameters: {phase: {...}}, settings, explore, status, runs,
-decisions, is_current, active, input_ok, tool_decisions, warnings, tool_versions, running_job}`
-(`running_job` is a job id or null). `GET /api/schema` returns `{schema, fields, phases,
+decisions, is_current, active, input_ok, tool_decisions, warnings, tool_versions, running_job, qc_view}`
+(`running_job` is a job id or null; `qc_view` is null until the all-cells layout exists, then `{finished, current}`, `current` false when the input or the seed changed since; kept in `explore/qc_view.json`, which is deleted when a layout run starts and written only on success). `GET /api/schema` returns `{schema, fields, phases,
 status_labels, editable_settings}`. `PUT /api/workflow/params` takes `{phase, values}` for a phase,
 `settings` (seed, threads) or `explore`. `POST /api/workflow/load` takes a server-side `{path, input?,
 outdir?}` and drops runs whose store is missing. Errors are `{detail}`. `GET /api/dev/events` exists

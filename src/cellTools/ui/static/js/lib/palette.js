@@ -4,6 +4,11 @@ export const KEPT = '#0072B2';
 export const REMOVED = '#D55E00';
 export const CAT = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#7F7F7F',
   '#44AA99', '#882255', '#117733', '#AA4499'];
+// QC view (all cells on a UMAP): passes in a quiet grey so the removed cells stand out; one colour per gate.
+export const REMOVED_BY_COLOURS = {
+  pass: '#C4C9CF', min_genes: '#E69F00', max_genes: '#9A6A00', min_counts: '#CC79A7', max_counts: '#882255',
+  min_complexity: '#009E73', min_pct_mt: '#56B4E9', max_pct_mt: '#D55E00', several: '#222222',
+};
 // viridis, 9 stops: sequential scale for continuous metrics (pct_mt).
 const VIRIDIS = ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725'];
 
