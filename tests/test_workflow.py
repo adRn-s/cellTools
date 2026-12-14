@@ -111,6 +111,21 @@ def test_every_non_pending_flag_exists_in_cli(phase):
         assert re.search(rf"(?<![\w-]){re.escape(flag)}\b", text), f"{phase}.{name}: {flag}"
 
 
+def test_apply_values_are_valid_and_only_for_rules_that_can_be_applied():
+    """`recommend.apply` is what the UI's 'use auto rules' button sets: valid, and never for a rule
+    the benchmarks call a diagnostic or that has no data-derived rule."""
+    seen = []
+    for phase, model in PHASE_MODELS.items():
+        for name in model.model_fields:
+            rec = field_meta(model, name).get("recommend") or {}
+            if "apply" in rec:
+                assert rec["status"] in ("opt-in", "default"), f"{phase}.{name}"
+                wf = Workflow()
+                getattr(wf, phase).__setattr__(name, rec["apply"])  # validate_assignment
+                seen.append(f"{phase}.{name}")
+    assert seen == ["qc.min_genes", "features.select_pcs", "features.use_pcs", "graph.n_neighbors"]
+
+
 def test_fields_have_guides():
     for phase, model in PHASE_MODELS.items():
         for name in model.model_fields:

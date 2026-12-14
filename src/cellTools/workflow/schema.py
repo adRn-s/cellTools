@@ -63,7 +63,7 @@ class QC(_Model):
         200, "--min-genes", "Keep cells with at least this many detected genes. Low values are "
         "empty droplets or dying cells.",
         recommend={"rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
-                   "status": "opt-in", "doc": "README cellQC-rna"})
+                   "status": "opt-in", "apply": "auto", "doc": "README cellQC-rna"})
     max_pct_mt: Num = P(
         20, "--max-pct-mt", "Keep cells with less than this % mitochondrial counts. High values "
         "mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
@@ -108,13 +108,13 @@ class Features(_Model):
         "none", "--select-pcs", "Compute a suggested number of PCs and store it. Needed for "
         "use_pcs = auto-*.",
         recommend={"rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on "
-                           "3 sets)", "status": "opt-in",
+                           "3 sets)", "status": "opt-in", "apply": "asymptote",
                    "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
     use_pcs: int | Literal["auto-asymptote", "auto-elbow", "auto-jackstraw"] | None = P(
         None, "--n-dims", "How many of the computed PCs the graph uses (None = all). Chosen on the "
         "scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
         tool_phase="graph",
-        recommend={"rule": "auto-asymptote", "status": "opt-in",
+        recommend={"rule": "auto-asymptote", "status": "opt-in", "apply": "auto-asymptote",
                    "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
     # advanced
     hvg_method: Literal["loess_variance", "binned_dispersion", "pearson_residuals"] | None = P(
@@ -161,7 +161,7 @@ class Graph(_Model):
     n_neighbors: int | Auto = P(
         15, "-k", "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
         recommend={"rule": "auto: round(0.5 sqrt(n_cells)), at least 5", "status": "opt-in",
-                   "doc": "docs/benchmarks/neighbors_k_auto.md"})
+                   "apply": "auto", "doc": "docs/benchmarks/neighbors_k_auto.md"})
     method: Literal["exact", "hnsw"] = P("exact", "--method", "Exact or approximate (HNSW) kNN search.")
     weights: Literal["umap", "binary"] = P("umap", "--weights", "Edge weights of the graph.")
 
