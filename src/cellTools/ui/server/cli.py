@@ -92,10 +92,12 @@ def main(argv: list[str] | None = None) -> None:
     try:
         import uvicorn
 
-        from cellTools.ui.server.app import create_app
+        from cellTools.ui.server.app import PROXY_TOKEN_ENV, create_app
     except ImportError as e:
         sys.exit(f"cellStudio needs the ui extra (pip install 'cellTools[ui]'): {e}")
-    if a.host not in LOOPBACK and not a.allow_remote:
+    if os.environ.get(PROXY_TOKEN_ENV):
+        print(f"cellStudio: requests need the X-Proxy-Token header ({PROXY_TOKEN_ENV} is set)", file=sys.stderr)
+    elif a.host not in LOOPBACK and not a.allow_remote:
         print(f"cellStudio: WARNING: binding {a.host}, not loopback. There is no authentication: anyone who "
               "can reach this port can run commands and read files as you.", file=sys.stderr)
     try:

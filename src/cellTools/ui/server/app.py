@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import hmac
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,8 @@ PLACEHOLDER = """<!doctype html><meta charset="utf-8"><title>cellStudio</title>
 
 DEV_SCRIPT = '<script src="js/dev-reload.js"></script>'
 DEV_POLL = 0.3
+PROXY_TOKEN_ENV = "CELLSTUDIO_PROXY_TOKEN"
+PROXY_HEADER = b"x-proxy-token"
 
 
 class NoCacheStatic(StaticFiles):
@@ -39,6 +43,25 @@ class NoCacheStatic(StaticFiles):
         resp = await super().get_response(path, scope)
         resp.headers["Cache-Control"] = "no-store"
         return resp
+
+
+class ProxyTokenGuard:
+    """ASGI middleware: every request must carry ``X-Proxy-Token`` equal to ``token``, else 401
+    before the app runs. Streams (SSE) pass through untouched once the header matched."""
+
+    def __init__(self, app, token: str):
+        self.app = app
+        self.token = token.encode()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "lifespan":
+            return await self.app(scope, receive, send)
+        got = next((v for k, v in scope["headers"] if k == PROXY_HEADER), b"")
+        if hmac.compare_digest(got, self.token):
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        await JSONResponse(dict(detail="unauthorized"), status_code=401)(scope, receive, send)
 
 
 def snapshot(root: Path) -> dict[str, int]:
@@ -69,10 +92,14 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     """The cellStudio API for ``workflow``; ``static_dir`` (default ``cellTools/ui/static``) is served at /.
 
     ``dev``: no-cache static files, a reload script in index.html and the SSE endpoint
-    ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise."""
+    ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise.
+    Env ``CELLSTUDIO_PROXY_TOKEN`` set: every request needs the header ``X-Proxy-Token`` with that value."""
     session = core.Session(workflow, runner, autosave)
     app = FastAPI(title="cellStudio", docs_url="/docs", openapi_url="/api/openapi.json")
     app.state.session = session
+    token = os.environ.get(PROXY_TOKEN_ENV)
+    if token:
+        app.add_middleware(ProxyTokenGuard, token=token)
 
     @app.exception_handler(core.ApiError)
     async def api_error(_: Request, e: core.ApiError):

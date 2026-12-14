@@ -480,3 +480,63 @@ def test_end_to_end_real_tools(tmp_path):
     header, cols = decode_columns(c.get("/api/data/umap/embedding").content)
     assert {"x", "y", "cluster"} <= set(cols) and len(cols["x"]) == header["n"] > 5000
     assert c.get("/api/workflow").json()["is_current"]["umap"]
+
+
+# ---- shared-secret proxy check (CELLSTUDIO_PROXY_TOKEN) ------------------------------------------
+TOKEN = "s3cr3t-proxy-token"
+GUARDED = [("GET", "/api/workflow"), ("GET", "/api/schema"), ("POST", "/api/phases/qc/run"),
+           ("GET", "/"), ("GET", "/docs"), ("GET", "/api/jobs/x/events")]
+
+
+def test_proxy_token_rejects_missing_and_wrong_header(make_client, monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+    c, _ = make_client()
+    for headers in ({}, {"X-Proxy-Token": "wrong"}, {"X-Proxy-Token": TOKEN + "x"}, {"X-Proxy-Token": ""}):
+        for method, path in GUARDED:
+            r = c.request(method, path, headers=headers)
+            assert r.status_code == 401 and r.json() == {"detail": "unauthorized"}, (method, path, headers)
+            assert TOKEN not in r.text and TOKEN not in str(r.headers)
+    # the rejected POST started nothing
+    assert c.get("/api/workflow", headers={"X-Proxy-Token": TOKEN}).json()["running_job"] is None
+
+
+def test_proxy_token_right_header_reaches_the_app_and_sse(make_client, monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+    c, _ = make_client()
+    c.headers["X-Proxy-Token"] = TOKEN
+    assert c.get("/api/schema").status_code == 200
+    assert c.get("/docs").status_code == 200
+    job = c.post("/api/phases/qc/run").json()
+    with c.stream("GET", f"/api/jobs/{job['id']}/events") as r:
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        events = [json.loads(x[6:]) for x in r.iter_lines() if x.startswith("data: ")]
+    assert events[-1] == {"type": "state", "state": "done"}
+    del c.headers["X-Proxy-Token"]
+    with c.stream("GET", f"/api/jobs/{job['id']}/events") as r:
+        assert r.status_code == 401
+
+
+def test_proxy_token_guards_static_files_and_dev_events(tmp_path, monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<html><body>hi</body></html>")
+    (static / "app.js").write_text("x=1")
+    c = TestClient(create_app(Workflow(), static_dir=static, autosave=False, dev=True))
+    for path in ("/", "/app.js", "/api/dev/events", "/api/openapi.json"):
+        assert c.get(path).status_code == 401, path
+    assert c.get("/app.js", headers={"X-Proxy-Token": TOKEN}).text == "x=1"
+
+
+def test_proxy_token_unset_or_empty_changes_nothing(make_client, monkeypatch):
+    monkeypatch.delenv("CELLSTUDIO_PROXY_TOKEN", raising=False)
+    c, _ = make_client()
+    assert c.get("/api/schema").status_code == 200
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", "")
+    c, _ = make_client()
+    assert c.get("/api/schema").status_code == 200
+
+
+def test_tools_do_not_inherit_the_proxy_token(monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+    assert "CELLSTUDIO_PROXY_TOKEN" not in tool_env()
