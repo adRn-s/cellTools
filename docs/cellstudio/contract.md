@@ -182,4 +182,5 @@ Loading a file with a different input verifies the fingerprint (`InputMismatchEr
 
 **Not built yet.** Apply-recommended buttons and the suggested-threshold overlay (in progress), a
 UMAP of all cells coloured by QC result, differential expression, the cache, the MCP, a Rust UMAP
-engine, `tool_versions` is filled with the cellTools (and umap-learn) version on every run.
+engine. `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have
+no version of their own (crate 0.0.0), so cellTools stands for the tree they were built from.
