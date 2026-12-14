@@ -90,6 +90,9 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
    - Runs as uid 10001 with `UserNS=keep-id:uid=10001,gid=10001`, so files in `/work` belong to the
      host user.
    - `PublishPort=100.64.0.12:8088:8765`: only the tailnet address, never `0.0.0.0`.
+   - `EnvironmentFile=%h/.config/containers/systemd/cellstudio.env` (mode 600, not in git) holds
+     `CELLSTUDIO_PROXY_TOKEN=<random>` (`openssl rand -hex 32`). With it set, the app answers 401 to
+     every request without the matching `X-Proxy-Token` header, so the tailnet address alone is useless.
    - Mounts: `src` read-only (live reload only reads it), `data` read-only, `/work` read-write
      under `/scratch/local/nano/cellstudio-work/dev`.
    - Limits: `--memory=64g --memory-swap=64g --pids-limit=4096`. No `--cpus`: the user cgroup
@@ -100,14 +103,17 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
 4. **tinyauth.** Add `TINYAUTH_APPS_CELL_CONFIG_DOMAIN="cell.omics.dev"` and
    `TINYAUTH_APPS_CELL_USERS_BLOCK="guest"` to `flights/tinyauth/fly.toml`, then redeploy `tny`.
    The app has no login, so a guest session must not get in.
-5. **Gateway.** Add an `http://cell.omics.dev` block to `flights/gateway/Caddyfile` with
-   `import tinyauth_forwarder` and `reverse_proxy 100.64.0.12:8088` with `flush_interval -1` (no
-   buffering of the SSE streams), then run `gateway/deploy.sh`. No auth bypass.
+5. **Gateway.** Set the same value as a Fly secret, from stdin so it never lands in argv or shell
+   history: `flyctl secrets import -a gwy` (restarts gwy, 30-60 s of 502 on every host). Then add an
+   `http://cell.omics.dev` block to `flights/gateway/Caddyfile` with `import tinyauth_forwarder` and
+   `reverse_proxy 100.64.0.12:8088` with `flush_interval -1` (no buffering of the SSE streams) and
+   `header_up X-Proxy-Token {env.CELLSTUDIO_PROXY_TOKEN}`, then run `gateway/deploy.sh`.
 6. **DNS and certificate.** Explicit `A` and `AAAA` records for `cell` (same addresses as the other
    hosts), because `*.omics.dev` is a parking CNAME. There is no wildcard certificate on `gwy`:
    run `flyctl certs create cell.omics.dev -a gwy`.
 7. **Check.** An unauthenticated `GET https://cell.omics.dev/` and `/api/workflow` must return 401
    or a redirect to `auth.omics.dev`, never app content.
+   From deep19, `curl http://100.64.0.12:8088/api/workflow` (around the gateway) must return 401.
 
 Day to day:
 
