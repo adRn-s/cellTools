@@ -9,4 +9,5 @@ docs/*
 docs/tutorials/tutorial_work/
 .venv-dt/
 !docs/benchmarks/
+!docs/cellstudio/
 tutorial_work/

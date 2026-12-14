@@ -1,0 +1,139 @@
+# cellStudio: shared contract
+
+cellStudio is the local web app (command `cellStudio`) for exploring RNA QC and analysis parameters
+phase by phase. This file is the contract the parallel work packages build against. Change it only
+through the maintainer; every package reads it. The model it sits on is `cellTools.workflow`
+(`src/cellTools/workflow/`: schema, state, command builder), already on master.
+
+## Principles
+
+- The CLI stays the main entry point. cellStudio only builds commands (`cellTools.workflow.build`),
+  runs them, and shows what they produced. A saved workflow file plus the exported shell script
+  reproduces everything headless.
+- Not reactive: the user edits parameters and presses **Run**; nothing recomputes on its own.
+- Phases are locked as the analysis advances (`Workflow.lock/reopen`); a phase locks only after a
+  run with its current parameters. Exploring (sweeps) never changes the analysis.
+- `auto` stays `auto` in the parameters; the number a tool chose is shown next to it and kept in
+  `runs[phase].resolved`. An auto is re-derived when something upstream changes (run hash).
+- Local only: binds `127.0.0.1`, no auth, no data transfer. Another `--host` prints a warning.
+- RNA only. UMAP uses umap-learn now; the engine is a field so a Rust one can replace it.
+
+## 1. decisions.json (written by the Rust tools)
+
+Each tool writes `<store stem>.<tool>.decisions.json` beside its output store (a trailing `.zarr`
+is the extension): `04_graph.cellNeighbors.decisions.json`. Always written (cost is negligible),
+via `celltools_graph::decisions::Decisions` (`rust/src/decisions.rs`, already on master).
+
+```json
+{"schema": 1, "tool": "cellQC-rna", "version": "0.0.0", "phase": "qc",
+ "resolved": {"min_genes": 851.6},
+ "rules": {"min_genes": "MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes"},
+ "counts": {"cells_in": 7022, "cells_pass": 6701, "failed_by": {"min_genes": 321, "max_pct_mt": 12}},
+ "warnings": ["no gene matches --mt-prefix 'MT-'"],
+ "diagnostics": {}}
+```
+
+- `resolved` has only values that were `auto` on the command line, keyed by the **workflow field
+  name** (`schema.py`), numbers as numbers. `rules`: same keys, one line each.
+- A cross-phase field is reported by the tool that resolves it: `cellNeighbors` reports `use_pcs`
+  (the `--n-dims auto-*` choice) in phase `graph`.
+- `warnings` are shown to the user as they are: write them for a person.
+
+Per tool (keys inside `counts` / `diagnostics`; add more if useful, never rename these):
+
+| tool (phase) | resolved | counts | diagnostics |
+|---|---|---|---|
+| cellQC-rna (qc) | `min_genes`, `max_genes`, `min_counts`, `max_counts` when `auto` | `cells_in`, `cells_pass`, `failed_by` {gate name: cells failing it; a cell can fail several} | `thresholds` {every gate as the number applied, null if off}, `mt_genes` (number of genes matching the prefix) |
+| cellRNA (features) | none | `cells_in`, `genes_in`, `genes_kept`, `hvg` | `n_pcs`, `n_pcs_elbow`, `n_pcs_asymptote`, `n_pcs_jackstraw` (null if not computed), `pca_stats_tsv` (path) |
+| cellDoublet-rna (doublets) | `threshold`, `sim_ratio`, `n_neighbors`, `n_pcs` when auto | `cells_in`, `flagged` | `threshold_rule` ("valley" or "expected-rate fallback"), `expected_rate`, `scores_tsv`, `hist_tsv` |
+| cellNeighbors (graph) | `n_neighbors` when `auto`, `use_pcs` when `--n-dims auto-*` | `cells` | `k`, `n_dims`, `method` |
+| cellCluster (cluster) | `resolution` when `auto` | `cells`, `clusters` | `modularity`, `criterion`: list of rows {`resolution`, `clusters`, `mean_pairwise_ari`, `modularity`} for `auto` and for `--mode sweep` |
+
+## 2. New cellQC-rna gates
+
+`cellQC-rna` gets the gates the workflow schema already names (they are `pending` there until
+this lands; the package that adds them removes `pending=True` in `schema.py` and in
+`tests/test_workflow.py` nothing else changes, because that test checks flags against `--help`):
+
+| flag | gate (cell passes if) | auto |
+|---|---|---|
+| `--min-genes` (exists) | n_genes >= v | MAD lower bound on log1p |
+| `--max-genes` | n_genes <= v | MAD upper bound: median + 3 x 1.4826 x MAD of log1p |
+| `--min-counts` | total_counts >= v | MAD lower bound on log1p |
+| `--max-counts` | total_counts <= v | MAD upper bound on log1p |
+| `--min-complexity` | log10(n_genes) / log10(total_counts) >= v | numeric only |
+| `--min-pct-mt` | pct_mt >= v | numeric only |
+| `--max-pct-mt` (exists) | pct_mt < v | numeric only |
+
+New gates are off unless given; defaults of the existing ones do not change, so a run without the
+new flags is byte-identical. The per-barcode TSV (`--table`) and the store get `complexity`
+(`log10 n_genes / log10 total_counts`, 0 when total_counts <= 1) next to the other metrics. The
+applied thresholds go to `uns/qc_*` (as today) and to decisions.json. Exit code 2 (no cell
+passes) stays.
+
+## 3. Backend API (`cellTools.ui`, FastAPI, JSON unless noted)
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/schema` | JSON schema of `Workflow` with the field metadata (`flag`, `guide`, `recommend.label`, `advanced`, `pending`), the phase order, `STATUS_LABELS` |
+| `GET /api/workflow` | state: parameters, `status`, `runs`, `decisions`, `is_current` per phase, `input_ok` |
+| `PUT /api/workflow/params` | `{phase, values}`; 409 if the phase is locked, 422 if a value is invalid |
+| `POST /api/workflow/load` | `{path, input?, outdir?}` (a saved file; 409 + message on `InputMismatchError`) |
+| `GET /api/workflow/save?fmt=yaml\|json` | the shareable file (no threads) |
+| `POST /api/input/fingerprint` | job; first step of an analysis |
+| `POST /api/phases/{phase}/run` | job: runs the stage(s) of the phase with the current parameters; on success calls `mark_run` with the `resolved` of its decisions.json |
+| `POST /api/phases/{phase}/lock`, `/reopen` | returns the new workflow state; 409 with the reason |
+| `POST /api/phases/cluster/explore` | job: the diagnostic sweep (`build_explore`) |
+| `GET /api/jobs/{id}` | `{state: queued\|running\|done\|failed\|cancelled, exit, phase, started, finished}` |
+| `GET /api/jobs/{id}/events` | server-sent events: `{"type":"log","line":"..."}` and `{"type":"state","state":...}` |
+| `POST /api/jobs/{id}/cancel` | kills the process group |
+| `GET /api/data/{phase}/{name}` | plot data (section 4) |
+| `GET /api/export/script` | `text/x-shellscript` of the commands |
+
+One job at a time (a second `run` returns 409). The workflow autosaves to `<outdir>/workflow.yaml`
+after every state change. The server starts from `cellStudio --input FILE --outdir DIR
+[--workflow FILE] [--port N] [--host H] [--no-browser]` and serves the frontend from
+`cellTools/ui/static/` at `/`. Every endpoint is a candidate MCP tool later: keep handlers thin and
+put the logic in plain functions that take and return the workflow models.
+
+## 4. Plot data
+
+Small tables are JSON. Per-cell arrays use `application/x-cellstudio-columns` (gzip via
+`Content-Encoding`): `u32` little-endian header length, a UTF-8 JSON header, then the data.
+
+```json
+{"n": 7022, "columns": [
+  {"name": "total_counts", "dtype": "float32", "offset": 0},
+  {"name": "cluster", "dtype": "uint16", "offset": 28088, "categories": ["0", "1", "2"]}]}
+```
+
+`offset` is in bytes from the start of the data, 4-byte aligned; dtypes `float32`, `uint16`,
+`uint8`. Categorical columns are small integer codes with their names in `categories`.
+
+| `GET /api/data/...` | content |
+|---|---|
+| `qc/cells` | columns: `total_counts`, `n_genes`, `pct_mt`, `complexity`, `pass_qc` (uint8) |
+| `qc/decisions`, `features/decisions`, ... | the decisions.json of the phase's last run |
+| `features/scree` | JSON rows from `pca_stats.tsv`: PC, variance ratio, elbow flag, JackStraw p |
+| `doublets/scores` | columns `score`, `predicted` (uint8); `doublets/hist`: JSON bins |
+| `cluster/sweep` | JSON rows of the criterion table (also in decisions.json) |
+| `umap/embedding` | columns `x`, `y` (float32), `cluster` (uint16 + categories), optionally `total_counts`, `n_genes`, `pct_mt`, `pass_qc` |
+
+## 5. Work packages, branches and rules
+
+| # | Branch | Owns | Reads |
+|---|---|---|---|
+| 1 | `feat/qc-gates` | `rust/src/qc_rna.rs` (and `rust/src/qc.rs` only if shared), cellQC-rna docs and tests; removes `pending` of the QC gates in `schema.py` | section 1 and 2 |
+| 2 | `feat/decisions-json` | decisions.json in `rna.rs`, `neighbors_main.rs`, `cluster_main.rs`, `doublet_rna_main.rs` (not `qc_rna.rs`) | section 1 |
+| 3 | `feat/cellstudio-backend` | `src/cellTools/ui/server/` (+ `cellStudio` entry point, `ui` extra in pyproject) | sections 3 and 4 |
+| 4 | `feat/cellstudio-frontend` | `src/cellTools/ui/static/` and `src/cellTools/ui/mock/` | sections 3 and 4 |
+| 5 | `feat/cellstudio-umap` | `src/cellTools/ui/umap.py` and its tests | `cellTools.workflow.schema.Umap` |
+
+Rules for every package: work only in your own git worktree (not the master checkout); touch only
+the files you own (ask in your final report if you need a change elsewhere); conventional commits
+on your branch, no push, no merge (the maintainer merges); tests with the change; `ruff check`
+clean (`uvx ruff check`); build Rust with `CARGO_TARGET_DIR=$TMPDIR/cargo-target-<package>`; read
+data in place from `$HOME/bioinfo/scdeeptools/data/` (never copy it). Test data for RNA:
+`data/martzloff/resources/raw_data/counts_EU056361/SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5`
+(mouse, 7022 cells: pass `--mt-prefix mt-`). Final report: what changed, what is tested, what is
+left, anything in this contract that was unclear or wrong.
