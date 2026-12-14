@@ -1,6 +1,7 @@
 """The workflow document: parameters of every phase, runs, phase status and the decision log.
 
-Phases run in order (``PHASES``). A phase is ``open`` (editable), ``locked`` (read-only; its
+Phases run in order (``PHASES``); what a phase needs locked, and what goes stale when it is
+reopened, follows the dependencies (``DEPS``), so ``umap`` (display only) never blocks ``cluster``. A phase is ``open`` (editable), ``locked`` (read-only; its
 output is the input of what follows) or ``stale`` (an earlier phase was reopened, so it was
 computed from different input). A phase can only be locked after a run with its current
 parameters (``mark_run`` stores a hash of them and of everything upstream). Reopening is allowed
@@ -110,6 +111,17 @@ class Workflow(BaseModel):
                 todo = list(DEPS[p]) + todo
         return out
 
+    def ancestors(self, phase: str) -> list[str]:
+        """Every active phase ``phase`` depends on, directly or not, in run order."""
+        seen: set[str] = set()
+        todo = self.upstream(phase)
+        while todo:
+            p = todo.pop()
+            if p not in seen:
+                seen.add(p)
+                todo += self.upstream(p)
+        return [p for p in PHASES if p in seen]
+
     def tool_fields(self, phase: str) -> list[tuple[type, str, Any]]:
         """(model class, field name, value) of every parameter the tool of ``phase`` receives."""
         out = []
@@ -175,8 +187,8 @@ class Workflow(BaseModel):
         self._check(phase)
         if not self.active(phase):
             raise ValueError(f"phase {phase!r} is switched off")
-        for earlier in PHASES[: PHASES.index(phase)]:
-            if self.active(earlier) and self.status[earlier] != "locked":
+        for earlier in self.ancestors(phase):
+            if self.status[earlier] != "locked":
                 raise ValueError(f"lock {earlier!r} before {phase!r}")
         if not self.is_current(phase):
             raise ValueError(f"run {phase!r} with its current parameters before locking it")
@@ -187,7 +199,7 @@ class Workflow(BaseModel):
         """Unlock a phase; later phases that were locked become stale. Returns those phases."""
         self._check(phase)
         self.status[phase] = "open"
-        stale = [p for p in PHASES[PHASES.index(phase) + 1:] if self.status[p] == "locked"]
+        stale = [p for p in PHASES if phase in self.ancestors(p) and self.status[p] == "locked"]
         for p in stale:
             self.status[p] = "stale"
         self._log(phase, "reopen", made_stale=stale)

@@ -187,6 +187,20 @@ def test_doublets_are_optional_and_slot_between_features_and_graph(tmp_path):
     assert stages["graph"].copy_from == str(out / "03_doublets.zarr")
     with pytest.raises(ValueError, match="lock 'doublets' before"):
         wf.lock("umap")
+    assert wf.ancestors("cluster") == ["qc", "features", "doublets", "graph"]
+
+
+def test_umap_is_display_only_and_does_not_gate_cluster(tmp_path):
+    wf = _wf(tmp_path)
+    for ph in ("qc", "features", "graph"):
+        _run(wf, ph)
+        wf.lock(ph)
+    _run(wf, "umap")
+    _run(wf, "cluster")
+    wf.lock("cluster")  # umap is not locked, and does not have to be
+    assert wf.reopen("umap") == []  # nothing depends on it
+    assert wf.status["cluster"] == "locked"
+    assert wf.reopen("graph") == ["cluster"]  # cluster does, umap was never locked
 
 
 def test_explore_runs_on_a_copy(tmp_path):
