@@ -5,7 +5,7 @@ the web UI and an MCP server can all import it.
 """
 from cellTools.workflow.commands import PendingFlagError, Stage, build, build_explore, script
 from cellTools.workflow.schema import PHASES, field_meta
-from cellTools.workflow.state import PhaseLockedError, Workflow
+from cellTools.workflow.state import InputMismatchError, PhaseLockedError, Workflow
 
-__all__ = ["PHASES", "PendingFlagError", "PhaseLockedError", "Stage", "Workflow", "build", "build_explore",
+__all__ = ["PHASES", "InputMismatchError", "PendingFlagError", "PhaseLockedError", "Stage", "Workflow", "build", "build_explore",
            "field_meta", "script"]

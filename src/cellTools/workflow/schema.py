@@ -171,6 +171,9 @@ class Graph(_Model):
 class Umap(_Model):
     """2-D layout for display (umap-learn for now; not a CLI command yet)."""
 
+    engine: Literal["umap-learn"] = P("umap-learn", None, "Implementation that computes the layout. "
+                                      "Only umap-learn for now; a Rust engine will be added here.",
+                                      pending=True)
     n_neighbors: int = P(15, None, "Neighbours used by UMAP's own graph (martzloff: 12).", pending=True)
     min_dist: float = P(0.5, None, "Minimum distance between points in the layout; lower = tighter "
                         "clumps (martzloff: 0.4).", pending=True)
@@ -196,6 +199,9 @@ class Settings(_Model):
     """Run-wide settings. ``threads`` is machine-specific and is not saved to the shared file."""
 
     input: str = P("", None, "10x filtered_feature_bc_matrix.h5 of the sample.")
+    input_sha256: str = P("", None, "Fingerprint (sha256) of the input file's contents, taken once so a "
+                          "colleague can check they start from the same data. Empty = not taken.")
+    input_bytes: int = P(0, None, "Size of the input file when the fingerprint was taken.")
     outdir: str = P("", None, "Directory for the stage outputs (one Zarr store per phase).")
     seed: int = P(0, "--seed", "Random seed for PCA, HVG, doublet simulation and Leiden.")
     threads: int = P(4, "-p", "Threads for each tool.")

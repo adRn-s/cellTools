@@ -11,6 +11,7 @@ yaml = pytest.importorskip("yaml")
 
 from cellTools._bin import find_binary  # noqa: E402
 from cellTools.workflow import (  # noqa: E402
+    InputMismatchError,
     PendingFlagError,
     PhaseLockedError,
     Workflow,
@@ -244,6 +245,56 @@ def test_json_schema_carries_ui_metadata():
     qc = schema["$defs"]["QC"]["properties"]["min_genes"]
     assert qc["flag"] == "--min-genes" and qc["recommend"]["status"] == "opt-in" and qc["guide"]
     assert qc["recommend"]["label"] == "available, not the default"
+
+
+def test_fingerprint_follows_the_content_not_the_path(tmp_path):
+    a, b, c = tmp_path / "a.h5", tmp_path / "b.h5", tmp_path / "c.h5"
+    a.write_bytes(b"same data")
+    b.write_bytes(b"same data")
+    c.write_bytes(b"other data")
+    wf = _wf(tmp_path)
+    wf.settings.input = str(a)
+    wf.fingerprint_input()
+    assert len(wf.settings.input_sha256) == 64 and wf.settings.input_bytes == 9
+    _run(wf, "qc")
+    wf.save(tmp_path / "w.yaml")
+    same = Workflow.load(tmp_path / "w.yaml", input=str(b))  # a copy of the same file elsewhere
+    assert same.is_current("qc")
+    with pytest.raises(InputMismatchError):
+        Workflow.load(tmp_path / "w.yaml", input=str(c))
+    a.write_bytes(b"edited")
+    assert not wf.verify_input()
+
+
+def test_without_fingerprint_a_changed_path_invalidates(tmp_path):
+    wf = _wf(tmp_path)
+    _run(wf, "qc")
+    assert wf.is_current("qc")
+    wf.settings.input = "other.h5"
+    assert not wf.is_current("qc")
+
+
+def test_pin_replaces_auto_by_resolved_and_keeps_runs_current(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("qc", min_genes="auto")
+    with pytest.raises(ValueError, match="run 'qc'"):
+        wf.pin("qc")
+    wf.mark_run("qc", "01_qc.zarr", resolved={"min_genes": 851.6})
+    assert wf.is_current("qc")  # an auto counts as what it resolved to
+    wf.lock("qc")
+    _run(wf, "features")
+    before = wf.params_hash("features")
+    assert wf.pin("qc") == {"qc.min_genes": 851.6}  # allowed on a locked phase
+    assert wf.qc.min_genes == 851.6 and wf.is_current("qc") and wf.status["qc"] == "locked"
+    assert wf.params_hash("features") == before and wf.is_current("features")
+    assert wf.decisions[-1].action == "pin"
+
+
+def test_pin_reaches_the_owner_of_a_cross_phase_parameter(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("features", use_pcs="auto-asymptote")
+    wf.mark_run("graph", "04_graph.zarr", resolved={"use_pcs": 20})
+    assert wf.pin("graph") == {"features.use_pcs": 20} and wf.features.use_pcs == 20
 
 
 @pytest.mark.skipif(not MARTZLOFF_H5.exists(), reason="martzloff data not available")

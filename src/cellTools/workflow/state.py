@@ -22,6 +22,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from cellTools.workflow.fingerprint import file_fingerprint
 from cellTools.workflow.schema import (
     PHASE_MODELS,
     PHASES,
@@ -47,10 +48,14 @@ class PhaseLockedError(ValueError):
     """Raised when parameters of a locked phase are edited."""
 
 
+class InputMismatchError(ValueError):
+    """The input file's contents differ from the fingerprint stored in the workflow."""
+
+
 class Decision(BaseModel):
     time: str
     phase: str
-    action: Literal["lock", "reopen", "set", "run"]
+    action: Literal["lock", "reopen", "set", "run", "pin", "fingerprint"]
     detail: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -115,8 +120,13 @@ class Workflow(BaseModel):
     def params_hash(self, phase: str) -> str:
         """Hash of the phase's parameters, the seed, the input and the hashes upstream of it."""
         self._check(phase)
-        payload = {"phase": phase, "input": self.settings.input, "seed": self.settings.seed,
-                   "params": {n: v for _, n, v in self.tool_fields(phase)},
+        st = self.settings
+        resolved = self.runs[phase].resolved if phase in self.runs else {}
+        # An auto value counts as what it resolved to, so pinning it to that number changes nothing.
+        params = {n: (resolved[n] if isinstance(v, str) and v.startswith("auto") and n in resolved else v)
+                  for _, n, v in self.tool_fields(phase)}
+        payload = {"phase": phase, "input": st.input_sha256 or st.input, "seed": st.seed,
+                   "params": params,
                    "upstream": [self.params_hash(p) for p in self.upstream(phase)]}
         return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -144,9 +154,43 @@ class Workflow(BaseModel):
         self._check(phase)
         if self.status[phase] == "locked":
             raise PhaseLockedError(f"phase {phase!r} is locked; reopen it first")
-        self.runs[phase] = RunRecord(params_hash=self.params_hash(phase), output=output,
-                                     finished=_now(), resolved=resolved or {})
+        self.runs[phase] = RunRecord(params_hash="", output=output, finished=_now(),
+                                     resolved=resolved or {})
+        self.runs[phase].params_hash = self.params_hash(phase)  # after resolved: see params_hash
         self._log(phase, "run", output=output, resolved=resolved or {})
+
+    def fingerprint_input(self) -> str:
+        """Hash the input file's contents (sha256) and keep it; runs then depend on the data, not the path."""
+        if not self.settings.input:
+            raise ValueError("settings.input is not set")
+        self.settings.input_sha256, self.settings.input_bytes = file_fingerprint(self.settings.input)
+        self._log("input", "fingerprint", sha256=self.settings.input_sha256, bytes=self.settings.input_bytes)
+        return self.settings.input_sha256
+
+    def verify_input(self) -> bool:
+        """True if the input file still has the stored fingerprint (also True when none was taken)."""
+        if not self.settings.input_sha256:
+            return True
+        return file_fingerprint(self.settings.input)[0] == self.settings.input_sha256
+
+    def pin(self, phase: str) -> dict[str, Any]:
+        """Replace every ``auto`` of a finished run by the number it resolved to; returns what changed.
+
+        The analysis does not change (``params_hash`` counts an auto as its resolved value), so this is
+        allowed on a locked phase and keeps runs current.
+        """
+        self._check(phase)
+        if not self.is_current(phase):
+            raise ValueError(f"run {phase!r} with its current parameters before pinning it")
+        owner = {cls: name for name, cls in PHASE_MODELS.items()}
+        changed: dict[str, Any] = {}
+        for model_cls, name, value in self.tool_fields(phase):
+            resolved = self.runs[phase].resolved
+            if isinstance(value, str) and value.startswith("auto") and name in resolved:
+                setattr(getattr(self, owner[model_cls]), name, resolved[name])
+                changed[f"{owner[model_cls]}.{name}"] = resolved[name]
+        self._log(phase, "pin", **changed)
+        return changed
 
     def lock(self, phase: str) -> None:
         """Freeze a phase: needs a run with its current parameters, and earlier phases locked."""
@@ -205,6 +249,8 @@ class Workflow(BaseModel):
         wf = cls.model_validate(data)
         if input is not None:
             wf.settings.input = input
+            if not wf.verify_input():
+                raise InputMismatchError(f"{input}: contents differ from the fingerprint saved in {path}")
         if outdir is not None:
             wf.settings.outdir = outdir
         return wf
