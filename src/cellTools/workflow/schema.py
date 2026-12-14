@@ -1,17 +1,21 @@
 """Parameter schema of the RNA workflow: one pydantic model per phase.
 
-This is the single source of truth for the web UI form, the CLI command builder,
-the saved YAML/JSON file and (later) the MCP tool definitions. Every field carries
-its metadata in ``json_schema_extra`` (see ``P``):
+This is the single source of truth for the web UI form, the CLI command builder, the saved
+YAML/JSON file and (later) the MCP tool definitions. Every field carries its metadata in
+``json_schema_extra`` (see ``P``):
 
 - ``flag``: the CLI flag it maps to (``None`` for a value the builder places itself)
+- ``tool_phase``: the phase whose tool receives the flag, when it is not the field's own
+  (``features.use_pcs`` is chosen on the scree but is a ``cellNeighbors`` flag)
 - ``guide``: one or two sentences for the "?" help icon
 - ``recommend``: how a recommended value is obtained and how well that is backed
-  (``rule``, ``status`` in ``default|opt-in|diagnostic|none|unvalidated``, ``doc``)
+  (``rule``, ``status`` from ``STATUS_LABELS``, ``doc``)
 - ``pending``: the CLI flag does not exist yet; the builder refuses to emit it
+- ``advanced``: shown behind an "Advanced" toggle in the UI
 
-Defaults mirror the CLI defaults; ``tests/test_workflow.py`` checks them against
-each tool's ``--help``, so the file cannot drift silently.
+Defaults mirror the CLI defaults; ``tests/test_workflow.py`` checks them against each tool's
+``--help``, so the file cannot drift silently. ``Explore`` models hold the settings of the
+diagnostic sweeps, apart from the parameters that define the analysis.
 """
 from __future__ import annotations
 
@@ -23,58 +27,69 @@ Auto = Literal["auto"]
 Num = Union[float, int]
 NumOrAuto = Union[float, int, Auto]
 
+# Internal status -> what the UI says.
+STATUS_LABELS = {
+    "default": "tool default",
+    "opt-in": "available, not the default",
+    "diagnostic": "shows stability only, not a recommendation",
+    "none": "no data-derived rule",
+    "unvalidated": "suggested by a rule that is not validated",
+}
+
 
 def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = None,
-      pending: bool = False, ui: str | None = None, **kw: Any) -> Any:
+      pending: bool = False, advanced: bool = False, tool_phase: str | None = None, **kw: Any) -> Any:
     """A schema field with its UI/CLI metadata."""
-    extra = {"flag": flag, "guide": guide, "pending": pending}
+    extra: dict[str, Any] = {"flag": flag, "guide": guide, "pending": pending, "advanced": advanced}
+    if tool_phase:
+        extra["tool_phase"] = tool_phase
     if recommend:
-        extra["recommend"] = recommend
-    if ui:
-        extra["ui"] = ui
+        assert recommend["status"] in STATUS_LABELS, recommend
+        extra["recommend"] = {**recommend, "label": STATUS_LABELS[recommend["status"]]}
     return Field(default=default, description=guide, json_schema_extra=extra, **kw)
 
 
-class _Phase(BaseModel):
+class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
 
-class QC(_Phase):
+class QC(_Model):
     """Per-cell gates. Nothing is removed here: cells failing a gate get ``pass_qc`` = false."""
 
     mt_prefix: str = P("MT-", "--mt-prefix",
                        "Prefix of mitochondrial genes, case-sensitive: MT- (human), mt- (mouse). "
                        "A wrong prefix gives 0% mito for every cell.")
     min_genes: NumOrAuto = P(
-        200, "--min-genes", "Keep cells with at least this many detected genes. Low values are empty "
-        "droplets or dying cells.",
-        recommend={"rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes", "status": "opt-in",
-                   "doc": "README cellQC-rna"})
+        200, "--min-genes", "Keep cells with at least this many detected genes. Low values are "
+        "empty droplets or dying cells.",
+        recommend={"rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
+                   "status": "opt-in", "doc": "README cellQC-rna"})
     max_pct_mt: Num = P(
-        20, "--max-pct-mt", "Keep cells with less than this % mitochondrial counts. High values mean "
-        "broken membranes. Nuclei have almost none, so a mito gate does little there.",
+        20, "--max-pct-mt", "Keep cells with less than this % mitochondrial counts. High values "
+        "mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
         recommend={"rule": "numeric only: no data-derived rule (pct_mt is near zero in nuclei)",
                    "status": "none", "doc": "README cellQC-rna"})
-    # Gates martzloff used that the CLI does not have yet (phase 2 of the plan).
-    max_genes: NumOrAuto | None = P(None, "--max-genes", "Keep cells with at most this many genes "
-                                    "(upper outliers are often doublets).", pending=True,
-                                    recommend={"rule": "auto: MAD upper bound on log1p n_genes",
-                                               "status": "unvalidated"})
-    min_counts: NumOrAuto | None = P(None, "--min-counts", "Keep cells with at least this many UMIs.",
-                                     pending=True, recommend={"rule": "auto: MAD lower bound on log1p counts",
-                                                              "status": "unvalidated"})
-    max_counts: NumOrAuto | None = P(None, "--max-counts", "Keep cells with at most this many UMIs "
-                                     "(martzloff: 50000).", pending=True,
-                                     recommend={"rule": "auto: MAD upper bound on log1p counts",
-                                                "status": "unvalidated"})
-    min_complexity: Num | None = P(None, "--min-complexity", "Keep cells with log10(genes)/log10(UMIs) "
-                                   "at least this (martzloff: 0.8). Low complexity = few genes carry "
-                                   "most reads.", pending=True)
-    min_pct_mt: Num | None = P(None, "--min-pct-mt", "Keep cells with at least this % mito (martzloff: "
-                               "0.07); rarely needed.", pending=True)
+    # Gates martzloff used that the CLI does not have yet.
+    max_genes: NumOrAuto | None = P(
+        None, "--max-genes", "Keep cells with at most this many genes (upper outliers are often "
+        "doublets).", pending=True,
+        recommend={"rule": "auto: MAD upper bound on log1p n_genes", "status": "unvalidated"})
+    min_counts: NumOrAuto | None = P(
+        None, "--min-counts", "Keep cells with at least this many UMIs.", pending=True,
+        recommend={"rule": "auto: MAD lower bound on log1p counts", "status": "unvalidated"})
+    max_counts: NumOrAuto | None = P(
+        None, "--max-counts", "Keep cells with at most this many UMIs (martzloff: 50000).",
+        pending=True,
+        recommend={"rule": "auto: MAD upper bound on log1p counts", "status": "unvalidated"})
+    min_complexity: Num | None = P(
+        None, "--min-complexity", "Keep cells with log10(genes)/log10(UMIs) at least this "
+        "(martzloff: 0.8). Low complexity = few genes carry most reads.", pending=True)
+    min_pct_mt: Num | None = P(
+        None, "--min-pct-mt", "Keep cells with at least this % mito (martzloff: 0.07); rarely "
+        "needed.", pending=True)
 
 
-class Features(_Phase):
+class Features(_Model):
     """Gene filter, normalisation, highly variable genes and PCA (``cellRNA``)."""
 
     min_cells: int = P(3, "--min-cells", "Drop genes detected in fewer cells than this.")
@@ -92,20 +107,59 @@ class Features(_Phase):
     n_pcs: int = P(50, "--n-pcs", "Principal components to compute.")
     scale_max: float = P(10, "--scale-max", "Clip scaled values at this value.")
     select_pcs: Literal["none", "elbow", "asymptote", "jackstraw", "both"] = P(
-        "none", "--select-pcs", "How to choose how many PCs to use downstream. Computed and stored; "
-        "the graph phase reads it with n_dims = auto-*.",
-        recommend={"rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
-                   "status": "opt-in", "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
-
-
-class Graph(_Phase):
-    """Nearest-neighbour graph (``cellNeighbors``)."""
-
-    n_dims: int | Literal["auto-asymptote", "auto-elbow", "auto-jackstraw"] | None = P(
-        None, "--n-dims", "Use the first N PCs (None = all computed). auto-* take the count chosen in the "
-        "features phase (martzloff: 18).",
+        "none", "--select-pcs", "Compute a suggested number of PCs and store it. Needed for "
+        "use_pcs = auto-*.",
+        recommend={"rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on "
+                           "3 sets)", "status": "opt-in",
+                   "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
+    use_pcs: int | Literal["auto-asymptote", "auto-elbow", "auto-jackstraw"] | None = P(
+        None, "--n-dims", "How many of the computed PCs the graph uses (None = all). Chosen on the "
+        "scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+        tool_phase="graph",
         recommend={"rule": "auto-asymptote", "status": "opt-in",
                    "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
+    # advanced
+    hvg_method: Literal["loess_variance", "binned_dispersion", "pearson_residuals"] | None = P(
+        None, "--hvg-method", "HVG algorithm (overrides the preset's).", advanced=True)
+    hvg_span: float = P(0.3, "--hvg-span", "loess_variance: span of the variance trend.", advanced=True)
+    pca_theta: float = P(100, "--pca-theta", "pca_input = pearson_residuals: negative-binomial theta.",
+                         advanced=True)
+    jackstraw_replicates: int = P(100, "--jackstraw-replicates", "JackStraw permutation replicates.",
+                                  advanced=True)
+    jackstraw_prop: float = P(0.01, "--jackstraw-prop", "JackStraw: fraction of HVGs permuted per "
+                              "replicate.", advanced=True)
+    jackstraw_alpha: float = P(0.05, "--jackstraw-alpha", "JackStraw: per-PC significance cut-off.",
+                               advanced=True)
+
+
+class Doublets(_Model):
+    """Scrublet-style doublet removal (``cellDoublet-rna``). Optional; removes cells."""
+
+    enabled: bool = P(False, None, "Run doublet detection and drop the flagged cells before the graph.")
+    expected_doublet_rate: float = P(0.06, "--expected-doublet-rate",
+                                     "Expected fraction of doublets (10x: about 0.8% per 1000 cells loaded).")
+    threshold: str = P(
+        "auto", "--threshold", "auto, valley, expected, estimate, or a score between 0 and 1. With no "
+        "valley, auto flags the top expected_doublet_rate fraction (stderr says so).",
+        recommend={"rule": "auto: valley between the two score modes, else the expected-rate cut",
+                   "status": "default", "doc": "docs/doublet_tools.md"})
+    sim_ratio: NumOrAuto = P("auto", "--sim-ratio", "Simulated doublets per observed cell.",
+                             recommend={"rule": "auto: split-half reliability 0.95, clamped to 1-4",
+                                        "status": "default", "doc": "docs/benchmarks/doublet_auto_params.md"})
+    n_neighbors: int | Auto = P(
+        "auto", "--n-neighbors", "Neighbours in the doublet score's kNN.",
+        recommend={"rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
+                   "status": "default", "doc": "docs/benchmarks/doublet_auto_params.md"})
+    n_pcs: str = P(
+        "auto-ensemble", "--n-pcs", "PCs of the doublet kNN space: a number, auto-ensemble, "
+        "auto-asymptote, auto-elbow or auto-jackstraw.",
+        recommend={"rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
+                   "status": "default", "doc": "docs/benchmarks/doublet_auto_params.md"})
+
+
+class Graph(_Model):
+    """Nearest-neighbour graph (``cellNeighbors``) on the PCs chosen in the features phase."""
+
     n_neighbors: int | Auto = P(
         15, "-k", "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
         recommend={"rule": "auto: round(0.5 sqrt(n_cells)), at least 5", "status": "opt-in",
@@ -114,19 +168,7 @@ class Graph(_Phase):
     weights: Literal["umap", "binary"] = P("umap", "--weights", "Edge weights of the graph.")
 
 
-class Cluster(_Phase):
-    """Leiden clustering (``cellCluster``)."""
-
-    resolution: float | Auto = P(
-        1.0, "--resolution", "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
-        recommend={"rule": "auto: finest resolution whose seeded runs agree (mean pairwise ARI >= 0.9)",
-                   "status": "diagnostic", "doc": "docs/benchmarks/cluster_resolution_auto.md"})
-    restarts: int = P(10, "--restarts", "Seeded Leiden runs; the highest-modularity one is kept.")
-    min_cluster_size: int = P(10, "--min-cluster-size", "Clusters smaller than this are merged (0 = off).")
-    unweighted: bool = P(False, "--unweighted", "Ignore edge weights (Seurat-like).")
-
-
-class Umap(_Phase):
+class Umap(_Model):
     """2-D layout for display (umap-learn for now; not a CLI command yet)."""
 
     n_neighbors: int = P(15, None, "Neighbours used by UMAP's own graph (martzloff: 12).", pending=True)
@@ -136,18 +178,46 @@ class Umap(_Phase):
     metric: str = P("euclidean", None, "Distance metric in PCA space.", pending=True)
 
 
-class Settings(_Phase):
-    """Run-wide settings."""
+class Cluster(_Model):
+    """Leiden clustering (``cellCluster``)."""
+
+    resolution: float | Auto = P(
+        1.0, "--resolution", "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+        recommend={"rule": "auto: finest resolution whose seeded runs agree (mean pairwise ARI >= 0.9)",
+                   "status": "diagnostic", "doc": "docs/benchmarks/cluster_resolution_auto.md"})
+    restarts: int = P(10, "--restarts", "Seeded Leiden runs; the highest-modularity one is kept.")
+    min_cluster_size: int = P(10, "--min-cluster-size", "Clusters smaller than this are merged (0 = off).")
+    unweighted: bool = P(False, "--unweighted", "Ignore edge weights (Seurat-like).")
+    quality: Literal["modularity", "cpm"] = P("modularity", "--quality", "Leiden quality function.",
+                                              advanced=True)
+
+
+class Settings(_Model):
+    """Run-wide settings. ``threads`` is machine-specific and is not saved to the shared file."""
 
     input: str = P("", None, "10x filtered_feature_bc_matrix.h5 of the sample.")
     outdir: str = P("", None, "Directory for the stage outputs (one Zarr store per phase).")
-    seed: int = P(0, "--seed", "Random seed for PCA, HVG and Leiden.")
+    seed: int = P(0, "--seed", "Random seed for PCA, HVG, doublet simulation and Leiden.")
     threads: int = P(4, "-p", "Threads for each tool.")
 
 
-PHASES = ("qc", "features", "graph", "cluster", "umap")
-PHASE_MODELS: dict[str, type[_Phase]] = {
-    "qc": QC, "features": Features, "graph": Graph, "cluster": Cluster, "umap": Umap}
+class ClusterExplore(_Model):
+    """Diagnostic resolution sweep (``cellCluster --mode sweep``): never changes the analysis."""
+
+    resolution_min: float = P(0.2, "--resolution-min", "Lowest resolution of the sweep.")
+    resolution_max: float = P(2.0, "--resolution-max", "Highest resolution of the sweep.")
+    resolution_step: float = P(0.2, "--resolution-step", "Step of the sweep.")
+
+
+class Explore(_Model):
+    cluster: ClusterExplore = Field(default_factory=ClusterExplore)
+
+
+# Phases in run order. ``doublets`` can be switched off (enabled = False) and is then skipped.
+PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster")
+PHASE_MODELS: dict[str, type[_Model]] = {
+    "qc": QC, "features": Features, "doublets": Doublets, "graph": Graph, "umap": Umap,
+    "cluster": Cluster}
 
 
 def field_meta(model: type[BaseModel], name: str) -> dict:

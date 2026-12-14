@@ -15,13 +15,14 @@ from cellTools.workflow import (  # noqa: E402
     PhaseLockedError,
     Workflow,
     build,
+    build_explore,
     field_meta,
     script,
 )
 from cellTools.workflow.schema import PHASE_MODELS  # noqa: E402
 
-BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "graph": "cellNeighbors-rs",
-            "cluster": "cellCluster-rs"}
+BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "doublets": "cellDoublet-rna-rs",
+            "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs"}
 MARTZLOFF_H5 = (Path(__file__).resolve().parents[1] / "data/martzloff/resources/raw_data/counts_EU056361/"
                 "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
 
@@ -47,28 +48,38 @@ def _same(a, b) -> bool:
         return str(a) == str(b)
 
 
+def _fields_by_tool():
+    """tool phase -> [(model, field name)], following ``tool_phase`` and skipping pending/flagless ones."""
+    out = {p: [] for p in BINARIES}
+    for owner, model in PHASE_MODELS.items():
+        for name in model.model_fields:
+            meta = field_meta(model, name)
+            if not meta.get("pending") and meta["flag"]:
+                out[meta.get("tool_phase", owner)].append((model, name))
+    return out
+
+
 @pytest.mark.parametrize("phase", sorted(BINARIES))
 def test_schema_defaults_match_cli_help(phase):
     """A default changed in the Rust CLI must show up here, or the builder would emit wrong commands."""
     helped = _help_defaults(BINARIES[phase])
-    model = PHASE_MODELS[phase]
     checked = 0
-    for name, info in model.model_fields.items():
-        meta = field_meta(model, name)
-        if meta.get("pending") or meta["flag"] not in helped:
-            continue
-        assert _same(info.default, helped[meta["flag"]]), f"{phase}.{name}: {info.default!r} vs help {helped[meta['flag']]!r}"
-        checked += 1
+    for model, name in _fields_by_tool()[phase]:
+        flag = field_meta(model, name)["flag"]
+        if flag in helped:
+            default = model.model_fields[name].default
+            assert _same(default, helped[flag]), f"{phase}.{name}: {default!r} vs help {helped[flag]!r}"
+            checked += 1
     assert checked >= 3
 
 
-def test_every_non_pending_flag_exists_in_cli():
-    for phase, binary in BINARIES.items():
-        text = subprocess.run([find_binary(binary), "--help"], capture_output=True, text=True, check=True).stdout
-        for name in PHASE_MODELS[phase].model_fields:
-            meta = field_meta(PHASE_MODELS[phase], name)
-            if not meta.get("pending"):
-                assert re.search(rf"(?<![\w-]){re.escape(meta['flag'])}\b", text), f"{phase}.{name}: {meta['flag']}"
+@pytest.mark.parametrize("phase", sorted(BINARIES))
+def test_every_non_pending_flag_exists_in_cli(phase):
+    text = subprocess.run([find_binary(BINARIES[phase]), "--help"], capture_output=True, text=True,
+                          check=True).stdout
+    for model, name in _fields_by_tool()[phase]:
+        flag = field_meta(model, name)["flag"]
+        assert re.search(rf"(?<![\w-]){re.escape(flag)}\b", text), f"{phase}.{name}: {flag}"
 
 
 def test_fields_have_guides():
@@ -86,8 +97,7 @@ def _wf(tmp_path):
 def test_builder_emits_only_changed_flags(tmp_path):
     wf = _wf(tmp_path)
     wf.set("qc", mt_prefix="mt-", min_genes="auto")
-    wf.set("features", n_pcs=30, select_pcs="asymptote")
-    wf.set("graph", n_dims="auto-asymptote")
+    wf.set("features", n_pcs=30, select_pcs="asymptote", use_pcs="auto-asymptote")
     wf.set("cluster", resolution=0.15)
     qc, feat, graph, clu = build(wf)
     out = tmp_path / "out"
@@ -95,9 +105,11 @@ def test_builder_emits_only_changed_flags(tmp_path):
                        "--mt-prefix", "mt-", "--min-genes", "auto"]
     assert feat.argv[:5] == ["cellRNA", "-i", str(out / "01_qc.zarr"), "-o", str(out / "02_features.zarr")]
     assert feat.argv[-4:] == ["--n-pcs", "30", "--select-pcs", "asymptote"]
+    assert "--n-dims" not in feat.argv  # use_pcs goes to cellNeighbors
     assert "--seed" in feat.argv and "1185267" in feat.argv
-    assert graph.copy_from == str(out / "02_features.zarr") and graph.argv[-2:] == ["--n-dims", "auto-asymptote"]
-    assert clu.copy_from == str(out / "03_graph.zarr") and clu.argv[-2:] == ["--resolution", "0.15"]
+    assert graph.copy_from == str(out / "02_features.zarr")  # doublets off
+    assert graph.output == str(out / "04_graph.zarr") and graph.argv[-2:] == ["--n-dims", "auto-asymptote"]
+    assert clu.copy_from == str(out / "04_graph.zarr") and clu.argv[-2:] == ["--resolution", "0.15"]
     assert script(wf).count("cp -r") == 2
 
 
@@ -116,24 +128,99 @@ def test_unknown_or_bad_parameters_are_rejected(tmp_path):
         wf.set("graph", method="fast")
 
 
-def test_lock_reopen_and_stale(tmp_path):
+def _run(wf, phase):
+    wf.mark_run(phase, output=f"{phase}.zarr", resolved={"x": 1})
+
+
+def test_lock_needs_a_current_run_and_earlier_phases(tmp_path):
     wf = _wf(tmp_path)
+    with pytest.raises(ValueError, match="run 'qc'"):
+        wf.lock("qc")
+    _run(wf, "qc")
+    _run(wf, "features")
     with pytest.raises(ValueError, match="lock 'qc' before"):
         wf.lock("features")
     wf.lock("qc")
-    wf.lock("features")
     with pytest.raises(PhaseLockedError):
         wf.set("qc", min_genes=300)
+    wf.lock("features")
     assert wf.reopen("qc") == ["features"]
     assert wf.status["qc"] == "open" and wf.status["features"] == "stale"
-    wf.set("qc", min_genes=300)  # allowed again, explicit
-    assert [d.action for d in wf.decisions] == ["lock", "lock", "reopen", "set"]
+    wf.set("qc", min_genes=300)  # explicit, and it invalidates the runs downstream
+    assert not wf.is_current("qc") and not wf.is_current("features")
+    with pytest.raises(ValueError, match="run 'qc'"):
+        wf.lock("qc")
+    _run(wf, "qc")
+    wf.lock("qc")
+    assert [d.action for d in wf.decisions] == [
+        "run", "run", "lock", "lock", "reopen", "set", "run", "lock"]
+
+
+def test_use_pcs_only_invalidates_from_the_graph_on(tmp_path):
+    wf = _wf(tmp_path)
+    before = {p: wf.params_hash(p) for p in ("qc", "features", "graph", "cluster")}
+    wf.set("features", use_pcs=18)
+    after = {p: wf.params_hash(p) for p in before}
+    assert after["qc"] == before["qc"] and after["features"] == before["features"]
+    assert after["graph"] != before["graph"] and after["cluster"] != before["cluster"]
+
+
+def test_doublets_are_optional_and_slot_between_features_and_graph(tmp_path):
+    wf = _wf(tmp_path)
+    assert wf.upstream("graph") == ["features"]
+    h_off = wf.params_hash("graph")
+    for ph in ("qc", "features"):
+        _run(wf, ph)
+        wf.lock(ph)
+    _run(wf, "graph")
+    wf.lock("graph")  # doublets switched off: no need to lock them
+    wf.set("doublets", enabled=True, expected_doublet_rate=0.08)
+    assert wf.upstream("graph") == ["doublets"] and wf.params_hash("graph") != h_off
+    assert not wf.is_current("graph")
+    stages = {st.phase: st for st in build(wf)}
+    dbl = stages["doublets"]
+    out = tmp_path / "out"
+    assert dbl.argv[:6] == ["cellDoublet-rna", "-i", str(out / "02_features.zarr"), "-o",
+                            str(out / "03_doublets.zarr"), "-p"]
+    assert dbl.argv[-2:] == ["--expected-doublet-rate", "0.08"] and "--seed" in dbl.argv
+    assert stages["graph"].copy_from == str(out / "03_doublets.zarr")
+    with pytest.raises(ValueError, match="lock 'doublets' before"):
+        wf.lock("umap")
+
+
+def test_explore_runs_on_a_copy(tmp_path):
+    wf = _wf(tmp_path)
+    wf.explore.cluster.resolution_max = 1.0
+    st = build_explore(wf, "cluster")
+    out = tmp_path / "out"
+    assert st.copy_from == str(out / "04_graph.zarr") and st.output == str(out / "explore/cluster_sweep.zarr")
+    assert st.argv[:5] == ["cellCluster", "-i", st.output, "--mode", "sweep"]
+    assert ["--resolution-max", "1.0"] == st.argv[st.argv.index("--resolution-max"):][:2]
+    assert not any(s.output == st.output for s in build(wf))
+    with pytest.raises(ValueError):
+        build_explore(wf, "qc")
+
+
+def test_saved_file_keeps_auto_and_resolved_but_not_threads(tmp_path):
+    wf = _wf(tmp_path)
+    wf.settings.threads = 64
+    wf.set("qc", min_genes="auto")
+    wf.mark_run("qc", output="01_qc.zarr", resolved={"min_genes": 851.6})
+    p = tmp_path / "w.yaml"
+    wf.save(p)
+    data = yaml.safe_load(p.read_text())
+    assert "threads" not in data["settings"]
+    assert data["qc"]["min_genes"] == "auto" and data["runs"]["qc"]["resolved"] == {"min_genes": 851.6}
+    other = Workflow.load(p, input="/elsewhere/x.h5", outdir="/elsewhere/out")
+    assert other.settings.input == "/elsewhere/x.h5" and other.settings.threads == 4
+    assert not other.is_current("qc")  # a different input: the saved run does not carry over
 
 
 @pytest.mark.parametrize("name", ["w.yaml", "w.json"])
 def test_save_load_roundtrip(tmp_path, name):
     wf = _wf(tmp_path)
     wf.set("qc", min_genes="auto", max_pct_mt=10)
+    _run(wf, "qc")
     wf.lock("qc")
     p = tmp_path / name
     wf.save(p)
@@ -144,7 +231,7 @@ def test_save_load_roundtrip(tmp_path, name):
 
 def test_load_rejects_unknown_keys_and_formats(tmp_path):
     p = tmp_path / "w.yaml"
-    p.write_text("format: 1\nqc:\n  min_gene: 5\n")
+    p.write_text("format: 2\nqc:\n  min_gene: 5\n")
     with pytest.raises(ValueError):
         Workflow.load(p)
     p.write_text("format: 9\n")
@@ -156,6 +243,7 @@ def test_json_schema_carries_ui_metadata():
     schema = Workflow.model_json_schema()
     qc = schema["$defs"]["QC"]["properties"]["min_genes"]
     assert qc["flag"] == "--min-genes" and qc["recommend"]["status"] == "opt-in" and qc["guide"]
+    assert qc["recommend"]["label"] == "available, not the default"
 
 
 @pytest.mark.skipif(not MARTZLOFF_H5.exists(), reason="martzloff data not available")
@@ -164,7 +252,8 @@ def test_martzloff_runs_end_to_end(tmp_path):
     wf.settings.input, wf.settings.outdir = str(MARTZLOFF_H5), str(tmp_path)
     wf.set("qc", mt_prefix="mt-", min_genes=300)
     wf.set("features", n_pcs=30, select_pcs="asymptote")
-    wf.set("graph", n_dims="auto-asymptote", n_neighbors=12)
+    wf.set("features", use_pcs="auto-asymptote")
+    wf.set("graph", n_neighbors=12)
     wf.set("cluster", resolution=0.15)
     for st in build(wf):
         r = subprocess.run(["bash", "-c", st.shell()], check=False, capture_output=True, text=True)

@@ -1,14 +1,20 @@
-"""The workflow document: parameters of every phase, phase status and the decision log.
+"""The workflow document: parameters of every phase, runs, phase status and the decision log.
 
-Phases run in order (qc, features, graph, cluster, umap). A phase is ``open`` (editable),
-``locked`` (its parameters are read-only and its output is the input of the next phase) or
-``stale`` (an earlier phase was reopened, so this one was computed from different input).
-Reopening a phase is allowed but explicit: every later phase becomes stale and the
-action goes to the decision log, so a saved file shows the path taken.
+Phases run in order (``PHASES``). A phase is ``open`` (editable), ``locked`` (read-only; its
+output is the input of what follows) or ``stale`` (an earlier phase was reopened, so it was
+computed from different input). A phase can only be locked after a run with its current
+parameters (``mark_run`` stores a hash of them and of everything upstream). Reopening is allowed
+but explicit: later phases become stale and the action goes to the decision log, so a saved file
+shows the path taken. ``doublets`` is optional: while ``doublets.enabled`` is false it is skipped
+and does not have to be locked.
+
+``auto`` values stay as the user's intent in the parameters; what the tools resolved them to is
+kept per run in ``runs[phase].resolved``.
 """
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 from pathlib import Path
 from typing import Any, Literal
@@ -16,10 +22,25 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from cellTools.workflow.schema import PHASES, QC, Cluster, Features, Graph, Settings, Umap
+from cellTools.workflow.schema import (
+    PHASE_MODELS,
+    PHASES,
+    QC,
+    Cluster,
+    Doublets,
+    Explore,
+    Features,
+    Graph,
+    Settings,
+    Umap,
+    field_meta,
+)
 
 Status = Literal["open", "locked", "stale"]
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+# What each phase reads (doublets is left out of the chain while it is disabled).
+DEPS = {"qc": (), "features": ("qc",), "doublets": ("features",), "graph": ("doublets",),
+        "umap": ("graph",), "cluster": ("graph",)}
 
 
 class PhaseLockedError(ValueError):
@@ -33,6 +54,19 @@ class Decision(BaseModel):
     detail: dict[str, Any] = Field(default_factory=dict)
 
 
+class RunRecord(BaseModel):
+    """A finished run of one phase: what it ran with and what it produced."""
+
+    params_hash: str
+    output: str
+    finished: str
+    resolved: dict[str, Any] = Field(default_factory=dict)
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
 class Workflow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -40,19 +74,61 @@ class Workflow(BaseModel):
     settings: Settings = Field(default_factory=Settings)
     qc: QC = Field(default_factory=QC)
     features: Features = Field(default_factory=Features)
+    doublets: Doublets = Field(default_factory=Doublets)
     graph: Graph = Field(default_factory=Graph)
-    cluster: Cluster = Field(default_factory=Cluster)
     umap: Umap = Field(default_factory=Umap)
+    cluster: Cluster = Field(default_factory=Cluster)
+    explore: Explore = Field(default_factory=Explore)
     status: dict[str, Status] = Field(default_factory=lambda: {p: "open" for p in PHASES})
+    runs: dict[str, RunRecord] = Field(default_factory=dict)
     decisions: list[Decision] = Field(default_factory=list)
     tool_versions: dict[str, str] = Field(default_factory=dict)
 
-    # ---- decisions -------------------------------------------------------------------
-    def _log(self, phase: str, action: str, **detail: Any) -> None:
-        now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-        self.decisions.append(Decision(time=now, phase=phase, action=action, detail=detail))
+    # ---- phases and their parameters ----------------------------------------------------
+    def active(self, phase: str) -> bool:
+        """False only for ``doublets`` while it is switched off."""
+        self._check(phase)
+        return phase != "doublets" or self.doublets.enabled
 
-    # ---- editing ---------------------------------------------------------------------
+    def upstream(self, phase: str) -> list[str]:
+        """Active phases whose output ``phase`` reads, nearest first, through skipped ones."""
+        self._check(phase)
+        out: list[str] = []
+        todo = list(DEPS[phase])
+        while todo:
+            p = todo.pop(0)
+            if self.active(p):
+                out.append(p)
+            else:
+                todo = list(DEPS[p]) + todo
+        return out
+
+    def tool_fields(self, phase: str) -> list[tuple[type, str, Any]]:
+        """(model class, field name, value) of every parameter the tool of ``phase`` receives."""
+        out = []
+        for owner, model_cls in PHASE_MODELS.items():
+            for name in model_cls.model_fields:
+                if (field_meta(model_cls, name).get("tool_phase") or owner) == phase:
+                    out.append((model_cls, name, getattr(getattr(self, owner), name)))
+        return out
+
+    def params_hash(self, phase: str) -> str:
+        """Hash of the phase's parameters, the seed, the input and the hashes upstream of it."""
+        self._check(phase)
+        payload = {"phase": phase, "input": self.settings.input, "seed": self.settings.seed,
+                   "params": {n: v for _, n, v in self.tool_fields(phase)},
+                   "upstream": [self.params_hash(p) for p in self.upstream(phase)]}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    def is_current(self, phase: str) -> bool:
+        """The phase has a run made with its present parameters and upstream."""
+        run = self.runs.get(phase)
+        return run is not None and run.params_hash == self.params_hash(phase)
+
+    # ---- decisions ----------------------------------------------------------------------
+    def _log(self, phase: str, action: str, **detail: Any) -> None:
+        self.decisions.append(Decision(time=_now(), phase=phase, action=action, detail=detail))
+
     def set(self, phase: str, **values: Any) -> None:
         """Change parameters of an open or stale phase; raises ``PhaseLockedError`` if locked."""
         self._check(phase)
@@ -63,12 +139,25 @@ class Workflow(BaseModel):
             setattr(model, k, v)  # validate_assignment rejects unknown names and bad types
         self._log(phase, "set", **values)
 
-    def lock(self, phase: str) -> None:
-        """Freeze a phase. Every earlier phase must be locked already."""
+    def mark_run(self, phase: str, output: str, resolved: dict[str, Any] | None = None) -> None:
+        """Record a finished run with the current parameters (``resolved``: what ``auto`` became)."""
         self._check(phase)
+        if self.status[phase] == "locked":
+            raise PhaseLockedError(f"phase {phase!r} is locked; reopen it first")
+        self.runs[phase] = RunRecord(params_hash=self.params_hash(phase), output=output,
+                                     finished=_now(), resolved=resolved or {})
+        self._log(phase, "run", output=output, resolved=resolved or {})
+
+    def lock(self, phase: str) -> None:
+        """Freeze a phase: needs a run with its current parameters, and earlier phases locked."""
+        self._check(phase)
+        if not self.active(phase):
+            raise ValueError(f"phase {phase!r} is switched off")
         for earlier in PHASES[: PHASES.index(phase)]:
-            if self.status[earlier] != "locked":
+            if self.active(earlier) and self.status[earlier] != "locked":
                 raise ValueError(f"lock {earlier!r} before {phase!r}")
+        if not self.is_current(phase):
+            raise ValueError(f"run {phase!r} with its current parameters before locking it")
         self.status[phase] = "locked"
         self._log(phase, "lock")
 
@@ -76,8 +165,7 @@ class Workflow(BaseModel):
         """Unlock a phase; later phases that were locked become stale. Returns those phases."""
         self._check(phase)
         self.status[phase] = "open"
-        later = PHASES[PHASES.index(phase) + 1:]
-        stale = [p for p in later if self.status[p] == "locked"]
+        stale = [p for p in PHASES[PHASES.index(phase) + 1:] if self.status[p] == "locked"]
         for p in stale:
             self.status[p] = "stale"
         self._log(phase, "reopen", made_stale=stale)
@@ -87,25 +175,36 @@ class Workflow(BaseModel):
         if phase not in PHASES:
             raise ValueError(f"unknown phase {phase!r}; phases are {', '.join(PHASES)}")
 
-    # ---- files -----------------------------------------------------------------------
-    def to_dict(self) -> dict:
-        return self.model_dump(mode="json")
+    # ---- files --------------------------------------------------------------------------
+    def to_dict(self, shared: bool = False) -> dict:
+        """The document as plain data; ``shared`` leaves out machine-specific settings (threads)."""
+        data = self.model_dump(mode="json")
+        if shared:
+            data["settings"].pop("threads", None)
+        return data
 
     def save(self, path: str | Path) -> None:
-        """Write JSON (``.json``) or YAML (anything else)."""
+        """Write the shareable form: JSON (``.json``) or YAML (anything else), without threads."""
         path = Path(path)
-        data = self.to_dict()
+        data = self.to_dict(shared=True)
         if path.suffix == ".json":
             path.write_text(json.dumps(data, indent=2) + "\n")
         else:
             path.write_text(yaml.safe_dump(data, sort_keys=False))
 
     @classmethod
-    def load(cls, path: str | Path) -> Workflow:
+    def load(cls, path: str | Path, *, input: str | None = None, outdir: str | None = None) -> Workflow:
+        """Read a saved file; ``input`` and ``outdir`` replace the saved paths (a colleague's machine)."""
         path = Path(path)
         data = json.loads(path.read_text()) if path.suffix == ".json" else yaml.safe_load(path.read_text())
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a workflow file")
         if data.get("format", FORMAT_VERSION) != FORMAT_VERSION:
-            raise ValueError(f"{path}: format {data.get('format')} is not supported (want {FORMAT_VERSION})")
-        return cls.model_validate(data)
+            raise ValueError(
+                f"{path}: format {data.get('format')} is not supported (want {FORMAT_VERSION})")
+        wf = cls.model_validate(data)
+        if input is not None:
+            wf.settings.input = input
+        if outdir is not None:
+            wf.settings.outdir = outdir
+        return wf

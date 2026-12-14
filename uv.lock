@@ -306,9 +306,15 @@ snapatac2 = [
 test = [
     { name = "h5py" },
     { name = "pybigwig" },
+    { name = "pydantic" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "scanpy", version = "1.11.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scanpy", version = "1.12.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+workflow = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -323,8 +329,12 @@ requires-dist = [
     { name = "nbconvert", marker = "extra == 'docs'" },
     { name = "pybigwig", marker = "extra == 'docs'" },
     { name = "pybigwig", marker = "extra == 'test'" },
+    { name = "pydantic", marker = "extra == 'test'", specifier = ">=2" },
+    { name = "pydantic", marker = "extra == 'workflow'", specifier = ">=2" },
     { name = "pysam", specifier = ">=0.22" },
     { name = "pytest", marker = "extra == 'test'" },
+    { name = "pyyaml", marker = "extra == 'test'" },
+    { name = "pyyaml", marker = "extra == 'workflow'" },
     { name = "scanpy", marker = "extra == 'docs'" },
     { name = "scanpy", marker = "extra == 'test'" },
     { name = "scikit-learn", marker = "extra == 'docs'" },
@@ -332,7 +342,7 @@ requires-dist = [
     { name = "snapatac2", marker = "extra == 'snapatac2'" },
     { name = "umap-learn", marker = "extra == 'docs'" },
 ]
-provides-extras = ["test", "snapatac2", "docs"]
+provides-extras = ["test", "workflow", "snapatac2", "docs"]
 
 [[package]]
 name = "certifi"
@@ -3640,10 +3650,10 @@ name = "pydantic"
 version = "2.14.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "annotated-types", marker = "python_full_version >= '3.12'" },
-    { name = "pydantic-core", marker = "python_full_version >= '3.12'" },
-    { name = "typing-extensions", marker = "python_full_version >= '3.12'" },
-    { name = "typing-inspection", marker = "python_full_version >= '3.12'" },
+    { name = "annotated-types" },
+    { name = "pydantic-core" },
+    { name = "typing-extensions" },
+    { name = "typing-inspection" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7c/0b/8e10b2e693af8ec54346a14caf36221334775975a747c9ceaa3f8371d96d/pydantic-2.14.1.tar.gz", hash = "sha256:94f478203dd03404682a1ada216965651dd74b1d2d5ffd62e00e0837caab5c26", size = 900362, upload-time = "2026-10-11T18:37:55.396Z" }
 wheels = [
@@ -3655,7 +3665,7 @@ name = "pydantic-core"
 version = "2.50.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a6/24/af4ec4be49fbc810f35b0bdcacc3d433b56bbfa469fd3bfd4ae116cd9bf1/pydantic_core-2.50.1.tar.gz", hash = "sha256:e50d7b94baac6c7d09927fa5ca5800a0c7ee5015c7fcff65beb3a1931b5a6e09", size = 513515, upload-time = "2026-10-11T18:35:44.82Z" }
 wheels = [
@@ -5586,7 +5596,7 @@ name = "typing-inspection"
 version = "0.4.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a3/26/b09b8010994eccc3c09092e6b34058f36a460eea2d4c3e8b910c695975a0/typing_inspection-0.4.4.tar.gz", hash = "sha256:547274fa6b0a561ccf549cc9524b999a578e737d015d8709d021f9d0d13bea47", size = 76928, upload-time = "2026-08-12T12:37:25.997Z" }
 wheels = [
