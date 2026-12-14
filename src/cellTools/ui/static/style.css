@@ -134,3 +134,24 @@ dialog label { display: block; margin: 8px 0; } dialog input[type=text] { displa
 .explore-box { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
 .explore-box label { display: flex; flex-direction: column; font-size: 12.5px; color: var(--muted); gap: 2px; }
 .explore-box input.num { width: 90px; }
+dialog input[type=file] { display: block; margin-top: 2px; max-width: 100%; }
+button.doc { padding: 0; }
+.nolink { color: var(--muted); }
+.docpanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(46rem, 92vw); z-index: 20; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--fg); border-left: 1px solid var(--line); box-shadow: -6px 0 18px rgba(0, 0, 0, .25); }
+.docpanel > header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.docpanel .md { overflow: auto; padding: 4px 16px 24px; flex: 1; line-height: 1.5; }
+.md h1, .md h2, .md h3, .md h4 { margin: 1.2em 0 .4em; scroll-margin-top: 8px; }
+.md h1 { font-size: 1.5rem; } .md h2 { font-size: 1.25rem; } .md h3, .md h4 { font-size: 1.05rem; }
+.md pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow: auto; font-size: 12.5px; }
+.md code { font-family: ui-monospace, Menlo, monospace; font-size: .92em; background: var(--chip-bg); padding: 0 3px; border-radius: 3px; }
+.md pre code { background: none; padding: 0; }
+.md img { max-width: 100%; height: auto; border: 1px solid var(--line); }
+.md blockquote { margin: .6em 0; padding: 0 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 13px; margin: .6em 0; }
+.md th, .md td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.md th { background: var(--chip-bg); }
+.md tr.focus-row td { background: var(--info-bg); outline: 2px solid var(--accent); outline-offset: -2px; }
+.md a { color: var(--accent); }
+.docpanel button:focus-visible, .docpanel .md:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

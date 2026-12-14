@@ -82,7 +82,8 @@ passes) stays.
 | `GET /api/schema` | JSON schema of `Workflow` with the field metadata (`flag`, `guide`, `recommend.label`, `advanced`, `pending`), the phase order, `STATUS_LABELS` |
 | `GET /api/workflow` | state: parameters, `status`, `runs`, `decisions`, `is_current` per phase, `input_ok` |
 | `PUT /api/workflow/params` | `{phase, values}`; 409 if the phase is locked, 422 if a value is invalid |
-| `POST /api/workflow/load` | `{path, input?, outdir?}` (a saved file; 409 + message on `InputMismatchError`) |
+| `POST /api/workflow/load` | `{path, input?, outdir?}` (a server-side file) **or** `{content, format: "yaml"\|"json", input?, outdir?}` (the text of a file picked in the browser). Exactly one of `path`/`content` (422 otherwise). 409 + message on `InputMismatchError`, 404 missing path, 413 content over 256 KiB, 422 bad format or unreadable file |
+| `GET /docs/{rel}` | read-only whitelist of documents for the side panel: `README.md`, `doublet_tools.md`, `cellstudio/*.md`, `benchmarks/*.md`, `cellstudio/img/*.png`; anything else, including any traversal, is 404 |
 | `GET /api/workflow/save?fmt=yaml\|json` | the shareable file (no threads) |
 | `POST /api/input/fingerprint` | job; first step of an analysis |
 | `POST /api/phases/{phase}/run` | job: runs the stage(s) of the phase with the current parameters; on success calls `mark_run` with the `resolved` of its decisions.json |
@@ -169,8 +170,15 @@ them to the names of section 4.
 decisions, is_current, active, input_ok, tool_decisions, warnings, tool_versions, running_job}`
 (`running_job` is a job id or null). `GET /api/schema` returns `{schema, fields, phases,
 status_labels, editable_settings}`. `PUT /api/workflow/params` takes `{phase, values}` for a phase,
-`settings` (seed, threads) or `explore`. `POST /api/workflow/load` takes a server-side `{path, input?,
-outdir?}` and drops runs whose store is missing. Errors are `{detail}`. `GET /api/dev/events` exists
+`settings` (seed, threads) or `explore`. `POST /api/workflow/load` takes either a server-side `{path, input?,
+outdir?}` or `{content, format, input?, outdir?}` (the browser's file picker sends the latter; both go through
+`Workflow.loads`, so the fingerprint check, the 409/422 messages and the dropping of runs whose store is
+missing are the same). The 256 KiB limit on `content` is checked after FastAPI has parsed the body, not at the
+socket. Errors are `{detail}`. The interactive OpenAPI UI is at `/api/docs` (`/api/openapi.json`); `/docs/` is
+the documentation. `/docs/` resolves a name from a fixed regex whitelist (`cellTools/ui/server/docs.py`), then
+`resolve(strict)` and `relative_to(root)`, so symlinks out of the root are refused too. The root is
+`cellTools/ui/server/_docs/` in a wheel (copied there by `setup.py` at build time, also in the container build)
+and the checkout's `README.md` and `docs/` when run from source. `GET /api/dev/events` exists
 only with `cellStudio --dev`. SSE responses send `Cache-Control: no-cache` and
 `X-Accel-Buffering: no`. `qc/cells` is a 404 until QC has run. `umap/embedding` holds only the cells
 that passed QC (x, y, cluster, total_counts, n_genes, pct_mt, pass_qc). Columns headers are padded

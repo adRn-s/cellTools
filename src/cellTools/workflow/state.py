@@ -236,17 +236,26 @@ class Workflow(BaseModel):
         that loses its run becomes stale, and the decision log says which stores were missing.
         """
         path = Path(path)
-        data = json.loads(path.read_text()) if path.suffix == ".json" else yaml.safe_load(path.read_text())
+        return cls.loads(path.read_text(), "json" if path.suffix == ".json" else "yaml", input=input,
+                         outdir=outdir, check_outputs=check_outputs, source=str(path))
+
+    @classmethod
+    def loads(cls, text: str, fmt: str = "yaml", *, input: str | None = None, outdir: str | None = None,
+              check_outputs: bool = False, source: str = "workflow file") -> Workflow:
+        """``load`` for the text of a saved file (``fmt``: yaml or json); ``source`` names it in errors."""
+        if fmt not in ("yaml", "json"):
+            raise ValueError("format must be yaml or json")
+        data = json.loads(text) if fmt == "json" else yaml.safe_load(text)
         if not isinstance(data, dict):
-            raise ValueError(f"{path}: not a workflow file")
+            raise ValueError(f"{source}: not a workflow file")
         if data.get("format", FORMAT_VERSION) != FORMAT_VERSION:
             raise ValueError(
-                f"{path}: format {data.get('format')} is not supported (want {FORMAT_VERSION})")
+                f"{source}: format {data.get('format')} is not supported (want {FORMAT_VERSION})")
         wf = cls.model_validate(data)
         if input is not None:
             wf.settings.input = input
             if not wf.verify_input():
-                raise InputMismatchError(f"{input}: contents differ from the fingerprint saved in {path}")
+                raise InputMismatchError(f"{input}: contents differ from the fingerprint saved in {source}")
         if outdir is not None:
             wf.settings.outdir = outdir
         if check_outputs:

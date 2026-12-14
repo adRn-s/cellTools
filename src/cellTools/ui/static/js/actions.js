@@ -125,8 +125,8 @@ export async function exportScript() {
   try { download(new Blob([await api.script()], { type: 'text/x-shellscript' }), 'workflow.sh'); }
   catch (e) { note('_', 'error', e.message); }
 }
-export async function loadFile(path, input, outdir) {
-  await api.load(path, input, outdir);
+export async function loadFile(source, input, outdir) {
+  await api.load(source, input, outdir);
   await refresh();
   update({ dataVersion: state.dataVersion + 1 });
 }

@@ -85,10 +85,11 @@ Decide `n_neighbors` (default 15), `method` (`exact` or `hnsw`) and `weights`.
 
 **UMAP** (display only). A 2-D layout from umap-learn, coloured by QC metrics or cluster. Nothing
 downstream reads it, so it never blocks clustering. Only cells that passed QC (and doublet removal, when
-used) are in the embedding. It is the slowest phase to start: umap-learn begins a new process on every
-Run, spends about 10 s importing and then compiles its numba functions before the first fit, so the first
-layout of a few thousand cells takes from half a minute to a minute (longer on a busy machine), not only
-the first one, although the fit itself takes seconds. The layout engine is the `umap.engine` field, so a faster implementation can
+used) are in the embedding. It is the slowest phase to start: every Run pays the start-up, not only the
+first, because umap-learn begins a new process each time, spends about 10 s importing and then compiles its
+numba functions before the fit. A layout of a few thousand cells takes from half a minute to a minute
+(longer on a busy machine), although the fit itself takes seconds. The layout engine is the `umap.engine`
+field, so a faster implementation can
 replace it later.
 
 ![Cluster phase](img/07-cluster.png)
@@ -187,12 +188,28 @@ cellStudio --input /their/path/filtered_feature_bc_matrix.h5 --outdir their_anal
 
 `--input` and `--outdir` replace the saved paths. If the file carries a fingerprint and the new input
 differs, loading fails with `InputMismatchError` ("contents differ from the fingerprint saved in ..."). The
-**Load** button in the app does the same through `POST /api/workflow/load`, keeping the current paths
-unless given and keeping the local `threads`.
+**Load** button in the app does the same. Its dialog has two ways in: "file from this computer" reads a `.yaml` or
+`.json` workflow from your computer (up to 256 KiB; the server never needs to see its path), or "path on the server" takes a path
+on the machine that runs the server. The input and output paths stay as they are unless you fill them in, and
+so does the local `threads`. Runs whose store is missing in the output directory are dropped and the phase
+shows as stale.
 
 The file records runs and lock states, not the data. The stores are not part of it: if you copy only the
 file, the phases show as run and locked but the Zarr stores are not there. Copy the output directory
 as well, or re-run from the start in a fresh directory (reopen the first phase).
+
+## Documents in the app
+
+Every `?` link that names a document (for example "docs/benchmarks/neighbors_k_auto.md" or the README row of
+a tool) opens it in a side panel. The panel shows the Markdown rendered, follows links between the served
+documents (README, `docs/cellstudio`, `docs/benchmarks`, `docs/doublet_tools.md`), has a back button, and
+closes with `Esc`. Ctrl/Cmd-click or "open raw" shows the file itself in a new tab. A link to anything else
+shows as plain text. It works in a source checkout, an installed wheel and the container image.
+
+## Cancel and the log
+
+**Cancel job** in the header, or `Ctrl+.` (`Cmd+.`), stops the running job from any screen. The log pane
+follows new output only while you are at its bottom; scroll up to read and it stays where you are.
 
 ## The exported script
 

@@ -27,7 +27,9 @@ export const api = {
   schema: () => json('GET', '/api/schema'),
   workflow: () => json('GET', '/api/workflow'),
   setParams: (phase, values) => json('PUT', '/api/workflow/params', { phase, values }),
-  load: (path, input, outdir) => json('POST', '/api/workflow/load', { path, ...(input ? { input } : {}), ...(outdir ? { outdir } : {}) }),
+  /** ``source``: {path} of a file on the server, or {content, format} of a file the browser read. */
+  load: (source, input, outdir) => json('POST', '/api/workflow/load', { ...source, ...(input ? { input } : {}), ...(outdir ? { outdir } : {}) }),
+  doc: (rel) => text('GET', `/docs/${rel}`),
   fingerprint: () => json('POST', '/api/input/fingerprint'),
   run: (phase) => json('POST', `/api/phases/${phase}/run`),
   explore: (phase) => json('POST', `/api/phases/${phase}/explore`),

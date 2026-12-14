@@ -4,6 +4,7 @@ import { Chip, NumberInput } from './ui.js';
 import { phaseFields, describeField, label, resolvedOf, show } from './lib/fields.js';
 import { setParam, applyToPhase } from './actions.js';
 import { autoRulesOf, OPT_IN_TEXT } from './lib/apply.js';
+import { DocLink } from './docs.js';
 import { state, update } from './store.js';
 
 function Guide({ spec, labels }) {
@@ -11,7 +12,7 @@ function Guide({ spec, labels }) {
   return html`<div class="guide">
     <p>${spec.guide}</p>
     ${r && html`<p class="rec"><b>Recommendation:</b> ${r.rule}<br /><span class="muted">status: ${r.label}</span>
-      ${r.doc && html` · <span class="doc" title="a path in the repository">${r.doc}</span>`}</p>`}
+      ${r.doc && html` · <${DocLink} doc=${r.doc} />`}</p>`}
     ${spec.flag && html`<p class="muted">CLI flag <code>${spec.flag}</code></p>`}
   </div>`;
 }
@@ -81,7 +82,7 @@ function RulesBar({ phase, fields, locked }) {
       ${rules.length > 0 && html`<button type="button" class="help" aria-expanded=${open} aria-label="what the auto rules set" onClick=${() => setOpen(!open)}>?</button>`}
     </div>
     ${open && html`<div class="guide"><p><b>Opt-in rules, not the defaults.</b> The benchmarks did not show them beating the defaults on labelled data; use them to explore. This only edits the form, it does not run anything.</p>
-      <ul>${rules.map((r) => html`<li><code>${r.name} = ${r.apply}</code>${r.doc && html` <span class="doc">${r.doc}</span>`}</li>`)}</ul></div>`}
+      <ul>${rules.map((r) => html`<li><code>${r.name} = ${r.apply}</code>${r.doc && html` <${DocLink} doc=${r.doc} />`}</li>`)}</ul></div>`}
   </div>`;
 }
 

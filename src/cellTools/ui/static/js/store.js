@@ -8,6 +8,7 @@ export const state = {
   notes: {},          // phase -> {kind: 'error'|'info', text} next to the buttons
   dataVersion: 0,     // bumped when new results exist: screens refetch
   showAdvanced: false,
+  doc: null,          // the document open in the side panel: {rel, hash?, focus?, prev?}
 };
 
 export function update(patch) {

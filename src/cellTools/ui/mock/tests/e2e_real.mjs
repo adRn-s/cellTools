@@ -197,6 +197,79 @@ try {
   await b.click('dialog button[type=submit]');
   await sleep(1200);
   check('load closed the dialog and kept mt-', !(await b.eval(`document.querySelector('dialog').open`)) && (await wfj()).parameters.qc.mt_prefix === 'mt-');
+
+  // Load a saved file from the browser: the file input reads it, the server gets its content
+  const before = await wfj();
+  const lockedNow = Object.keys(before.runs).filter((p) => before.status[p] === 'locked');
+  const savedText = await b.eval(`fetch('/api/workflow/save?fmt=json').then((r) => r.text())`);
+  const pickFile = (text, name) => b.eval(`(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, { type: 'application/json' }));
+    const i = document.querySelector('dialog input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await b.click('Load');
+  await b.waitFor(`document.querySelector('dialog[open]')`);
+  await pickFile(savedText, 'workflow.json');
+  await b.waitFor(`document.querySelector('dialog input[type=text]').disabled`);
+  await shot('09-load-file');
+  await b.click('dialog button[type=submit]');
+  await b.waitFor(`!document.querySelector('dialog').open`);
+  w = await wfj();
+  check('uploaded file restores the phases and runs as saved', JSON.stringify(w.status) === JSON.stringify(before.status) && Object.keys(w.runs).join() === Object.keys(before.runs).join());
+  if (lockedNow.length) {
+    // the same file, but one locked phase's store is not where the file says: that run is dropped and the phase is stale
+    const gone = lockedNow[0];
+    const moved = JSON.parse(savedText);
+    moved.runs[gone].output = moved.runs[gone].output + '.missing';
+    await b.click('Load');
+    await b.waitFor(`document.querySelector('dialog[open]')`);
+    await pickFile(JSON.stringify(moved), 'moved.json');
+    await b.waitFor(`document.querySelector('dialog input[type=text]').disabled`);
+    await b.click('dialog button[type=submit]');
+    await b.waitFor(`!document.querySelector('dialog').open`);
+    w = await wfj();
+    check('upload with a missing store: ' + gone + ' is stale and has no run', w.status[gone] === 'stale' && !(gone in w.runs));
+    await shot('10-load-file-stale');
+  }
+  // a bad file is a message in the dialog, the workflow stays
+  await b.click('Load');
+  await b.waitFor(`document.querySelector('dialog[open]')`);
+  await pickFile('[1, 2, 3]', 'bad.json');
+  await b.waitFor(`document.querySelector('dialog input[type=text]').disabled`);
+  await b.click('dialog button[type=submit]');
+  await b.waitFor(`document.querySelector('dialog .note-error')`);
+  check('a bad file shows the server message and keeps the dialog open', await b.eval(`document.querySelector('dialog').open && document.querySelector('dialog .note-error').textContent.includes('uploaded file')`));
+  await b.click('dialog button[type=button]');
+
+  // docs: a ? panel links to a document, the side panel renders it
+  await go('graph', 'Graph');
+  await b.eval(`document.querySelectorAll('button.help[aria-label^="help: "]').forEach((x) => x.click())`);
+  await b.waitFor(`document.querySelector('.guide button.doc')`);
+  const docName = await b.eval(`document.querySelector('.guide button.doc').textContent`);
+  await b.click('.guide button.doc');
+  await b.waitFor(`document.querySelector('.docpanel .md h1, .docpanel .md h2')`);
+  check('doc link opened the side panel with the rendered file: ' + docName, await b.eval(`document.querySelector('.docpanel header b').textContent === ${JSON.stringify(docName.replace(/^docs\//, ''))} && document.querySelectorAll('.docpanel .md table, .docpanel .md p').length > 3`));
+  await shot('11-doc-panel');
+  await b.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
+  await b.waitFor(`!document.querySelector('.docpanel')`);
+  check('Escape closes the doc panel', true);
+  await go('qc', 'QC');
+  await b.eval(`document.querySelectorAll('button.help[aria-label^="help: "]').forEach((x) => x.click())`);
+  await b.waitFor(`[...document.querySelectorAll('.guide button.doc')].some((x) => x.textContent.startsWith('README'))`);
+  await b.eval(`[...document.querySelectorAll('.guide button.doc')].find((x) => x.textContent.startsWith('README')).click()`);
+  await b.waitFor(`document.querySelector('.docpanel .md tr.focus-row')`);
+  check('README doc link scrolls to and highlights the tool row', await b.eval(`document.querySelector('.docpanel header b').textContent === 'README.md'`));
+  await b.click('.docpanel header button:last-child');
+  const trav = await b.eval(`Promise.all(['/docs/../pyproject.toml', '/docs/%2e%2e/pyproject.toml', '/docs/cellstudio/%2e%2e/%2e%2e/setup.py', '/docs/setup.py'].map((u) => fetch(u).then((r) => r.status)))`);
+  check('path traversal in /docs/ is 404: ' + trav.join(' '), trav.every((s) => s === 404));
+
+  // cancel from any screen with Ctrl+.: start a UMAP-free long job (cluster sweep) and cancel it from another screen
+  await go('cluster', 'Cluster');
+  await b.click('Explore resolutions');
+  await b.waitFor(`document.querySelector('.log header .chip') && document.querySelector('.log header .chip').textContent === 'running'`);
+  await go('qc', 'QC');
+  check('Cancel job button is on every screen while a job runs', await b.eval(`[...document.querySelectorAll('button.danger')].some((x) => x.textContent === 'Cancel job')`));
+  await b.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true }))`);
+  await b.waitFor(`document.querySelector('.log header .chip') && document.querySelector('.log header .chip').textContent !== 'running'`, 30000);
+  check('Ctrl+. cancelled the job', (await wfj()).running_job === null && await b.eval(`document.querySelector('.log header .chip').textContent === 'cancelled'`));
+  await shot('12-cancelled');
   const h = await b.eval(`[document.documentElement.scrollWidth, innerWidth]`);
   check('no horizontal scroll at 1024', h[0] <= h[1]);
   check('no console errors', !b.logs.some((x) => /EXCEPTION|rror/.test(x)));
