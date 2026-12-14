@@ -56,8 +56,12 @@ def make_workflow(input: str, outdir: str, workflow: str | None = None):
     input, outdir = str(Path(input).resolve()), str(Path(outdir).resolve())
     saved = Path(workflow) if workflow else Path(outdir) / "workflow.yaml"
     if workflow or saved.is_file():
-        wf = Workflow.load(saved, input=input, outdir=outdir)
+        wf = Workflow.load(saved, input=input, outdir=outdir, check_outputs=True)
         print(f"cellStudio: workflow read from {saved}", file=sys.stderr)
+        for entry in wf.decisions[-1:]:
+            if entry.detail.get("missing_outputs"):
+                print(f"cellStudio: no stored output for {', '.join(entry.detail['missing_outputs'])}: "
+                      "those phases must be run again", file=sys.stderr)
         return wf
     wf = Workflow()
     wf.settings.input, wf.settings.outdir = input, outdir
