@@ -69,24 +69,22 @@ class QC(_Model):
         "mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
         recommend={"rule": "numeric only: no data-derived rule (pct_mt is near zero in nuclei)",
                    "status": "none", "doc": "README cellQC-rna"})
-    # Gates martzloff used that the CLI does not have yet.
     max_genes: NumOrAuto | None = P(
         None, "--max-genes", "Keep cells with at most this many genes (upper outliers are often "
-        "doublets).", pending=True,
+        "doublets).",
         recommend={"rule": "auto: MAD upper bound on log1p n_genes", "status": "unvalidated"})
     min_counts: NumOrAuto | None = P(
-        None, "--min-counts", "Keep cells with at least this many UMIs.", pending=True,
+        None, "--min-counts", "Keep cells with at least this many UMIs.",
         recommend={"rule": "auto: MAD lower bound on log1p counts", "status": "unvalidated"})
     max_counts: NumOrAuto | None = P(
         None, "--max-counts", "Keep cells with at most this many UMIs (martzloff: 50000).",
-        pending=True,
         recommend={"rule": "auto: MAD upper bound on log1p counts", "status": "unvalidated"})
     min_complexity: Num | None = P(
         None, "--min-complexity", "Keep cells with log10(genes)/log10(UMIs) at least this "
-        "(martzloff: 0.8). Low complexity = few genes carry most reads.", pending=True)
+        "(martzloff: 0.8). Low complexity = few genes carry most reads.")
     min_pct_mt: Num | None = P(
         None, "--min-pct-mt", "Keep cells with at least this % mito (martzloff: 0.07); rarely "
-        "needed.", pending=True)
+        "needed.")
 
 
 class Features(_Model):

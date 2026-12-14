@@ -114,7 +114,12 @@ def test_builder_emits_only_changed_flags(tmp_path):
     assert script(wf).count("cp -r") == 2
 
 
-def test_pending_flag_is_refused(tmp_path):
+def test_pending_flag_is_refused(tmp_path, monkeypatch):
+    """No field is pending in a built phase any more, so mark one (the QC gates have landed)."""
+    from cellTools.workflow import commands
+
+    real = commands.field_meta
+    monkeypatch.setattr(commands, "field_meta", lambda m, n: {**real(m, n), "pending": n == "max_counts"})
     wf = _wf(tmp_path)
     wf.set("qc", max_counts=50000)
     with pytest.raises(PendingFlagError, match="max_counts"):
