@@ -1,0 +1,463 @@
+"""cellStudio backend: every endpoint against stub tools, the columns format, and one real run."""
+import json
+import os
+import shutil
+import signal
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pydantic")
+pytest.importorskip("yaml")
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+np = pytest.importorskip("numpy")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from cellTools.ui.server import create_app  # noqa: E402
+from cellTools.ui.server.cli import make_workflow  # noqa: E402
+from cellTools.ui.server.data import Column, decode_columns, encode_columns  # noqa: E402
+from cellTools.ui.server.jobs import JobRunner, tool_env  # noqa: E402
+from cellTools.workflow import Workflow  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+H5_REL = ("data/martzloff/resources/raw_data/counts_EU056361/SCF-GFP_mouse_digest_cells/outs/"
+          "filtered_feature_bc_matrix.h5")
+
+# A stand-in for every tool: writes its output store, the files the real tool writes, and a
+# decisions.json like the contract says. STUB_MODE: sleep (hang, with a child), fail, nodecisions.
+STUB = f"""#!{sys.executable}
+import json, os, subprocess, sys, time
+from pathlib import Path
+tool = os.path.basename(sys.argv[0])
+a = sys.argv[1:]
+def opt(name):
+    return a[a.index(name) + 1] if name in a else None
+mode = os.environ.get("STUB_MODE", "")
+if mode == "sleep":
+    child = subprocess.Popen(["sleep", "60"])
+    Path(os.environ["STUB_PIDS"]).write_text(f"{{os.getpid()}} {{child.pid}}")
+    print("started", flush=True)
+    time.sleep(60)
+if mode == "fail":
+    print("boom", file=sys.stderr)
+    sys.exit(2)
+store = Path(opt("-o") or opt("-i"))
+store.mkdir(parents=True, exist_ok=True)
+(store / "zarr.json").write_text("{{}}")
+resolved, counts, diag, phase = {{}}, {{}}, {{}}, None
+if tool == "cellQC-rna":
+    phase, resolved = "qc", {{"min_genes": 851.6}}
+    with open(opt("--table"), "w") as f:
+        f.write("barcode\\ttotal_counts\\tn_genes_by_counts\\tpct_counts_mt\\tpass_qc\\n")
+        for i in range(20):
+            f.write(f"C{{i}}-1\\t{{1000 + i}}\\t{{500 + i}}\\t{{i / 2}}\\t{{'true' if i % 5 else 'false'}}\\n")
+elif tool == "cellRNA":
+    phase = "features"
+    tsv = str(store) + ".pca_stats.tsv"
+    Path(tsv).write_text("pc\\tvariance_ratio\\tcum_variance_ratio\\tis_elbow\\tjackstraw_p\\tjackstraw_stat\\t"
+                         "selected_jackstraw\\n1\\t0.05\\t0.05\\tfalse\\tNA\\tNA\\tNA\\n2\\t0.04\\t0.09\\ttrue\\t0.01\\t1\\ttrue\\n")
+    diag = {{"pca_stats_tsv": tsv}}
+elif tool == "cellNeighbors":
+    phase, resolved = "graph", {{"n_neighbors": 17, "use_pcs": 12}}
+elif tool == "cellCluster":
+    phase = "cluster"
+    rows = [{{"resolution": 0.2, "clusters": 3, "mean_pairwise_ari": 0.97, "modularity": 0.8}},
+            {{"resolution": 0.4, "clusters": 5, "mean_pairwise_ari": 0.91, "modularity": 0.7}}]
+    diag = {{"criterion": rows}}
+    if "--mode" not in a:
+        resolved = {{"resolution": 0.4}}
+if mode != "nodecisions":
+    name = store.name.removesuffix(".zarr")
+    out = store.with_name(f"{{name}}.{{tool}}.decisions.json")
+    out.write_text(json.dumps({{"schema": 1, "tool": tool, "phase": phase, "resolved": resolved, "rules": {{}},
+                               "counts": counts, "warnings": ["stub warning"], "diagnostics": diag}}))
+print(tool, "ok")
+"""
+
+
+@pytest.fixture
+def stub_bin(tmp_path):
+    d = tmp_path / "stubbin"
+    d.mkdir()
+    for tool in ("cellQC-rna", "cellRNA", "cellDoublet-rna", "cellNeighbors", "cellCluster"):
+        p = d / tool
+        p.write_text(STUB)
+        p.chmod(0o755)
+    return d
+
+
+@pytest.fixture
+def make_client(tmp_path, stub_bin, monkeypatch):
+    def make(**env):
+        h5 = tmp_path / "in.h5"
+        h5.write_bytes(b"not really an h5 file")
+        wf = Workflow()
+        wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+        e = dict(os.environ, PATH=f"{stub_bin}{os.pathsep}{os.environ['PATH']}", **env)
+        return TestClient(create_app(wf, runner=JobRunner(env=e))), wf
+    return make
+
+
+def wait_job(client, job, timeout=60):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        info = client.get(f"/api/jobs/{job['id']}").json()
+        if info["state"] in ("done", "failed", "cancelled"):
+            return info
+        time.sleep(0.05)
+    raise AssertionError(f"job still {info['state']}")
+
+
+def run(client, phase):
+    r = client.post(f"/api/phases/{phase}/run")
+    assert r.status_code == 200, r.text
+    return wait_job(client, r.json())
+
+
+# ---- state, schema, parameters -----------------------------------------------------------------
+def test_schema_and_state(make_client):
+    c, _ = make_client()
+    s = c.get("/api/schema").json()
+    assert s["phases"] == ["qc", "features", "doublets", "graph", "umap", "cluster"]
+    assert "default" in s["status_labels"]
+    flags = {f["name"]: f for f in s["fields"]["qc"]}
+    assert flags["mt_prefix"]["flag"] == "--mt-prefix" and flags["mt_prefix"]["guide"]
+    assert "Workflow" in s["schema"]["title"]
+    st = c.get("/api/workflow").json()
+    assert st["status"]["qc"] == "open" and st["input_ok"] is True
+    assert st["is_current"]["qc"] is False and st["runs"] == {} and st["parameters"]["qc"]["mt_prefix"] == "MT-"
+    assert st["running_job"] is None
+
+
+def test_set_params_errors(make_client):
+    c, wf = make_client()
+    r = c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-")))
+    assert r.status_code == 200 and r.json()["parameters"]["qc"]["mt_prefix"] == "mt-"
+    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(min_genes="many"))).status_code == 422
+    r = c.put("/api/workflow/params", json=dict(phase="qc", values=dict(nope=1, mt_prefix="x")))
+    assert r.status_code == 422 and wf.qc.mt_prefix == "mt-"  # nothing applied
+    assert c.put("/api/workflow/params", json=dict(phase="zzz", values={})).status_code == 404
+    assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(seed=7))).status_code == 200
+    assert wf.settings.seed == 7
+    assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(input="x"))).status_code == 422
+    r = c.put("/api/workflow/params", json=dict(phase="explore", values=dict(resolution_max=1.5)))
+    assert r.status_code == 200 and wf.explore.cluster.resolution_max == 1.5
+
+
+# ---- running, locking, autosave ----------------------------------------------------------------
+def test_run_lock_reopen(make_client, tmp_path):
+    c, wf = make_client()
+    assert c.post("/api/phases/features/run").status_code == 409  # qc not run
+    info = run(c, "qc")
+    assert info["state"] == "done" and info["exit"] == 0 and info["phase"] == "qc"
+    st = c.get("/api/workflow").json()
+    assert st["runs"]["qc"]["resolved"] == {"min_genes": 851.6}
+    assert st["is_current"]["qc"] and st["warnings"]["qc"] == ["stub warning"]
+    assert (tmp_path / "out" / "workflow.yaml").is_file()
+    assert Workflow.load(tmp_path / "out" / "workflow.yaml").runs["qc"].resolved == {"min_genes": 851.6}
+    assert c.post("/api/phases/features/lock").status_code == 409  # not run
+    r = c.post("/api/phases/qc/lock")
+    assert r.status_code == 200 and r.json()["status"]["qc"] == "locked"
+    # locked phase: edits and runs are refused
+    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 409
+    assert c.post("/api/phases/qc/run").status_code == 409
+    r = c.post("/api/phases/qc/reopen")
+    assert r.status_code == 200 and r.json()["status"]["qc"] == "open"
+    assert c.post("/api/phases/zzz/lock").status_code == 404
+    assert c.post("/api/phases/umap/run").status_code == 409  # graph not run yet
+    assert wf.status["qc"] == "open"
+
+
+def test_full_chain_with_copies_and_resolved(make_client, tmp_path):
+    c, _ = make_client()
+    for phase in ("qc", "features", "graph", "cluster"):
+        assert run(c, phase)["state"] == "done"
+        if phase != "cluster":  # umap sits before cluster and has no command yet
+            assert c.post(f"/api/phases/{phase}/lock").status_code == 200
+    assert c.post("/api/phases/cluster/lock").status_code == 409  # 'lock umap before cluster'
+    out = tmp_path / "out"
+    assert (out / "04_graph.zarr" / "zarr.json").is_file() and (out / "05_cluster.zarr").is_dir()
+    assert not (out / "05_cluster.zarr" / "04_graph.zarr").exists()
+    st = c.get("/api/workflow").json()
+    assert st["runs"]["graph"]["resolved"] == {"n_neighbors": 17, "use_pcs": 12}
+    assert st["runs"]["cluster"]["resolved"] == {"resolution": 0.4}
+    assert st["status"]["graph"] == "locked" and st["status"]["cluster"] == "open"
+    # decisions endpoint and scree
+    assert c.get("/api/data/graph/decisions").json()["resolved"]["use_pcs"] == 12
+    scree = c.get("/api/data/features/scree").json()
+    assert scree[1]["pc"] == 2 and scree[1]["is_elbow"] is True and scree[0]["jackstraw_p"] is None
+    assert c.get("/api/data/cluster/sweep").json()[1]["clusters"] == 5
+    # a second run of a reopened phase replaces the old copy instead of nesting it
+    c.post("/api/phases/cluster/reopen")
+    assert run(c, "cluster")["state"] == "done"
+    assert not (out / "05_cluster.zarr" / "04_graph.zarr").exists()
+    assert not (out / "05_cluster.zarr" / "05_cluster.zarr").exists()
+
+
+def test_missing_decisions_is_a_warning(make_client):
+    c, _ = make_client(STUB_MODE="nodecisions")
+    r = c.post("/api/phases/qc/run")
+    info = wait_job(c, r.json())
+    assert info["state"] == "done"
+    st = c.get("/api/workflow").json()
+    assert st["runs"]["qc"]["resolved"] == {}
+    assert "no decisions.json" in st["warnings"]["qc"][0]
+    assert c.get("/api/data/qc/decisions").status_code == 404
+
+
+def test_failed_job(make_client):
+    c, _ = make_client(STUB_MODE="fail")
+    job = c.post("/api/phases/qc/run").json()
+    info = wait_job(c, job)
+    assert info["state"] == "failed" and info["exit"] == 2
+    assert c.get("/api/workflow").json()["runs"] == {}
+    assert c.post(f"/api/jobs/{job['id']}/cancel").status_code == 409
+    assert c.get("/api/jobs/nope").status_code == 404
+
+
+def test_cancel_kills_process_group_and_one_job_at_a_time(make_client, tmp_path):
+    pids = tmp_path / "pids"
+    c, _ = make_client(STUB_MODE="sleep", STUB_PIDS=str(pids))
+    job = c.post("/api/phases/qc/run").json()
+    t0 = time.time()
+    while not pids.exists() and time.time() - t0 < 30:
+        time.sleep(0.05)
+    parent, child = map(int, pids.read_text().split())
+    assert c.post("/api/phases/qc/run").status_code == 409
+    assert c.post("/api/input/fingerprint").status_code == 409
+    assert c.post("/api/phases/cluster/explore").status_code == 409
+    assert c.get("/api/workflow").json()["running_job"] == job["id"]
+    assert c.post(f"/api/jobs/{job['id']}/cancel").json()["id"] == job["id"]
+    info = wait_job(c, job)
+    assert info["state"] == "cancelled"
+    time.sleep(0.2)
+    assert not _alive(parent) and not _alive(child)
+    assert c.get("/api/workflow").json()["runs"] == {}
+    assert c.post("/api/phases/qc/run").status_code == 200  # free again
+    os.kill(parent, signal.SIGKILL) if _alive(parent) else None
+
+
+def _alive(pid):
+    """Running (a zombie waiting for its parent to reap it does not count)."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split(")")[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+def test_sse_events(make_client):
+    c, _ = make_client()
+    job = c.post("/api/phases/qc/run").json()
+    events = []
+    with c.stream("GET", f"/api/jobs/{job['id']}/events") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        for line in r.iter_lines():
+            if line.startswith("data: "):
+                events.append(json.loads(line[6:]))
+    assert events[0] == {"type": "state", "state": "queued"}
+    assert events[-1] == {"type": "state", "state": "done"}
+    logs = [e["line"] for e in events if e["type"] == "log"]
+    assert logs[0].startswith("$ cellQC-rna") and "cellQC-rna ok" in logs
+    assert {"type": "state", "state": "running"} in events
+    # a late reader gets the same history
+    with c.stream("GET", f"/api/jobs/{job['id']}/events") as r:
+        late = [json.loads(x[6:]) for x in r.iter_lines() if x.startswith("data: ")]
+    assert late == events
+
+
+def test_fingerprint_job(make_client):
+    c, wf = make_client()
+    info = wait_job(c, c.post("/api/input/fingerprint").json())
+    assert info["state"] == "done"
+    assert len(wf.settings.input_sha256) == 64 and wf.settings.input_bytes == len(b"not really an h5 file")
+    assert any(d.action == "fingerprint" for d in wf.decisions)
+    assert c.get("/api/workflow").json()["input_ok"] is True
+    Path(wf.settings.input).write_bytes(b"changed")
+    assert c.get("/api/workflow").json()["input_ok"] is False
+    assert c.post("/api/phases/qc/run").status_code == 409
+
+
+def test_explore_job(make_client, tmp_path):
+    c, _ = make_client()
+    assert c.post("/api/phases/cluster/explore").status_code == 409  # no graph
+    for phase in ("qc", "features", "graph"):
+        run(c, phase)
+    info = wait_job(c, c.post("/api/phases/cluster/explore").json())
+    assert info["state"] == "done" and info["phase"] == "cluster"
+    assert (tmp_path / "out" / "explore" / "cluster_sweep.zarr").is_dir()
+    assert "cluster" not in c.get("/api/workflow").json()["runs"]  # exploring never marks a run
+    assert c.get("/api/data/cluster/sweep").json()[0]["mean_pairwise_ari"] == 0.97
+    assert c.post("/api/phases/graph/explore").status_code in (404, 405, 409, 422)
+
+
+# ---- files -------------------------------------------------------------------------------------
+def test_save_load_export(make_client, tmp_path):
+    c, wf = make_client()
+    c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-")))
+    y = c.get("/api/workflow/save?fmt=yaml")
+    assert y.status_code == 200 and "mt_prefix: mt-" in y.text and "threads" not in y.text
+    j = c.get("/api/workflow/save?fmt=json").json()
+    assert j["qc"]["mt_prefix"] == "mt-" and "threads" not in j["settings"]
+    assert c.get("/api/workflow/save?fmt=xml").status_code == 422
+    sc = c.get("/api/export/script")
+    assert sc.headers["content-type"].startswith("text/x-shellscript")
+    assert "cellQC-rna" in sc.text and "--mt-prefix mt-" in sc.text
+    saved = tmp_path / "saved.yaml"
+    saved.write_text(y.text)
+    other = Workflow.load(saved)
+    other.qc.mt_prefix = "MT-"
+    other.settings.input = wf.settings.input
+    other.save(tmp_path / "other.json")
+    r = c.post("/api/workflow/load", json=dict(path=str(saved)))
+    assert r.status_code == 200 and r.json()["parameters"]["qc"]["mt_prefix"] == "mt-"
+    assert c.post("/api/workflow/load", json=dict(path=str(tmp_path / "none.yaml"))).status_code == 404
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("format: 99\n")
+    assert c.post("/api/workflow/load", json=dict(path=str(bad))).status_code == 422
+    # fingerprint mismatch
+    wf.settings.input_sha256 = "0" * 64
+    wf.save(tmp_path / "fp.yaml")
+    r = c.post("/api/workflow/load", json=dict(path=str(tmp_path / "fp.yaml")))
+    assert r.status_code == 409 and "fingerprint" in r.json()["detail"]
+    # input / outdir replace the saved ones
+    other_in = tmp_path / "other.h5"
+    other_in.write_bytes(b"x")
+    wf2 = Workflow()
+    wf2.save(tmp_path / "empty.yaml")
+    r = c.post("/api/workflow/load", json=dict(path=str(tmp_path / "empty.yaml"), input=str(other_in), outdir=str(tmp_path / "o2")))
+    assert r.json()["settings"]["input"] == str(other_in)
+    assert (tmp_path / "o2" / "workflow.yaml").is_file()
+
+
+def test_make_workflow_resumes_autosave(tmp_path):
+    h5 = tmp_path / "a.h5"
+    h5.write_bytes(b"1")
+    wf = make_workflow(str(h5), str(tmp_path / "o"))
+    assert wf.settings.input == str(h5)
+    wf.qc.mt_prefix = "mt-"
+    (tmp_path / "o").mkdir()
+    wf.save(tmp_path / "o" / "workflow.yaml")
+    assert make_workflow(str(h5), str(tmp_path / "o")).qc.mt_prefix == "mt-"
+
+
+# ---- plot data ---------------------------------------------------------------------------------
+def test_columns_round_trip_and_alignment():
+    cols = [Column("a", np.arange(7, dtype=np.float32) / 3), Column("flag", np.array([1, 0, 1, 1, 0, 0, 1], dtype=np.uint8)),
+            Column("cluster", np.array([0, 1, 2, 2, 1, 0, 0], dtype=np.uint16), ["0", "1", "2"])]
+    body = encode_columns(cols)
+    header, got = decode_columns(body)
+    assert header["n"] == 7 and header["columns"][2]["categories"] == ["0", "1", "2"]
+    assert all(m["offset"] % 4 == 0 for m in header["columns"])
+    assert (4 + int.from_bytes(body[:4], "little")) % 4 == 0
+    for col in cols:
+        assert np.array_equal(got[col.name], col.values)
+    with pytest.raises(ValueError):
+        encode_columns([Column("x", np.zeros(3, dtype=np.float64))])
+
+
+def test_data_qc_cells_gzip(make_client):
+    c, _ = make_client()
+    assert c.get("/api/data/qc/cells").status_code == 404
+    run(c, "qc")
+    r = c.get("/api/data/qc/cells", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.headers["content-type"] == "application/x-cellstudio-columns"
+    assert r.headers["content-encoding"] == "gzip"
+    header, cols = decode_columns(r.content)
+    assert [m["name"] for m in header["columns"]] == ["total_counts", "n_genes", "pct_mt", "complexity", "pass_qc"]
+    assert header["n"] == 20 and cols["total_counts"][3] == 1003
+    assert cols["pass_qc"].tolist()[:6] == [0, 1, 1, 1, 1, 0]
+    assert abs(cols["complexity"][0] - np.log10(500) / np.log10(1000)) < 1e-5
+    raw = c.get("/api/data/qc/cells", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in raw.headers and raw.content == r.content
+    assert c.get("/api/data/qc/nope").status_code == 404
+    assert c.get("/api/data/zzz/decisions").status_code == 404
+
+
+def test_data_doublets(make_client, tmp_path):
+    c, _ = make_client()
+    out = tmp_path / "out"
+    out.mkdir()
+    assert c.get("/api/data/doublets/scores").status_code == 404
+    (out / "03_doublets.doublet_scores.tsv").write_text(
+        "barcode\tdoublet_score\tpredicted_doublet\nA\t0.1\tfalse\nB\t0.9\ttrue\nC\t0.2\tfalse\n")
+    (out / "03_doublets.doublet_hist.tsv").write_text(
+        "# threshold=0.45\nbin_lo\tbin_hi\tn_observed\tn_simulated\n0.00\t0.05\t10\t2\n0.05\t0.10\t7\t3\n")
+    _, cols = decode_columns(c.get("/api/data/doublets/scores").content)
+    assert np.allclose(cols["score"], [0.1, 0.9, 0.2]) and cols["predicted"].tolist() == [0, 1, 0]
+    h = c.get("/api/data/doublets/hist").json()
+    assert h["threshold"] == 0.45 and h["bins"][1] == dict(lo=0.05, hi=0.1, observed=7, simulated=3)
+
+
+def test_data_umap_embedding(make_client, tmp_path):
+    zarr = pytest.importorskip("zarr")
+    c, _ = make_client()
+    assert c.get("/api/data/umap/embedding").status_code == 404
+    store = tmp_path / "out" / "05_cluster.zarr"
+    g = zarr.open_group(str(store), mode="w")
+    xy = np.arange(12, dtype=np.float32).reshape(6, 2)
+    g.create_group("obsm").create_array("X_umap", data=xy)
+    obs = g.create_group("obs")
+    obs.create_array("leiden", data=np.array(["10", "2", "2", "0", "10", "0"], dtype=str))
+    obs.create_array("total_counts", data=np.arange(6, dtype=np.float64))
+    obs.create_array("n_genes_by_counts", data=np.arange(6, dtype=np.float64) * 2)
+    obs.create_array("pct_counts_mt", data=np.arange(6, dtype=np.float64) / 10)
+    r = c.get("/api/data/umap/embedding")
+    assert r.status_code == 200
+    header, cols = decode_columns(r.content)
+    assert [m["name"] for m in header["columns"]] == ["x", "y", "cluster", "total_counts", "n_genes", "pct_mt"]
+    assert header["columns"][2]["categories"] == ["0", "2", "10"]
+    assert cols["x"].tolist() == xy[:, 0].tolist() and cols["cluster"].tolist() == [2, 1, 1, 0, 2, 0]
+    assert cols["n_genes"].tolist() == [0, 2, 4, 6, 8, 10]
+
+
+def test_static_and_placeholder(make_client, tmp_path):
+    c, wf = make_client()
+    r = c.get("/")
+    assert r.status_code == 200 and "cellStudio" in r.text
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("<p>hello ui</p>")
+    c2 = TestClient(create_app(wf, static_dir=static, autosave=False))
+    assert "hello ui" in c2.get("/").text and c2.get("/api/workflow").status_code == 200
+
+
+# ---- the real tools ----------------------------------------------------------------------------
+def _real_setup():
+    h5 = next((p for p in (REPO / H5_REL, Path.home() / "bioinfo/scdeeptools" / H5_REL) if p.is_file()), None)
+    if h5 is None:
+        pytest.skip("martzloff h5 not available")
+    env = tool_env()
+    if "CELLTOOLS_BIN_DIR" not in env:
+        for d in (REPO / "rust/target/release", Path.home() / "bioinfo/scdeeptools/rust/target/release"):
+            if (d / "cellQC-rna-rs").is_file():
+                env["CELLTOOLS_BIN_DIR"] = str(d)
+                break
+    if shutil.which("cellQC-rna", path=env["PATH"]) is None:
+        pytest.skip("cellQC-rna console script not installed")
+    if "CELLTOOLS_BIN_DIR" not in env and shutil.which("cellQC-rna-rs", path=env["PATH"]) is None:
+        pytest.skip("Rust binaries not built")
+    return h5, env
+
+
+def test_end_to_end_real_tools(tmp_path):
+    h5, env = _real_setup()
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+    wf.settings.threads = 2
+    c = TestClient(create_app(wf, runner=JobRunner(env=env)))
+    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 200
+    for phase in ("qc", "features", "graph", "cluster"):
+        info = run(c, phase)
+        assert info["state"] == "done", (phase, c.get(f"/api/jobs/{info['id']}").json())
+        if phase != "cluster":
+            assert c.post(f"/api/phases/{phase}/lock").status_code == 200, phase
+    st = c.get("/api/workflow").json()
+    assert all(st["is_current"][p] for p in ("qc", "features", "graph", "cluster"))
+    assert (tmp_path / "out" / "workflow.yaml").is_file()
+    header, cols = decode_columns(c.get("/api/data/qc/cells").content)
+    assert header["n"] == 7022 and 0 < cols["pass_qc"].sum() < 7022
+    assert c.get("/api/data/umap/embedding").status_code == 404  # umap is not computed by a CLI tool

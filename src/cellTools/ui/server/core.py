@@ -1,0 +1,400 @@
+"""The logic behind the endpoints, as plain functions on a ``Session`` (reusable as MCP tools).
+
+Functions raise ``ApiError(status, message)``; the FastAPI layer only turns that into a response.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from cellTools.ui.server import data
+from cellTools.ui.server.jobs import BusyError, Job, JobRunner, Step
+from cellTools.workflow import (
+    PHASES,
+    InputMismatchError,
+    PendingFlagError,
+    PhaseLockedError,
+    Stage,
+    Workflow,
+    build,
+    build_explore,
+    field_meta,
+    script,
+)
+from cellTools.workflow.commands import STORES, TOOLS
+from cellTools.workflow.schema import PHASE_MODELS, STATUS_LABELS, ClusterExplore, Settings
+from cellTools.workflow.state import Decision
+
+EDITABLE_SETTINGS = ("seed", "threads")
+EXPLORE_STORE = "explore/cluster_sweep.zarr"
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+class Session:
+    """The workflow being edited, its job runner and the autosave target."""
+
+    def __init__(self, workflow: Workflow, runner: JobRunner | None = None, autosave: bool = True):
+        self.workflow = workflow
+        self.runner = runner or JobRunner()
+        self.autosave_enabled = autosave
+        self.lock = threading.RLock()
+        self._input_cache: tuple[tuple, bool] | None = None
+
+    @property
+    def outdir(self) -> Path:
+        return Path(self.workflow.settings.outdir)
+
+    def autosave(self) -> str | None:
+        """Write ``<outdir>/workflow.yaml``; returns an error message instead of raising."""
+        if not self.autosave_enabled or not self.workflow.settings.outdir:
+            return None
+        try:
+            self.outdir.mkdir(parents=True, exist_ok=True)
+            self.workflow.save(self.outdir / "workflow.yaml")
+        except OSError as e:
+            return f"autosave failed: {e}"
+        return None
+
+    def input_ok(self) -> bool:
+        """The input exists and (if a fingerprint was taken) still has it; cached per mtime and size."""
+        s = self.workflow.settings
+        p = Path(s.input)
+        if not s.input or not p.is_file():
+            return False
+        if not s.input_sha256:
+            return True
+        st = p.stat()
+        key = (s.input, st.st_mtime_ns, st.st_size, s.input_sha256)
+        if self._input_cache is None or self._input_cache[0] != key:
+            self._input_cache = (key, self.workflow.verify_input())
+        return self._input_cache[1]
+
+
+# ---- locations ---------------------------------------------------------------------------------
+def store_path(session: Session, phase: str) -> Path:
+    return session.outdir / STORES[phase]
+
+
+def phase_decisions(session: Session, phase: str, since: float | None = None) -> dict | None:
+    """decisions.json of the phase's tool; with ``since`` only if written after that time."""
+    tool = TOOLS.get(phase)
+    if tool is None or phase not in STORES:
+        return None
+    path = data.sidecar_path(store_path(session, phase), tool)
+    if since is not None and (not path.is_file() or path.stat().st_mtime < since - 1):
+        return None
+    return data.read_decisions(store_path(session, phase), tool)
+
+
+# ---- state -------------------------------------------------------------------------------------
+def schema_info() -> dict[str, Any]:
+    fields: dict[str, list[dict]] = {}
+    for phase, model in PHASE_MODELS.items():
+        fields[phase] = [dict(name=n, default=f.default, **field_meta(model, n)) for n, f in model.model_fields.items()]
+    fields["explore.cluster"] = [dict(name=n, default=f.default, **field_meta(ClusterExplore, n))
+                                 for n, f in ClusterExplore.model_fields.items()]
+    fields["settings"] = [dict(name=n, default=f.default, **field_meta(Settings, n)) for n, f in Settings.model_fields.items()]
+    return dict(schema=Workflow.model_json_schema(), fields=fields, phases=list(PHASES),
+                status_labels=STATUS_LABELS, editable_settings=list(EDITABLE_SETTINGS))
+
+
+def workflow_state(session: Session) -> dict[str, Any]:
+    with session.lock:
+        wf = session.workflow
+        doc = wf.to_dict()
+        warnings: dict[str, list[str]] = {}
+        tool_decisions: dict[str, Any] = {}
+        for phase in wf.runs:
+            d = phase_decisions(session, phase)
+            if d is None:
+                warnings[phase] = [f"{TOOLS.get(phase, phase)} wrote no decisions.json: resolved values unknown"]
+                continue
+            tool_decisions[phase] = d
+            if d.get("warnings"):
+                warnings[phase] = [str(w) for w in d["warnings"]]
+        return dict(
+            parameters={p: doc[p] for p in PHASES}, settings=doc["settings"], explore=doc["explore"],
+            status=doc["status"], runs=doc["runs"], decisions=doc["decisions"],
+            is_current={p: wf.is_current(p) for p in PHASES}, active={p: wf.active(p) for p in PHASES},
+            input_ok=session.input_ok(), tool_decisions=tool_decisions, warnings=warnings,
+            tool_versions=doc["tool_versions"],
+            running_job=next((j.id for j in session.runner.jobs.values() if j.state in ("queued", "running")), None))
+
+
+def _check_idle(session: Session) -> None:
+    if session.runner.busy():
+        raise ApiError(409, "a job is running; wait for it or cancel it")
+
+
+def set_params(session: Session, phase: str, values: dict[str, Any]) -> dict[str, Any]:
+    with session.lock:
+        wf = session.workflow
+        _check_idle(session)
+        if phase == "settings":
+            bad = [k for k in values if k not in EDITABLE_SETTINGS]
+            if bad:
+                raise ApiError(422, f"settings {bad} cannot be changed here (editable: {', '.join(EDITABLE_SETTINGS)})")
+            _validate(wf.settings, values)
+            for k, v in values.items():
+                setattr(wf.settings, k, v)
+        elif phase == "explore":
+            _validate(wf.explore.cluster, values)
+            for k, v in values.items():
+                setattr(wf.explore.cluster, k, v)
+        elif phase in PHASES:
+            _validate(getattr(wf, phase), values)
+            try:
+                wf.set(phase, **values)
+            except PhaseLockedError as e:
+                raise ApiError(409, str(e)) from e
+        else:
+            raise ApiError(404, f"unknown phase {phase!r}")
+        session.autosave()
+        return workflow_state(session)
+
+
+def _validate(model: Any, values: dict[str, Any]) -> None:
+    """Check ``values`` against the model without touching it (so a bad one changes nothing)."""
+    try:
+        type(model).model_validate({**model.model_dump(), **values})
+    except ValidationError as e:
+        raise ApiError(422, "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())) from e
+
+
+def load_workflow(session: Session, path: str, input: str | None = None, outdir: str | None = None) -> dict[str, Any]:
+    with session.lock:
+        _check_idle(session)
+        old = session.workflow.settings
+        try:
+            wf = Workflow.load(path, input=input or old.input or None, outdir=outdir or old.outdir or None)
+        except InputMismatchError as e:
+            raise ApiError(409, str(e)) from e
+        except FileNotFoundError as e:
+            raise ApiError(404, f"{path}: no such file") from e
+        except Exception as e:  # noqa: BLE001 - bad format, schema or YAML errors
+            raise ApiError(422, f"{path}: {e}") from e
+        wf.settings.threads = old.threads
+        session.workflow = wf
+        session._input_cache = None
+        session.autosave()
+        return workflow_state(session)
+
+
+def save_text(session: Session, fmt: str) -> tuple[str, str]:
+    """(text, media type) of the shareable file."""
+    import yaml
+    with session.lock:
+        doc = session.workflow.to_dict(shared=True)
+    if fmt == "json":
+        return json.dumps(doc, indent=2) + "\n", "application/json"
+    if fmt == "yaml":
+        return yaml.safe_dump(doc, sort_keys=False), "application/yaml"
+    raise ApiError(422, "fmt must be yaml or json")
+
+
+def export_script(session: Session) -> str:
+    with session.lock:
+        try:
+            return script(session.workflow)
+        except (PendingFlagError, ValueError) as e:
+            raise ApiError(422, str(e)) from e
+
+
+def lock_phase(session: Session, phase: str) -> dict[str, Any]:
+    with session.lock:
+        _check_phase(phase)
+        _check_idle(session)
+        try:
+            session.workflow.lock(phase)
+        except ValueError as e:
+            raise ApiError(409, str(e)) from e
+        session.autosave()
+        return workflow_state(session)
+
+
+def reopen_phase(session: Session, phase: str) -> dict[str, Any]:
+    with session.lock:
+        _check_phase(phase)
+        _check_idle(session)
+        session.workflow.reopen(phase)
+        session.autosave()
+        return workflow_state(session)
+
+
+def _check_phase(phase: str) -> None:
+    if phase not in PHASES:
+        raise ApiError(404, f"unknown phase {phase!r}; phases are {', '.join(PHASES)}")
+
+
+# ---- jobs --------------------------------------------------------------------------------------
+def _steps(stage: Stage) -> list[Step]:
+    """The commands of a stage: the ``cp -r`` of a copy_from stage (replacing an old copy), then the tool."""
+    steps = []
+    if stage.copy_from:
+        steps.append(Step(["cp", "-r", stage.copy_from, stage.output], replace=stage.output))
+    steps.append(Step(list(stage.argv)))
+    return steps
+
+
+def _submit(session: Session, kind: str, phase: str | None, steps: list[Step], on_success=None) -> Job:
+    try:
+        return session.runner.submit(kind, phase, steps, on_success)
+    except BusyError as e:
+        raise ApiError(409, str(e)) from e
+
+
+def run_phase(session: Session, phase: str) -> Job:
+    with session.lock:
+        wf = session.workflow
+        _check_phase(phase)
+        _check_idle(session)
+        if wf.status[phase] == "locked":
+            raise ApiError(409, f"phase {phase!r} is locked; reopen it first")
+        if not wf.active(phase):
+            raise ApiError(409, f"phase {phase!r} is switched off")
+        for up in wf.upstream(phase):
+            if up not in wf.runs:
+                raise ApiError(409, f"run {up!r} before {phase!r}")
+        if not session.input_ok():
+            raise ApiError(409, f"input {wf.settings.input!r} is missing or differs from its fingerprint")
+        try:
+            stages = build(wf, (phase,))
+        except (PendingFlagError, ValueError) as e:
+            raise ApiError(422, str(e)) from e
+        if not stages:
+            raise ApiError(501, f"phase {phase!r} has no command to run here")
+        Path(wf.settings.outdir).mkdir(parents=True, exist_ok=True)
+        steps = [s for st in stages for s in _steps(st)]
+
+        def finish(job: Job) -> None:
+            with session.lock:
+                for st in stages:
+                    d = phase_decisions(session, st.phase, since=job.started_ts)
+                    if d is None:
+                        job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
+                    resolved = (d or {}).get("resolved") or {}
+                    wf.mark_run(st.phase, st.output, resolved)
+                msg = session.autosave()
+                if msg:
+                    job.log(f"warning: {msg}")
+
+        return _submit(session, "run", phase, steps, finish)
+
+
+def explore_cluster(session: Session) -> Job:
+    with session.lock:
+        wf = session.workflow
+        _check_idle(session)
+        if "graph" not in wf.runs:
+            raise ApiError(409, "run 'graph' before exploring clustering")
+        try:
+            stage = build_explore(wf, "cluster")
+        except (PendingFlagError, ValueError) as e:
+            raise ApiError(422, str(e)) from e
+        Path(stage.output).parent.mkdir(parents=True, exist_ok=True)
+        return _submit(session, "explore", "cluster", _steps(stage))
+
+
+_FINGERPRINT_CODE = ("import sys; from cellTools.workflow.fingerprint import file_fingerprint as f; "
+                     "h, n = f(sys.argv[1]); print('FINGERPRINT', h, n)")
+
+
+def fingerprint_job(session: Session) -> Job:
+    with session.lock:
+        wf = session.workflow
+        _check_idle(session)
+        path = wf.settings.input
+        if not path or not Path(path).is_file():
+            raise ApiError(409, f"input {path!r} is missing")
+
+        def finish(job: Job) -> None:
+            line = next((x for x in reversed(job.lines) if x.startswith("FINGERPRINT ")), None)
+            if line is None:
+                raise RuntimeError("fingerprint job printed no result")
+            _, sha, size = line.split()
+            with session.lock:
+                wf.settings.input_sha256, wf.settings.input_bytes = sha, int(size)
+                wf.decisions.append(Decision(time=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                                             phase="input", action="fingerprint", detail=dict(sha256=sha, bytes=int(size))))
+                session.autosave()
+
+        return _submit(session, "fingerprint", None, [Step([sys.executable, "-c", _FINGERPRINT_CODE, path])], finish)
+
+
+def get_job(session: Session, job_id: str) -> Job:
+    job = session.runner.get(job_id)
+    if job is None:
+        raise ApiError(404, f"no job {job_id!r}")
+    return job
+
+
+def cancel_job(session: Session, job_id: str) -> dict[str, Any]:
+    job = get_job(session, job_id)
+    if job.state in ("done", "failed", "cancelled"):
+        raise ApiError(409, f"job already {job.state}")
+    job.cancel()
+    return job.info()
+
+
+# ---- plot data ---------------------------------------------------------------------------------
+def _first_file(*cands: Any) -> Path:
+    for c in cands:
+        if c and Path(c).is_file():
+            return Path(c)
+    raise data.DataNotFound("table not found; run the phase first")
+
+
+def plot_data(session: Session, phase: str, name: str) -> tuple[str, Any]:
+    """('json', object) or ('columns', list[Column]) for ``GET /api/data/{phase}/{name}``."""
+    _check_phase(phase)
+    try:
+        with session.lock:
+            out = session.outdir
+            if name == "decisions":
+                d = phase_decisions(session, phase)
+                if d is None:
+                    raise data.DataNotFound(f"no decisions.json for {phase!r}: run it first")
+                return "json", d
+            if (phase, name) == ("qc", "cells"):
+                return "columns", data.qc_cells(out / "01_qc.tsv")
+            if (phase, name) == ("features", "scree"):
+                store = store_path(session, "features")
+                diag = (phase_decisions(session, "features") or {}).get("diagnostics") or {}
+                return "json", data.scree(_first_file(
+                    diag.get("pca_stats_tsv"), f"{store}.pca_stats.tsv", store.with_suffix(".pca_stats.tsv")))
+            if phase == "doublets" and name in ("scores", "hist"):
+                store = store_path(session, "doublets")
+                diag = (phase_decisions(session, "doublets") or {}).get("diagnostics") or {}
+                stem = str(store).removesuffix(".zarr")
+                if name == "scores":
+                    return "columns", data.doublet_scores(_first_file(diag.get("scores_tsv"), stem + ".doublet_scores.tsv"))
+                return "json", data.doublet_hist(_first_file(diag.get("hist_tsv"), stem + ".doublet_hist.tsv"))
+            if (phase, name) == ("cluster", "sweep"):
+                return "json", _sweep_rows(session)
+            if (phase, name) == ("umap", "embedding"):
+                return "columns", data.embedding(store_path(session, "cluster"))
+    except data.DataNotFound as e:
+        raise ApiError(404, str(e)) from e
+    raise ApiError(404, f"no data {phase}/{name}")
+
+
+def _sweep_rows(session: Session) -> list[dict]:
+    """The criterion table of the last explore sweep, else of the last (auto) cluster run."""
+    explore = data.read_decisions(session.outdir / EXPLORE_STORE, TOOLS["cluster"])
+    for d in (explore, phase_decisions(session, "cluster")):
+        rows = ((d or {}).get("diagnostics") or {}).get("criterion")
+        if rows:
+            return rows
+    raise data.DataNotFound("no resolution sweep yet: run the exploration (or an auto resolution)")
+
