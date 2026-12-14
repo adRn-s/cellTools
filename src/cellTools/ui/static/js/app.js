@@ -1,7 +1,7 @@
 import { html, render, useRef, useEffect, useState } from './vendor.js';
 import { state, update, useStore } from './store.js';
 import { api } from './api.js';
-import { refresh, startJob, cancelJob, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere } from './actions.js';
+import { refresh, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere } from './actions.js';
 import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
 import { ParamsForm } from './form.js';
@@ -66,6 +66,7 @@ function PhaseBar({ phase }) {
     <div class="buttons">
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
       <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase)} onClick=${() => startJob(phase, 'run')}>Run</button>
+      <button type="button" aria-expanded=${!!(state.job && state.job.phase === phase)} onClick=${() => showLog(phase)}>Log</button>
       ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
       ${st === 'locked'
         ? html`<button type="button" disabled=${busy} onClick=${() => reopenPhase(phase)}>Reopen</button>`
@@ -83,7 +84,7 @@ function LogPanel() {
   if (!j) return null;
   return html`<section class="log" aria-label="job log">
     <header><b>${j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? 'cluster sweep' : TITLES[j.phase] + ' run'}</b>
-      <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' ? 'run' : 'error'}>${j.state}</${Chip}></header>
+      <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}></header>
     <pre ref=${ref} tabindex="0">${j.lines.join('\n')}</pre></section>`;
 }
 

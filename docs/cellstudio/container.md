@@ -94,7 +94,7 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
      under `/scratch/local/nano/cellstudio-work/dev`.
    - Limits: `--memory=64g --memory-swap=64g --pids-limit=4096`. No `--cpus`: the user cgroup
      delegates only the `memory` and `pids` controllers, so crun refuses it. The CPU cap is
-     `settings.threads` (default 4 per tool); a user can raise it in the UI.
+     `--threads 16` on the command line (soft cap per tool run; `settings.threads` defaults to 4 and is editable in the UI).
 3. **Headscale ACL.** Add port `8088` to the `gw@` to `deep19:` rule in
    `flights/headscale/policy.hujson` and apply it on `hscl`. Without it the gateway returns 502.
 4. **tinyauth.** Add `TINYAUTH_APPS_CELL_CONFIG_DOMAIN="cell.omics.dev"` and

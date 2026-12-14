@@ -30,6 +30,7 @@ NumOrAuto = Union[float, int, Auto]
 # Internal status -> what the UI says.
 STATUS_LABELS = {
     "default": "tool default",
+    "studio-default": "default in cellStudio, off in the tool",
     "opt-in": "available, not the default",
     "diagnostic": "shows stability only, not a recommendation",
     "none": "no data-derived rule",
@@ -38,9 +39,13 @@ STATUS_LABELS = {
 
 
 def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = None,
-      pending: bool = False, advanced: bool = False, tool_phase: str | None = None, **kw: Any) -> Any:
-    """A schema field with its UI/CLI metadata."""
+      pending: bool = False, advanced: bool = False, tool_phase: str | None = None,
+      cli_default: Any = None, **kw: Any) -> Any:
+    """A schema field with its UI/CLI metadata. ``cli_default``: the tool's own default, when the
+    schema default differs (the builder then always passes the flag)."""
     extra: dict[str, Any] = {"flag": flag, "guide": guide, "pending": pending, "advanced": advanced}
+    if cli_default is not None:
+        extra["cli_default"] = cli_default
     if tool_phase:
         extra["tool_phase"] = tool_phase
     if recommend:
@@ -105,10 +110,11 @@ class Features(_Model):
     n_pcs: int = P(50, "--n-pcs", "Principal components to compute.")
     scale_max: float = P(10, "--scale-max", "Clip scaled values at this value.")
     select_pcs: Literal["none", "elbow", "asymptote", "jackstraw", "both"] = P(
-        "none", "--select-pcs", "Compute a suggested number of PCs and store it. Needed for "
-        "use_pcs = auto-*.",
+        "asymptote", "--select-pcs", "Compute a suggested number of PCs and store it (also feeds "
+        "the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the "
+        "default use_pcs are unchanged.", cli_default="none",
         recommend={"rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on "
-                           "3 sets)", "status": "opt-in", "apply": "asymptote",
+                           "3 sets)", "status": "studio-default", "apply": "asymptote",
                    "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
     use_pcs: int | Literal["auto-asymptote", "auto-elbow", "auto-jackstraw"] | None = P(
         None, "--n-dims", "How many of the computed PCs the graph uses (None = all). Chosen on the "

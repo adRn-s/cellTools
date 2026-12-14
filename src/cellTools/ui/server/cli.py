@@ -76,6 +76,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1", help="bind address (default: loopback only)")
     ap.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    ap.add_argument("--threads", type=int, help="threads per tool run (machine-specific, never saved in the "
+                    "workflow; default: the workflow setting, 4)")
     ap.add_argument("--allow-remote", action="store_true",
                     default=os.environ.get("CELLSTUDIO_ALLOW_REMOTE") == "1",
                     help="no warning for a non-loopback --host (e.g. in a container whose port is "
@@ -100,6 +102,8 @@ def main(argv: list[str] | None = None) -> None:
         wf = make_workflow(a.input, a.outdir, a.workflow)
     except Exception as e:  # noqa: BLE001
         sys.exit(f"cellStudio: {e}")
+    if a.threads:
+        wf.settings.threads = a.threads
     url = f"http://{a.host if ':' not in a.host else '[' + a.host + ']'}:{a.port}/"
     print(f"cellStudio: {url}", file=sys.stderr)
     if not a.no_browser and os.environ.get(CHILD_ENV) != "1":

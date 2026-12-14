@@ -149,6 +149,8 @@ def test_state_independent_endpoints(pair):
     both(pair, "GET", "/api/data/qc/cells")               # 404
     both(pair, "GET", "/api/data/qc/decisions")           # 404
     both(pair, "GET", "/api/jobs/j999")                   # 404
+    both(pair, "GET", "/api/phases/qc/log")               # 404 before any run
+    both(pair, "GET", "/api/phases/zzz/log")              # 404
     r, m = (c.call("GET", "/api/export/script") for c in pair)
     assert r[0] == m[0] == 200 and r[1]["content-type"].startswith("text/x-shellscript") == m[1]["content-type"].startswith("text/x-shellscript")
 

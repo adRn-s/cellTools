@@ -218,6 +218,17 @@ def test_failed_job(make_client):
     assert c.get("/api/jobs/nope").status_code == 404
 
 
+def test_phase_log_survives_the_job(make_client, tmp_path):
+    c, _ = make_client(STUB_MODE="fail")
+    assert c.get("/api/phases/qc/log").status_code == 404 and c.get("/api/phases/zzz/log").status_code == 404
+    job = c.post("/api/phases/qc/run").json()
+    wait_job(c, job)
+    r = c.get("/api/phases/qc/log")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    assert r.text and r.text == (tmp_path / "out" / "logs" / "qc.log").read_text()
+    assert r.text.splitlines() == c.app.state.session.runner.jobs[job["id"]].lines
+
+
 def test_cancel_kills_process_group_and_one_job_at_a_time(make_client, tmp_path):
     pids = tmp_path / "pids"
     c, _ = make_client(STUB_MODE="sleep", STUB_PIDS=str(pids))

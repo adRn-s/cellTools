@@ -21,6 +21,7 @@ async function call(method, url, body) {
   return r;
 }
 const json = async (m, u, b) => (await call(m, u, b)).json();
+const text = async (m, u, b) => (await call(m, u, b)).text();
 
 export const api = {
   schema: () => json('GET', '/api/schema'),
@@ -32,6 +33,7 @@ export const api = {
   explore: (phase) => json('POST', `/api/phases/${phase}/explore`),
   lock: (phase) => json('POST', `/api/phases/${phase}/lock`),
   reopen: (phase) => json('POST', `/api/phases/${phase}/reopen`),
+  phaseLog: (phase) => text('GET', `/api/phases/${phase}/log`),
   job: (id) => json('GET', `/api/jobs/${id}`),
   cancel: (id) => json('POST', `/api/jobs/${id}/cancel`),
   data: (phase, name) => json('GET', `/api/data/${phase}/${name}`),

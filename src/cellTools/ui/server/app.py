@@ -112,6 +112,10 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     def run(phase: str):
         return core.run_phase(session, phase).info()
 
+    @app.get("/api/phases/{phase}/log")
+    def phase_log(phase: str):
+        return PlainTextResponse(core.phase_log(session, phase))
+
     @app.post("/api/phases/{phase}/lock")
     def lock(phase: str):
         return core.lock_phase(session, phase)

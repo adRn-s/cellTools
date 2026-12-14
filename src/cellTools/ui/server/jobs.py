@@ -12,6 +12,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 TERMINAL = ("done", "failed", "cancelled")
@@ -43,7 +44,7 @@ def tool_env() -> dict[str, str]:
 
 class Job:
     def __init__(self, kind: str, phase: str | None, steps: list[Step],
-                 on_success: Callable[[Job], None] | None = None):
+                 on_success: Callable[[Job], None] | None = None, logfile: Path | None = None):
         self.id = uuid.uuid4().hex[:12]
         self.kind, self.phase, self.steps, self.on_success = kind, phase, steps, on_success
         self.state, self.exit = "queued", None
@@ -54,6 +55,7 @@ class Job:
         self.cond = threading.Condition()
         self.proc: subprocess.Popen | None = None
         self.cancel_requested = False
+        self.logfile, self._fh = logfile, None  # the output also goes to this file (the last job of a phase)
 
     def info(self) -> dict[str, Any]:
         return dict(id=self.id, kind=self.kind, state=self.state, exit=self.exit, phase=self.phase,
@@ -63,6 +65,8 @@ class Job:
         with self.cond:
             self.lines.append(line)
             self.events.append(dict(type="log", line=line))
+            if self._fh:
+                self._fh.write(line + "\n")
             self.cond.notify_all()
 
     def set_state(self, state: str) -> None:
@@ -103,6 +107,16 @@ class Job:
 
     # ---- the worker thread ------------------------------------------------------------------
     def run(self, env: dict[str, str]) -> None:
+        if self.logfile:
+            self.logfile.parent.mkdir(parents=True, exist_ok=True)
+            self._fh = self.logfile.open("w", buffering=1)  # line-buffered: readable while the job runs
+        try:
+            self._run(env)
+        finally:
+            if self._fh:
+                self._fh.close()
+
+    def _run(self, env: dict[str, str]) -> None:
         self.set_state("running")
         self.started_ts = time.time()
         rc = 0
@@ -165,11 +179,11 @@ class JobRunner:
             return any(j.state not in TERMINAL for j in self.jobs.values())
 
     def submit(self, kind: str, phase: str | None, steps: list[Step],
-               on_success: Callable[[Job], None] | None = None) -> Job:
+               on_success: Callable[[Job], None] | None = None, logfile: Path | None = None) -> Job:
         with self._lock:
             if any(j.state not in TERMINAL for j in self.jobs.values()):
                 raise BusyError("a job is already running; wait for it or cancel it")
-            job = Job(kind, phase, steps, on_success)
+            job = Job(kind, phase, steps, on_success, logfile)
             self.jobs[job.id] = job
         threading.Thread(target=job.run, args=(self.env,), daemon=True, name=f"job-{job.id}").start()
         return job

@@ -55,11 +55,11 @@ const schema = JSON.parse(readFileSync(here + '../fixtures/schema.json')).info.s
 const fields = (phase) => phaseFields(schema, phase);
 const defaults = (phase) => Object.fromEntries(fields(phase).map((f) => [f.name, f.spec.default]));
 
-test('computeChanges auto: only the opt-in fields that carry recommend.apply, features sets both together', () => {
+test('computeChanges auto: only the opt-in fields that carry recommend.apply (select_pcs is already on by default)', () => {
   const qc = computeChanges(fields('qc'), defaults('qc'), 'auto');
   assert.deepEqual(qc.map((c) => [c.name, c.from, c.to]), [['min_genes', 200, 'auto']]);
   const feat = computeChanges(fields('features'), defaults('features'), 'auto');
-  assert.deepEqual(feat.map((c) => [c.name, c.to]).sort(), [['select_pcs', 'asymptote'], ['use_pcs', 'auto-asymptote']]);
+  assert.deepEqual(feat.map((c) => [c.name, c.to]).sort(), [['use_pcs', 'auto-asymptote']]);
   assert.deepEqual(computeChanges(fields('graph'), defaults('graph'), 'auto').map((c) => [c.name, c.to]), [['n_neighbors', 'auto']]);
   // diagnostic or rule-less fields are not touched: cluster.resolution, doublets, umap
   for (const p of ['cluster', 'doublets', 'umap']) assert.deepEqual(computeChanges(fields(p), defaults(p), 'auto'), [], p);
@@ -72,7 +72,7 @@ test('computeChanges is idempotent and reports what changed', () => {
   const ch = computeChanges(fields('qc'), defaults('qc'), 'auto');
   assert.equal(describeChanges(ch), 'changed: min_genes 200 -> auto');
   assert.equal(describeChanges([]), 'nothing to change');
-  assert.equal(describeChanges(computeChanges(fields('features'), defaults('features'), 'auto')).startsWith('changed: select_pcs none -> asymptote'), true);
+  assert.equal(describeChanges(computeChanges(fields('features'), defaults('features'), 'auto')), 'changed: use_pcs off -> auto-asymptote');
 });
 
 test('computeChanges defaults: every field back to the schema default, nothing for a default form', () => {

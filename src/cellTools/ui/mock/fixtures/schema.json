@@ -381,8 +381,9 @@
       },
       "select_pcs": {
        "advanced": false,
-       "default": "none",
-       "description": "Compute a suggested number of PCs and store it. Needed for use_pcs = auto-*.",
+       "cli_default": "none",
+       "default": "asymptote",
+       "description": "Compute a suggested number of PCs and store it (also feeds the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the default use_pcs are unchanged.",
        "enum": [
         "none",
         "elbow",
@@ -391,14 +392,14 @@
         "both"
        ],
        "flag": "--select-pcs",
-       "guide": "Compute a suggested number of PCs and store it. Needed for use_pcs = auto-*.",
+       "guide": "Compute a suggested number of PCs and store it (also feeds the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the default use_pcs are unchanged.",
        "pending": false,
        "recommend": {
         "apply": "asymptote",
         "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
-        "label": "available, not the default",
+        "label": "default in cellStudio, off in the tool",
         "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
-        "status": "opt-in"
+        "status": "studio-default"
        },
        "title": "Select Pcs",
        "type": "string"
@@ -1164,17 +1165,18 @@
     },
     {
      "name": "select_pcs",
-     "default": "none",
+     "default": "asymptote",
      "flag": "--select-pcs",
-     "guide": "Compute a suggested number of PCs and store it. Needed for use_pcs = auto-*.",
+     "guide": "Compute a suggested number of PCs and store it (also feeds the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the default use_pcs are unchanged.",
      "pending": false,
      "advanced": false,
+     "cli_default": "none",
      "recommend": {
       "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
-      "status": "opt-in",
+      "status": "studio-default",
       "apply": "asymptote",
       "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
-      "label": "available, not the default"
+      "label": "default in cellStudio, off in the tool"
      }
     },
     {
@@ -1542,6 +1544,7 @@
   ],
   "status_labels": {
    "default": "tool default",
+   "studio-default": "default in cellStudio, off in the tool",
    "opt-in": "available, not the default",
    "diagnostic": "shows stability only, not a recommendation",
    "none": "no data-derived rule",
@@ -1579,7 +1582,7 @@
    "pca_input": "scaled_log1p",
    "n_pcs": 50,
    "scale_max": 10.0,
-   "select_pcs": "none",
+   "select_pcs": "asymptote",
    "use_pcs": null,
    "hvg_method": null,
    "hvg_span": 0.3,

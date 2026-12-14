@@ -252,9 +252,23 @@ def _steps(stage: Stage) -> list[Step]:
     return steps
 
 
+def log_path(session: Session, phase: str) -> Path:
+    """Output of the last job of a phase (run or sweep): it survives a page reload and a server restart."""
+    return session.outdir / "logs" / f"{phase}.log"
+
+
+def phase_log(session: Session, phase: str) -> str:
+    if phase not in PHASES:
+        raise ApiError(404, f"no phase {phase!r}")
+    path = log_path(session, phase)
+    if not session.workflow.settings.outdir or not path.is_file():
+        raise ApiError(404, f"no log yet for {phase}")
+    return path.read_text(errors="replace")
+
+
 def _submit(session: Session, kind: str, phase: str | None, steps: list[Step], on_success=None) -> Job:
     try:
-        return session.runner.submit(kind, phase, steps, on_success)
+        return session.runner.submit(kind, phase, steps, on_success, log_path(session, phase) if phase else None)
     except BusyError as e:
         raise ApiError(409, str(e)) from e
 

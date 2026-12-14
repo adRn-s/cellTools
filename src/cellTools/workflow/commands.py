@@ -52,9 +52,9 @@ class Stage:
 def _flags(wf: Workflow, phase: str) -> list[str]:
     out: list[str] = []
     for model_cls, name, value in wf.tool_fields(phase):
-        if value == model_cls.model_fields[name].default:
-            continue
         meta = field_meta(model_cls, name)
+        if value == meta.get("cli_default", model_cls.model_fields[name].default):
+            continue
         if meta.get("pending"):
             raise PendingFlagError(
                 f"{model_cls.__name__.lower()}.{name} ({meta.get('flag')}) is not implemented in the CLI yet")

@@ -96,7 +96,7 @@ def test_schema_defaults_match_cli_help(phase):
     for model, name in _fields_by_tool()[phase]:
         flag = field_meta(model, name)["flag"]
         if flag in helped:
-            default = model.model_fields[name].default
+            default = field_meta(model, name).get("cli_default", model.model_fields[name].default)
             assert _same(default, helped[flag]), f"{phase}.{name}: {default!r} vs help {helped[flag]!r}"
             checked += 1
     assert checked >= 3
@@ -119,7 +119,7 @@ def test_apply_values_are_valid_and_only_for_rules_that_can_be_applied():
         for name in model.model_fields:
             rec = field_meta(model, name).get("recommend") or {}
             if "apply" in rec:
-                assert rec["status"] in ("opt-in", "default"), f"{phase}.{name}"
+                assert rec["status"] in ("opt-in", "default", "studio-default"), f"{phase}.{name}"
                 wf = Workflow()
                 getattr(wf, phase).__setattr__(name, rec["apply"])  # validate_assignment
                 seen.append(f"{phase}.{name}")

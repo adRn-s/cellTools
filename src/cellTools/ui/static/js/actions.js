@@ -85,6 +85,20 @@ export function attachJob(id, phase, kind) {
 
 export const cancelJob = async () => { try { await api.cancel(state.job.id); } catch (e) { note(state.job.phase, 'error', e.message); } };
 
+// The Log button: the live panel while a job of this phase runs, else the saved output of its last job
+// (<outdir>/logs/<phase>.log), which survives a page reload and a server restart.
+export async function showLog(phase) {
+  const j = state.job, live = j && ['queued', 'running'].includes(j.state);
+  if (live && j.phase !== phase) { note(phase, 'info', `a ${j.phase} job is running; its log is shown`); return; }
+  if (live) { document.querySelector('.log')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (j && j.phase === phase) { update({ job: null }); return; }   // shown: hide it
+  try {
+    const text = await api.phaseLog(phase);
+    update({ job: { id: null, phase, kind: 'run', state: 'saved', lines: text.replace(/\n$/, '').split('\n') } });
+    note(phase, 'info', '');
+  } catch (e) { note(phase, 'info', e.status === 404 ? 'no log yet: run this phase first' : e.message); }
+}
+
 async function lockAction(phase, fn) {
   note(phase, 'error', '');
   await flush();

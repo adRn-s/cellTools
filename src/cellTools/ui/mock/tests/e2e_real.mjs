@@ -108,12 +108,12 @@ try {
   await b.click('Reset to defaults');
   await sleep(800);
   w = await wfj();
-  check('Reset to defaults on features: select_pcs none, use_pcs null', w.parameters.features.select_pcs === 'none' && w.parameters.features.use_pcs === null);
+  check('Reset to defaults on features: select_pcs asymptote, use_pcs null', w.parameters.features.select_pcs === 'asymptote' && w.parameters.features.use_pcs === null);
   await b.click('Use auto rules');
   await sleep(800);
   w = await wfj();
-  check('Use auto rules on features sets select_pcs and use_pcs together, and says so',
-    await b.eval(`document.querySelector('.phase-head .note').textContent === 'changed: select_pcs none -> asymptote, use_pcs off -> auto-asymptote'`));
+  check('Use auto rules on features sets use_pcs (select_pcs is already asymptote), and says so',
+    await b.eval(`document.querySelector('.phase-head .note').textContent === 'changed: use_pcs off -> auto-asymptote'`));
   await shot('04a-features-auto-rules');
   check('select_pcs and use_pcs set', w.parameters.features.select_pcs === 'asymptote' && w.parameters.features.use_pcs === 'auto-asymptote');
   await run('features');

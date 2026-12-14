@@ -475,6 +475,13 @@ def make_handler(app: App):
                     return self.send(200, body, ctype, gz=True)
                 if (method, p) == ("GET", "export/script"):
                     return self.send(200, app.export_script().encode(), "text/x-shellscript")
+                m3 = re.fullmatch(r"phases/(\w+)/log", p)
+                if method == "GET" and m3:
+                    last = [j for j in app.jobs.values() if j.phase == m3.group(1)]
+                    if not last:
+                        raise KeyError("no log yet for %s" % m3.group(1))
+                    lines = [e["line"] for e in last[-1].events if e["type"] == "log"]
+                    return self.send(200, ("\n".join(lines) + "\n").encode(), "text/plain; charset=utf-8")
                 if job is None:
                     raise KeyError("not found")
             self.sse(job)
