@@ -78,7 +78,48 @@ only to the proxy's network (or `127.0.0.1` if the proxy runs on the host), neve
 host. Frontend requests use root-relative `/api/...`, so serve cellStudio at the root of its own
 (sub)domain, not under a path prefix.
 
-> TODO (maintainer): site-specific steps (flights / tinyauth) go here.
+### Site setup: deep19, `cell.omics.dev` (dev mode, behind tinyauth)
+
+Chain: browser, Fly gateway `gwy` (Caddy plus tinyauth forward-auth), tailnet, rootless quadlet on
+deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstudio.container`).
+
+1. **Image.** `podman build --target dev -t cellstudio:dev .` in this repo (master).
+2. **Quadlet.** Copy `flights/cellstudio/quadlet/cellstudio.container` (a copy, not a symlink) to
+   `~/.config/containers/systemd/`, then `systemctl --user daemon-reload` and
+   `systemctl --user start cellstudio`. The first start can take minutes (rootless uid remap).
+   - Runs as uid 10001 with `UserNS=keep-id:uid=10001,gid=10001`, so files in `/work` belong to the
+     host user.
+   - `PublishPort=100.64.0.12:8088:8765`: only the tailnet address, never `0.0.0.0`.
+   - Mounts: `src` read-only (live reload only reads it), `data` read-only, `/work` read-write
+     under `/scratch/local/nano/cellstudio-work/dev`.
+   - Limits: `--memory=64g --memory-swap=64g --pids-limit=4096`. No `--cpus`: the user cgroup
+     delegates only the `memory` and `pids` controllers, so crun refuses it. The CPU cap is
+     `settings.threads` (default 4 per tool); a user can raise it in the UI.
+3. **Headscale ACL.** Add port `8088` to the `gw@` to `deep19:` rule in
+   `flights/headscale/policy.hujson` and apply it on `hscl`. Without it the gateway returns 502.
+4. **tinyauth.** Add `TINYAUTH_APPS_CELL_CONFIG_DOMAIN="cell.omics.dev"` and
+   `TINYAUTH_APPS_CELL_USERS_BLOCK="guest"` to `flights/tinyauth/fly.toml`, then redeploy `tny`.
+   The app has no login, so a guest session must not get in.
+5. **Gateway.** Add an `http://cell.omics.dev` block to `flights/gateway/Caddyfile` with
+   `import tinyauth_forwarder` and `reverse_proxy 100.64.0.12:8088` with `flush_interval -1` (no
+   buffering of the SSE streams), then run `gateway/deploy.sh`. No auth bypass.
+6. **DNS and certificate.** Explicit `A` and `AAAA` records for `cell` (same addresses as the other
+   hosts), because `*.omics.dev` is a parking CNAME. There is no wildcard certificate on `gwy`:
+   run `flyctl certs create cell.omics.dev -a gwy`.
+7. **Check.** An unauthenticated `GET https://cell.omics.dev/` and `/api/workflow` must return 401
+   or a redirect to `auth.omics.dev`, never app content.
+
+Day to day:
+
+```sh
+podman logs -f cellstudio               # logs
+systemctl --user stop cellstudio        # stop
+systemctl --user restart cellstudio     # restart, e.g. after a rebuild
+# update after a git pull on master (dev mode reads src live; rebuild only for dependency or
+# Containerfile changes)
+cd ~/bioinfo/scdeeptools && git pull && podman build --target dev -t cellstudio:dev . \
+  && systemctl --user restart cellstudio
+```
 
 ## Podman on deep19
 
