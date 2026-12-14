@@ -5,6 +5,10 @@ phase by phase. This file is the contract the parallel work packages build again
 through the maintainer; every package reads it. The model it sits on is `cellTools.workflow`
 (`src/cellTools/workflow/`: schema, state, command builder), already on master.
 
+> **Status: implemented.** Sections 1 to 5 are the original contract; section 6 lists where the
+> code differs from them. When the two disagree, section 6 and the code win. For users, see
+> `guide.md`.
+
 ## Principles
 
 - The CLI stays the main entry point. cellStudio only builds commands (`cellTools.workflow.build`),
@@ -137,3 +141,45 @@ data in place from `$HOME/bioinfo/scdeeptools/data/` (never copy it). Test data 
 `data/martzloff/resources/raw_data/counts_EU056361/SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5`
 (mouse, 7022 cells: pass `--mt-prefix mt-`). Final report: what changed, what is tested, what is
 left, anything in this contract that was unclear or wrong.
+
+## 6. As built: where the code differs from sections 1 to 5
+
+**Phases and stores.** Phases are `qc, features, doublets (optional), graph, umap, cluster`. Stores:
+`01_qc.zarr`, `02_features.zarr`, `03_doublets.zarr`, `04_graph.zarr`, `04_umap.zarr` (a copy of the
+graph store; display only), `05_cluster.zarr` (a copy of the graph store). Locking and staleness
+follow the dependency graph (`Workflow.ancestors`): cluster needs graph locked, not umap.
+`features.use_pcs` (passed to `cellNeighbors` as `--n-dims`) replaces `graph.n_dims`. A saved file is
+format 2 and has no `threads`.
+
+**decisions.json.** As in section 1, plus: `cellRNA` writes `cells_kept`, `select_pcs`;
+`cellNeighbors` `cells_without_embedding`, `weights`, `use_rep`; `cellCluster` criterion rows also
+have `clusters_sd`, `min_pairwise_ari`, `chosen` (auto only); `cellDoublet-rna` resolves `threshold`
+only for `--threshold auto` and reports `threshold_rule` as `valley`, `expected-rate fallback` or the
+rule string of the other modes. `resolved` numbers are not rounded. A relative store path gives a
+relative sidecar path. `pca_stats.tsv` is `<output>.pca_stats.tsv` (`02_features.zarr.pca_stats.tsv`),
+not `<stem>.pca_stats.tsv`; the exact path is in `diagnostics.pca_stats_tsv`.
+`--mode sweep --sweep-seeds N` (N >= 2) fills `mean_pairwise_ari` per resolution; Explore uses 5.
+The umap stage writes no decisions.json by design.
+
+**QC gates.** Exactly as in section 2. `complexity` is written to the store and the TSV; the TSV
+columns are `total_counts, n_genes_by_counts, pct_counts_mt, complexity, pass_qc` and the backend maps
+them to the names of section 4.
+
+**API.** `GET /api/workflow` returns `{parameters: {phase: {...}}, settings, explore, status, runs,
+decisions, is_current, active, input_ok, tool_decisions, warnings, tool_versions, running_job}`
+(`running_job` is a job id or null). `GET /api/schema` returns `{schema, fields, phases,
+status_labels, editable_settings}`. `PUT /api/workflow/params` takes `{phase, values}` for a phase,
+`settings` (seed, threads) or `explore`. `POST /api/workflow/load` takes a server-side `{path, input?,
+outdir?}` and drops runs whose store is missing. Errors are `{detail}`. `GET /api/dev/events` exists
+only with `cellStudio --dev`. SSE responses send `Cache-Control: no-cache` and
+`X-Accel-Buffering: no`. `qc/cells` is a 404 until QC has run. `umap/embedding` holds only the cells
+that passed QC (x, y, cluster, total_counts, n_genes, pct_mt, pass_qc). Columns headers are padded
+with spaces so the data starts 4-byte aligned.
+
+**Reproducibility.** The input has a sha256 fingerprint (first step); run hashes use it instead of the
+path. An `auto` is hashed as written, so it is re-derived exactly when something upstream changes.
+Loading a file with a different input verifies the fingerprint (`InputMismatchError`, 409).
+
+**Not built yet.** Apply-recommended buttons and the suggested-threshold overlay (in progress), a
+UMAP of all cells coloured by QC result, differential expression, the cache, the MCP, a Rust UMAP
+engine, `tool_versions` (always empty).

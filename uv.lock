@@ -368,6 +368,17 @@ ui = [
     { name = "zarr", version = "3.1.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "zarr", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+umap = [
+    { name = "anndata", version = "0.11.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "anndata", version = "0.12.19", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "anndata", version = "0.13.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scikit-learn", version = "1.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "umap-learn" },
+    { name = "zarr", version = "2.18.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "zarr", version = "3.1.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "zarr", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 workflow = [
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -375,6 +386,7 @@ workflow = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anndata", marker = "extra == 'umap'" },
     { name = "fastapi", marker = "extra == 'test'" },
     { name = "fastapi", marker = "extra == 'ui'" },
     { name = "h5py", marker = "extra == 'test'" },
@@ -400,14 +412,17 @@ requires-dist = [
     { name = "scanpy", marker = "extra == 'docs'" },
     { name = "scanpy", marker = "extra == 'test'" },
     { name = "scikit-learn", marker = "extra == 'docs'" },
+    { name = "scikit-learn", marker = "extra == 'umap'" },
     { name = "snapatac2", marker = "extra == 'docs'" },
     { name = "snapatac2", marker = "extra == 'snapatac2'" },
     { name = "umap-learn", marker = "extra == 'docs'" },
+    { name = "umap-learn", marker = "extra == 'umap'" },
     { name = "uvicorn", marker = "extra == 'test'" },
     { name = "uvicorn", marker = "extra == 'ui'" },
     { name = "zarr", marker = "extra == 'ui'" },
+    { name = "zarr", marker = "extra == 'umap'" },
 ]
-provides-extras = ["test", "workflow", "ui", "snapatac2", "docs"]
+provides-extras = ["test", "workflow", "ui", "snapatac2", "umap", "docs"]
 
 [[package]]
 name = "certifi"
