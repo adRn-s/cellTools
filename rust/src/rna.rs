@@ -13,6 +13,7 @@ use polars::prelude::{DataFrame, NamedFrom, Series};
 use celltools_graph::hvg;
 use celltools_graph::rna_core::{pca, read_gex, read_qc_store, scale_columns};
 use std::collections::HashMap;
+use celltools_graph::decisions::Decisions;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -280,6 +281,22 @@ fn run() -> Result<()> {
     if hvg_spec.explicit {
         ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg, batch.as_ref().map(|b| b.1.len())))?;
     }
+    let mut dec = Decisions::new("cellRNA", "features");
+    dec.count("cells_in", n_cells_in);
+    dec.count("cells_kept", n);
+    dec.count("genes_in", gene_ids.len());
+    dec.count("genes_kept", g);
+    dec.count("hvg", n_hvg);
+    dec.diagnostic("n_pcs", a.n_pcs);
+    dec.diagnostic("select_pcs", a.select_pcs.as_str());
+    let opt = |v: Option<usize>| v.map_or(serde_json::Value::Null, |x| serde_json::json!(x));
+    dec.diagnostic("n_pcs_elbow", opt(pc_sel.as_ref().and_then(|s| s.elbow)));
+    dec.diagnostic("n_pcs_asymptote", opt(pc_sel.as_ref().and_then(|s| s.asymptote)));
+    dec.diagnostic("n_pcs_jackstraw", opt(pc_sel.as_ref().and_then(|s| s.jackstraw)));
+    dec.diagnostic("pca_stats_tsv", pc_sel.as_ref().map_or(serde_json::Value::Null, |_| serde_json::json!(pca_stats_path(&a.output).display().to_string())));
+    if pc_sel.as_ref().and_then(|s| s.jackstraw) == Some(0) {
+        dec.warn("JackStraw: PC1 is not significant; downstream --n-dims auto-jackstraw will refuse");
+    }
     if let Some(s) = pc_sel {
         if let Some(e) = s.elbow {
             ad.uns().add("pca_n_pcs_elbow", e as u32)?;
@@ -297,7 +314,12 @@ fn run() -> Result<()> {
         write_removed(&path, &counts, &removed, &keep_gene, &gene_new, g, &m.barcodes, &gene_names_kept, &gene_ids_kept, &total, &n_genes, &pct_mt)?;
         eprintln!("cellRNA: {} cells failed QC, written to {}", removed.len(), path.display());
     }
+    dec.write(&a.output)?;
     Ok(())
+}
+
+fn pca_stats_path(output: &std::path::Path) -> PathBuf {
+    PathBuf::from(format!("{}.pca_stats.tsv", output.display()))
 }
 
 struct PcSelection {
@@ -324,7 +346,7 @@ fn select_pcs(a: &Args, dense: &Mat<f32>, var_ratio: &[f64]) -> Result<PcSelecti
     };
     let js_secs = t0.elapsed().as_secs_f64();
     let n_js = js.as_ref().map(|j| npcs::selected_prefix(&j.p, a.jackstraw_alpha));
-    let path = PathBuf::from(format!("{}.pca_stats.tsv", a.output.display()));
+    let path = pca_stats_path(&a.output);
     npcs::write_stats_tsv(&path, var_ratio, elbow, js.as_ref(), n_js)?;
     if let Some(m) = asym {
         eprintln!("cellRNA: --select-pcs asymptote: {m} of {k} PCs (first PC within 0.1 of the scree plateau, min 3)");

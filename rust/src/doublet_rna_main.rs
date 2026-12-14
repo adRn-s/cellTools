@@ -17,6 +17,7 @@ use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
+use celltools_graph::decisions::Decisions;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -169,6 +170,7 @@ fn run() -> Result<()> {
     } else {
         celltools_graph::npcs::parse_dims(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?
     };
+    let auto_pcs = !matches!(spec, celltools_graph::npcs::DimsSpec::Fixed(_));
     let fit_k = match spec {
         celltools_graph::npcs::DimsSpec::Fixed(k) => k,
         _ => a.max_pcs.min(n.min(h).saturating_sub(1)),
@@ -331,7 +333,42 @@ fn run() -> Result<()> {
     );
 
     // ---- outputs --------------------------------------------------------------------------------
-    write_outputs(&ad, &a.output, &names, &obs_score, &sim_score, threshold, "cellDoublet-rna")
+    write_outputs(&ad, &a.output, &names, &obs_score, &sim_score, threshold, "cellDoublet-rna")?;
+
+    let mut dec = Decisions::new("cellDoublet-rna", "doublets");
+    if matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {
+        dec.resolve("threshold", threshold, &format!("--threshold auto: {}", if rule.contains("fallback") { "no valley in the simulated scores; flag the top expected-doublet-rate fraction of observed scores" } else { "histogram minimum between the two modes of the simulated scores" }));
+    }
+    if sim_spec == SimRatio::Auto {
+        dec.resolve("sim_ratio", n_sim as f64 / n as f64, &format!("smallest ratio from 1 to 4 (steps of 0.5) whose split-half reliability reaches {}", a.sim_reliability));
+    }
+    if matches!(nb_spec, celltools_graph::doublet_io::Neighbors::Auto) {
+        dec.resolve("n_neighbors", k, &format!("best of a grid around round(0.5 sqrt(n_cells)) by --k-criterion {}", a.k_criterion));
+    }
+    if auto_pcs {
+        dec.resolve("n_pcs", k_pc, &format!("--n-pcs {}: scree choice on a {fit_k}-PC fit", a.n_pcs));
+    }
+    dec.count("cells_in", n);
+    dec.count("flagged", n_dbl);
+    let rule_name = if rule.contains("fallback") { "expected-rate fallback" } else if rule.ends_with("valley") { "valley" } else { rule };
+    dec.diagnostic("threshold_rule", rule_name);
+    dec.diagnostic("threshold", threshold);
+    dec.diagnostic("expected_rate", a.expected_doublet_rate);
+    dec.diagnostic("n_pcs", k_pc);
+    dec.diagnostic("n_neighbors", k);
+    dec.diagnostic("n_neighbors_adjusted", k_adj);
+    dec.diagnostic("n_simulated", n_sim);
+    dec.diagnostic("scores_tsv", sidecar(&a.output, "doublet_scores.tsv").display().to_string());
+    dec.diagnostic("hist_tsv", sidecar(&a.output, "doublet_hist.tsv").display().to_string());
+    dec.diagnostic("doublets_store", doublets_out.display().to_string());
+    if auto_pcs {
+        dec.diagnostic("pca_stats_tsv", sidecar(&a.output, "pca_stats.tsv").display().to_string());
+    }
+    if rule.contains("fallback") {
+        dec.warn(format!("no valley in the simulated doublet scores: flagged the top {:.2}% of observed scores (the expected doublet rate) instead", 100.0 * a.expected_doublet_rate));
+    }
+    dec.write(&a.output)?;
+    Ok(())
 }
 
 /// Infer `target_sum` from the store: X = log1p(counts / total * target_sum).

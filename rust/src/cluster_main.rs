@@ -6,6 +6,8 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::{IntoColumn, NamedFrom, Series};
 use celltools_graph::cluster::{auto_resolution, leiden, leiden_hierarchical, resolution_grid, resolution_sweep, parse_quality_type, dyn_csr_to_csr, LeidenParams};
+use celltools_graph::decisions::Decisions;
+use serde_json::json;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -101,9 +103,16 @@ fn run() -> Result<()> {
         let sweep_results = resolution_sweep(&csr, a.resolution_min, a.resolution_max, a.resolution_step, &params);
 
         println!("resolution\tn_clusters\tmodularity");
+        let mut dec = Decisions::new("cellCluster", "cluster");
+        dec.count("cells", ad.n_obs());
+        let mut criterion = Vec::new();
         for (res, nc, mod_v) in sweep_results {
             println!("{res}\t{nc}\t{mod_v}");
+            criterion.push(json!({"resolution": res, "clusters": nc, "mean_pairwise_ari": null, "modularity": mod_v}));
         }
+        dec.diagnostic("mode", "sweep");
+        dec.diagnostic("criterion", criterion);
+        dec.write(&a.input)?;
         return Ok(());
     }
 
@@ -119,6 +128,7 @@ fn run() -> Result<()> {
         csr.values_mut().iter_mut().for_each(|v| *v = 1.0);
     }
 
+    let mut dec = Decisions::new("cellCluster", "cluster");
     if auto {
         let t0 = std::time::Instant::now();
         let grid = resolution_grid(a.resolution_min, a.resolution_max, a.resolution_step);
@@ -136,6 +146,23 @@ fn run() -> Result<()> {
             eprintln!("cellCluster: NOTE --resolution auto: the whole grid is stable; the choice sits on the upper edge, raise --resolution-max");
         }
         eprintln!("cellCluster: --resolution auto chose {} ({:.1} s)", resolution, t0.elapsed().as_secs_f64());
+        dec.resolve(
+            "resolution",
+            resolution,
+            &format!("finest grid resolution whose {} seeded runs agree (mean pairwise ARI >= {}); the most stable one when none does", a.auto_seeds, a.auto_min_ari),
+        );
+        dec.diagnostic(
+            "criterion",
+            rows.iter()
+                .enumerate()
+                .map(|(i, r)| json!({"resolution": r.resolution, "clusters": r.n_clusters_mean, "clusters_sd": r.n_clusters_sd, "mean_pairwise_ari": r.ari_mean, "min_pairwise_ari": r.ari_min, "modularity": r.modularity, "chosen": i == pick}))
+                .collect::<Vec<_>>(),
+        );
+        if rows[0].ari_mean < a.auto_min_ari {
+            dec.warn(format!("no grid resolution reaches mean pairwise ARI {}; took the most stable one ({})", a.auto_min_ari, resolution));
+        } else if pick + 1 == rows.len() {
+            dec.warn(format!("the whole grid is stable; the chosen resolution {} sits on the upper edge, raise --resolution-max", resolution));
+        }
     }
 
     let (labels, hierarchy_json) = match a.mode.as_str() {
@@ -170,7 +197,13 @@ fn run() -> Result<()> {
 
     let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).max().copied().map(|v| v + 1).unwrap_or(0);
     eprintln!("cellCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, resolution, n);
+    dec.count("cells", n);
+    dec.count("clusters", n_clusters);
+    dec.diagnostic("modularity", celltools_graph::metrics::modularity(&csr, &labels));
+    dec.diagnostic("resolution", resolution);
+    dec.diagnostic("mode", a.mode.as_str());
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
+    dec.write(&a.input)?;
     Ok(())
 }

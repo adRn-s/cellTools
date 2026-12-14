@@ -13,6 +13,7 @@ use clap::Parser;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use celltools_graph::graph::{auto_k, parse_k, KSpec, knn_distances, knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
+use celltools_graph::decisions::Decisions;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -105,6 +106,10 @@ fn run() -> Result<()> {
         data.try_into().map_err(|e| anyhow::anyhow!("{e:?}"))?
     };
     let d = celltools_graph::npcs::resolve_n_dims(&ad, &a.use_rep, a.n_dims.as_deref(), arr.shape()[1])?;
+    let mut dec = Decisions::new("cellNeighbors", "graph");
+    if let Some(spec) = a.n_dims.as_deref().filter(|s| s.starts_with("auto")) {
+        dec.resolve("use_pcs", d, &format!("--n-dims {spec}: count chosen on the scree of {} (cellRNA --select-pcs, or computed from uns/pca_variance_ratio)", a.use_rep));
+    }
     // Cells that failed QC upstream carry NaN rows; they are excluded from the graph.
     let pass: Vec<usize> = (0..n).filter(|&i| (0..d).all(|c| arr[[i, c]].is_finite())).collect();
     if pass.is_empty() {
@@ -114,6 +119,7 @@ fn run() -> Result<()> {
         KSpec::Fixed(k) => k,
         KSpec::Auto => {
             let k = auto_k(pass.len());
+            dec.resolve("n_neighbors", k, "round(0.5 sqrt(n_cells)) (Scrublet's rule), at least 5; non-self neighbours");
             eprintln!("cellNeighbors: -k auto -> k={k} non-self neighbours (scanpy n_neighbors={}), round(0.5 sqrt({})) floored at 5", k + 1, pass.len());
             k
         }
@@ -153,7 +159,18 @@ fn run() -> Result<()> {
     ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(DynCsrNonCanonical::F32(expand_dist(dist, &pass, n))))?;
 
     eprintln!("cellNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), k, d, build_s);
+    dec.count("cells", pass.len());
+    dec.count("cells_without_embedding", n - pass.len());
+    if pass.len() < n {
+        dec.warn(format!("{} of {} cells have no finite '{}' and are left out of the graph", n - pass.len(), n, a.use_rep));
+    }
+    dec.diagnostic("k", k);
+    dec.diagnostic("n_dims", d);
+    dec.diagnostic("method", a.method.as_str());
+    dec.diagnostic("weights", a.weights.as_str());
+    dec.diagnostic("use_rep", a.use_rep.as_str());
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
+    dec.write(&a.input)?;
     Ok(())
 }
