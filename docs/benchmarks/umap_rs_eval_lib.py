@@ -27,6 +27,8 @@ RS_BINS = {  # umap-rs 0.4.5 as published ("asis") and with the two patches in d
     "alias": TMP / "cargo-target-umaprs-p1" / "release" / "umaprs-layout",  # umap_rs_alias_tail.patch
     "kernel": TMP / "cargo-target-umaprs-p2" / "release" / "umaprs-layout",  # umap_rs_kernel.patch
     "fixed": TMP / "cargo-target-umaprs-p12" / "release" / "umaprs-layout",  # both
+    "pr6": TMP / "cargo-target-umaprs-pr6" / "release" / "umaprs-layout",  # upstream PR #6 (head 8093e80)
+    "pr6seed": TMP / "cargo-target-umaprs-pr6seed" / "release" / "umaprs-layout",  # PR #6 + keanemind 0cad4b7, built with --features sgd-seed
 }
 LEARN = HERE / "umaplearn_layout.py"
 PY = sys.executable

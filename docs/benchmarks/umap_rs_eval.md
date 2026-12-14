@@ -14,7 +14,7 @@ Numbers: `umap_rs_eval.tsv` (long format, produced by `umap_rs_eval_collect.py` 
 - Inputs (`umap_rs_eval_prep.py`, datasets read in place, derived stores in `$TMPDIR/umaprs/stores`): brain10k RNA (10,043 cells, Azimuth `coarse_cell_type`, 21 labels), BMMC RNA subset (19,999 cells, `cell_type`, 22 labels), PBMC 3k (2,698 cells, no labels, Leiden only), plus all 69,243 BMMC cells for timing only. cellRNA `--n-hvg 2000 --n-pcs 50`, exact kNN `cellNeighbors -k 15` (16 columns, scanpy order; sliced to the first *n* columns of a 50-column graph for n_neighbors 30/50). Note: these graphs use all 50 PCs; the `like_for_like` graphs use 30.
 - Both tools get the **same kNN arrays** (umap-learn via `precomputed_knn`), so only the layout step differs. umap-rs through `rust/umaprs-eval` (`umaprs-layout`, reads `obsp/ct15_distances` and `obsm/X_pca` from the zarr store read only; built into `$TMPDIR/cargo-target-umaprs*`).
 - Notebooks (executed, outputs stored): `umap_rs_eval_brain10k.ipynb`, `umap_rs_eval_bmmc.ipynb`, `umap_rs_eval_pbmc3k.ipynb`, `umap_rs_eval_timing.ipynb`. Regenerate with `make_umap_rs_eval_notebooks.py`.
-- Variants of umap-rs: **as published**; `umap_rs_alias_tail.patch` (patch 1); `umap_rs_kernel.patch` (patch 2); both. Both patches are equivalent in effect to upstream PR #6 (found independently from the source, then confirmed against the PR).
+- Variants of umap-rs: **as published**; `umap_rs_alias_tail.patch` (patch 1); `umap_rs_kernel.patch` (patch 2); both. Both patches were found independently from the source; their equivalence in effect to upstream PR #6 was measured on 2026-12-14 (section "Upstream status and PR #6" below).
 
 ## Findings
 
@@ -56,6 +56,48 @@ Numbers: `umap_rs_eval.tsv` (long format, produced by `umap_rs_eval_collect.py` 
   - The speed advantage is 1.5-2x at 16 threads, not an order of magnitude; at 4 threads it is 1.3-1.6x. It shrinks further if the spectral init is counted: umap-learn needs 0.8 s (10k) to 9 s (69k) for graph + spectral init, which umap-rs leaves to the caller.
   - **The dominant cost for a UI is the Python process, not the layout:** a fresh umap-learn process spends ~8 s importing and ~6 s on numba JIT before the first fit (wall time 16-25 s for a 1-5 s layout). A long-lived worker pays this once; a process per Run pays it every time. umap-rs starts in milliseconds. If the UI runs a fresh process per Run, that, not SGD speed, is the argument for Rust.
   - umap-rs as published is as fast as the patched one, so its speed numbers are not a defence of its output.
+
+## Upstream status and PR #6 (2026-12-14)
+
+**Status** (checked on GitHub on 2026-12-14): wilsonzlin/umap-rs, last commit 2025-12-02, crates.io newest still 0.4.5 (2025-12-01), no releases. Open PR #6 "Fix SGD gradient denominator and single-buffer optimizer" (EricMarcus-ai:math_fix, +81/-12), no review or maintainer reply since 2026-05-01. Open issues #7 (ring embedding) and #8 (structureless embeddings); a user (KevinCortacero) confirms that PR #6's branch fixes them. Closed #5 (unrelated assertion, closed by its reporter 2026-11-10). Forks:
+
+| fork | last change | content |
+|---|---|---|
+| keanemind/umap-rs | 2026-04-11 | one commit, 0cad4b7: `OptimizationParams.random_seed`, serial seeded `StdRng` SGD |
+| chschytzmcy/umap-rs | 2026-08-12 | one commit: the same kernel fix as ours, a global (not per-axis) init rescale like umap-learn's `noisy_scale_coords`, `new_with_normalize`; does **not** fix the stale tail clone |
+| EricMarcus-ai | | the PR #6 branch |
+| jianshu93 | | nothing new |
+
+Verdict: dormant, not archived. No a/b fix and no spectral init upstream or in any fork.
+
+**PR #6 measured** (head 8093e80, built into `$TMPDIR/cargo-target-umaprs-pr6`). Its kernel hunks are identical to `umap_rs_kernel.patch`. It removes the embedding clone and aliases head and tail with two `&mut` views over one pointer in `Optimizer::step_epochs`; that covers the generic path too, whereas our alias patch aliases only in the Euclidean function and only when `move_other`. Two `&mut` over one pointer is unsound in Rust's aliasing model although fine in practice. PCA init, k=16, 16 threads, ours / PR #6:
+
+| set | trust | 15-NN pres. | label purity | Procrustes ours vs PR #6 | Procrustes ours vs ours (rerun) |
+|---|---|---|---|---|---|
+| brain10k | 0.932 / 0.932 | 0.223 / 0.222 | 0.834 / 0.832 | 0.029 | 0.031 |
+| bmmc | 0.985 / 0.985 | 0.236 / 0.236 | 0.795 / 0.794 | 0.040 | 0.023 |
+
+Layout time is the same. Conclusion: our two patches are redundant with PR #6.
+
+**PR #6 + keanemind's seed commit** (the cherry-pick conflicted in `optimizer.rs` and `tests.rs`; resolved by keeping the aliased views plus the RNG argument and PR #6's `tests.rs`; built with `--features sgd-seed` into `$TMPDIR/cargo-target-umaprs-pr6seed`). Quality is the same. The same `--sgd-seed` gives bit-identical layouts (brain10k and bmmc); different seeds differ (Procrustes 0.11 brain10k, 0.013 bmmc). But SGD is forced serial:
+
+| set | PR #6 + seed (serial) | PR #6 parallel | umap-learn seeded |
+|---|---|---|---|
+| brain10k | 3.4 s | 0.55 s | 6.2 s |
+| bmmc | 6.5 s | 0.86 s | 13.6 s |
+
+That is 6-8x slower than parallel. Not measured: the seeded fork was run only on brain10k and bmmc, not on the 69k set.
+
+## What we are doing instead: umapx
+
+The recommended path (a port with seed, deterministic mode and spectral init) is now implemented as a separate crate, https://github.com/omics-dev/umapx (private for now; new crate, algorithm from umap-learn, BSD-3 with umap-rs credit). Per its own checks, umapx matches umap-learn on the graph (bit-identical weights), a/b (<5e-6), spectral init (|r| >= 0.9999999) and quality metrics; its deterministic mode is bit-identical across thread counts. Its regression report is `docs/regression.md` in that repo (final run on commit 8accdf3); these numbers are quoted from it, not re-measured here. In-tool seconds:
+
+| set | umapx-det | umapx-par | learn-seeded | learn-unseeded | umap-rs-pca |
+|---|---|---|---|---|---|
+| brain10k | 1.3 | 0.7 | 6.2 | 1.6 | 0.5 |
+| bmmc | 2.1 | 1.1 | 11.4 | 2.6 | 0.9 |
+
+bmmc69k wall seconds: umapx-det 6.8, umapx-par 3.7, learn-seeded 64.4, learn-unseeded 25.7, umap-rs-pca 3.7 (umap-rs random init 4.0).
 
 ## Caveats
 
