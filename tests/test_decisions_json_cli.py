@@ -109,6 +109,26 @@ def test_neighbors_and_cluster_sidecars(chain, tmp_path):
     assert len(rows) == 3 and rows[0]["mean_pairwise_ari"] is None
     out_rows = [ln.split("\t") for ln in r.stdout.splitlines()[1:]]
     assert [x["clusters"] for x in rows] == [int(o[1]) for o in out_rows]
+    assert "sweep resolution" not in r.stderr and out_rows[0][0] == "0.2"
+    default_out = r.stdout
+    assert _run("cellCluster-rs", "-i", work, "--mode", "sweep", "--resolution-max", "0.6", "-p", 2,
+                "--sweep-seeds", "1").stdout == default_out
+
+    # sweep with seeds: stability in every row, progress per resolution on stderr, no chosen flag
+    r = _run("cellCluster-rs", "-i", work, "--mode", "sweep", "--resolution-max", "0.6", "-p", 2,
+             "--sweep-seeds", "3")
+    j = _side(work, "cellCluster")
+    assert j["resolved"] == {} and j["diagnostics"]["mode"] == "sweep"
+    rows = j["diagnostics"]["criterion"]
+    assert [x["resolution"] for x in rows] == [0.2, 0.4, 0.6]
+    for x in rows:
+        assert 0 <= x["mean_pairwise_ari"] <= 1 and 0 <= x["min_pairwise_ari"] <= x["mean_pairwise_ari"] + 1e-9
+        assert x["clusters_sd"] >= 0 and "chosen" not in x and -1 <= x["modularity"] <= 1
+    assert r.stdout.splitlines()[0].split("\t")[3] == "mean_pairwise_ari" and len(r.stdout.splitlines()) == 4
+    assert r.stderr.count("sweep resolution") == 3 and "3/3" in r.stderr
+    bad = subprocess.run([find_binary("cellCluster-rs"), "-i", str(work), "--mode", "sweep", "--sweep-seeds", "0"],
+                         check=False, capture_output=True, text=True)
+    assert bad.returncode != 0 and "--sweep-seeds must be >= 1" in bad.stderr
 
 
 def test_neighbors_auto_asymptote(chain, tmp_path):

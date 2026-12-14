@@ -450,6 +450,13 @@ mod tests {
         // Cliques are unambiguous: all seeds agree at every grid point.
         assert!(rows.iter().all(|r| r.ari_mean > 0.99), "{rows:?}");
         assert!(auto_resolution(&adj, &grid, 1, 0.9, &p).is_err());
+        // One-resolution grids (what the seeded sweep calls) give the same row as the full grid.
+        for (g, r) in grid.iter().zip(&rows) {
+            let (one, _) = auto_resolution(&adj, &[*g], 4, 1.0, &p).unwrap();
+            assert_eq!(one[0].ari_mean, r.ari_mean);
+            assert_eq!(one[0].n_clusters_mean, r.n_clusters_mean);
+            assert!((0.0..=1.0).contains(&one[0].ari_min));
+        }
     }
 
     #[test]
