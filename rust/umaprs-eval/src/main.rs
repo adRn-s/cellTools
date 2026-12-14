@@ -49,6 +49,8 @@ struct Args {
     init: String,
     #[arg(long, default_value_t = 0, help = "seed of --init random (the SGD itself cannot be seeded)")]
     seed: u64,
+    #[arg(long, help = "seed of the SGD (serial, reproducible); needs a umap-rs with OptimizationParams.random_seed, built with --features sgd-seed")]
+    sgd_seed: Option<u64>,
     #[arg(long, default_value_t = 0, help = "epochs per step_epochs() call; 0 = all epochs in one call, what Umap::fit does. umap-rs re-clones the tail embedding at the start of every call (see docs/benchmarks/umap_rs_eval.md)")]
     chunk: usize,
     #[arg(short = 'p', long, default_value_t = 4)]
@@ -197,7 +199,7 @@ fn run() -> Result<()> {
         n_components: 2,
         manifold: ManifoldParams { min_dist: a.min_dist, spread: a.spread, a: a.a, b: a.b },
         graph: GraphParams { n_neighbors: k, ..Default::default() },
-        optimization: OptimizationParams { n_epochs: a.epochs, learning_rate: a.learning_rate, negative_sample_rate: a.negative_sample_rate, repulsion_strength: 1.0 },
+        optimization: OptimizationParams { n_epochs: a.epochs, learning_rate: a.learning_rate, negative_sample_rate: a.negative_sample_rate, repulsion_strength: 1.0, #[cfg(feature = "sgd-seed")] random_seed: a.sgd_seed },
     };
     let epochs = a.epochs.unwrap_or(if n <= 10000 { 500 } else { 200 });
     let umap = Umap::new(config.clone());

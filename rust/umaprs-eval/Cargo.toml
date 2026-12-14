@@ -22,6 +22,9 @@ rand = "0.9"
 rand_chacha = "0.9"
 serde_json = "1"
 
+[features]
+sgd-seed = []  # umap-rs fork with OptimizationParams.random_seed (keanemind/umap-rs 0cad4b7)
+
 [[bin]]
 name = "umaprs-layout"
 path = "src/main.rs"
