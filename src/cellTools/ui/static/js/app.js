@@ -1,7 +1,8 @@
 import { html, render, useRef, useEffect, useState } from './vendor.js';
 import { state, update, useStore } from './store.js';
 import { api } from './api.js';
-import { refresh, startJob, cancelJob, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush } from './actions.js';
+import { refresh, startJob, cancelJob, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere } from './actions.js';
+import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
 import { ParamsForm } from './form.js';
 import { QcScreen } from './screens/qc.js';
@@ -144,11 +145,12 @@ function App() {
   return html`<div class="shell">
     <header class="top"><h1>cellStudio</h1><span class="muted">RNA workflow</span>
       <div class="spacer"></div>
-      <${Note} n=${state.notes._} />
+      <button type="button" disabled=${jobRunning()} title=${OPT_IN_TEXT + '. Edits the forms of every open or stale phase; runs nothing.'} onClick=${applyEverywhere}>Use auto rules everywhere (opt-in, not the defaults)</button>
       <button type="button" onClick=${() => saveFile('yaml')} title="download the shareable workflow file">Save .yaml</button>
       <button type="button" onClick=${() => saveFile('json')}>Save .json</button>
       <button type="button" onClick=${() => dlg.current.showModal()}>Load</button>
       <button type="button" onClick=${exportScript} title="the shell commands that reproduce the analysis">Export script</button>
+      <${Note} n=${state.notes._} />
     </header>
     <${Rail} />
     <main>${screen === 'input' ? html`<${InputScreen} />` : html`<${PhaseScreen} phase=${screen} key=${screen} />`}<${LogPanel} /></main>

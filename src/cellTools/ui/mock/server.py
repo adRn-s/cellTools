@@ -65,7 +65,7 @@ class App:
         self.qc_pass: list | None = None
         self.decisions: dict[str, dict] = {}
         self.scree = data.make_scree()
-        self.sweep = data.make_sweep()
+        self.sweep = data.make_sweep()   # rows of an auto cluster run
         self.umap = data.make_umap(self.cells)
         self.hist = data.make_doublet_hist()
         self.scores = data.make_doublet_scores(self.n, self.hist["threshold"])
@@ -237,15 +237,21 @@ class App:
         threading.Thread(target=self._work, args=(job,), daemon=True).start()
         return job
 
+    def explore_rows(self) -> list:
+        ex = self.wf.doc["explore"]["cluster"]
+        return data.make_sweep(ex["resolution_min"], ex["resolution_max"], ex["resolution_step"], ex["seeds"], auto=False)
+
     def _lines(self, job: Job) -> list:
         wf = self.wf.doc
+        ex = wf["explore"]["cluster"]
         if job.kind == "fingerprint":
             return ["sha256 of %s" % wf["settings"]["input"], "read 64 MiB", "read 128 MiB", "read 192 MiB",
                     "done"]
         if job.kind == "explore":
-            return ["cellCluster --mode sweep --resolution-min 0.2 --resolution-max 2.0"] + [
-                "resolution %.1f: %d clusters, mean ARI %.2f" % (r["resolution"], r["clusters"],
-                                                                 r["mean_pairwise_ari"]) for r in self.sweep]
+            return ["cellCluster --mode sweep --resolution-min %s --resolution-max %s --resolution-step %s --sweep-seeds %s"
+                    % (ex["resolution_min"], ex["resolution_max"], ex["resolution_step"], ex["seeds"])] + [
+                "resolution %.3g: %d clusters, mean ARI %s" % (r["resolution"], r["clusters"],
+                                                                r["mean_pairwise_ari"]) for r in self.explore_rows()]
         tool = dict(qc="cellQC-rna", features="cellRNA", doublets="cellDoublet-rna", graph="cellNeighbors",
                     umap="umap-learn", cluster="cellCluster")[job.phase]
         return ["$ %s --input %s --seed %s" % (tool, wf["settings"]["input"], wf["settings"]["seed"]),
@@ -268,7 +274,7 @@ class App:
                 elif job.kind == "run":
                     self._finish(job.phase)
                 elif job.kind == "explore":
-                    self.decisions["cluster.explore"] = dict(diagnostics=dict(criterion=self.sweep))
+                    self.decisions["cluster.explore"] = dict(diagnostics=dict(criterion=self.explore_rows()))
             job.exit = 0
             job.set_state("done")
         except Exception as e:  # noqa: BLE001 - a failed fake run

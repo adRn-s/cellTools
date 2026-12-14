@@ -29,19 +29,53 @@ try {
 
   await go('qc', 'QC');
   check('before the first run qc asks for it and mentions mt-', await b.eval(`document.querySelector('.empty').textContent.includes('mt-')`));
+  // "Use auto rules everywhere": edits the forms (opt-in rules only), starts nothing
+  const everywhere = 'Use auto rules everywhere (opt-in, not the defaults)';
+  await b.click(everywhere);
+  await sleep(900);
+  let w = await wfj();
+  check('auto rules everywhere: qc.min_genes, features.select_pcs + use_pcs together, graph.n_neighbors',
+    w.parameters.qc.min_genes === 'auto' && w.parameters.features.select_pcs === 'asymptote' && w.parameters.features.use_pcs === 'auto-asymptote' && w.parameters.graph.n_neighbors === 'auto');
+  check('diagnostic rules and fields without a rule are untouched (cluster.resolution, qc.max_pct_mt)', w.parameters.cluster.resolution === 1 && w.parameters.qc.max_pct_mt === 20);
+  check('nothing was run', Object.keys(w.runs).length === 0 && w.running_job === null);
+  check('the header says what changed', await b.eval(`document.querySelector('.top .note').textContent.includes('changed: qc: min_genes 200 -> auto')`));
+  await b.click('Reset to defaults');
+  await sleep(900);
+  w = await wfj();
+  check('Reset to defaults on qc puts min_genes back to 200 (and says so)', w.parameters.qc.min_genes === 200 && w.parameters.features.select_pcs === 'asymptote'
+    && await b.eval(`document.querySelector('.phase-head .note').textContent.includes('changed: min_genes auto -> 200')`));
+  await b.click('Use auto rules');
+  await sleep(900);
+  check('Use auto rules on qc sets min_genes to auto', (await wfj()).parameters.qc.min_genes === 'auto' && await b.eval(`document.querySelector('.phase-head .note').textContent === 'changed: min_genes 200 -> auto'`));
+  check('the button says what it is (opt-in, not the defaults)', await b.eval(`[...document.querySelectorAll('button')].find((x) => x.textContent === 'Use auto rules').title.includes('opt-in rules, not the defaults')`));
   await setField('f-qc-mt_prefix', 'mt-');
   await sleep(700);
   check('mt_prefix reached the server', (await wfj()).parameters.qc.mt_prefix === 'mt-');
   await run('qc');
   await b.waitFor(`document.querySelector('.hist-grid canvas')`);
   await sleep(800);
-  let w = await wfj();
+  w = await wfj();
   const qcd = w.tool_decisions.qc;
   const kept = () => b.eval(`Number(document.querySelector('.counter .big').textContent.replace(/[^0-9]/g, ''))`);
   check(`counter = server cells_pass (${qcd.counts.cells_pass} of ${qcd.counts.cells_in})`, (await kept()) === qcd.counts.cells_pass);
   check('no "no gene matches" warning with mt-', !(w.warnings.qc || []).length && !(await b.eval(`document.body.textContent.includes('no gene matches')`)));
   check('last run line from decisions.json shows failed_by', await b.eval(`document.querySelector('.counter').textContent.includes('last run')`));
   await shot('02-qc');
+  // suggested thresholds (dashed): client-side MAD bounds; "use" sets the field to auto, the server resolves the same numbers
+  const sg = await b.eval(`Object.assign({}, ...[...document.querySelectorAll('.hist-grid canvas')].map((c) => JSON.parse(c.dataset.suggest || '{}')))`);
+  const mito = await b.eval(`document.querySelector('.mito-note').textContent`);
+  check('suggestions for the four count gates, none for pct_mt: ' + JSON.stringify(sg), Object.keys(sg).sort().join() === 'max_counts,max_genes,min_counts,min_genes' && /95% of cells are below/.test(mito));
+  check('legend explains the dashed line', await b.eval(`document.querySelector('.legend-line').textContent.includes('dashed green line')`));
+  await shot('02b-qc-suggestions');
+  for (let i = 0; i < 3; i++) await b.click('.chip-suggest:not([disabled])');
+  await sleep(900);
+  w = await wfj();
+  check('"use" sets max_genes, min_counts, max_counts to auto, not to the number', ['max_genes', 'min_counts', 'max_counts'].every((f) => w.parameters.qc[f] === 'auto'));
+  await run('qc suggestions');
+  w = await wfj();
+  const res = w.runs.qc.resolved;
+  for (const f of ['min_genes', 'max_genes', 'min_counts', 'max_counts']) check(`client suggestion = server auto for ${f}: ${sg[f].toFixed(3)} vs ${res[f].toFixed(3)}`, Math.abs(sg[f] - res[f]) < 1e-6 * Math.max(1, res[f]));
+  await sleep(500);
   // drag a line, the form follows, run again, the server applied it
   const [cx, cy] = await b.eval(`(() => { const r = document.querySelectorAll('.hist-grid canvas')[1].getBoundingClientRect(); return [r.x, r.y]; })()`);
   const l = JSON.parse(await b.eval(`document.querySelectorAll('.hist-grid canvas')[1].dataset.lines`)).find((x) => x.field === 'min_genes');
@@ -65,13 +99,22 @@ try {
   await b.click('Lock');
   await b.waitFor(`document.querySelector('.phase-head .chip-locked')`);
   check('qc locked', (await wfj()).status.qc === 'locked');
+  await b.click(everywhere);
+  await sleep(700);
+  check('auto rules everywhere skips locked phases and says so', await b.eval(`document.querySelector('.top .note').textContent.includes('Skipped locked: qc')`));
+  check('Use auto rules is disabled on a locked phase', await b.eval(`[...document.querySelectorAll('button')].find((x) => x.textContent === 'Use auto rules').disabled`));
 
   await go('features', 'Features');
-  await setField('f-features-select_pcs', 'asymptote');
-  await sleep(500);
-  await setField('f-features-use_pcs', 'auto-asymptote');
+  await b.click('Reset to defaults');
   await sleep(800);
   w = await wfj();
+  check('Reset to defaults on features: select_pcs none, use_pcs null', w.parameters.features.select_pcs === 'none' && w.parameters.features.use_pcs === null);
+  await b.click('Use auto rules');
+  await sleep(800);
+  w = await wfj();
+  check('Use auto rules on features sets select_pcs and use_pcs together, and says so',
+    await b.eval(`document.querySelector('.phase-head .note').textContent === 'changed: select_pcs none -> asymptote, use_pcs off -> auto-asymptote'`));
+  await shot('04a-features-auto-rules');
   check('select_pcs and use_pcs set', w.parameters.features.select_pcs === 'asymptote' && w.parameters.features.use_pcs === 'auto-asymptote');
   await run('features');
   await b.waitFor(`document.querySelector('canvas.plot')`);
@@ -85,6 +128,13 @@ try {
   await b.waitFor(`document.querySelector('.phase-head .chip-locked')`);
 
   await go('graph', 'Graph');
+  await b.click('Reset to defaults');
+  await sleep(700);
+  check('Reset to defaults on graph: n_neighbors 15', (await wfj()).parameters.graph.n_neighbors === 15);
+  await b.click('Use auto rules');
+  await sleep(700);
+  check('Use auto rules on graph: n_neighbors auto', (await wfj()).parameters.graph.n_neighbors === 'auto');
+  await shot('05a-graph-auto-rules');
   await run('graph');
   w = await wfj();
   check('graph resolved use_pcs = asymptote: ' + w.runs.graph.resolved.use_pcs, w.runs.graph.resolved.use_pcs === asy);
@@ -108,9 +158,19 @@ try {
   w = await wfj();
   check('cluster auto resolved ' + JSON.stringify(w.runs.cluster.resolved), typeof w.runs.cluster.resolved.resolution === 'number');
   check('sweep table has rows from the auto run', (await b.eval(`document.querySelectorAll('table.grid tbody tr').length`)) > 2);
+  // the explore settings are editable inputs, with an estimate
+  const setNum = (i, v) => b.eval(`(() => { const el = document.querySelectorAll('.explore-box input')[${i}]; el.value = ${JSON.stringify(String(v))}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await setNum(2, 0.4); await setNum(3, 3);
+  await sleep(900);
+  w = await wfj();
+  check('explore settings reached the server', w.explore.cluster.resolution_step === 0.4 && w.explore.cluster.seeds === 3);
+  const est = await b.eval(`document.querySelector('.explore-box').parentElement.querySelector('p').textContent`);
+  check('estimate line: ' + est.slice(0, 50), /5 resolutions x 3 seeds = 15 Leiden runs/.test(est));
   await b.click('Explore resolutions');
   assert.equal(await jobDone(), 'done');
-  await sleep(600);
+  await sleep(900);
+  const aris = await b.eval(`[...document.querySelectorAll('table.grid tbody tr')].map((tr) => tr.children[2].textContent)`);
+  check('stability (mean_pairwise_ari) shown in the table after Explore: ' + aris.join(' '), aris.length === 5 && aris.every((x) => /^[01]\.\d\d/.test(x)));
   await shot('07-cluster');
   await b.click('Lock');
   await b.waitFor(`document.querySelectorAll('.phase-head .chip-locked').length > 0`);

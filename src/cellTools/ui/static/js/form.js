@@ -2,7 +2,8 @@
 import { html, useState } from './vendor.js';
 import { Chip, NumberInput } from './ui.js';
 import { phaseFields, describeField, label, resolvedOf, show } from './lib/fields.js';
-import { setParam } from './actions.js';
+import { setParam, applyToPhase } from './actions.js';
+import { autoRulesOf, OPT_IN_TEXT } from './lib/apply.js';
 import { state, update } from './store.js';
 
 function Guide({ spec, labels }) {
@@ -68,6 +69,22 @@ function Field({ phase, name, spec, wf, locked, rules }) {
   </div>`;
 }
 
+/** Buttons that edit the form: the opt-in auto rules of the phase, and the schema defaults. */
+function RulesBar({ phase, fields, locked }) {
+  const [open, setOpen] = useState(false);
+  const rules = autoRulesOf(fields);
+  const busy = state.job && ['queued', 'running'].includes(state.job.state);
+  return html`<div class="rules-bar">
+    <div class="buttons">
+      ${rules.length > 0 && html`<button type="button" disabled=${locked || busy} title=${OPT_IN_TEXT} onClick=${() => applyToPhase(phase, 'auto')}>Use auto rules</button>`}
+      <button type="button" disabled=${locked || busy} title="set every field of this phase to its default" onClick=${() => applyToPhase(phase, 'defaults')}>Reset to defaults</button>
+      ${rules.length > 0 && html`<button type="button" class="help" aria-expanded=${open} aria-label="what the auto rules set" onClick=${() => setOpen(!open)}>?</button>`}
+    </div>
+    ${open && html`<div class="guide"><p><b>Opt-in rules, not the defaults.</b> The benchmarks did not show them beating the defaults on labelled data; use them to explore. This only edits the form, it does not run anything.</p>
+      <ul>${rules.map((r) => html`<li><code>${r.name} = ${r.apply}</code>${r.doc && html` <span class="doc">${r.doc}</span>`}</li>`)}</ul></div>`}
+  </div>`;
+}
+
 /** `rules`: the `rules` of the phase's last decisions.json (how each auto was resolved). */
 export function ParamsForm({ phase, rules }) {
   const wf = state.wf;
@@ -78,6 +95,7 @@ export function ParamsForm({ phase, rules }) {
   const render = (f) => html`<${Field} key=${f.name} phase=${phase} name=${f.name} spec=${f.spec} wf=${wf} locked=${locked} rules=${rules} />`;
   return html`<form class="params" onSubmit=${(e) => e.preventDefault()}>
     <h3>Parameters</h3>
+    <${RulesBar} phase=${phase} fields=${fields} locked=${locked} />
     ${locked && html`<div class="note note-info">This phase is locked: reopen it to edit.</div>`}
     ${main.map(render)}
     ${adv.length > 0 && html`<button type="button" class="link" aria-expanded=${state.showAdvanced}

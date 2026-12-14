@@ -1,13 +1,13 @@
 :root {
   --bg: #f5f6f8; --panel: #ffffff; --fg: #1b1f24; --muted: #5b6470; --grid: #e3e6ea; --line: #cfd4da;
-  --accent: #0b5cad; --kept: #0072B2; --removed: #D55E00; --ghost: #c3c8ce; --warn: #8a5a00;
+  --accent: #0b5cad; --kept: #0072B2; --removed: #D55E00; --ghost: #c3c8ce; --suggest: #007a5a; --warn: #8a5a00;
   --chip-bg: #eceff3; --err-bg: #fdeceb; --warn-bg: #fff4dc; --info-bg: #e8f1fb;
   --gap: 16px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #14171b; --panel: #1d2127; --fg: #e8eaed; --muted: #a0a8b3; --grid: #2d333b; --line: #3a424c;
-    --accent: #6cb4f5; --kept: #56B4E9; --removed: #F08A3C; --ghost: #4a525c; --warn: #f0c060;
+    --accent: #6cb4f5; --kept: #56B4E9; --removed: #F08A3C; --ghost: #4a525c; --suggest: #3ddc97; --warn: #f0c060;
     --chip-bg: #2a3038; --err-bg: #3a1f1d; --warn-bg: #3a2f14; --info-bg: #1b2b3d;
   }
 }
@@ -121,3 +121,16 @@ dialog label { display: block; margin: 8px 0; } dialog input[type=text] { displa
 
 .viz > div:not(.empty):not(.scatter) { display: flex; flex-direction: column; gap: var(--gap); }
 .chip-rec { white-space: normal; max-width: 100%; }
+
+.top .note { flex-basis: 100%; margin: 0; }
+.rules-bar { margin-bottom: 12px; }
+.rules-bar .buttons button:not(.help) { font-size: 13px; padding: 4px 8px; }
+.rules-bar ul { margin: 4px 0 0; padding-left: 18px; }
+.chip-suggest { background: var(--panel); border: 1px dashed var(--suggest); color: var(--fg); cursor: pointer; }
+.chip-suggest:disabled { opacity: .6; cursor: default; }
+.legend-line { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 12.5px; color: var(--muted); margin: 0; }
+.legend-line .dash { display: inline-block; width: 26px; border-top: 2px dashed var(--suggest); vertical-align: middle; margin-right: 6px; }
+.mito-note { margin: 6px 0 0; font-size: 12.5px; }
+.explore-box { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; }
+.explore-box label { display: flex; flex-direction: column; font-size: 12.5px; color: var(--muted); gap: 2px; }
+.explore-box input.num { width: 90px; }

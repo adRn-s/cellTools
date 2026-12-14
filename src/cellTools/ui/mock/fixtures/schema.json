@@ -111,6 +111,16 @@
        "pending": false,
        "title": "Resolution Step",
        "type": "number"
+      },
+      "seeds": {
+       "advanced": false,
+       "default": 5,
+       "description": "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this many times the time of a single run per resolution (1 = one run, no stability). The stability is a reproducibility diagnostic, not a recommendation of a resolution: see docs/benchmarks/cluster_resolution_auto.md.",
+       "flag": "--sweep-seeds",
+       "guide": "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this many times the time of a single run per resolution (1 = one run, no stability). The stability is a reproducibility diagnostic, not a recommendation of a resolution: see docs/benchmarks/cluster_resolution_auto.md.",
+       "pending": false,
+       "title": "Seeds",
+       "type": "integer"
       }
      },
      "title": "ClusterExplore",
@@ -384,6 +394,7 @@
        "guide": "Compute a suggested number of PCs and store it. Needed for use_pcs = auto-*.",
        "pending": false,
        "recommend": {
+        "apply": "asymptote",
         "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
         "label": "available, not the default",
         "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
@@ -416,6 +427,7 @@
        "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
        "pending": false,
        "recommend": {
+        "apply": "auto-asymptote",
         "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
         "label": "available, not the default",
         "rule": "auto-asymptote",
@@ -521,6 +533,7 @@
        "guide": "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
        "pending": false,
        "recommend": {
+        "apply": "auto",
         "doc": "docs/benchmarks/neighbors_k_auto.md",
         "label": "available, not the default",
         "rule": "auto: round(0.5 sqrt(n_cells)), at least 5",
@@ -594,6 +607,7 @@
        "guide": "Keep cells with at least this many detected genes. Low values are empty droplets or dying cells.",
        "pending": false,
        "recommend": {
+        "apply": "auto",
         "doc": "README cellQC-rna",
         "label": "available, not the default",
         "rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
@@ -1010,6 +1024,7 @@
      "recommend": {
       "rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
       "status": "opt-in",
+      "apply": "auto",
       "doc": "README cellQC-rna",
       "label": "available, not the default"
      }
@@ -1157,6 +1172,7 @@
      "recommend": {
       "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
       "status": "opt-in",
+      "apply": "asymptote",
       "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
       "label": "available, not the default"
      }
@@ -1172,6 +1188,7 @@
      "recommend": {
       "rule": "auto-asymptote",
       "status": "opt-in",
+      "apply": "auto-asymptote",
       "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
       "label": "available, not the default"
      }
@@ -1310,6 +1327,7 @@
      "recommend": {
       "rule": "auto: round(0.5 sqrt(n_cells)), at least 5",
       "status": "opt-in",
+      "apply": "auto",
       "doc": "docs/benchmarks/neighbors_k_auto.md",
       "label": "available, not the default"
      }
@@ -1453,6 +1471,14 @@
      "guide": "Step of the sweep.",
      "pending": false,
      "advanced": false
+    },
+    {
+     "name": "seeds",
+     "default": 5,
+     "flag": "--sweep-seeds",
+     "guide": "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this many times the time of a single run per resolution (1 = one run, no stability). The stability is a reproducibility diagnostic, not a recommendation of a resolution: see docs/benchmarks/cluster_resolution_auto.md.",
+     "pending": false,
+     "advanced": false
     }
    ],
    "settings": [
@@ -1594,7 +1620,8 @@
    "cluster": {
     "resolution_min": 0.2,
     "resolution_max": 2.0,
-    "resolution_step": 0.2
+    "resolution_step": 0.2,
+    "seeds": 5
    }
   },
   "status": {
