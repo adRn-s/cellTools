@@ -118,7 +118,8 @@ def workflow_state(session: Session) -> dict[str, Any]:
         for phase in wf.runs:
             d = phase_decisions(session, phase)
             if d is None:
-                warnings[phase] = [f"{TOOLS.get(phase, phase)} wrote no decisions.json: resolved values unknown"]
+                if TOOLS.get(phase):  # umap has no decisions.json by design
+                    warnings[phase] = [f"{TOOLS[phase]} wrote no decisions.json: resolved values unknown"]
                 continue
             tool_decisions[phase] = d
             if d.get("warnings"):
@@ -397,7 +398,7 @@ def _sweep_rows(session: Session) -> list[dict]:
     explore = data.read_decisions(session.outdir / EXPLORE_STORE, TOOLS["cluster"])
     for d in (explore, phase_decisions(session, "cluster")):
         rows = ((d or {}).get("diagnostics") or {}).get("criterion")
-        if rows:
-            return rows
+        if rows:  # the grid is built by repeated addition: 0.6000000000000001 -> 0.6
+            return [{**r, "resolution": round(r["resolution"], 3)} if "resolution" in r else r for r in rows]
     raise data.DataNotFound("no resolution sweep yet: run the exploration (or an auto resolution)")
 
