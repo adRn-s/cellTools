@@ -1,6 +1,7 @@
 """FastAPI app factory: thin handlers over ``cellTools.ui.server.core``."""
 from __future__ import annotations
 
+import asyncio
 import gzip
 import json
 from pathlib import Path
@@ -27,6 +28,31 @@ PLACEHOLDER = """<!doctype html><meta charset="utf-8"><title>cellStudio</title>
 (<code>cellTools/ui/static/</code> is missing). The API is at <a href="/docs">/docs</a>.</p>"""
 
 
+DEV_SCRIPT = '<script src="js/dev-reload.js"></script>'
+DEV_POLL = 0.3
+
+
+class NoCacheStatic(StaticFiles):
+    """Static files that the browser must re-fetch every time (``--dev`` only)."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+
+def snapshot(root: Path) -> dict[str, int]:
+    """Relative path -> mtime (ns) of every file under ``root``."""
+    out = {}
+    for p in root.rglob("*"):
+        try:
+            if p.is_file():
+                out[str(p.relative_to(root))] = p.stat().st_mtime_ns
+        except OSError:
+            pass
+    return out
+
+
 class ParamsBody(BaseModel):
     phase: str
     values: dict[str, Any] = Field(default_factory=dict)
@@ -39,8 +65,11 @@ class LoadBody(BaseModel):
 
 
 def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, autosave: bool = True,
-               runner: JobRunner | None = None) -> FastAPI:
-    """The cellStudio API for ``workflow``; ``static_dir`` (default ``cellTools/ui/static``) is served at /."""
+               runner: JobRunner | None = None, dev: bool = False) -> FastAPI:
+    """The cellStudio API for ``workflow``; ``static_dir`` (default ``cellTools/ui/static``) is served at /.
+
+    ``dev``: no-cache static files, a reload script in index.html and the SSE endpoint
+    ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise."""
     session = core.Session(workflow, runner, autosave)
     app = FastAPI(title="cellStudio", docs_url="/docs", openapi_url="/api/openapi.json")
     app.state.session = session
@@ -126,8 +155,37 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
         return PlainTextResponse(core.export_script(session), media_type="text/x-shellscript")
 
     static = Path(static_dir) if static_dir else DEFAULT_STATIC
+    if dev:
+        @app.get("/api/dev/events")
+        async def dev_events(request: Request):
+            async def gen():
+                seen = await asyncio.to_thread(snapshot, static)
+                yield "data: {\"type\": \"hello\"}\n\n"
+                idle = 0.0
+                while not await request.is_disconnected():
+                    await asyncio.sleep(DEV_POLL)
+                    now = await asyncio.to_thread(snapshot, static)
+                    if now != seen:
+                        changed = sorted(k for k in now.keys() | seen.keys() if now.get(k) != seen.get(k))
+                        seen, idle = now, 0.0
+                        yield f"data: {json.dumps(dict(type='reload', files=changed))}\n\n"
+                    elif (idle := idle + DEV_POLL) >= 15:
+                        idle = 0.0
+                        yield ": keepalive\n\n"
+
+            return StreamingResponse(gen(), media_type="text/event-stream",
+                                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+        @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+        @app.get("/index.html", response_class=HTMLResponse, include_in_schema=False)
+        def dev_index():
+            index = static / "index.html"
+            if not index.is_file():
+                return PLACEHOLDER
+            html = index.read_text(encoding="utf-8").replace("</body>", f"  {DEV_SCRIPT}\n</body>", 1)
+            return HTMLResponse(html, headers={"Cache-Control": "no-store"})
     if static.is_dir():
-        app.mount("/", StaticFiles(directory=static, html=True), name="static")
+        app.mount("/", (NoCacheStatic if dev else StaticFiles)(directory=static, html=True), name="static")
     else:
         @app.get("/", response_class=HTMLResponse)
         def placeholder():

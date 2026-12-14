@@ -1,0 +1,106 @@
+# cellStudio in a container
+
+The image holds the Rust binaries (`/usr/local/bin/*-rs`, found through `PATH` by
+`cellTools._bin.find_binary`) and `cellTools[ui,umap]`. It runs as the non-root user `studio`
+(uid 10001). Convention: inputs under `/data` (mount read-only), outputs under `/work`.
+
+## Security: read this first
+
+cellStudio has **no authentication**: whoever can reach the port can run the tools and read files as
+the container user. The image binds `0.0.0.0` *inside* the container (`CELLSTUDIO_ALLOW_REMOTE=1`
+silences the non-loopback warning there), so what is exposed is decided only by how you publish the
+port. Publish to `127.0.0.1` (the default in `compose.yaml`). Publishing beyond loopback is the
+operator's decision; if you do, put an authenticating proxy in front.
+
+## Build
+
+```sh
+podman build -t cellstudio .          # docker build -f Containerfile -t cellstudio . works too
+```
+
+The first build compiles all Rust binaries (several minutes); manifests are copied first, so a
+change to `rust/src` or to Python code reuses the dependency layer. Targets: `runtime` (default) and
+`dev` (editable install).
+
+## Run
+
+```sh
+mkdir -p work
+podman run --rm --name studio -p 127.0.0.1:8765:8765 \
+  --userns=keep-id:uid=10001,gid=10001 \
+  -v /path/to/inputdir:/data:ro -v "$PWD/work:/work" \
+  cellstudio --input /data/filtered_feature_bc_matrix.h5 --outdir /work \
+  --host 0.0.0.0 --port 8765 --no-browser
+```
+
+Open <http://127.0.0.1:8765/>. `--userns=keep-id` (podman rootless) makes files in `./work` yours; with
+docker use `--user "$(id -u):$(id -g)"` instead. The default `CMD` already carries the host, port,
+`--no-browser` and `/data/filtered_feature_bc_matrix.h5`, so mounting the matrix under that name is
+enough. Mouse data: set `qc.mt_prefix` to `mt-` in the QC form.
+
+With compose (`podman compose` or `podman-compose`), after putting the matrix at
+`./data/filtered_feature_bc_matrix.h5`:
+
+```sh
+podman compose up --build studio      # http://127.0.0.1:8765
+```
+
+| Path | Meaning |
+|---|---|
+| `/data` | inputs, mount read-only |
+| `/work` | outputs, stage stores and `workflow.yaml` autosave |
+| port 8765 | HTTP and SSE (no websocket) |
+
+## Dev mode (live reload)
+
+```sh
+podman compose up --build dev         # http://127.0.0.1:8766, ./src mounted at /app/src
+```
+
+`cellStudio --dev` (the `dev` target installs the package editable, so `/app/src` is what is served):
+
+- static files are served from the source dir with `Cache-Control: no-store`;
+- `/api/dev/events` (SSE, polls mtimes every 300 ms) tells the page to reload when anything under
+  `static/` changes; `js/dev-reload.js` is injected into `index.html` only in dev mode;
+- when a `.py` file under `cellTools/ui` or `cellTools/workflow` changes, the server process is
+  restarted and the page reloads once it is back. A running job dies with the restart.
+
+Not covered: changes to other Python modules (`cellTools/*.py` wrappers) and to Rust code; rebuild
+the image for those.
+
+## Behind a reverse proxy
+
+cellStudio itself has no auth: the proxy must be the only way in, and must authenticate. Forward
+plain HTTP **and** server-sent events (`/api/jobs/*/events`; responses carry
+`X-Accel-Buffering: no` and `Cache-Control: no-cache`, but turn proxy buffering off for them if it
+is on). No websocket is needed. The upstream is the container's port 8765. Publish the container
+only to the proxy's network (or `127.0.0.1` if the proxy runs on the host), never `0.0.0.0` on the
+host. Frontend requests use root-relative `/api/...`, so serve cellStudio at the root of its own
+(sub)domain, not under a path prefix.
+
+> TODO (maintainer): site-specific steps (flights / tinyauth) go here.
+
+## Podman on deep19
+
+Bind to one address; with a quadlet or `podman run`:
+
+```ini
+PublishPort=<ip>:8765:8765
+```
+
+(`podman run -p <ip>:8765:8765`). Never `0.0.0.0`. Use `127.0.0.1` unless a proxy on another
+address needs it.
+
+## Updating
+
+```sh
+git pull && podman build -t cellstudio .
+podman compose up -d --force-recreate studio
+```
+
+Work and `workflow.yaml` live in `./work`, so a new image resumes where the old left off.
+
+## Not covered
+
+No authentication or TLS, no multi-user sessions, no GPU, no ATAC tools tested in the image (the
+binaries are built, the UI drives RNA), no image registry publishing.
