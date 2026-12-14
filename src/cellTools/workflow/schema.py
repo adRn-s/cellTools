@@ -167,16 +167,19 @@ class Graph(_Model):
 
 
 class Umap(_Model):
-    """2-D layout for display (umap-learn for now; not a CLI command yet)."""
+    """2-D layout for display (``python -m cellTools.ui.umap``, umap-learn for now). Display only:
+    nothing downstream depends on it."""
 
     engine: Literal["umap-learn"] = P("umap-learn", None, "Implementation that computes the layout. "
-                                      "Only umap-learn for now; a Rust engine will be added here.",
-                                      pending=True)
-    n_neighbors: int = P(15, None, "Neighbours used by UMAP's own graph (martzloff: 12).", pending=True)
-    min_dist: float = P(0.5, None, "Minimum distance between points in the layout; lower = tighter "
-                        "clumps (martzloff: 0.4).", pending=True)
-    spread: float = P(1.0, None, "Effective scale of embedded points.", pending=True)
-    metric: str = P("euclidean", None, "Distance metric in PCA space.", pending=True)
+                                      "Only umap-learn for now; a Rust engine will be added here.")
+    n_neighbors: int = P(15, "--n-neighbors", "Neighbours used by UMAP's own graph (martzloff: 12).")
+    min_dist: float = P(0.5, "--min-dist", "Minimum distance between points in the layout; lower = "
+                        "tighter clumps (martzloff: 0.4).")
+    spread: float = P(1.0, "--spread", "Effective scale of embedded points.")
+    metric: str = P("euclidean", "--metric", "Distance metric in PCA space.")
+    precomputed_knn: bool = P(False, "--precomputed-knn", "Reuse the graph of the graph phase instead of "
+                              "umap-learn's own neighbour search (faster, layout differs a little; needs "
+                              "its k >= n_neighbors - 1 and the euclidean metric).", advanced=True)
 
 
 class Cluster(_Model):

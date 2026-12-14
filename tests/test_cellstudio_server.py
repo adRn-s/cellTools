@@ -176,16 +176,14 @@ def test_full_chain_with_copies_and_resolved(make_client, tmp_path):
     c, _ = make_client()
     for phase in ("qc", "features", "graph", "cluster"):
         assert run(c, phase)["state"] == "done"
-        if phase != "cluster":  # umap sits before cluster and has no command yet
-            assert c.post(f"/api/phases/{phase}/lock").status_code == 200
-    assert c.post("/api/phases/cluster/lock").status_code == 409  # 'lock umap before cluster'
+        assert c.post(f"/api/phases/{phase}/lock").status_code == 200  # umap is display only: no need
     out = tmp_path / "out"
     assert (out / "04_graph.zarr" / "zarr.json").is_file() and (out / "05_cluster.zarr").is_dir()
     assert not (out / "05_cluster.zarr" / "04_graph.zarr").exists()
     st = c.get("/api/workflow").json()
     assert st["runs"]["graph"]["resolved"] == {"n_neighbors": 17, "use_pcs": 12}
     assert st["runs"]["cluster"]["resolved"] == {"resolution": 0.4}
-    assert st["status"]["graph"] == "locked" and st["status"]["cluster"] == "open"
+    assert st["status"]["graph"] == "locked" and st["status"]["cluster"] == "locked"
     # decisions endpoint and scree
     assert c.get("/api/data/graph/decisions").json()["resolved"]["use_pcs"] == 12
     scree = c.get("/api/data/features/scree").json()
@@ -396,12 +394,13 @@ def test_data_umap_embedding(make_client, tmp_path):
     zarr = pytest.importorskip("zarr")
     c, _ = make_client()
     assert c.get("/api/data/umap/embedding").status_code == 404
-    store = tmp_path / "out" / "05_cluster.zarr"
+    store = tmp_path / "out" / "04_umap.zarr"  # the layout; the labels come from the cluster store
     g = zarr.open_group(str(store), mode="w")
     xy = np.arange(12, dtype=np.float32).reshape(6, 2)
     g.create_group("obsm").create_array("X_umap", data=xy)
+    labels = zarr.open_group(str(tmp_path / "out" / "05_cluster.zarr"), mode="w").create_group("obs")
+    labels.create_array("leiden", data=np.array(["10", "2", "2", "0", "10", "0"], dtype=str))
     obs = g.create_group("obs")
-    obs.create_array("leiden", data=np.array(["10", "2", "2", "0", "10", "0"], dtype=str))
     obs.create_array("total_counts", data=np.arange(6, dtype=np.float64))
     obs.create_array("n_genes_by_counts", data=np.arange(6, dtype=np.float64) * 2)
     obs.create_array("pct_counts_mt", data=np.arange(6, dtype=np.float64) / 10)
@@ -460,4 +459,12 @@ def test_end_to_end_real_tools(tmp_path):
     assert (tmp_path / "out" / "workflow.yaml").is_file()
     header, cols = decode_columns(c.get("/api/data/qc/cells").content)
     assert header["n"] == 7022 and 0 < cols["pass_qc"].sum() < 7022
-    assert c.get("/api/data/umap/embedding").status_code == 404  # umap is not computed by a CLI tool
+    assert c.get("/api/data/umap/embedding").status_code == 404  # not computed yet
+    pytest.importorskip("umap")
+    c.put("/api/workflow/params", json={"phase": "umap", "values": {"n_neighbors": 12}})
+    info = run(c, "umap")
+    assert info["state"] == "done", (info, c.get(f"/api/jobs/{info['id']}").json())
+    assert (tmp_path / "out" / "04_umap.zarr").is_dir() and not (tmp_path / "out" / "04_umap.zarr" / "04_graph.zarr").exists()
+    header, cols = decode_columns(c.get("/api/data/umap/embedding").content)
+    assert {"x", "y", "cluster"} <= set(cols) and len(cols["x"]) == header["n"] > 5000
+    assert c.get("/api/workflow").json()["is_current"]["umap"]

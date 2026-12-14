@@ -22,7 +22,10 @@ TOOLS = {"qc": "cellQC-rna", "features": "cellRNA", "doublets": "cellDoublet-rna
          "graph": "cellNeighbors", "cluster": "cellCluster"}
 TAKES_SEED = {"cellRNA", "cellDoublet-rna", "cellCluster"}
 STORES = {"qc": "01_qc.zarr", "features": "02_features.zarr", "doublets": "03_doublets.zarr",
-          "graph": "04_graph.zarr", "cluster": "05_cluster.zarr"}
+          "graph": "04_graph.zarr", "umap": "04_umap.zarr", "cluster": "05_cluster.zarr"}
+# The layout is computed by this module (umap-learn), run as a Python process; "python3" is swapped
+# for the running interpreter by the backend.
+UMAP_MODULE = ["python3", "-m", "cellTools.ui.umap"]
 
 
 class PendingFlagError(ValueError):
@@ -73,6 +76,16 @@ def _paths(wf: Workflow) -> dict[str, str]:
     return paths
 
 
+def _umap_stage(wf: Workflow, store: dict[str, str]) -> Stage:
+    """umap-learn on a copy of the graph store (display only: the cluster stage does not read it)."""
+    s = wf.settings
+    argv = [*UMAP_MODULE, store["umap"], "-p", str(s.threads), "--seed", str(s.seed)]
+    if wf.features.use_pcs is not None:  # a number, or auto-*: the umap CLI reads the count cellRNA stored
+        argv += ["--n-pcs", str(wf.features.use_pcs)]
+    argv += _flags(wf, "umap")
+    return Stage("umap", argv, store["umap"], copy_from=store["graph"])
+
+
 def build(wf: Workflow, phases: tuple[str, ...] = PHASES) -> list[Stage]:
     """The stages for ``phases`` (default all active ones with a CLI tool), in order."""
     s = wf.settings
@@ -81,9 +94,12 @@ def build(wf: Workflow, phases: tuple[str, ...] = PHASES) -> list[Stage]:
     store, out = _paths(wf), Path(s.outdir)
     stages: list[Stage] = []
     for phase in phases:
+        if phase == "umap" and wf.active(phase):
+            stages.append(_umap_stage(wf, store))
+            continue
         tool = TOOLS.get(phase)
         if tool is None or not wf.active(phase):
-            continue  # umap: no CLI command yet; doublets: switched off
+            continue  # doublets: switched off
         common = ["-p", str(s.threads)] + (["--seed", str(s.seed)] if tool in TAKES_SEED else [])
         flags = _flags(wf, phase)
         if phase == "qc":

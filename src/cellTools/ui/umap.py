@@ -31,6 +31,12 @@ def _read_pca(store, n_pcs):
     x = np.asarray(g["obsm"]["X_pca"][...], dtype=np.float32)
     if x.ndim != 2:
         raise ValueError(f"{store}: obsm/X_pca is not 2-D")
+    if isinstance(n_pcs, str):  # auto-asymptote / auto-elbow / auto-jackstraw: the count cellRNA stored
+        kind = n_pcs.removeprefix("auto-")
+        if n_pcs == kind or "uns" not in g or f"pca_n_pcs_{kind}" not in g["uns"]:
+            raise ValueError(f"n_pcs={n_pcs!r}: no uns/pca_n_pcs_{kind} in {store} "
+                             f"(run cellRNA --select-pcs {kind})")
+        n_pcs = int(np.asarray(g["uns"][f"pca_n_pcs_{kind}"][...]).reshape(-1)[0])
     if n_pcs is not None:
         if not 1 <= n_pcs <= x.shape[1]:
             raise ValueError(f"n_pcs={n_pcs} outside 1..{x.shape[1]} (columns of obsm/X_pca)")
@@ -176,7 +182,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m cellTools.ui.umap", description=__doc__.split("\n")[0])
     ap.add_argument("store", help="AnnData zarr store with obsm/X_pca")
     ap.add_argument("--out", help="write a copy here instead of modifying STORE")
-    ap.add_argument("--n-pcs", type=int, default=None)
+    ap.add_argument("--n-pcs", type=lambda s: s if s.startswith("auto-") else int(s), default=None,
+                    help="first N PCs of X_pca, or auto-asymptote / auto-elbow / auto-jackstraw "
+                         "(the count cellRNA --select-pcs stored); default all")
     ap.add_argument("--n-neighbors", type=int, default=15)
     ap.add_argument("--min-dist", type=float, default=0.5)
     ap.add_argument("--spread", type=float, default=1.0)

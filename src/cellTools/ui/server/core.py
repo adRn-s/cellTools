@@ -243,7 +243,10 @@ def _steps(stage: Stage) -> list[Step]:
     steps = []
     if stage.copy_from:
         steps.append(Step(["cp", "-r", stage.copy_from, stage.output], replace=stage.output))
-    steps.append(Step(list(stage.argv)))
+    argv = list(stage.argv)
+    if argv and argv[0] == "python3":  # the umap stage: run it with the interpreter that runs the server
+        argv[0] = sys.executable
+    steps.append(Step(argv))
     return steps
 
 
@@ -281,7 +284,7 @@ def run_phase(session: Session, phase: str) -> Job:
             with session.lock:
                 for st in stages:
                     d = phase_decisions(session, st.phase, since=job.started_ts)
-                    if d is None:
+                    if d is None and TOOLS.get(st.phase):
                         job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
                     resolved = (d or {}).get("resolved") or {}
                     wf.mark_run(st.phase, st.output, resolved)
@@ -383,7 +386,7 @@ def plot_data(session: Session, phase: str, name: str) -> tuple[str, Any]:
             if (phase, name) == ("cluster", "sweep"):
                 return "json", _sweep_rows(session)
             if (phase, name) == ("umap", "embedding"):
-                return "columns", data.embedding(store_path(session, "cluster"))
+                return "columns", data.embedding(store_path(session, "umap"), store_path(session, "cluster"))
     except data.DataNotFound as e:
         raise ApiError(404, str(e)) from e
     raise ApiError(404, f"no data {phase}/{name}")

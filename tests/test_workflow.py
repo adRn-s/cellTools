@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -55,9 +56,35 @@ def _fields_by_tool():
     for owner, model in PHASE_MODELS.items():
         for name in model.model_fields:
             meta = field_meta(model, name)
-            if not meta.get("pending") and meta["flag"]:
-                out[meta.get("tool_phase", owner)].append((model, name))
+            target = meta.get("tool_phase", owner)
+            if not meta.get("pending") and meta["flag"] and target in out:  # umap: Python, see below
+                out[target].append((model, name))
     return out
+
+
+def test_umap_flags_exist_in_its_cli_and_defaults_match():
+    """The umap stage is `python -m cellTools.ui.umap`, an argparse CLI, not a Rust binary."""
+    help_text = subprocess.run([sys.executable, "-m", "cellTools.ui.umap", "--help"],
+                               capture_output=True, text=True, check=True).stdout
+    for name in PHASE_MODELS["umap"].model_fields:
+        meta = field_meta(PHASE_MODELS["umap"], name)
+        if meta["flag"]:
+            assert meta["flag"] in help_text, f"umap.{name}: {meta['flag']} not in the umap CLI"
+
+
+def test_umap_stage_runs_on_a_copy_of_the_graph_store(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("umap", n_neighbors=12, min_dist=0.4, precomputed_knn=True)
+    (st,) = build(wf, ("umap",))
+    out = tmp_path / "out"
+    assert st.copy_from == str(out / "04_graph.zarr") and st.output == str(out / "04_umap.zarr")
+    assert st.argv[:3] == ["python3", "-m", "cellTools.ui.umap"] and st.argv[3] == st.output
+    assert st.argv[-5:] == ["--n-neighbors", "12", "--min-dist", "0.4", "--precomputed-knn"]
+    assert "--n-pcs" not in st.argv  # use_pcs unset: all PCs
+    wf.set("features", use_pcs="auto-asymptote")
+    argv = build(wf, ("umap",))[0].argv
+    assert argv[argv.index("--n-pcs") + 1] == "auto-asymptote"  # the umap CLI reads uns/pca_n_pcs_asymptote
+    assert [s.phase for s in build(wf)] == ["qc", "features", "graph", "umap", "cluster"]
 
 
 @pytest.mark.parametrize("phase", sorted(BINARIES))
@@ -100,7 +127,8 @@ def test_builder_emits_only_changed_flags(tmp_path):
     wf.set("qc", mt_prefix="mt-", min_genes="auto")
     wf.set("features", n_pcs=30, select_pcs="asymptote", use_pcs="auto-asymptote")
     wf.set("cluster", resolution=0.15)
-    qc, feat, graph, clu = build(wf)
+    qc, feat, graph, umap, clu = build(wf)
+    assert umap.phase == "umap" and umap.copy_from == graph.output  # display only: cluster does not read it
     out = tmp_path / "out"
     assert qc.argv == ["cellQC-rna", "-i", "in.h5", "-o", str(out / "01_qc.zarr"), "--table", str(out / "01_qc.tsv"),
                        "--mt-prefix", "mt-", "--min-genes", "auto"]
@@ -111,7 +139,7 @@ def test_builder_emits_only_changed_flags(tmp_path):
     assert graph.copy_from == str(out / "02_features.zarr")  # doublets off
     assert graph.output == str(out / "04_graph.zarr") and graph.argv[-2:] == ["--n-dims", "auto-asymptote"]
     assert clu.copy_from == str(out / "04_graph.zarr") and clu.argv[-2:] == ["--resolution", "0.15"]
-    assert script(wf).count("cp -r") == 2
+    assert script(wf).count("cp -r") == 3  # graph, umap and cluster each keep their own store
 
 
 def test_pending_flag_is_refused(tmp_path, monkeypatch):

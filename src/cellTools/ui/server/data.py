@@ -182,10 +182,11 @@ def _category_codes(values: np.ndarray) -> tuple[np.ndarray, list[str]]:
     return np.array([index[x] for x in labels], dtype=np.uint16), uniq
 
 
-def embedding(store: Path) -> list[Column]:
-    """x, y from obsm/X_umap of the cluster store, the cluster labels and the per-cell QC metrics."""
+def embedding(store: Path, cluster_store: Path | None = None) -> list[Column]:
+    """x, y from obsm/X_umap of ``store``, the per-cell QC metrics, and the cluster labels from
+    ``cluster_store`` (a copy of the same graph store, so the same cells in the same order)."""
     if not store.is_dir():
-        raise DataNotFound(f"{store.name} not found; run the cluster phase first")
+        raise DataNotFound(f"{store.name} not found; run the umap phase first")
     try:
         import zarr
         g = zarr.open_group(str(store), mode="r")
@@ -198,10 +199,17 @@ def embedding(store: Path) -> list[Column]:
     xy = np.asarray(g["obsm"]["X_umap"][:], dtype=np.float32)
     cols = [Column("x", np.ascontiguousarray(xy[:, 0])), Column("y", np.ascontiguousarray(xy[:, 1]))]
     obs = g["obs"] if "obs" in g else {}
+    labels = obs
+    if cluster_store is not None and cluster_store.is_dir():
+        try:
+            labels = zarr.open_group(str(cluster_store), mode="r")["obs"]
+        except Exception:  # noqa: BLE001
+            labels = {}
     for key in ("leiden", "cluster"):
-        if key in obs:
-            codes, cats = _category_codes(np.asarray(obs[key][:]))
-            cols.append(Column("cluster", codes, cats))
+        if key in labels:
+            codes, cats = _category_codes(np.asarray(labels[key][:]))
+            if len(codes) == len(xy):
+                cols.append(Column("cluster", codes, cats))
             break
     for name, keys in (("total_counts", ("total_counts",)), ("n_genes", ("n_genes", "n_genes_by_counts")),
                        ("pct_mt", ("pct_mt", "pct_counts_mt"))):

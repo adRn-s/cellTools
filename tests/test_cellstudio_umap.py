@@ -76,6 +76,8 @@ def test_errors(tmp_path):
     _synthetic_store(tmp_path / "a.zarr")
     with pytest.raises(ValueError, match="n_pcs"):
         compute_umap(tmp_path / "a.zarr", tmp_path / "x.zarr", n_pcs=99)
+    with pytest.raises(ValueError, match="pca_n_pcs_asymptote"):  # auto-* needs what cellRNA stored
+        compute_umap(tmp_path / "a.zarr", tmp_path / "x.zarr", n_pcs="auto-asymptote")
     with pytest.raises(ValueError, match="unknown engine"):
         compute_umap(tmp_path / "a.zarr", tmp_path / "x.zarr", engine="rust")
 
