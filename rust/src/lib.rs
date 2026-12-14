@@ -1,6 +1,7 @@
 //! Shared graph / clustering / IO modules used by the cellTools `*-rs` binaries.
 
 pub mod cluster;
+pub mod decisions;
 pub mod graph;
 pub mod doublet;
 pub mod amulet;
