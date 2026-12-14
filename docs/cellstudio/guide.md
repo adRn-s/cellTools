@@ -234,7 +234,8 @@ anndata or scanpy; the downstream `cell*` commands read them as usual.
 - One job at a time.
 - Doublet removal is optional, and when enabled it drops cells. It has no review step: you see the score
   histogram and the threshold, not the individual calls.
-- No differential expression, annotation or integration yet.
+- No differential expression, annotation or integration yet. Marker genes and contrasts are designed in
+  `markers_design.md` (a `markers` phase after `cluster`), not built.
 
 ## Troubleshooting
 

@@ -181,6 +181,7 @@ path. An `auto` is hashed as written, so it is re-derived exactly when something
 Loading a file with a different input verifies the fingerprint (`InputMismatchError`, 409).
 
 **Not built yet.** Apply-recommended buttons and the suggested-threshold overlay (in progress), a
-UMAP of all cells coloured by QC result, differential expression, the cache, the MCP, a Rust UMAP
+UMAP of all cells coloured by QC result, differential expression (designed in `markers_design.md`: a
+`markers` phase after `cluster` and a `cellMarkers` decisions.json; not built), the cache, the MCP, a Rust UMAP
 engine. `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have
 no version of their own (crate 0.0.0), so cellTools stands for the tree they were built from.
