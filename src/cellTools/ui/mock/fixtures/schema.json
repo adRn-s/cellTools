@@ -874,9 +874,9 @@
        "advanced": false,
        "const": "umap-learn",
        "default": "umap-learn",
-       "description": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here.",
-       "flag": null,
-       "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here.",
+       "description": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+       "flag": "--engine",
+       "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
        "pending": false,
        "title": "Engine",
        "type": "string"
@@ -1353,8 +1353,8 @@
     {
      "name": "engine",
      "default": "umap-learn",
-     "flag": null,
-     "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here.",
+     "flag": "--engine",
+     "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
      "pending": false,
      "advanced": false
     },

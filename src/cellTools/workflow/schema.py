@@ -170,8 +170,10 @@ class Umap(_Model):
     """2-D layout for display (``python -m cellTools.ui.umap``, umap-learn for now). Display only:
     nothing downstream depends on it."""
 
-    engine: Literal["umap-learn"] = P("umap-learn", None, "Implementation that computes the layout. "
-                                      "Only umap-learn for now; a Rust engine will be added here.")
+    engine: Literal["umap-learn"] = P("umap-learn", "--engine", "Implementation that computes the layout. "
+                                      "Only umap-learn for now; a Rust engine will be added here. "
+                                      "umap-learn starts a new process on every Run (about 10 s of imports "
+                                      "plus numba compilation before the first fit).")
     n_neighbors: int = P(15, "--n-neighbors", "Neighbours used by UMAP's own graph (martzloff: 12).")
     min_dist: float = P(0.5, "--min-dist", "Minimum distance between points in the layout; lower = "
                         "tighter clumps (martzloff: 0.4).")

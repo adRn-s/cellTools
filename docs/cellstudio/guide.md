@@ -83,7 +83,11 @@ Decide `n_neighbors` (default 15), `method` (`exact` or `hnsw`) and `weights`.
 
 **UMAP** (display only). A 2-D layout from umap-learn, coloured by QC metrics or cluster. Nothing
 downstream reads it, so it never blocks clustering. Only cells that passed QC (and doublet removal, when
-used) are in the embedding.
+used) are in the embedding. It is the slowest phase to start: umap-learn begins a new process on every
+Run, spends about 10 s importing and then compiles its numba functions before the first fit, so the first
+layout of a few thousand cells takes from half a minute to a minute (longer on a busy machine) although
+the fit itself takes seconds. The layout engine is the `umap.engine` field, so a faster implementation can
+replace it later.
 
 ![Cluster phase](img/07-cluster.png)
 
