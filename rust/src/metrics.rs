@@ -347,6 +347,34 @@ pub fn mad_lower_bound(xs: &[f64], k: f64) -> f64 {
     med - k * 1.4826 * mad
 }
 
+/// MAD-based upper outlier bound on `xs`: `median + k * 1.4826 * MAD` (mirror of `mad_lower_bound`; a zero MAD
+/// returns the median, so only values above it are excluded). NaN for empty input.
+pub fn mad_upper_bound(xs: &[f64], k: f64) -> f64 {
+    let med = median(xs);
+    if !med.is_finite() {
+        return f64::NAN;
+    }
+    let mad = median(&xs.iter().map(|x| (x - med).abs()).collect::<Vec<_>>());
+    if mad == 0.0 {
+        return med;
+    }
+    med + k * 1.4826 * mad
+}
+
+/// Upper bound, in log1p space, of a `--max-*` gate given as a number or `"auto"` (MAD upper bound, k = 3);
+/// the counterpart of `gate_log_threshold`.
+pub fn gate_log_upper_threshold(arg: &str, flag: &str, log_values: &[f64], tool: &str, metric: &str, decimals: usize) -> anyhow::Result<f64> {
+    use anyhow::Context;
+    if arg == "auto" {
+        let t = mad_upper_bound(log_values, 3.0);
+        let name = flag.trim_start_matches('-').replace('-', "_");
+        eprintln!("{tool}: auto {name} = {:.*} (MAD upper bound on log1p {metric})", decimals, t.exp_m1().max(0.0));
+        Ok(t)
+    } else {
+        Ok(arg.parse::<f64>().with_context(|| format!("invalid {flag} '{arg}' (number or 'auto')"))?.max(0.0).ln_1p())
+    }
+}
+
 /// Lower bound, in log1p space, of a `--min-*` gate given as a number or `"auto"` (MAD lower bound, k = 3).
 /// `log_values` are the log1p metric values of the cells the gate applies to, `flag` is the option name
 /// (e.g. `--min-genes`, shown in the error), `metric` names the metric in the stderr line that reports an
@@ -441,5 +469,13 @@ mod tests {
         // zero MAD (constant input): bound = median -> only cells below it are excluded
         let c = vec![7.0; 10];
         assert_eq!(mad_lower_bound(&c, 3.0), 7.0);
+    }
+
+    #[test]
+    fn mad_upper_bound_mirrors_the_lower_one() {
+        let xs: Vec<f64> = (1..=19).map(|i| i as f64).collect();
+        assert!((mad_upper_bound(&xs, 3.0) - (10.0 + 3.0 * 1.4826 * 5.0)).abs() < 1e-12);
+        assert_eq!(mad_upper_bound(&vec![7.0; 10], 3.0), 7.0);
+        assert!(mad_upper_bound(&[], 3.0).is_nan());
     }
 }

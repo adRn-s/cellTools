@@ -128,15 +128,19 @@ pub struct RnaQc<'a> {
     pub total: &'a [f64],
     pub n_genes: &'a [usize],
     pub pct_mt: &'a [f64],
+    /// log10(n_genes) / log10(total_counts), 0 when total_counts <= 1.
+    pub complexity: &'a [f64],
     pub pass: &'a [bool],
     /// Resolved `--min-genes` (a number even when it was `auto`).
     pub min_genes: f64,
     pub max_pct_mt: f64,
     pub mt_prefix: &'a str,
+    /// Applied thresholds of the optional gates that were given (`max_genes`, ...), stored as `uns/qc_<name>`.
+    pub extra: Vec<(&'static str, f64)>,
 }
 
 /// The cellQC-rna store: raw counts of every cell in `X` (u32), `obs` total_counts, n_genes_by_counts,
-/// pct_counts_mt and the gate `pass_qc`, `var` gene_ids, and the thresholds in `uns/qc_*`. One bundle that
+/// pct_counts_mt, complexity and the gate `pass_qc`, `var` gene_ids, and the thresholds in `uns/qc_*`. One bundle that
 /// cellRNA reads on its own, so counts and gate cannot be paired with the wrong file.
 pub fn write_qc_store(path: &Path, m: &Gex, qc: &RnaQc) -> Result<()> {
     use anndata::data::{DataFrameIndex, DynCsrMatrix};
@@ -154,6 +158,7 @@ pub fn write_qc_store(path: &Path, m: &Gex, qc: &RnaQc) -> Result<()> {
         Series::new("total_counts".into(), qc.total.to_vec()).into(),
         Series::new("n_genes_by_counts".into(), qc.n_genes.iter().map(|&x| x as u64).collect::<Vec<_>>()).into(),
         Series::new("pct_counts_mt".into(), qc.pct_mt.to_vec()).into(),
+        Series::new("complexity".into(), qc.complexity.to_vec()).into(),
         Series::new("pass_qc".into(), qc.pass.to_vec()).into(),
     ];
     ad.set_obs(DataFrame::new(n, obs_cols)?)?;
@@ -162,6 +167,9 @@ pub fn write_qc_store(path: &Path, m: &Gex, qc: &RnaQc) -> Result<()> {
     uns.add("qc_min_genes", qc.min_genes)?;
     uns.add("qc_max_pct_mt", qc.max_pct_mt)?;
     uns.add("qc_mt_prefix", qc.mt_prefix.to_string())?;
+    for (name, v) in &qc.extra {
+        uns.add(&format!("qc_{name}"), *v)?;
+    }
     ad.close()?;
     crate::store::drop_consolidated(path)?;
     Ok(())

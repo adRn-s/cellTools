@@ -4,6 +4,7 @@ Writes a 50-cell x 300-gene 10x-style h5 in the test. 5 genes are MT-; 3 cells
 have >20% mito counts and must fail QC. All cells express >= 200 genes so only
 the mito filter removes cells.
 """
+import json
 import subprocess
 
 import h5py
@@ -29,12 +30,18 @@ def _write_h5(path, rng):
         counts[c, :N_MT] = 0
         counts[c, rng.integers(0, N_MT)] += mt_total
     genes = [f"MT-G{i}" if i < N_MT else f"G{i}" for i in range(N_GENES)]
+    _write_matrix(path, counts, genes)
+
+
+def _write_matrix(path, counts, genes):
+    """10x-style h5 from a dense cells x genes count matrix."""
+    n_cells, n_genes = counts.shape
     data_csc = counts.T  # genes x cells, 10x layout
     rows, cols = np.nonzero(data_csc)
     order = np.lexsort((rows, cols))
     rows, cols = rows[order], cols[order]
     vals = data_csc[rows, cols]
-    indptr = np.zeros(N_CELLS + 1, dtype=np.int64)
+    indptr = np.zeros(n_cells + 1, dtype=np.int64)
     np.add.at(indptr, cols + 1, 1)
     indptr = np.cumsum(indptr)
     with h5py.File(path, "w") as f:
@@ -42,12 +49,12 @@ def _write_h5(path, rng):
         g.create_dataset("data", data=vals.astype(np.int32))
         g.create_dataset("indices", data=rows.astype(np.int64))
         g.create_dataset("indptr", data=indptr)
-        g.create_dataset("shape", data=np.array([N_GENES, N_CELLS], dtype=np.int32))
-        g.create_dataset("barcodes", data=np.array([f"CELL{c:03d}-1".encode() for c in range(N_CELLS)]))
+        g.create_dataset("shape", data=np.array([n_genes, n_cells], dtype=np.int32))
+        g.create_dataset("barcodes", data=np.array([f"CELL{c:03d}-1".encode() for c in range(n_cells)]))
         feat = g.create_group("features")
-        feat.create_dataset("id", data=np.array([f"ENSG{i:05d}".encode() for i in range(N_GENES)]))
+        feat.create_dataset("id", data=np.array([f"ENSG{i:05d}".encode() for i in range(n_genes)]))
         feat.create_dataset("name", data=np.array([s.encode() for s in genes]))
-        feat.create_dataset("feature_type", data=np.array([b"Gene Expression"] * N_GENES))
+        feat.create_dataset("feature_type", data=np.array([b"Gene Expression"] * n_genes))
 
 
 def test_cellrna_flags_mito_cells_and_writes_pca(tmp_path):
@@ -68,7 +75,7 @@ def test_cellrna_flags_mito_cells_and_writes_pca(tmp_path):
         for line in (tmp_path / "rna.qc.tsv").read_text().splitlines()[1:]
     }
     assert len(qc) == N_CELLS
-    failed = {bc for bc, row in qc.items() if row[4] == "false"}
+    failed = {bc for bc, row in qc.items() if row[-1] == "false"}
     assert failed == {f"CELL{c:03d}-1" for c in HIGH_MITO}
 
     ad = anndata.read_zarr(out)
@@ -88,7 +95,10 @@ def test_qc_store_bundles_counts_metrics_gate_and_thresholds(tmp_path):
     x = s.X.toarray()
     assert np.array_equal(x, np.round(x)) and (x >= 0).all()
     assert np.allclose(x.sum(axis=1), s.obs["total_counts"].to_numpy())
-    assert list(s.obs.columns) == ["total_counts", "n_genes_by_counts", "pct_counts_mt", "pass_qc"]
+    assert list(s.obs.columns) == ["total_counts", "n_genes_by_counts", "pct_counts_mt", "complexity", "pass_qc"]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        want = np.log10(s.obs["n_genes_by_counts"].to_numpy()) / np.log10(s.obs["total_counts"].to_numpy())
+    np.testing.assert_allclose(s.obs["complexity"].to_numpy(), want)
     assert s.obs["pass_qc"].dtype == bool and s.obs["pass_qc"].sum() == N_CELLS - len(HIGH_MITO)
     assert list(s.var["gene_ids"])[:2] == ["ENSG00000", "ENSG00001"] and s.var_names[0] == "MT-G0"
     assert s.uns["qc_max_pct_mt"] == 25 and s.uns["qc_mt_prefix"] == "MT-"
@@ -226,3 +236,127 @@ def test_cellrna_write_removed_stores_failed_cells(tmp_path):
     assert np.array_equal(x, np.round(x))
     assert (x.sum(axis=1) <= removed.obs["total_counts"].to_numpy() + 1e-6).all()
     assert (removed.X.toarray() == x).all()
+
+
+# ---- the optional gates (--max-genes, --min-counts, --max-counts, --min-complexity, --min-pct-mt) ----
+
+GATE_CELLS = 40
+
+
+def _gate_h5(path):
+    """Cell c expresses 20 + c genes with 5 UMIs each, plus c mito UMIs: genes, counts and pct_mt all grow with c
+    (except cell 0, tiny, and the last cell, huge)."""
+    counts = np.zeros((GATE_CELLS, 120), dtype=np.int64)
+    for c in range(GATE_CELLS):
+        counts[c, 2:2 + 20 + c] = 5
+        counts[c, 0] = c
+    counts[0, 2:22] = 0  # one tiny cell and one huge one, so the MAD rule has outliers to cut
+    counts[0, 2:5] = 2
+    counts[-1, 2:] = 50
+    _write_matrix(path, counts, ["MT-A", "MT-B"] + [f"G{i}" for i in range(118)])
+
+
+def _gate_run(tmp_path, *flags):
+    h5 = tmp_path / "gates.h5"
+    if not h5.exists():
+        _gate_h5(h5)
+    r = run_qc(h5, tmp_path / "g.zarr", "--min-genes", "0", "--max-pct-mt", "100", "--table", str(tmp_path / "g.tsv"), *flags)
+    assert r.returncode == 0, r.stderr
+    rows = [line.split("\t") for line in (tmp_path / "g.tsv").read_text().splitlines()]
+    cols = {name: np.array([row[i] for row in rows[1:]]) for i, name in enumerate(rows[0])}
+    metrics = {k: cols[k].astype(float) for k in ("total_counts", "n_genes_by_counts", "pct_counts_mt", "complexity")}
+    dec = json.loads((tmp_path / "g.cellQC-rna.decisions.json").read_text())
+    return metrics, cols["pass_qc"] == "true", dec
+
+
+@pytest.mark.parametrize(
+    ("flags", "rule", "field"),
+    [
+        (("--max-genes", "40"), lambda m: m["n_genes_by_counts"] <= 40, "max_genes"),
+        (("--min-counts", "300"), lambda m: m["total_counts"] >= 300, "min_counts"),
+        (("--max-counts", "300"), lambda m: m["total_counts"] <= 300, "max_counts"),
+        (("--min-complexity", "0.7"), lambda m: m["complexity"] >= 0.7, "min_complexity"),
+        (("--min-pct-mt", "5"), lambda m: m["pct_counts_mt"] >= 5, "min_pct_mt"),
+    ],
+)
+def test_each_new_gate(tmp_path, flags, rule, field):
+    metrics, passed, dec = _gate_run(tmp_path, *flags)
+    expect = rule(metrics)
+    assert 0 < expect.sum() < GATE_CELLS  # the threshold really splits the cells
+    assert (passed == expect).all()
+    assert dec["counts"]["failed_by"][field] == int((~expect).sum())
+    assert dec["diagnostics"]["thresholds"][field] == float(flags[1])
+    assert dec["resolved"] == {}  # numeric: nothing was auto
+    s = anndata.read_zarr(tmp_path / "g.zarr")
+    assert s.uns[f"qc_{field}"] == float(flags[1])
+    assert s.obs["pass_qc"].to_numpy().tolist() == expect.tolist()
+
+
+def test_new_gates_are_off_unless_given(tmp_path):
+    _, passed, dec = _gate_run(tmp_path)
+    assert passed.all()
+    assert set(dec["counts"]["failed_by"]) == {"min_genes", "max_pct_mt"}
+    thr = dec["diagnostics"]["thresholds"]
+    assert all(thr[k] is None for k in ("max_genes", "min_counts", "max_counts", "min_complexity", "min_pct_mt"))
+    s = anndata.read_zarr(tmp_path / "g.zarr")
+    assert not [k for k in s.uns if k.startswith("qc_") and k not in ("qc_min_genes", "qc_max_pct_mt", "qc_mt_prefix")]
+
+
+def _mad_bound(x, sign):
+    v = np.log1p(x)
+    med = np.median(v)
+    return np.expm1(med + sign * 3 * 1.4826 * np.median(np.abs(v - med)))
+
+
+def test_auto_gates_follow_the_mad_rule(tmp_path):
+    metrics, passed, dec = _gate_run(tmp_path, "--max-genes", "auto", "--min-counts", "auto", "--max-counts", "auto")
+    for field, col, sign in [("max_genes", "n_genes_by_counts", 1), ("min_counts", "total_counts", -1), ("max_counts", "total_counts", 1)]:
+        want = _mad_bound(metrics[col], sign)
+        assert dec["resolved"][field] == pytest.approx(max(want, 0.0), rel=1e-9)
+        assert "MAD" in dec["rules"][field]
+        assert dec["diagnostics"]["thresholds"][field] == dec["resolved"][field]
+    n, t = metrics["n_genes_by_counts"], metrics["total_counts"]
+    expect = ((n <= dec["resolved"]["max_genes"] + 1e-6) & (t >= dec["resolved"]["min_counts"] - 1e-6)
+              & (t <= dec["resolved"]["max_counts"] + 1e-6))
+    assert (passed == expect).all()
+    assert 0 < passed.sum() < GATE_CELLS
+    again = run_qc(tmp_path / "gates.h5", tmp_path / "again.zarr", "--max-genes", "auto")
+    assert "auto max_genes" in again.stderr  # printed, like auto min_genes
+
+
+def test_invalid_new_gate_values_are_rejected(tmp_path):
+    h5 = tmp_path / "gates.h5"
+    _gate_h5(h5)
+    r = run_qc(h5, tmp_path / "x.zarr", "--max-genes", "bogus")
+    assert r.returncode == 1 and "invalid --max-genes" in r.stderr
+    r = run_qc(h5, tmp_path / "x.zarr", "--min-complexity", "auto")
+    assert r.returncode != 0  # numeric only
+
+
+def test_decisions_json_has_the_contract_keys(tmp_path):
+    """Sidecar beside the store; the contract's keys, the auto ones in resolved, a warning for a prefix that matches nothing."""
+    rng = np.random.default_rng(0)
+    h5 = tmp_path / "toy.h5"
+    _write_h5(h5, rng)
+    r = run_qc(h5, tmp_path / "01_qc.zarr", "--min-genes", "auto", "--mt-prefix", "mt-")
+    assert r.returncode == 0, r.stderr
+    side = tmp_path / "01_qc.cellQC-rna.decisions.json"
+    d = json.loads(side.read_text())
+    assert {"schema", "tool", "version", "phase", "resolved", "rules", "counts", "warnings", "diagnostics"} <= set(d)
+    assert (d["schema"], d["tool"], d["phase"]) == (1, "cellQC-rna", "qc")
+    assert list(d["resolved"]) == ["min_genes"] and isinstance(d["resolved"]["min_genes"], float)
+    assert list(d["rules"]) == ["min_genes"]
+    assert d["counts"]["cells_in"] == N_CELLS
+    assert d["counts"]["cells_pass"] == N_CELLS - d["counts"]["failed_by"]["min_genes"]  # no mito gene: pct_mt is 0
+    assert set(d["counts"]["failed_by"]) == {"min_genes", "max_pct_mt"}
+    assert d["counts"]["failed_by"]["max_pct_mt"] == 0
+    assert d["resolved"]["min_genes"] == d["diagnostics"]["thresholds"]["min_genes"]
+    assert d["warnings"] and d["warnings"][0].startswith("no gene matches --mt-prefix 'mt-'")
+    assert d["diagnostics"]["mt_genes"] == 0
+    assert set(d["diagnostics"]["thresholds"]) == {"min_genes", "max_genes", "min_counts", "max_counts", "min_complexity", "min_pct_mt", "max_pct_mt"}
+
+    r = run_qc(h5, tmp_path / "02_qc.zarr")
+    d = json.loads((tmp_path / "02_qc.cellQC-rna.decisions.json").read_text())
+    assert d["resolved"] == {} and d["warnings"] == [] and d["diagnostics"]["mt_genes"] == N_MT
+    assert d["counts"]["failed_by"] == {"min_genes": 0, "max_pct_mt": len(HIGH_MITO)}
+    assert d["diagnostics"]["thresholds"]["min_genes"] == 200.0
