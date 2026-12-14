@@ -259,6 +259,22 @@ def _submit(session: Session, kind: str, phase: str | None, steps: list[Step], o
         raise ApiError(409, str(e)) from e
 
 
+def _record_versions(wf: Workflow, phases: list[str]) -> None:
+    """Keep the versions the saved file was produced with. The Rust tools carry no version of their own
+    (their crate is 0.0.0), so ``cellTools`` is the package built from the same tree as the binaries."""
+    from importlib import metadata
+
+    def version(name: str) -> str | None:
+        try:
+            return metadata.version(name)
+        except metadata.PackageNotFoundError:
+            return None
+
+    wf.tool_versions["cellTools"] = version("cellTools") or "unknown"
+    if "umap" in phases and (v := version("umap-learn")):
+        wf.tool_versions["umap-learn"] = v
+
+
 def run_phase(session: Session, phase: str) -> Job:
     with session.lock:
         wf = session.workflow
@@ -290,6 +306,7 @@ def run_phase(session: Session, phase: str) -> Job:
                         job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
                     resolved = (d or {}).get("resolved") or {}
                     wf.mark_run(st.phase, st.output, resolved)
+                _record_versions(wf, [st.phase for st in stages])
                 msg = session.autosave()
                 if msg:
                     job.log(f"warning: {msg}")

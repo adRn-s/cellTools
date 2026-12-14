@@ -181,6 +181,7 @@ def test_full_chain_with_copies_and_resolved(make_client, tmp_path):
     assert (out / "04_graph.zarr" / "zarr.json").is_file() and (out / "05_cluster.zarr").is_dir()
     assert not (out / "05_cluster.zarr" / "04_graph.zarr").exists()
     st = c.get("/api/workflow").json()
+    assert st["tool_versions"]["cellTools"]  # recorded with the runs, goes into the saved file
     assert st["runs"]["graph"]["resolved"] == {"n_neighbors": 17, "use_pcs": 12}
     assert st["runs"]["cluster"]["resolved"] == {"resolution": 0.4}
     assert st["status"]["graph"] == "locked" and st["status"]["cluster"] == "locked"
