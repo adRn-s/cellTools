@@ -38,6 +38,18 @@ Benchmark: [`docs/benchmarks/brain10k_pipeline_vs_scverse.ipynb`](docs/benchmark
 | `cellWNN` | Rust (`cellWNN-rs`). WNN for two AnnData stores -> `wnn_connectivities`. Defaults follow Seurat `FindMultiModalNeighbors`: per-cell L2 normalisation (`--no-l2-norm` off), SNN far-neighbour bandwidth, nearest-distance offset, weight ratio clipped to [0,200] (`--muon` for muon's kernels; `--muon --no-l2-norm` is muon parity). `-k` (default 15) is the number of neighbours per cell in the output graph, self not counted (each modality's own kNN uses `-k` - 1, self included, as in Seurat). `-k auto` takes Scrublet's rule round(0.5 sqrt(shared cells)), at least 5 and below `--n-multineighbors`, and says the chosen k on stderr; the default stays 15 (`docs/benchmarks/neighbors_k_auto.md`). |
 | `cellCluster` | Rust (`cellCluster-rs`). Leiden (`single-clustering`) on any `obsp` graph; `--restarts N` (default 10) keeps the highest-modularity run; `--unweighted` ignores edge weights (Seurat-like; default is weighted, scanpy-like). `--resolution auto` (default stays `1.0`) picks the resolution label-free from the `--resolution-min/max/step` grid: `--auto-seeds` (5) single runs per resolution, the finest resolution before the mean pairwise ARI first drops below `--auto-min-ari` (0.9); the criterion table and the choice go to stderr. It did not beat 1.0 against cell-type labels (worse on SHARE-seq brain and BMMC ATAC, equal on skin and BMMC RNA, 4-5x slower), so treat it as a reproducibility diagnostic: `docs/benchmarks/cluster_resolution_auto.md`. |
 | `cellEval` | Rust (`cellEval-rs`). Silhouette, ARI, NMI on embeddings vs reference labels. |
+| `cellStudio` | Python (`cellTools[ui,umap]`). Local web app for the RNA workflow of `cellQC-rna`, `cellRNA`, `cellDoublet-rna`, `cellNeighbors` and `cellCluster` (plus a umap-learn layout for display): one phase at a time, with plots, `?` help, the evidence behind each `auto`, and lock/reopen/stale so downstream choices are not made on upstream ones that are still moving. It only builds and runs those commands: the saved `workflow.yaml` and the exported shell script reproduce the analysis headless. Not reactive (Run sends the parameters), RNA only, local only, no authentication. See [docs/cellstudio/guide.md](docs/cellstudio/guide.md). |
+
+## cellStudio
+
+`cellStudio` is a local web app in front of the RNA commands (`cellQC-rna`, `cellRNA`, `cellDoublet-rna`, `cellNeighbors`, `cellCluster`). It runs them one phase at a time, shows what they wrote, and saves the parameters and the path taken to `<outdir>/workflow.yaml`; the CLI stays the main entry point.
+
+```bash
+pip install "cellTools[ui,umap]"
+cellStudio --input filtered_feature_bc_matrix.h5 --outdir my_analysis
+```
+
+For a mouse sample set `qc.mt_prefix` to `mt-` (the default `MT-` is human and case-sensitive). It binds to `127.0.0.1` and has no authentication: do not expose it beyond loopback. To run it in a container, see `docs/cellstudio/container.md`. User guide: [docs/cellstudio/guide.md](docs/cellstudio/guide.md).
 
 ## Build
 
