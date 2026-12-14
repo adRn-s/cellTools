@@ -14,7 +14,7 @@ const MARKS = [['n_pcs_elbow', 'elbow', CAT[1], [6, 3]], ['n_pcs_asymptote', 'as
 function Scree({ rows, diag, alpha }) {
   const wf = state.wf;
   const nPcs = rows.length;
-  const use = wf.features.use_pcs;
+  const use = wf.parameters.features.use_pcs;
   const useN = typeof use === 'number' ? use : typeof use === 'string' && diag['n_pcs_' + use.split('-')[1]] ? diag['n_pcs_' + use.split('-')[1]] : nPcs;
   const geo = useRef(null);
   const vals = rows.map((r) => pick(r, ['variance_ratio', 'variance', 'var_ratio']));
@@ -60,11 +60,11 @@ export function FeaturesScreen() {
   const wf = state.wf;
   const has = !!wf.runs.features;
   const scree = useData(() => (has ? api.data('features', 'scree') : null), [has, state.dataVersion]);
-  const dec = useData(() => (has ? api.data('features', 'decisions') : null), [has, state.dataVersion]);
+  const dec = { data: wf.tool_decisions.features };
   if (!has) return html`<${Empty}><h3>Run features to see the scree</h3><p>Normalisation, highly variable genes and PCA. Set <code>select_pcs</code> to get elbow / asymptote / JackStraw suggestions.</p></${Empty}>`;
   if (scree.err) return html`<div class="note note-error">${scree.err}</div>`;
   if (!scree.data) return html`<${Empty}>Loading...</${Empty}>`;
   const diag = dec.data ? dec.data.diagnostics : {};
-  return html`<div><${Scree} rows=${Array.isArray(scree.data) ? scree.data : scree.data.rows} diag=${diag} alpha=${wf.features.jackstraw_alpha} />
-    ${dec.data && html`<p class="muted">${dec.data.counts.genes_kept.toLocaleString()} of ${dec.data.counts.genes_in.toLocaleString()} genes kept, ${dec.data.counts.hvg} highly variable.</p>`}</div>`;
+  return html`<div><${Scree} rows=${Array.isArray(scree.data) ? scree.data : scree.data.rows} diag=${diag} alpha=${wf.parameters.features.jackstraw_alpha} />
+    ${dec.data && html`<p class="muted">${dec.data.counts.cells_kept.toLocaleString()} of ${dec.data.counts.cells_in.toLocaleString()} cells, ${dec.data.counts.genes_kept.toLocaleString()} of ${dec.data.counts.genes_in.toLocaleString()} genes kept, ${dec.data.counts.hvg} highly variable.</p>`}</div>`;
 }

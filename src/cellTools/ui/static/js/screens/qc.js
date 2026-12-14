@@ -183,28 +183,30 @@ export function QcScreen() {
   }, [hasRun, state.dataVersion]);
   const order = useMemo(() => cols && Uint32Array.from({ length: cols.pct_mt.length }, (_, i) => i).sort((p, q) => cols.pct_mt[p] - cols.pct_mt[q]), [cols]);
   const mask = useMemo(() => cols && new Uint8Array(cols.pct_mt.length), [cols]);
-  const gates = numericGates(wf.qc, wf.runs.qc ? wf.runs.qc.resolved : {});
-  if (!hasRun) return html`<div class="empty"><h3>Run QC once to see the cells</h3><p>The per-cell metrics (UMIs, genes, % mito, complexity) come from the first run of <code>cellQC-rna</code>; they do not depend on the thresholds. After that you can drag the gate lines and see how many cells each choice keeps, then Run again to apply them.</p></div>`;
+  const gates = numericGates(wf.parameters.qc, wf.runs.qc ? wf.runs.qc.resolved : {});
+  if (!hasRun) return html`<div class="empty"><h3>Run QC once to see the cells</h3><p>Mouse data: set <code>mt_prefix</code> to <code>mt-</code> (human: <code>MT-</code>) in the form first, a wrong prefix gives 0% mito for every cell. The per-cell metrics (UMIs, genes, % mito, complexity) come from the first run of <code>cellQC-rna</code>; they do not depend on the thresholds. After that you can drag the gate lines and see how many cells each choice keeps, then Run again to apply them.</p></div>`;
   if (err) return html`<div class="note note-error">${err}</div>`;
   if (!cols) return html`<div class="empty">Loading cells...</div>`;
   const stats = applyGates(cols, gates, mask);
   const n = cols.pct_mt.length;
   const locked = wf.status.qc === 'locked';
+  const last = (wf.tool_decisions.qc || {}).counts;
   const failing = Object.entries(stats.failedBy).filter(([, c]) => c > 0);
   return html`<div class="qc">
     <div class="counter" role="status" aria-live="polite">
       <div><b class="big">${stats.kept.toLocaleString()}</b> cells kept</div>
       <div><b class="big removed">${stats.removed.toLocaleString()}</b> removed <span class="muted">(${((100 * stats.removed) / n).toFixed(1)}% of ${n.toLocaleString()})</span></div>
+      ${last && html`<div class="muted">last run: ${last.cells_pass.toLocaleString()} of ${last.cells_in.toLocaleString()} passed (${Object.entries(last.failed_by || {}).map(([f, c]) => `${f} ${c}`).join(', ') || 'no gate failed'})</div>`}
       <div class="muted fails">${failing.length ? 'failing a gate: ' + failing.map(([f, c]) => `${f} ${c}`).join(', ') : 'no cell fails a gate'}</div>
       <${Segmented} label="before or after the gates" value=${mode} onChange=${setMode} options=${[['before', 'Before'], ['after', 'After']]} />
     </div>
     <div class="hist-grid">${METRICS.map((m) => html`<section class="plotbox" key=${m.col}>
-      <header><${GateChips} col=${m.col} gates=${gates} qc=${wf.qc} cols=${cols} />
+      <header><${GateChips} col=${m.col} gates=${gates} qc=${wf.parameters.qc} cols=${cols} />
         ${m.col !== 'complexity' && html`<label class="toggle"><input type="checkbox" checked=${logs[m.col]} onChange=${(e) => setLogs({ ...logs, [m.col]: e.target.checked })} /> log</label>`}</header>
-      <${HistPlot} m=${m} cols=${cols} mask=${mask} gates=${gates} qc=${wf.qc} mode=${mode} log=${logs[m.col]} locked=${locked} />
+      <${HistPlot} m=${m} cols=${cols} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} log=${logs[m.col]} locked=${locked} />
     </section>`)}</div>
     <section class="plotbox"><header><b>UMIs vs genes</b><span class="muted"> coloured by % mito; dashed curve = complexity gate</span></header>
-      <${ScatterPlot} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.qc} mode=${mode} logs=${logs} locked=${locked} />
+      <${ScatterPlot} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} logs=${logs} locked=${locked} />
     </section>
     <p class="muted hint">Dragging a line edits the form, not the data: press Run to apply the gates. ${locked ? 'The phase is locked: reopen it to move lines.' : ''}</p>
   </div>`;

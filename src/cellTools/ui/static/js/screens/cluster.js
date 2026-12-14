@@ -8,10 +8,13 @@ import { useCanvas, drawAxes, drawLine, lin, labelTicks } from '../lib/chart.js'
 import { niceTicks } from '../lib/qcmath.js';
 import { CAT } from '../lib/palette.js';
 
+const rnd = (v) => Math.round(v * 1000) / 1000;
+const num = (v, d) => (typeof v === 'number' ? v.toFixed(d) : '\u2013');
+
 function SweepPlot({ rows, chosen }) {
   const draw = (ctx, w, h, th) => {
     const box = { l: 52, r: w - 56, t: 14, b: h - 38 };
-    const r0 = rows[0].resolution, r1 = rows[rows.length - 1].resolution;
+    const r0 = rnd(rows[0].resolution), r1 = rnd(rows[rows.length - 1].resolution);
     const x = lin(r0 - 0.05, r1 + 0.05, box.l, box.r);
     const cmax = Math.max(...rows.map((r) => r.clusters)) * 1.1;
     const yc = lin(0, cmax, box.b, box.t), ya = lin(0, 1, box.b, box.t);
@@ -23,9 +26,10 @@ function SweepPlot({ rows, chosen }) {
     ctx.save(); ctx.strokeStyle = CAT[1]; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(box.l, ya(0.9)); ctx.lineTo(box.r, ya(0.9)); ctx.stroke(); ctx.restore();
     ctx.fillStyle = CAT[1]; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText('auto picks the finest resolution above this (ARI 0.9)', box.r - 6, ya(0.9) - 3);
     const series = (key, f, color, shape) => {
+      const pts = rows.filter((r) => typeof r[key] === 'number');   // stability is null without restarts
       ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath();
-      rows.forEach((r, i) => (i ? ctx.lineTo(x(r.resolution), f(r[key])) : ctx.moveTo(x(r.resolution), f(r[key])))); ctx.stroke();
-      rows.forEach((r) => { const px = x(r.resolution), py = f(r[key]); ctx.beginPath(); if (shape === 'circle') ctx.arc(px, py, 4, 0, 7); else ctx.rect(px - 4, py - 4, 8, 8); ctx.fill(); });
+      pts.forEach((r, i) => (i ? ctx.lineTo(x(r.resolution), f(r[key])) : ctx.moveTo(x(r.resolution), f(r[key])))); ctx.stroke();
+      pts.forEach((r) => { const px = x(r.resolution), py = f(r[key]); ctx.beginPath(); if (shape === 'circle') ctx.arc(px, py, 4, 0, 7); else ctx.rect(px - 4, py - 4, 8, 8); ctx.fill(); });
     };
     series('clusters', yc, CAT[0], 'circle');
     series('mean_pairwise_ari', ya, CAT[5], 'square');
@@ -39,7 +43,7 @@ export function ClusterScreen() {
   const wf = state.wf;
   const sweep = useData(() => api.data('cluster', 'sweep'), [!!wf.runs.cluster, state.dataVersion]);
   const locked = wf.status.cluster === 'locked';
-  const res = wf.cluster.resolution;
+  const res = wf.parameters.cluster.resolution;
   const chosen = typeof res === 'number' ? res : wf.runs.cluster ? wf.runs.cluster.resolved.resolution : undefined;
   const busy = state.job && state.job.state === 'running';
   const ex = wf.explore.cluster;
@@ -51,9 +55,9 @@ export function ClusterScreen() {
         <span><span style=${'color:' + CAT[0]}>\u25CF</span> clusters (left axis)</span> <span><span style=${'color:' + CAT[5]}>\u25A0</span> stability, mean pairwise ARI (right axis)</span></header><${SweepPlot} rows=${sweep.data} chosen=${chosen} /></section>
       <section class="plotbox"><header><b>Criterion table</b> <span class="muted">stability is a diagnostic, not a recommendation</span></header>
         <table class="grid"><thead><tr><th>resolution</th><th>clusters</th><th>mean pairwise ARI</th><th>modularity</th><th></th></tr></thead>
-        <tbody>${sweep.data.map((r) => html`<tr class=${r.resolution === chosen ? 'sel' : ''}><td>${r.resolution}</td><td>${r.clusters}</td>
-          <td>${r.mean_pairwise_ari.toFixed(2)}${r.mean_pairwise_ari >= 0.9 ? ' ✓' : ''}</td><td>${r.modularity.toFixed(3)}</td>
-          <td><button type="button" class="small" disabled=${locked} onClick=${() => setParam('cluster', 'resolution', r.resolution, { immediate: true })}>use</button></td></tr>`)}</tbody></table>
+        <tbody>${sweep.data.map((r) => html`<tr class=${Math.abs(r.resolution - chosen) < 1e-6 || r.chosen ? 'sel' : ''}><td>${rnd(r.resolution)}${r.chosen ? ' (auto)' : ''}</td><td>${r.clusters}</td>
+          <td>${num(r.mean_pairwise_ari, 2)}${r.mean_pairwise_ari >= 0.9 ? ' ✓' : ''}</td><td>${num(r.modularity, 3)}</td>
+          <td><button type="button" class="small" disabled=${locked} onClick=${() => setParam('cluster', 'resolution', rnd(r.resolution), { immediate: true })}>use</button></td></tr>`)}</tbody></table>
       </section>`}
   </div>`;
 }

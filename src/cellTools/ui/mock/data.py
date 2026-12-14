@@ -26,7 +26,9 @@ def load_cells() -> dict[str, list[float]]:
 
 
 def load_schema() -> dict:
-    return json.loads((FIX / "schema.json").read_text())
+    d = json.loads((FIX / "schema.json").read_text())
+    # same layout as GET /api/schema, plus the default document
+    return dict(d["info"], defaults=d["defaults"])
 
 
 def scale_cells(cells: dict[str, list[float]], n: int, seed: int = 1) -> dict[str, list[float]]:
@@ -75,7 +77,9 @@ def make_scree(n_pcs: int = 50, seed: int = 3) -> dict:
     rows = []
     for k, v in enumerate(var):
         p = 10 ** (-12 + k * 0.6) if k < jack else min(1.0, 0.05 + rnd.random() * 0.9)
-        rows.append(dict(pc=k + 1, variance_ratio=v, elbow=(k + 1 == elbow), jackstraw_p=min(1.0, p)))
+        rows.append(dict(pc=k + 1, variance_ratio=v, cum_variance_ratio=sum(var[:k + 1]),
+                         is_elbow=(k + 1 == elbow) or None, jackstraw_p=min(1.0, p), jackstraw_stat=None,
+                         selected_jackstraw=(k + 1 <= jack)))
     return dict(rows=rows, n_pcs=n_pcs, n_pcs_elbow=elbow, n_pcs_asymptote=asym, n_pcs_jackstraw=jack)
 
 
@@ -84,8 +88,8 @@ def make_sweep() -> list[dict]:
     for i, res in enumerate([0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]):
         clusters = [5, 7, 9, 11, 13, 14, 16, 18, 19, 21][i]
         ari = [0.99, 0.97, 0.93, 0.88, 0.81, 0.77, 0.72, 0.70, 0.66, 0.63][i]
-        rows.append(dict(resolution=res, clusters=clusters, mean_pairwise_ari=ari,
-                         modularity=0.80 - 0.012 * i))
+        rows.append(dict(resolution=res, clusters=clusters, clusters_sd=0.0, mean_pairwise_ari=ari,
+                         min_pairwise_ari=round(ari - 0.04, 3), modularity=0.80 - 0.012 * i, chosen=(res == 0.6)))
     return rows
 
 

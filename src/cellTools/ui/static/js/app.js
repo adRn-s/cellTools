@@ -22,7 +22,7 @@ const BLURB = {
   cluster: 'Leiden clustering.',
 };
 
-const isActive = (p) => p !== "doublets" || state.wf.doublets.enabled;
+const isActive = (p) => p !== "doublets" || state.wf.parameters.doublets.enabled;
 const jobRunning = () => state.job && ['queued', 'running'].includes(state.job.state);
 
 function statusChips(phase) {
@@ -49,7 +49,7 @@ function Rail() {
         <span class="rail-name">${TITLES[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
         <span class="chips">${statusChips(p).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}</span>
       </button>
-      ${p === 'doublets' && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.doublets.enabled} disabled=${wf.status.doublets === 'locked'}
+      ${p === 'doublets' && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.parameters.doublets.enabled} disabled=${wf.status.doublets === 'locked'}
         onChange=${(e) => { setParam('doublets', 'enabled', e.target.checked, { immediate: true }); }} /> use</label>`}
     </div>`)}
   </nav>`;
@@ -86,21 +86,19 @@ function LogPanel() {
     <pre ref=${ref} tabindex="0">${j.lines.join('\n')}</pre></section>`;
 }
 
-function Warnings({ phase }) {
-  const dec = useData(() => (state.wf.runs[phase] ? api.data(phase, 'decisions') : null), [!!state.wf.runs[phase], state.dataVersion]);
-  return { rules: dec.data ? dec.data.rules : null, warnings: dec.data ? dec.data.warnings : [] };
-}
 
 function PhaseScreen({ phase }) {
   const Screen = SCREENS[phase];
-  const { rules, warnings } = Warnings({ phase });
-  // use_pcs is resolved by the graph tool: its rules belong to the features form
-  const g = useData(() => (phase === 'features' && state.wf.runs.graph ? api.data('graph', 'decisions') : null), [!!state.wf.runs.graph, state.dataVersion]);
+  // the tools' decisions.json come with the workflow state: rules of each auto, warnings of the run
+  const td = state.wf.tool_decisions, rules = (td[phase] || {}).rules;
+  const warnings = (state.wf.warnings[phase] || []).filter((w) => !(phase === 'umap' && w.includes('wrote no decisions.json')));  // the umap stage writes none by design
+  // use_pcs is resolved by the graph tool: its rule belongs to the features form
+  const g = phase === 'features' && td.graph ? td.graph : null;
   return html`<div class="phase">
     <${PhaseBar} phase=${phase} />
     ${warnings.map((w) => html`<div class="note note-warn">${w}</div>`)}
     <div class="phase-body"><div class="viz"><${Screen} /></div>
-      <aside><${ParamsForm} phase=${phase} rules=${{ ...(rules || {}), ...(g.data ? { use_pcs: g.data.rules.use_pcs } : {}) }} /></aside></div>
+      <aside><${ParamsForm} phase=${phase} rules=${{ ...(rules || {}), ...(g && g.rules.use_pcs ? { use_pcs: g.rules.use_pcs } : {}) }} /></aside></div>
   </div>`;
 }
 

@@ -6,19 +6,22 @@ const dirty = {};   // phase -> {name: value} not yet sent
 let timer = 0;
 
 function mergeDirty(wf) {
-  for (const [p, vals] of Object.entries(dirty)) wf[p] = { ...wf[p], ...vals };
+  for (const [p, vals] of Object.entries(dirty)) wf.parameters = { ...wf.parameters, [p]: { ...wf.parameters[p], ...vals } };
   return wf;
 }
 
 export async function refresh() {
   const wf = mergeDirty(await api.workflow());
   update({ wf });
-  if (wf.job && (!state.job || state.job.id !== wf.job.id)) attachJob(wf.job.id, wf.job.phase, wf.job.kind);
+  if (wf.running_job && (!state.job || state.job.id !== wf.running_job)) {
+    const j = await api.job(wf.running_job);
+    attachJob(j.id, j.phase || 'input', j.kind);
+  }
 }
 
 /** Change a parameter now in the UI; it goes to the server shortly after (a drag sends once). */
 export function setParam(phase, name, value, { immediate = false } = {}) {
-  update({ wf: { ...state.wf, [phase]: { ...state.wf[phase], [name]: value } } });
+  update({ wf: { ...state.wf, parameters: { ...state.wf.parameters, [phase]: { ...state.wf.parameters[phase], [name]: value } } } });
   dirty[phase] = { ...dirty[phase], [name]: value };
   clearTimeout(timer);
   timer = setTimeout(flush, immediate ? 0 : 350);

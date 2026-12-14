@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import data
-from .state import Conflict, Invalid, MockWorkflow, to_yaml
+from .state import Conflict, Invalid, MockWorkflow, now, to_yaml
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COLUMNS_MIME = "application/x-cellstudio-columns"
@@ -42,13 +42,13 @@ class Job:
     def set_state(self, state: str) -> None:
         self.state = state
         if state == "running":
-            self.started = time.time()
+            self.started = now()
         if state in ("done", "failed", "cancelled"):
-            self.finished = time.time()
+            self.finished = now()
         self.emit({"type": "state", "state": state})
 
     def view(self) -> dict:
-        return dict(state=self.state, exit=self.exit, phase=self.phase, kind=self.kind,
+        return dict(id=self.id, kind=self.kind, state=self.state, exit=self.exit, phase=self.phase,
                     started=self.started, finished=self.finished)
 
 
@@ -141,16 +141,22 @@ class App:
 
     def _decisions(self, phase: str) -> dict:
         doc = self.wf.doc
-        base = dict(schema=1, phase=phase, resolved={}, rules={}, warnings=[], diagnostics={})
+        base = dict(schema=1, version="0.0.0", phase=phase, resolved={}, rules={}, warnings=[], diagnostics={})
         if phase == "qc":
             return self._qc(doc["qc"])
         if phase == "features":
             s = self.scree
-            return {**base, "tool": "cellRNA", "counts": dict(cells_in=self.n, genes_in=32285,
-                    genes_kept=19874, hvg=doc["features"]["n_hvg"]),
-                    "diagnostics": dict(n_pcs=doc["features"]["n_pcs"], n_pcs_elbow=s["n_pcs_elbow"],
-                                        n_pcs_asymptote=s["n_pcs_asymptote"],
-                                        n_pcs_jackstraw=s["n_pcs_jackstraw"], pca_stats_tsv="pca_stats.tsv")}
+            sel = doc["features"]["select_pcs"]
+            want = {"elbow": ("elbow",), "asymptote": ("asymptote",), "jackstraw": ("jackstraw",),
+                    "both": ("elbow", "jackstraw"), "none": ()}[sel]
+            return {**base, "tool": "cellRNA", "version": "0.0.0",
+                    "counts": dict(cells_in=self.n, cells_kept=self.n_pass(), genes_in=32286,
+                                   genes_kept=20300, hvg=doc["features"]["n_hvg"]),
+                    "diagnostics": dict(n_pcs=doc["features"]["n_pcs"], select_pcs=sel,
+                                        n_pcs_elbow=s["n_pcs_elbow"] if "elbow" in want else None,
+                                        n_pcs_asymptote=s["n_pcs_asymptote"] if "asymptote" in want else None,
+                                        n_pcs_jackstraw=s["n_pcs_jackstraw"] if "jackstraw" in want else None,
+                                        pca_stats_tsv="02_features.zarr.pca_stats.tsv")}
         if phase == "doublets":
             d = doc["doublets"]
             res, rules = {}, {}
@@ -162,7 +168,13 @@ class App:
             flagged = sum(1 for s in self.scores if s >= self.hist["threshold"])
             return {**base, "tool": "cellDoublet-rna", "resolved": res, "rules": rules,
                     "counts": dict(cells_in=self.n, flagged=flagged),
-                    "diagnostics": dict(threshold_rule="valley", expected_rate=d["expected_doublet_rate"])}
+                    "warnings": ["no valley in the score histogram: using the expected-rate threshold (flags the top %.0f%%)" % (100 * d["expected_doublet_rate"])],
+                    "diagnostics": dict(threshold_rule="expected-rate fallback", expected_rate=d["expected_doublet_rate"],
+                                        threshold=self.hist["threshold"], n_neighbors=42, n_neighbors_adjusted=42, n_pcs=20,
+                                        n_simulated=2 * self.n_pass(), doublets_store="03_doublets.zarr",
+                                        scores_tsv="03_doublets.zarr.doublet_scores.tsv",
+                                        hist_tsv="03_doublets.zarr.doublet_hist.tsv",
+                                        pca_stats_tsv="03_doublets.zarr.pca_stats.tsv")}
         if phase == "graph":
             g = doc["graph"]
             res, rules = {}, {}
@@ -175,29 +187,42 @@ class App:
                 res["use_pcs"] = self.scree[key]
                 rules["use_pcs"] = "--n-dims %s: count stored by select_pcs" % up
             return {**base, "tool": "cellNeighbors", "resolved": res, "rules": rules,
-                    "counts": dict(cells=self.n),
+                    "counts": dict(cells=self.n_pass(), cells_without_embedding=0),
                     "diagnostics": dict(k=res.get("n_neighbors", g["n_neighbors"]),
-                                        n_dims=res.get("use_pcs", up or 50), method=g["method"])}
+                                        n_dims=res.get("use_pcs", up or 50), method=g["method"],
+                                        weights=g["weights"], use_rep="X_pca")}
         if phase == "cluster":
             c = doc["cluster"]
             res, rules = {}, {}
             if c["resolution"] == "auto":
                 res["resolution"], rules["resolution"] = 0.6, "finest resolution with mean pairwise ARI >= 0.9"
             return {**base, "tool": "cellCluster", "resolved": res, "rules": rules,
-                    "counts": dict(cells=self.n, clusters=9),
-                    "diagnostics": dict(modularity=0.74, criterion=self.sweep)}
-        return {**base, "tool": "umap", "counts": dict(cells=self.n)}
+                    "counts": dict(cells=self.n_pass(), clusters=9),
+                    "diagnostics": dict(modularity=0.74, resolution=res.get("resolution", c["resolution"]),
+                                        mode="flat", **(dict(criterion=self.sweep) if res else {}))}
+        return None  # umap writes no decisions.json
+
+    def n_pass(self) -> int:
+        return sum(self.qc_pass) if self.qc_pass else self.n
 
     def _finish(self, phase: str) -> None:
         dec = self._decisions(phase)
-        self.decisions[phase] = dec
-        self.wf.mark_run(phase, "%s/%s.zarr" % (self.wf.doc["settings"]["outdir"], phase), dec["resolved"])
+        if dec is not None:
+            self.decisions[phase] = dec
+        self.wf.mark_run(phase, "%s/%s.zarr" % (self.wf.doc["settings"]["outdir"], phase),
+                         dec["resolved"] if dec else {})
+
+    def state(self) -> dict:
+        """The body of GET /api/workflow (and of every endpoint that returns the state)."""
+        running = self.current.id if self.current and self.current.state in ("queued", "running") else None
+        td = {p: d for p, d in self.decisions.items() if p in self.wf.doc["runs"]}
+        return self.wf.view(td, running)
 
     # -- jobs ----------------------------------------------------------------------------
     def start_job(self, phase: str, kind: str) -> Job:
         with self.lock:
             if self.current and self.current.state in ("queued", "running"):
-                raise Conflict("job %s (%s) is still running" % (self.current.id, self.current.phase))
+                raise Conflict("a job is running; wait for it or cancel it")
             if kind == "run":
                 self.wf.check(phase)
                 if not self.wf.active(phase):
@@ -206,8 +231,8 @@ class App:
                     raise Conflict("phase %r is locked; reopen it first" % phase)
                 for up in self.wf.upstream(phase):
                     if up not in self.wf.doc["runs"]:
-                        raise Conflict("run %r first: %r reads its output" % (up, phase))
-            job = Job("j%d" % (len(self.jobs) + 1), phase, kind)
+                        raise Conflict("run %r before %r" % (up, phase))
+            job = Job("j%d" % (len(self.jobs) + 1), None if kind == "fingerprint" else phase, kind)
             self.jobs[job.id] = job
             self.current = job
         threading.Thread(target=self._work, args=(job,), daemon=True).start()
@@ -244,7 +269,7 @@ class App:
                 elif job.kind == "run":
                     self._finish(job.phase)
                 elif job.kind == "explore":
-                    self.decisions["cluster.explore"] = dict(criterion=self.sweep)
+                    self.decisions["cluster.explore"] = dict(diagnostics=dict(criterion=self.sweep))
             job.exit = 0
             job.set_state("done")
         except Exception as e:  # noqa: BLE001 - a failed fake run
@@ -267,8 +292,13 @@ class App:
             cols = [(k, "float32", c[k]) for k in data.QC_COLUMNS] + [("pass_qc", "uint8", self.qc_pass)]
             return COLUMNS_MIME, data.encode_columns(self.n, cols)
         need = dict(features="features", doublets="doublets", cluster="cluster", umap="umap")
-        explored = (phase, name) == ("cluster", "sweep") and "cluster.explore" in self.decisions
-        if not explored and (phase not in need or need[phase] not in runs):
+        if (phase, name) == ("cluster", "sweep"):
+            rows = ((self.decisions.get("cluster.explore") or self.decisions.get("cluster") or {})
+                    .get("diagnostics", {}).get("criterion"))
+            if not rows:
+                raise KeyError("no resolution sweep yet: run the exploration (or an auto resolution)")
+            return "application/json", json.dumps(rows).encode()
+        if phase not in need or need[phase] not in runs:
             raise KeyError("run %r first" % phase)
         if (phase, name) == ("features", "scree"):
             return "application/json", json.dumps(self.scree["rows"]).encode()
@@ -278,15 +308,16 @@ class App:
             t = self.hist["threshold"]
             return COLUMNS_MIME, data.encode_columns(self.n, [
                 ("score", "float32", self.scores), ("predicted", "uint8", [int(s >= t) for s in self.scores])])
-        if (phase, name) == ("cluster", "sweep"):
-            return "application/json", json.dumps(self.sweep).encode()
         if (phase, name) == ("umap", "embedding"):
             u, c = self.umap, self.cells
-            cols = [("x", "float32", u["x"]), ("y", "float32", u["y"]),
-                    ("cluster", "uint16", u["cluster"], u["categories"]),
-                    ("total_counts", "float32", c["total_counts"]), ("n_genes", "float32", c["n_genes"]),
-                    ("pct_mt", "float32", c["pct_mt"]), ("pass_qc", "uint8", self.qc_pass or [1] * self.n)]
-            return COLUMNS_MIME, data.encode_columns(self.n, cols)
+            keep = [i for i in range(self.n) if not self.qc_pass or self.qc_pass[i]]   # QC-passed cells only
+            pick = lambda a: [a[i] for i in keep]  # noqa: E731
+            cols = [("x", "float32", pick(u["x"])), ("y", "float32", pick(u["y"]))]
+            if "cluster" in runs:
+                cols.append(("cluster", "uint16", pick(u["cluster"]), u["categories"]))
+            cols += [("total_counts", "float32", pick(c["total_counts"])), ("n_genes", "float32", pick(c["n_genes"])),
+                     ("pct_mt", "float32", pick(c["pct_mt"])), ("pass_qc", "uint8", [1] * len(keep))]
+            return COLUMNS_MIME, data.encode_columns(len(keep), cols)
         raise KeyError("no such data %s/%s" % (phase, name))
 
     def export_script(self) -> str:
@@ -375,16 +406,14 @@ def make_handler(app: App):
             with app.lock:
                 if (method, p) == ("GET", "schema"):
                     s = data.load_schema()
-                    return self.json(dict(schema=s["schema"], phases=s["phases"], status_labels=s["status_labels"]))
+                    s.pop("defaults")
+                    return self.json(s)
                 if (method, p) == ("GET", "workflow"):
-                    v = wf.view()
-                    v["job"] = app.current.view() | {"id": app.current.id} if app.current and \
-                        app.current.state in ("queued", "running") else None
-                    return self.json(v)
+                    return self.json(app.state())
                 if (method, p) == ("PUT", "workflow/params"):
                     b = self.body()
                     wf.set(b.get("phase", ""), b.get("values") or {})
-                    return self.json(wf.view())
+                    return self.json(app.state())
                 if (method, p) == ("POST", "workflow/load"):
                     b = self.body()
                     try:
@@ -395,7 +424,7 @@ def make_handler(app: App):
                     except ValueError:
                         raise Invalid("the mock reads JSON files only (the real server reads yaml too)")
                     wf.load(doc, b.get("input"), b.get("outdir"))
-                    return self.json(wf.view())
+                    return self.json(app.state())
                 if (method, p) == ("GET", "workflow/save"):
                     fmt = (q.get("fmt") or ["yaml"])[0]
                     doc = wf.shared()
@@ -405,20 +434,20 @@ def make_handler(app: App):
                     return self.send(200, to_yaml(doc).encode(), "application/x-yaml",
                                      {"Content-Disposition": 'attachment; filename="workflow.yaml"'})
                 if (method, p) == ("POST", "input/fingerprint"):
-                    return self.json(dict(id=app.start_job("input", "fingerprint").id), 202)
+                    return self.json(app.start_job("input", "fingerprint").view())
                 m = re.fullmatch(r"phases/(\w+)/(run|lock|reopen|explore)", p)
                 if method == "POST" and m:
                     phase, act = m.groups()
                     if act == "run":
-                        return self.json(dict(id=app.start_job(phase, "run").id), 202)
+                        return self.json(app.start_job(phase, "run").view())
                     if act == "explore":
                         if phase != "cluster":
                             raise Invalid("only cluster has an explore sweep")
-                        return self.json(dict(id=app.start_job(phase, "explore").id), 202)
+                        return self.json(app.start_job(phase, "explore").view())
                     if app.current and app.current.state == "running":
                         raise Conflict("a job is running")
                     wf.lock(phase) if act == "lock" else wf.reopen(phase)
-                    return self.json(wf.view())
+                    return self.json(app.state())
                 m = re.fullmatch(r"jobs/(\w+)(?:/(events|cancel))?", p)
                 if m:
                     job = app.jobs.get(m.group(1))

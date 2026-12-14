@@ -39,16 +39,16 @@ function Hist({ hist, thr, auto }) {
 
 export function DoubletsScreen() {
   const wf = state.wf;
-  if (!wf.doublets.enabled) return html`<${Empty}><h3>Doublet removal is off</h3><p>It is optional and removes cells. Switch it on with the toggle in the phase list or the <code>enabled</code> parameter.</p></${Empty}>`;
+  if (!wf.parameters.doublets.enabled) return html`<${Empty}><h3>Doublet removal is off</h3><p>It is optional and removes cells. Switch it on with the toggle in the phase list or the <code>enabled</code> parameter.</p></${Empty}>`;
   const has = !!wf.runs.doublets;
   const hist = useData(() => (has ? api.data('doublets', 'hist') : null), [has, state.dataVersion]);
   const scores = useData(() => (has ? api.columns('doublets', 'scores') : null), [has, state.dataVersion]);
   if (!has) return html`<${Empty}><h3>Run doublets to see the scores</h3></${Empty}>`;
   if (hist.err) return html`<div class="note note-error">${hist.err}</div>`;
   if (!hist.data) return html`<${Empty}>Loading...</${Empty}>`;
-  const raw = wf.doublets.threshold;
+  const raw = wf.parameters.doublets.threshold;
   const resolved = wf.runs.doublets.resolved.threshold;
-  const thr = Number.isFinite(Number(raw)) && raw !== '' ? Number(raw) : typeof resolved === 'number' ? resolved : hist.data.threshold;
+  const thr = Number.isFinite(Number(raw)) && raw !== '' ? Number(raw) : typeof resolved === 'number' ? resolved : hist.data.threshold ?? 0.5;
   let flagged = null;
   if (scores.data) { const s = scores.data.cols.score; flagged = 0; for (let i = 0; i < s.length; i++) if (s[i] >= thr) flagged++; }
   return html`<section class="plotbox"><header><b>Doublet scores</b>
