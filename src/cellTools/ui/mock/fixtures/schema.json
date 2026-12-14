@@ -1,0 +1,1079 @@
+{
+ "schema": {
+  "$defs": {
+   "Cluster": {
+    "additionalProperties": false,
+    "description": "Leiden clustering (``cellCluster``).",
+    "properties": {
+     "resolution": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       }
+      ],
+      "default": 1.0,
+      "description": "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+      "flag": "--resolution",
+      "guide": "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/cluster_resolution_auto.md",
+       "label": "shows stability only, not a recommendation",
+       "rule": "auto: finest resolution whose seeded runs agree (mean pairwise ARI >= 0.9)",
+       "status": "diagnostic"
+      },
+      "title": "Resolution"
+     },
+     "restarts": {
+      "advanced": false,
+      "default": 10,
+      "description": "Seeded Leiden runs; the highest-modularity one is kept.",
+      "flag": "--restarts",
+      "guide": "Seeded Leiden runs; the highest-modularity one is kept.",
+      "pending": false,
+      "title": "Restarts",
+      "type": "integer"
+     },
+     "min_cluster_size": {
+      "advanced": false,
+      "default": 10,
+      "description": "Clusters smaller than this are merged (0 = off).",
+      "flag": "--min-cluster-size",
+      "guide": "Clusters smaller than this are merged (0 = off).",
+      "pending": false,
+      "title": "Min Cluster Size",
+      "type": "integer"
+     },
+     "unweighted": {
+      "advanced": false,
+      "default": false,
+      "description": "Ignore edge weights (Seurat-like).",
+      "flag": "--unweighted",
+      "guide": "Ignore edge weights (Seurat-like).",
+      "pending": false,
+      "title": "Unweighted",
+      "type": "boolean"
+     },
+     "quality": {
+      "advanced": true,
+      "default": "modularity",
+      "description": "Leiden quality function.",
+      "enum": [
+       "modularity",
+       "cpm"
+      ],
+      "flag": "--quality",
+      "guide": "Leiden quality function.",
+      "pending": false,
+      "title": "Quality",
+      "type": "string"
+     }
+    },
+    "title": "Cluster",
+    "type": "object"
+   },
+   "ClusterExplore": {
+    "additionalProperties": false,
+    "description": "Diagnostic resolution sweep (``cellCluster --mode sweep``): never changes the analysis.",
+    "properties": {
+     "resolution_min": {
+      "advanced": false,
+      "default": 0.2,
+      "description": "Lowest resolution of the sweep.",
+      "flag": "--resolution-min",
+      "guide": "Lowest resolution of the sweep.",
+      "pending": false,
+      "title": "Resolution Min",
+      "type": "number"
+     },
+     "resolution_max": {
+      "advanced": false,
+      "default": 2.0,
+      "description": "Highest resolution of the sweep.",
+      "flag": "--resolution-max",
+      "guide": "Highest resolution of the sweep.",
+      "pending": false,
+      "title": "Resolution Max",
+      "type": "number"
+     },
+     "resolution_step": {
+      "advanced": false,
+      "default": 0.2,
+      "description": "Step of the sweep.",
+      "flag": "--resolution-step",
+      "guide": "Step of the sweep.",
+      "pending": false,
+      "title": "Resolution Step",
+      "type": "number"
+     }
+    },
+    "title": "ClusterExplore",
+    "type": "object"
+   },
+   "Decision": {
+    "properties": {
+     "time": {
+      "title": "Time",
+      "type": "string"
+     },
+     "phase": {
+      "title": "Phase",
+      "type": "string"
+     },
+     "action": {
+      "enum": [
+       "lock",
+       "reopen",
+       "set",
+       "run",
+       "fingerprint"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "detail": {
+      "additionalProperties": true,
+      "title": "Detail",
+      "type": "object"
+     }
+    },
+    "required": [
+     "time",
+     "phase",
+     "action"
+    ],
+    "title": "Decision",
+    "type": "object"
+   },
+   "Doublets": {
+    "additionalProperties": false,
+    "description": "Scrublet-style doublet removal (``cellDoublet-rna``). Optional; removes cells.",
+    "properties": {
+     "enabled": {
+      "advanced": false,
+      "default": false,
+      "description": "Run doublet detection and drop the flagged cells before the graph.",
+      "flag": null,
+      "guide": "Run doublet detection and drop the flagged cells before the graph.",
+      "pending": false,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "expected_doublet_rate": {
+      "advanced": false,
+      "default": 0.06,
+      "description": "Expected fraction of doublets (10x: about 0.8% per 1000 cells loaded).",
+      "flag": "--expected-doublet-rate",
+      "guide": "Expected fraction of doublets (10x: about 0.8% per 1000 cells loaded).",
+      "pending": false,
+      "title": "Expected Doublet Rate",
+      "type": "number"
+     },
+     "threshold": {
+      "advanced": false,
+      "default": "auto",
+      "description": "auto, valley, expected, estimate, or a score between 0 and 1. With no valley, auto flags the top expected_doublet_rate fraction (stderr says so).",
+      "flag": "--threshold",
+      "guide": "auto, valley, expected, estimate, or a score between 0 and 1. With no valley, auto flags the top expected_doublet_rate fraction (stderr says so).",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/doublet_tools.md",
+       "label": "tool default",
+       "rule": "auto: valley between the two score modes, else the expected-rate cut",
+       "status": "default"
+      },
+      "title": "Threshold",
+      "type": "string"
+     },
+     "sim_ratio": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       }
+      ],
+      "default": "auto",
+      "description": "Simulated doublets per observed cell.",
+      "flag": "--sim-ratio",
+      "guide": "Simulated doublets per observed cell.",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/doublet_auto_params.md",
+       "label": "tool default",
+       "rule": "auto: split-half reliability 0.95, clamped to 1-4",
+       "status": "default"
+      },
+      "title": "Sim Ratio"
+     },
+     "n_neighbors": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       }
+      ],
+      "default": "auto",
+      "description": "Neighbours in the doublet score's kNN.",
+      "flag": "--n-neighbors",
+      "guide": "Neighbours in the doublet score's kNN.",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/doublet_auto_params.md",
+       "label": "tool default",
+       "rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
+       "status": "default"
+      },
+      "title": "N Neighbors"
+     },
+     "n_pcs": {
+      "advanced": false,
+      "default": "auto-ensemble",
+      "description": "PCs of the doublet kNN space: a number, auto-ensemble, auto-asymptote, auto-elbow or auto-jackstraw.",
+      "flag": "--n-pcs",
+      "guide": "PCs of the doublet kNN space: a number, auto-ensemble, auto-asymptote, auto-elbow or auto-jackstraw.",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/doublet_auto_params.md",
+       "label": "tool default",
+       "rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
+       "status": "default"
+      },
+      "title": "N Pcs",
+      "type": "string"
+     }
+    },
+    "title": "Doublets",
+    "type": "object"
+   },
+   "Explore": {
+    "additionalProperties": false,
+    "properties": {
+     "cluster": {
+      "$ref": "#/$defs/ClusterExplore"
+     }
+    },
+    "title": "Explore",
+    "type": "object"
+   },
+   "Features": {
+    "additionalProperties": false,
+    "description": "Gene filter, normalisation, highly variable genes and PCA (``cellRNA``).",
+    "properties": {
+     "min_cells": {
+      "advanced": false,
+      "default": 3,
+      "description": "Drop genes detected in fewer cells than this.",
+      "flag": "--min-cells",
+      "guide": "Drop genes detected in fewer cells than this.",
+      "pending": false,
+      "title": "Min Cells",
+      "type": "integer"
+     },
+     "target_sum": {
+      "advanced": false,
+      "default": 10000,
+      "description": "Library size to normalise each cell to before log1p.",
+      "flag": "--target-sum",
+      "guide": "Library size to normalise each cell to before log1p.",
+      "pending": false,
+      "title": "Target Sum",
+      "type": "number"
+     },
+     "n_hvg": {
+      "advanced": false,
+      "default": 2000,
+      "description": "Number of highly variable genes used for PCA. Results vary by dataset and runtime grows steeply with it.",
+      "flag": "--n-hvg",
+      "guide": "Number of highly variable genes used for PCA. Results vary by dataset and runtime grows steeply with it.",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+       "label": "no data-derived rule",
+       "rule": "none: no defensible data-derived rule was found",
+       "status": "none"
+      },
+      "title": "N Hvg",
+      "type": "integer"
+     },
+     "hvg_preset": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "enum": [
+         "seurat_v3",
+         "seurat",
+         "cell_ranger",
+         "pearson_residuals"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Bundle HVG method and parameters of another framework.",
+      "flag": "--hvg-preset",
+      "guide": "Bundle HVG method and parameters of another framework.",
+      "pending": false,
+      "title": "Hvg Preset"
+     },
+     "pca_input": {
+      "advanced": false,
+      "default": "scaled_log1p",
+      "description": "PCA on scaled log-normalised HVGs, or on analytic Pearson residuals (closest to SCTransform in this toolbox).",
+      "enum": [
+       "scaled_log1p",
+       "pearson_residuals"
+      ],
+      "flag": "--pca-input",
+      "guide": "PCA on scaled log-normalised HVGs, or on analytic Pearson residuals (closest to SCTransform in this toolbox).",
+      "pending": false,
+      "title": "Pca Input",
+      "type": "string"
+     },
+     "n_pcs": {
+      "advanced": false,
+      "default": 50,
+      "description": "Principal components to compute.",
+      "flag": "--n-pcs",
+      "guide": "Principal components to compute.",
+      "pending": false,
+      "title": "N Pcs",
+      "type": "integer"
+     },
+     "scale_max": {
+      "advanced": false,
+      "default": 10,
+      "description": "Clip scaled values at this value.",
+      "flag": "--scale-max",
+      "guide": "Clip scaled values at this value.",
+      "pending": false,
+      "title": "Scale Max",
+      "type": "number"
+     },
+     "select_pcs": {
+      "advanced": false,
+      "default": "none",
+      "description": "Compute a suggested number of PCs and store it. Needed for use_pcs = auto-*.",
+      "enum": [
+       "none",
+       "elbow",
+       "asymptote",
+       "jackstraw",
+       "both"
+      ],
+      "flag": "--select-pcs",
+      "guide": "Compute a suggested number of PCs and store it. Needed for use_pcs = auto-*.",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+       "label": "available, not the default",
+       "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
+       "status": "opt-in"
+      },
+      "title": "Select Pcs",
+      "type": "string"
+     },
+     "use_pcs": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "enum": [
+         "auto-asymptote",
+         "auto-elbow",
+         "auto-jackstraw"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+      "flag": "--n-dims",
+      "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+       "label": "available, not the default",
+       "rule": "auto-asymptote",
+       "status": "opt-in"
+      },
+      "title": "Use Pcs",
+      "tool_phase": "graph"
+     },
+     "hvg_method": {
+      "advanced": true,
+      "anyOf": [
+       {
+        "enum": [
+         "loess_variance",
+         "binned_dispersion",
+         "pearson_residuals"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "HVG algorithm (overrides the preset's).",
+      "flag": "--hvg-method",
+      "guide": "HVG algorithm (overrides the preset's).",
+      "pending": false,
+      "title": "Hvg Method"
+     },
+     "hvg_span": {
+      "advanced": true,
+      "default": 0.3,
+      "description": "loess_variance: span of the variance trend.",
+      "flag": "--hvg-span",
+      "guide": "loess_variance: span of the variance trend.",
+      "pending": false,
+      "title": "Hvg Span",
+      "type": "number"
+     },
+     "pca_theta": {
+      "advanced": true,
+      "default": 100,
+      "description": "pca_input = pearson_residuals: negative-binomial theta.",
+      "flag": "--pca-theta",
+      "guide": "pca_input = pearson_residuals: negative-binomial theta.",
+      "pending": false,
+      "title": "Pca Theta",
+      "type": "number"
+     },
+     "jackstraw_replicates": {
+      "advanced": true,
+      "default": 100,
+      "description": "JackStraw permutation replicates.",
+      "flag": "--jackstraw-replicates",
+      "guide": "JackStraw permutation replicates.",
+      "pending": false,
+      "title": "Jackstraw Replicates",
+      "type": "integer"
+     },
+     "jackstraw_prop": {
+      "advanced": true,
+      "default": 0.01,
+      "description": "JackStraw: fraction of HVGs permuted per replicate.",
+      "flag": "--jackstraw-prop",
+      "guide": "JackStraw: fraction of HVGs permuted per replicate.",
+      "pending": false,
+      "title": "Jackstraw Prop",
+      "type": "number"
+     },
+     "jackstraw_alpha": {
+      "advanced": true,
+      "default": 0.05,
+      "description": "JackStraw: per-PC significance cut-off.",
+      "flag": "--jackstraw-alpha",
+      "guide": "JackStraw: per-PC significance cut-off.",
+      "pending": false,
+      "title": "Jackstraw Alpha",
+      "type": "number"
+     }
+    },
+    "title": "Features",
+    "type": "object"
+   },
+   "Graph": {
+    "additionalProperties": false,
+    "description": "Nearest-neighbour graph (``cellNeighbors``) on the PCs chosen in the features phase.",
+    "properties": {
+     "n_neighbors": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       }
+      ],
+      "default": 15,
+      "description": "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
+      "flag": "-k",
+      "guide": "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
+      "pending": false,
+      "recommend": {
+       "doc": "docs/benchmarks/neighbors_k_auto.md",
+       "label": "available, not the default",
+       "rule": "auto: round(0.5 sqrt(n_cells)), at least 5",
+       "status": "opt-in"
+      },
+      "title": "N Neighbors"
+     },
+     "method": {
+      "advanced": false,
+      "default": "exact",
+      "description": "Exact or approximate (HNSW) kNN search.",
+      "enum": [
+       "exact",
+       "hnsw"
+      ],
+      "flag": "--method",
+      "guide": "Exact or approximate (HNSW) kNN search.",
+      "pending": false,
+      "title": "Method",
+      "type": "string"
+     },
+     "weights": {
+      "advanced": false,
+      "default": "umap",
+      "description": "Edge weights of the graph.",
+      "enum": [
+       "umap",
+       "binary"
+      ],
+      "flag": "--weights",
+      "guide": "Edge weights of the graph.",
+      "pending": false,
+      "title": "Weights",
+      "type": "string"
+     }
+    },
+    "title": "Graph",
+    "type": "object"
+   },
+   "QC": {
+    "additionalProperties": false,
+    "description": "Per-cell gates. Nothing is removed here: cells failing a gate get ``pass_qc`` = false.",
+    "properties": {
+     "mt_prefix": {
+      "advanced": false,
+      "default": "MT-",
+      "description": "Prefix of mitochondrial genes, case-sensitive: MT- (human), mt- (mouse). A wrong prefix gives 0% mito for every cell.",
+      "flag": "--mt-prefix",
+      "guide": "Prefix of mitochondrial genes, case-sensitive: MT- (human), mt- (mouse). A wrong prefix gives 0% mito for every cell.",
+      "pending": false,
+      "title": "Mt Prefix",
+      "type": "string"
+     },
+     "min_genes": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       }
+      ],
+      "default": 200,
+      "description": "Keep cells with at least this many detected genes. Low values are empty droplets or dying cells.",
+      "flag": "--min-genes",
+      "guide": "Keep cells with at least this many detected genes. Low values are empty droplets or dying cells.",
+      "pending": false,
+      "recommend": {
+       "doc": "README cellQC-rna",
+       "label": "available, not the default",
+       "rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
+       "status": "opt-in"
+      },
+      "title": "Min Genes"
+     },
+     "max_pct_mt": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       }
+      ],
+      "default": 20,
+      "description": "Keep cells with less than this % mitochondrial counts. High values mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
+      "flag": "--max-pct-mt",
+      "guide": "Keep cells with less than this % mitochondrial counts. High values mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
+      "pending": false,
+      "recommend": {
+       "doc": "README cellQC-rna",
+       "label": "no data-derived rule",
+       "rule": "numeric only: no data-derived rule (pct_mt is near zero in nuclei)",
+       "status": "none"
+      },
+      "title": "Max Pct Mt"
+     },
+     "max_genes": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Keep cells with at most this many genes (upper outliers are often doublets).",
+      "flag": "--max-genes",
+      "guide": "Keep cells with at most this many genes (upper outliers are often doublets).",
+      "pending": false,
+      "recommend": {
+       "label": "suggested by a rule that is not validated",
+       "rule": "auto: MAD upper bound on log1p n_genes",
+       "status": "unvalidated"
+      },
+      "title": "Max Genes"
+     },
+     "min_counts": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Keep cells with at least this many UMIs.",
+      "flag": "--min-counts",
+      "guide": "Keep cells with at least this many UMIs.",
+      "pending": false,
+      "recommend": {
+       "label": "suggested by a rule that is not validated",
+       "rule": "auto: MAD lower bound on log1p counts",
+       "status": "unvalidated"
+      },
+      "title": "Min Counts"
+     },
+     "max_counts": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "const": "auto",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Keep cells with at most this many UMIs (martzloff: 50000).",
+      "flag": "--max-counts",
+      "guide": "Keep cells with at most this many UMIs (martzloff: 50000).",
+      "pending": false,
+      "recommend": {
+       "label": "suggested by a rule that is not validated",
+       "rule": "auto: MAD upper bound on log1p counts",
+       "status": "unvalidated"
+      },
+      "title": "Max Counts"
+     },
+     "min_complexity": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Keep cells with log10(genes)/log10(UMIs) at least this (martzloff: 0.8). Low complexity = few genes carry most reads.",
+      "flag": "--min-complexity",
+      "guide": "Keep cells with log10(genes)/log10(UMIs) at least this (martzloff: 0.8). Low complexity = few genes carry most reads.",
+      "pending": false,
+      "title": "Min Complexity"
+     },
+     "min_pct_mt": {
+      "advanced": false,
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Keep cells with at least this % mito (martzloff: 0.07); rarely needed.",
+      "flag": "--min-pct-mt",
+      "guide": "Keep cells with at least this % mito (martzloff: 0.07); rarely needed.",
+      "pending": false,
+      "title": "Min Pct Mt"
+     }
+    },
+    "title": "QC",
+    "type": "object"
+   },
+   "RunRecord": {
+    "description": "A finished run of one phase: what it ran with and what it produced.",
+    "properties": {
+     "params_hash": {
+      "title": "Params Hash",
+      "type": "string"
+     },
+     "output": {
+      "title": "Output",
+      "type": "string"
+     },
+     "finished": {
+      "title": "Finished",
+      "type": "string"
+     },
+     "resolved": {
+      "additionalProperties": true,
+      "title": "Resolved",
+      "type": "object"
+     }
+    },
+    "required": [
+     "params_hash",
+     "output",
+     "finished"
+    ],
+    "title": "RunRecord",
+    "type": "object"
+   },
+   "Settings": {
+    "additionalProperties": false,
+    "description": "Run-wide settings. ``threads`` is machine-specific and is not saved to the shared file.",
+    "properties": {
+     "input": {
+      "advanced": false,
+      "default": "",
+      "description": "10x filtered_feature_bc_matrix.h5 of the sample.",
+      "flag": null,
+      "guide": "10x filtered_feature_bc_matrix.h5 of the sample.",
+      "pending": false,
+      "title": "Input",
+      "type": "string"
+     },
+     "input_sha256": {
+      "advanced": false,
+      "default": "",
+      "description": "Fingerprint (sha256) of the input file's contents, taken once so a colleague can check they start from the same data. Empty = not taken.",
+      "flag": null,
+      "guide": "Fingerprint (sha256) of the input file's contents, taken once so a colleague can check they start from the same data. Empty = not taken.",
+      "pending": false,
+      "title": "Input Sha256",
+      "type": "string"
+     },
+     "input_bytes": {
+      "advanced": false,
+      "default": 0,
+      "description": "Size of the input file when the fingerprint was taken.",
+      "flag": null,
+      "guide": "Size of the input file when the fingerprint was taken.",
+      "pending": false,
+      "title": "Input Bytes",
+      "type": "integer"
+     },
+     "outdir": {
+      "advanced": false,
+      "default": "",
+      "description": "Directory for the stage outputs (one Zarr store per phase).",
+      "flag": null,
+      "guide": "Directory for the stage outputs (one Zarr store per phase).",
+      "pending": false,
+      "title": "Outdir",
+      "type": "string"
+     },
+     "seed": {
+      "advanced": false,
+      "default": 0,
+      "description": "Random seed for PCA, HVG, doublet simulation and Leiden.",
+      "flag": "--seed",
+      "guide": "Random seed for PCA, HVG, doublet simulation and Leiden.",
+      "pending": false,
+      "title": "Seed",
+      "type": "integer"
+     },
+     "threads": {
+      "advanced": false,
+      "default": 4,
+      "description": "Threads for each tool.",
+      "flag": "-p",
+      "guide": "Threads for each tool.",
+      "pending": false,
+      "title": "Threads",
+      "type": "integer"
+     }
+    },
+    "title": "Settings",
+    "type": "object"
+   },
+   "Umap": {
+    "additionalProperties": false,
+    "description": "2-D layout for display (umap-learn for now; not a CLI command yet).",
+    "properties": {
+     "engine": {
+      "advanced": false,
+      "const": "umap-learn",
+      "default": "umap-learn",
+      "description": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here.",
+      "flag": null,
+      "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here.",
+      "pending": true,
+      "title": "Engine",
+      "type": "string"
+     },
+     "n_neighbors": {
+      "advanced": false,
+      "default": 15,
+      "description": "Neighbours used by UMAP's own graph (martzloff: 12).",
+      "flag": null,
+      "guide": "Neighbours used by UMAP's own graph (martzloff: 12).",
+      "pending": true,
+      "title": "N Neighbors",
+      "type": "integer"
+     },
+     "min_dist": {
+      "advanced": false,
+      "default": 0.5,
+      "description": "Minimum distance between points in the layout; lower = tighter clumps (martzloff: 0.4).",
+      "flag": null,
+      "guide": "Minimum distance between points in the layout; lower = tighter clumps (martzloff: 0.4).",
+      "pending": true,
+      "title": "Min Dist",
+      "type": "number"
+     },
+     "spread": {
+      "advanced": false,
+      "default": 1.0,
+      "description": "Effective scale of embedded points.",
+      "flag": null,
+      "guide": "Effective scale of embedded points.",
+      "pending": true,
+      "title": "Spread",
+      "type": "number"
+     },
+     "metric": {
+      "advanced": false,
+      "default": "euclidean",
+      "description": "Distance metric in PCA space.",
+      "flag": null,
+      "guide": "Distance metric in PCA space.",
+      "pending": true,
+      "title": "Metric",
+      "type": "string"
+     }
+    },
+    "title": "Umap",
+    "type": "object"
+   }
+  },
+  "additionalProperties": false,
+  "properties": {
+   "format": {
+    "default": 2,
+    "title": "Format",
+    "type": "integer"
+   },
+   "settings": {
+    "$ref": "#/$defs/Settings"
+   },
+   "qc": {
+    "$ref": "#/$defs/QC"
+   },
+   "features": {
+    "$ref": "#/$defs/Features"
+   },
+   "doublets": {
+    "$ref": "#/$defs/Doublets"
+   },
+   "graph": {
+    "$ref": "#/$defs/Graph"
+   },
+   "umap": {
+    "$ref": "#/$defs/Umap"
+   },
+   "cluster": {
+    "$ref": "#/$defs/Cluster"
+   },
+   "explore": {
+    "$ref": "#/$defs/Explore"
+   },
+   "status": {
+    "additionalProperties": {
+     "enum": [
+      "open",
+      "locked",
+      "stale"
+     ],
+     "type": "string"
+    },
+    "title": "Status",
+    "type": "object"
+   },
+   "runs": {
+    "additionalProperties": {
+     "$ref": "#/$defs/RunRecord"
+    },
+    "title": "Runs",
+    "type": "object"
+   },
+   "decisions": {
+    "items": {
+     "$ref": "#/$defs/Decision"
+    },
+    "title": "Decisions",
+    "type": "array"
+   },
+   "tool_versions": {
+    "additionalProperties": {
+     "type": "string"
+    },
+    "title": "Tool Versions",
+    "type": "object"
+   }
+  },
+  "title": "Workflow",
+  "type": "object"
+ },
+ "phases": [
+  "qc",
+  "features",
+  "doublets",
+  "graph",
+  "umap",
+  "cluster"
+ ],
+ "status_labels": {
+  "default": "tool default",
+  "opt-in": "available, not the default",
+  "diagnostic": "shows stability only, not a recommendation",
+  "none": "no data-derived rule",
+  "unvalidated": "suggested by a rule that is not validated"
+ },
+ "defaults": {
+  "format": 2,
+  "settings": {
+   "input": "",
+   "input_sha256": "",
+   "input_bytes": 0,
+   "outdir": "",
+   "seed": 0
+  },
+  "qc": {
+   "mt_prefix": "MT-",
+   "min_genes": 200,
+   "max_pct_mt": 20,
+   "max_genes": null,
+   "min_counts": null,
+   "max_counts": null,
+   "min_complexity": null,
+   "min_pct_mt": null
+  },
+  "features": {
+   "min_cells": 3,
+   "target_sum": 10000.0,
+   "n_hvg": 2000,
+   "hvg_preset": null,
+   "pca_input": "scaled_log1p",
+   "n_pcs": 50,
+   "scale_max": 10.0,
+   "select_pcs": "none",
+   "use_pcs": null,
+   "hvg_method": null,
+   "hvg_span": 0.3,
+   "pca_theta": 100.0,
+   "jackstraw_replicates": 100,
+   "jackstraw_prop": 0.01,
+   "jackstraw_alpha": 0.05
+  },
+  "doublets": {
+   "enabled": false,
+   "expected_doublet_rate": 0.06,
+   "threshold": "auto",
+   "sim_ratio": "auto",
+   "n_neighbors": "auto",
+   "n_pcs": "auto-ensemble"
+  },
+  "graph": {
+   "n_neighbors": 15,
+   "method": "exact",
+   "weights": "umap"
+  },
+  "umap": {
+   "engine": "umap-learn",
+   "n_neighbors": 15,
+   "min_dist": 0.5,
+   "spread": 1.0,
+   "metric": "euclidean"
+  },
+  "cluster": {
+   "resolution": 1.0,
+   "restarts": 10,
+   "min_cluster_size": 10,
+   "unweighted": false,
+   "quality": "modularity"
+  },
+  "explore": {
+   "cluster": {
+    "resolution_min": 0.2,
+    "resolution_max": 2.0,
+    "resolution_step": 0.2
+   }
+  },
+  "status": {
+   "qc": "open",
+   "features": "open",
+   "doublets": "open",
+   "graph": "open",
+   "umap": "open",
+   "cluster": "open"
+  },
+  "runs": {},
+  "decisions": [],
+  "tool_versions": {}
+ }
+}

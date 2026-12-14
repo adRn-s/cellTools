@@ -1,0 +1,191 @@
+"""A stdlib stand-in of ``cellTools.workflow.Workflow``: same document, same lock rules."""
+from __future__ import annotations
+
+import copy
+import datetime as dt
+import hashlib
+import json
+
+from .data import load_schema
+
+SCHEMA = load_schema()
+PHASES = SCHEMA["phases"]
+DEPS = {"qc": (), "features": ("qc",), "doublets": ("features",), "graph": ("doublets",),
+        "umap": ("graph",), "cluster": ("graph",)}
+MODELS = {"qc": "QC", "features": "Features", "doublets": "Doublets", "graph": "Graph",
+          "umap": "Umap", "cluster": "Cluster"}
+
+
+class Conflict(ValueError):
+    """Maps to HTTP 409."""
+
+
+class Invalid(ValueError):
+    """Maps to HTTP 422."""
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def field_props(phase: str) -> dict:
+    return SCHEMA["schema"]["$defs"][MODELS[phase]]["properties"]
+
+
+def _check_type(name: str, spec: dict, v) -> None:
+    variants = spec.get("anyOf") or [spec]
+    for s in variants:
+        t = s.get("type")
+        if "const" in s and v == s["const"]:
+            return
+        if "enum" in s and v in s["enum"]:
+            return
+        if t == "null" and v is None:
+            return
+        if t == "boolean" and isinstance(v, bool):
+            return
+        if t == "integer" and isinstance(v, int) and not isinstance(v, bool):
+            return
+        if t == "number" and isinstance(v, (int, float)) and not isinstance(v, bool):
+            return
+        if t == "string" and isinstance(v, str) and "enum" not in s and "const" not in s:
+            return
+    raise Invalid("%s: %r is not a valid value" % (name, v))
+
+
+class MockWorkflow:
+    def __init__(self, input_path: str, outdir: str):
+        defaults = copy.deepcopy(SCHEMA["defaults"])
+        self.doc = defaults
+        self.doc["settings"]["input"] = input_path
+        self.doc["settings"]["outdir"] = outdir
+        self.doc["tool_versions"] = {"cellQC-rna": "0.0.0", "cellRNA": "0.0.0"}
+
+    # -- views ---------------------------------------------------------------------------
+    def active(self, phase: str) -> bool:
+        return phase != "doublets" or bool(self.doc["doublets"]["enabled"])
+
+    def upstream(self, phase: str) -> list:
+        out, todo = [], list(DEPS[phase])
+        while todo:
+            p = todo.pop(0)
+            if self.active(p):
+                out.append(p)
+            else:
+                todo = list(DEPS[p]) + todo
+        return out
+
+    def tool_params(self, phase: str) -> dict:
+        out = {}
+        for owner in PHASES:
+            for name, spec in field_props(owner).items():
+                if (spec.get("tool_phase") or owner) == phase:
+                    out[owner + "." + name] = self.doc[owner][name]
+        return out
+
+    def params_hash(self, phase: str) -> str:
+        st = self.doc["settings"]
+        payload = {"phase": phase, "input": st["input_sha256"] or st["input"], "seed": st["seed"],
+                   "params": self.tool_params(phase),
+                   "upstream": [self.params_hash(p) for p in self.upstream(phase)]}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
+    def is_current(self, phase: str) -> bool:
+        run = self.doc["runs"].get(phase)
+        return run is not None and run["params_hash"] == self.params_hash(phase)
+
+    def view(self) -> dict:
+        d = copy.deepcopy(self.doc)
+        d["is_current"] = {p: self.is_current(p) for p in PHASES}
+        d["active"] = {p: self.active(p) for p in PHASES}
+        d["input_ok"] = True
+        return d
+
+    # -- actions -------------------------------------------------------------------------
+    def log(self, phase: str, action: str, **detail) -> None:
+        self.doc["decisions"].append(dict(time=now(), phase=phase, action=action, detail=detail))
+
+    def check(self, phase: str) -> None:
+        if phase not in PHASES:
+            raise Invalid("unknown phase %r; phases are %s" % (phase, ", ".join(PHASES)))
+
+    def set(self, phase: str, values: dict) -> None:
+        self.check(phase)
+        if self.doc["status"][phase] == "locked":
+            raise Conflict("phase %r is locked; reopen it first" % phase)
+        props = field_props(phase)
+        for k, v in values.items():
+            if k not in props:
+                raise Invalid("%s.%s: unknown field" % (phase, k))
+            _check_type("%s.%s" % (phase, k), props[k], v)
+        self.doc[phase].update(values)
+        self.log(phase, "set", **values)
+
+    def mark_run(self, phase: str, output: str, resolved: dict) -> None:
+        if self.doc["status"][phase] == "locked":
+            raise Conflict("phase %r is locked; reopen it first" % phase)
+        self.doc["runs"][phase] = dict(params_hash=self.params_hash(phase), output=output,
+                                       finished=now(), resolved=resolved)
+        self.log(phase, "run", output=output, resolved=resolved)
+
+    def lock(self, phase: str) -> None:
+        self.check(phase)
+        if not self.active(phase):
+            raise Conflict("phase %r is switched off" % phase)
+        for earlier in PHASES[:PHASES.index(phase)]:
+            if self.active(earlier) and self.doc["status"][earlier] != "locked":
+                raise Conflict("lock %r before %r" % (earlier, phase))
+        if not self.is_current(phase):
+            raise Conflict("run %r with its current parameters before locking it" % phase)
+        self.doc["status"][phase] = "locked"
+        self.log(phase, "lock")
+
+    def reopen(self, phase: str) -> list:
+        self.check(phase)
+        self.doc["status"][phase] = "open"
+        stale = [p for p in PHASES[PHASES.index(phase) + 1:] if self.doc["status"][p] == "locked"]
+        for p in stale:
+            self.doc["status"][p] = "stale"
+        self.log(phase, "reopen", made_stale=stale)
+        return stale
+
+    def load(self, data: dict, input_path=None, outdir=None) -> None:
+        if data.get("format") != self.doc["format"]:
+            raise Invalid("format %s is not supported (want %s)" % (data.get("format"), self.doc["format"]))
+        threads = self.doc["settings"].get("threads", 4)
+        doc = copy.deepcopy(data)
+        doc["settings"].setdefault("threads", threads)
+        if input_path is not None:
+            doc["settings"]["input"] = input_path
+        if outdir is not None:
+            doc["settings"]["outdir"] = outdir
+        self.doc = doc
+
+    # -- files ---------------------------------------------------------------------------
+    def shared(self) -> dict:
+        d = copy.deepcopy(self.doc)
+        d["settings"].pop("threads", None)
+        return d
+
+
+def to_yaml(obj, indent: int = 0) -> str:
+    """Minimal YAML writer for JSON-like data (the real server uses PyYAML)."""
+    pad = "  " * indent
+    scalar = lambda v: json.dumps(v) if isinstance(v, str) else ("null" if v is None else json.dumps(v))
+    lines = []
+    if isinstance(obj, dict):
+        if not obj:
+            return pad + "{}\n"
+        for k, v in obj.items():
+            if isinstance(v, (dict, list)) and v:
+                lines.append("%s%s:\n%s" % (pad, k, to_yaml(v, indent + 1)))
+            else:
+                lines.append("%s%s: %s\n" % (pad, k, "{}" if v == {} else "[]" if v == [] else scalar(v)))
+    else:
+        for v in obj:
+            if isinstance(v, (dict, list)) and v:
+                body = to_yaml(v, indent + 1).lstrip()
+                lines.append("%s- %s" % (pad, body))
+            else:
+                lines.append("%s- %s\n" % (pad, scalar(v)))
+    return "".join(lines)

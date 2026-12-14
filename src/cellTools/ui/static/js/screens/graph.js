@@ -1,0 +1,16 @@
+// Graph screen: what the neighbour graph was built with (no plot of its own).
+import { html } from '../vendor.js';
+import { state } from '../store.js';
+import { api } from '../api.js';
+import { useData, Empty } from '../ui.js';
+
+export function GraphScreen() {
+  const has = !!state.wf.runs.graph;
+  const dec = useData(() => (has ? api.data('graph', 'decisions') : null), [has, state.dataVersion]);
+  if (!has) return html`<${Empty}><h3>Run the graph</h3><p>The nearest-neighbour graph uses the PCs chosen on the scree of the features phase (<code>features.use_pcs</code>: ${String(state.wf.features.use_pcs ?? 'all')}).</p></${Empty}>`;
+  if (!dec.data) return html`<${Empty}>Loading...</${Empty}>`;
+  const d = dec.data;
+  return html`<section class="plotbox"><header><b>Graph</b></header>
+    <dl class="facts"><dt>cells</dt><dd>${d.counts.cells.toLocaleString()}</dd>
+      <dt>neighbours k</dt><dd>${d.diagnostics.k}</dd><dt>PCs used</dt><dd>${d.diagnostics.n_dims}</dd><dt>method</dt><dd>${d.diagnostics.method}</dd></dl></section>`;
+}

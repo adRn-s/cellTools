@@ -1,0 +1,130 @@
+"""Fixtures of the mock API: real QC metrics of the martzloff sample, the rest fabricated.
+
+Everything here is stdlib only (the mock runs on any Python 3.9+).
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import random
+import struct
+from pathlib import Path
+
+FIX = Path(__file__).parent / "fixtures"
+QC_COLUMNS = ("total_counts", "n_genes", "pct_mt", "complexity")
+
+
+def load_cells() -> dict[str, list[float]]:
+    """The per-cell metrics of cellQC-rna on the martzloff mouse sample (7022 cells)."""
+    lines = gzip.decompress((FIX / "qc_cells.tsv.gz").read_bytes()).decode().splitlines()
+    cols: dict[str, list[float]] = {k: [] for k in QC_COLUMNS}
+    for line in lines[1:]:
+        for k, v in zip(QC_COLUMNS, line.split("\t")):
+            cols[k].append(float(v))
+    return cols
+
+
+def load_schema() -> dict:
+    return json.loads((FIX / "schema.json").read_text())
+
+
+def scale_cells(cells: dict[str, list[float]], n: int, seed: int = 1) -> dict[str, list[float]]:
+    """Resample the real cells to ``n`` cells with a little noise (to test 100k cells)."""
+    rnd = random.Random(seed)
+    m = len(cells["total_counts"])
+    out: dict[str, list[float]] = {k: [] for k in QC_COLUMNS}
+    for _ in range(n):
+        i = rnd.randrange(m)
+        f = math.exp(rnd.gauss(0, 0.08))
+        tc = max(2.0, round(cells["total_counts"][i] * f))
+        ng = max(1.0, min(tc, round(cells["n_genes"][i] * f)))
+        out["total_counts"].append(tc)
+        out["n_genes"].append(ng)
+        out["pct_mt"].append(max(0.0, cells["pct_mt"][i] * math.exp(rnd.gauss(0, 0.1))))
+        out["complexity"].append(math.log10(ng) / math.log10(tc) if tc > 1 else 0.0)
+    return out
+
+
+def encode_columns(n: int, columns: list[tuple]) -> bytes:
+    """application/x-cellstudio-columns. ``columns``: (name, dtype, values[, categories])."""
+    fmt = dict(float32="f", uint16="H", uint8="B")
+    header_cols, blobs, off = [], [], 0
+    for col in columns:
+        name, dtype, values = col[:3]
+        raw = struct.pack("<%d%s" % (len(values), fmt[dtype]), *values)
+        raw += b"\0" * (-len(raw) % 4)
+        entry = dict(name=name, dtype=dtype, offset=off)
+        if len(col) > 3:
+            entry["categories"] = col[3]
+        header_cols.append(entry)
+        blobs.append(raw)
+        off += len(raw)
+    head = json.dumps(dict(n=n, columns=header_cols)).encode()
+    head += b" " * (-(4 + len(head)) % 4)  # data starts 4-byte aligned
+    return struct.pack("<I", len(head)) + head + b"".join(blobs)
+
+
+def make_scree(n_pcs: int = 50, seed: int = 3) -> dict:
+    rnd = random.Random(seed)
+    var = [0.09 * math.exp(-k / 4.5) + 0.012 * math.exp(-k / 25) + 0.0035 + rnd.random() * 0.0004
+           for k in range(n_pcs)]
+    total = sum(var)
+    var = [v / total for v in var]
+    elbow, asym, jack = 11, 18, 22
+    rows = []
+    for k, v in enumerate(var):
+        p = 10 ** (-12 + k * 0.6) if k < jack else min(1.0, 0.05 + rnd.random() * 0.9)
+        rows.append(dict(pc=k + 1, variance_ratio=v, elbow=(k + 1 == elbow), jackstraw_p=min(1.0, p)))
+    return dict(rows=rows, n_pcs=n_pcs, n_pcs_elbow=elbow, n_pcs_asymptote=asym, n_pcs_jackstraw=jack)
+
+
+def make_sweep() -> list[dict]:
+    rows = []
+    for i, res in enumerate([0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]):
+        clusters = [5, 7, 9, 11, 13, 14, 16, 18, 19, 21][i]
+        ari = [0.99, 0.97, 0.93, 0.88, 0.81, 0.77, 0.72, 0.70, 0.66, 0.63][i]
+        rows.append(dict(resolution=res, clusters=clusters, mean_pairwise_ari=ari,
+                         modularity=0.80 - 0.012 * i))
+    return rows
+
+
+def make_doublet_hist(threshold: float = 0.31, seed: int = 4) -> dict:
+    rnd = random.Random(seed)
+    nb = 40
+    bins = []
+    for i in range(nb):
+        lo, hi = i / nb, (i + 1) / nb
+        c = (lo + hi) / 2
+        obs = 2300 * math.exp(-((c - 0.12) / 0.08) ** 2) + 190 * math.exp(-((c - 0.5) / 0.1) ** 2)
+        sim = 120 * math.exp(-((c - 0.2) / 0.1) ** 2) + 900 * math.exp(-((c - 0.55) / 0.12) ** 2)
+        bins.append(dict(lo=lo, hi=hi, observed=round(obs + rnd.random() * 20),
+                         simulated=round(sim + rnd.random() * 10)))
+    return dict(bins=bins, threshold=threshold)
+
+
+def make_doublet_scores(n: int, threshold: float, seed: int = 5) -> list[float]:
+    rnd = random.Random(seed)
+    out = []
+    for _ in range(n):
+        if rnd.random() < 0.92:
+            out.append(min(0.99, max(0.0, rnd.gauss(0.13, 0.07))))
+        else:
+            out.append(min(0.99, max(0.0, rnd.gauss(0.5, 0.1))))
+    return out
+
+
+def make_umap(cells: dict[str, list[float]], k: int = 9, seed: int = 6) -> dict:
+    """Blobs on a ring; cluster assignment is independent of the QC metrics."""
+    rnd = random.Random(seed)
+    n = len(cells["total_counts"])
+    centers = [(8 * math.cos(2 * math.pi * i / k), 6 * math.sin(2 * math.pi * i / k)) for i in range(k)]
+    weights = [1.0 / (1 + i * 0.5) for i in range(k)]
+    x, y, cl = [], [], []
+    for _ in range(n):
+        c = rnd.choices(range(k), weights)[0]
+        s = 1.0 + 0.1 * c
+        x.append(centers[c][0] + rnd.gauss(0, s))
+        y.append(centers[c][1] + rnd.gauss(0, s))
+        cl.append(c)
+    return dict(x=x, y=y, cluster=cl, categories=[str(i) for i in range(k)])

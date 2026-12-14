@@ -1,0 +1,24 @@
+// One global store: server state (schema, workflow, job) plus what the UI is showing.
+import { useReducer, useEffect } from './vendor.js';
+
+const listeners = new Set();
+export const state = {
+  schema: null, phases: [], statusLabels: {}, wf: null, screen: null,
+  job: null,          // {id, phase, kind, state, lines: []}: the running or last job
+  notes: {},          // phase -> {kind: 'error'|'info', text} next to the buttons
+  dataVersion: 0,     // bumped when new results exist: screens refetch
+  showAdvanced: false,
+};
+
+export function update(patch) {
+  Object.assign(state, patch);
+  listeners.forEach((l) => l());
+}
+
+export function useStore() {
+  const [, force] = useReducer((x) => x + 1, 0);
+  useEffect(() => { listeners.add(force); return () => listeners.delete(force); }, []);
+  return state;
+}
+
+export function note(phase, kind, text) { update({ notes: { ...state.notes, [phase]: text ? { kind, text } : null } }); }

@@ -1,0 +1,59 @@
+// Cluster screen: the resolution sweep (criterion table) and clusters / stability vs resolution.
+import { html, useRef } from '../vendor.js';
+import { state } from '../store.js';
+import { api } from '../api.js';
+import { setParam, startJob } from '../actions.js';
+import { useData, Empty } from '../ui.js';
+import { useCanvas, drawAxes, drawLine, lin, labelTicks } from '../lib/chart.js';
+import { niceTicks } from '../lib/qcmath.js';
+import { CAT } from '../lib/palette.js';
+
+function SweepPlot({ rows, chosen }) {
+  const draw = (ctx, w, h, th) => {
+    const box = { l: 52, r: w - 56, t: 14, b: h - 38 };
+    const r0 = rows[0].resolution, r1 = rows[rows.length - 1].resolution;
+    const x = lin(r0 - 0.05, r1 + 0.05, box.l, box.r);
+    const cmax = Math.max(...rows.map((r) => r.clusters)) * 1.1;
+    const yc = lin(0, cmax, box.b, box.t), ya = lin(0, 1, box.b, box.t);
+    drawAxes(ctx, box, { f: x, ticks: labelTicks(niceTicks(r0, r1, 8)) }, { f: yc, ticks: labelTicks(niceTicks(0, cmax, 5)) }, th, { xlabel: 'Leiden resolution', ylabel: 'clusters' });
+    ctx.font = '11px system-ui'; ctx.fillStyle = th.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) ctx.fillText(t.toFixed(2), box.r + 6, ya(t));
+    ctx.save(); ctx.translate(w - 8, (box.t + box.b) / 2); ctx.rotate(Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = th.fg; ctx.fillText('stability (mean pairwise ARI)', 0, 0); ctx.restore();
+    // ARI 0.9: the rule of `auto`
+    ctx.save(); ctx.strokeStyle = CAT[1]; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(box.l, ya(0.9)); ctx.lineTo(box.r, ya(0.9)); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = CAT[1]; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText('auto picks the finest resolution above this (ARI 0.9)', box.r - 6, ya(0.9) - 3);
+    const series = (key, f, color, shape) => {
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+      rows.forEach((r, i) => (i ? ctx.lineTo(x(r.resolution), f(r[key])) : ctx.moveTo(x(r.resolution), f(r[key])))); ctx.stroke();
+      rows.forEach((r) => { const px = x(r.resolution), py = f(r[key]); ctx.beginPath(); if (shape === 'circle') ctx.arc(px, py, 4, 0, 7); else ctx.rect(px - 4, py - 4, 8, 8); ctx.fill(); });
+    };
+    series('clusters', yc, CAT[0], 'circle');
+    series('mean_pairwise_ari', ya, CAT[5], 'square');
+    if (typeof chosen === 'number') drawLine(ctx, box, true, x(chosen), th.fg, `resolution ${chosen}`, { align: 'right' });
+  };
+  const ref = useCanvas(draw, [rows, chosen]);
+  return html`<canvas ref=${ref} class="plot tall" role="img" aria-label="clusters and stability against resolution"></canvas>`;
+}
+
+export function ClusterScreen() {
+  const wf = state.wf;
+  const sweep = useData(() => api.data('cluster', 'sweep'), [!!wf.runs.cluster, state.dataVersion]);
+  const locked = wf.status.cluster === 'locked';
+  const res = wf.cluster.resolution;
+  const chosen = typeof res === 'number' ? res : wf.runs.cluster ? wf.runs.cluster.resolved.resolution : undefined;
+  const busy = state.job && state.job.state === 'running';
+  const ex = wf.explore.cluster;
+  return html`<div>
+    <div class="actions"><button type="button" disabled=${busy} onClick=${() => startJob('cluster', 'explore')}>Explore resolutions</button>
+      <span class="muted">sweep ${ex.resolution_min} to ${ex.resolution_max} step ${ex.resolution_step}; never changes the analysis</span></div>
+    ${sweep.err ? html`<${Empty}><p>${sweep.err}</p><p>Run the cluster phase, or press Explore resolutions for the diagnostic sweep.</p></${Empty}>` : !sweep.data ? html`<${Empty}>Loading...</${Empty}>` : html`
+      <section class="plotbox"><header><b>Clusters and stability vs resolution</b>
+        <span><span style=${'color:' + CAT[0]}>\u25CF</span> clusters (left axis)</span> <span><span style=${'color:' + CAT[5]}>\u25A0</span> stability, mean pairwise ARI (right axis)</span></header><${SweepPlot} rows=${sweep.data} chosen=${chosen} /></section>
+      <section class="plotbox"><header><b>Criterion table</b> <span class="muted">stability is a diagnostic, not a recommendation</span></header>
+        <table class="grid"><thead><tr><th>resolution</th><th>clusters</th><th>mean pairwise ARI</th><th>modularity</th><th></th></tr></thead>
+        <tbody>${sweep.data.map((r) => html`<tr class=${r.resolution === chosen ? 'sel' : ''}><td>${r.resolution}</td><td>${r.clusters}</td>
+          <td>${r.mean_pairwise_ari.toFixed(2)}${r.mean_pairwise_ari >= 0.9 ? ' ✓' : ''}</td><td>${r.modularity.toFixed(3)}</td>
+          <td><button type="button" class="small" disabled=${locked} onClick=${() => setParam('cluster', 'resolution', r.resolution, { immediate: true })}>use</button></td></tr>`)}</tbody></table>
+      </section>`}
+  </div>`;
+}

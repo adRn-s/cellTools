@@ -1,0 +1,176 @@
+import { html, render, useRef, useEffect, useState } from './vendor.js';
+import { state, update, useStore } from './store.js';
+import { api } from './api.js';
+import { refresh, startJob, cancelJob, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush } from './actions.js';
+import { Chip, Note, useData, Empty } from './ui.js';
+import { ParamsForm } from './form.js';
+import { QcScreen } from './screens/qc.js';
+import { FeaturesScreen } from './screens/features.js';
+import { DoubletsScreen } from './screens/doublets.js';
+import { GraphScreen } from './screens/graph.js';
+import { UmapScreen } from './screens/umap.js';
+import { ClusterScreen } from './screens/cluster.js';
+
+const SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen };
+const TITLES = { qc: 'QC', features: 'Features', doublets: 'Doublets', graph: 'Graph', umap: 'UMAP', cluster: 'Cluster' };
+const BLURB = {
+  qc: 'Per-cell gates. Nothing is removed here: cells failing a gate are flagged.',
+  features: 'Gene filter, normalisation, highly variable genes and PCA.',
+  doublets: 'Optional. Scrublet-style doublet detection; removes the flagged cells.',
+  graph: 'Nearest-neighbour graph on the PCs chosen in features.',
+  umap: '2-D layout for display only.',
+  cluster: 'Leiden clustering.',
+};
+
+const isActive = (p) => p !== "doublets" || state.wf.doublets.enabled;
+const jobRunning = () => state.job && ['queued', 'running'].includes(state.job.state);
+
+function statusChips(phase) {
+  const wf = state.wf;
+  const out = [];
+  if (!isActive(phase)) return [['off', 'off', 'switched off']];
+  const st = wf.status[phase];
+  out.push([st, st, { open: 'editable', locked: 'frozen: reopen to edit', stale: 'an earlier phase was reopened' }[st]]);
+  if (!wf.is_current[phase]) out.push(['run', 'run needed', wf.runs[phase] ? 'the parameters or an earlier phase changed since the last run' : 'not run yet']);
+  return out;
+}
+
+function Rail() {
+  const wf = state.wf;
+  const go = (s) => { location.hash = s; };
+  const fp = wf.settings.input_sha256;
+  return html`<nav class="rail" aria-label="phases">
+    <button type="button" class=${'rail-item' + (state.screen === 'input' ? ' on' : '')} onClick=${() => go('input')}>
+      <span class="rail-name">Input</span>
+      <span class="chips">${fp ? html`<${Chip} kind=${wf.input_ok ? 'locked' : 'error'}>${wf.input_ok ? 'fingerprinted' : 'changed!'}</${Chip}>` : html`<${Chip} kind="run">no fingerprint</${Chip}>`}</span>
+    </button>
+    ${state.phases.map((p) => html`<div class=${'rail-row' + (state.screen === p ? ' on' : '')} key=${p}>
+      <button type="button" class=${'rail-item' + (state.screen === p ? ' on' : '')} aria-current=${state.screen === p ? 'page' : null} onClick=${() => go(p)}>
+        <span class="rail-name">${TITLES[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
+        <span class="chips">${statusChips(p).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}</span>
+      </button>
+      ${p === 'doublets' && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.doublets.enabled} disabled=${wf.status.doublets === 'locked'}
+        onChange=${(e) => { setParam('doublets', 'enabled', e.target.checked, { immediate: true }); }} /> use</label>`}
+    </div>`)}
+  </nav>`;
+}
+
+function PhaseBar({ phase }) {
+  const wf = state.wf;
+  const busy = jobRunning();
+  const mine = busy && state.job.phase === phase;
+  const st = wf.status[phase];
+  return html`<header class="phase-head">
+    <div><h2>${TITLES[phase]}</h2><p class="muted">${BLURB[phase]}</p></div>
+    <div class="buttons">
+      ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
+      <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase)} onClick=${() => startJob(phase, 'run')}>Run</button>
+      ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
+      ${st === 'locked'
+        ? html`<button type="button" disabled=${busy} onClick=${() => reopenPhase(phase)}>Reopen</button>`
+        : html`<button type="button" disabled=${busy || !isActive(phase)} onClick=${() => lockPhase(phase)}>Lock</button>`}
+    </div>
+    <${Note} n=${state.notes[phase]} />
+    ${st === 'stale' && html`<div class="note note-info">An earlier phase was reopened, so this one is stale. Run it again, then lock.</div>`}
+  </header>`;
+}
+
+function LogPanel() {
+  const j = state.job;
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.lines.length]);
+  if (!j) return null;
+  return html`<section class="log" aria-label="job log">
+    <header><b>${j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? 'cluster sweep' : TITLES[j.phase] + ' run'}</b>
+      <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' ? 'run' : 'error'}>${j.state}</${Chip}></header>
+    <pre ref=${ref} tabindex="0">${j.lines.join('\n')}</pre></section>`;
+}
+
+function Warnings({ phase }) {
+  const dec = useData(() => (state.wf.runs[phase] ? api.data(phase, 'decisions') : null), [!!state.wf.runs[phase], state.dataVersion]);
+  return { rules: dec.data ? dec.data.rules : null, warnings: dec.data ? dec.data.warnings : [] };
+}
+
+function PhaseScreen({ phase }) {
+  const Screen = SCREENS[phase];
+  const { rules, warnings } = Warnings({ phase });
+  // use_pcs is resolved by the graph tool: its rules belong to the features form
+  const g = useData(() => (phase === 'features' && state.wf.runs.graph ? api.data('graph', 'decisions') : null), [!!state.wf.runs.graph, state.dataVersion]);
+  return html`<div class="phase">
+    <${PhaseBar} phase=${phase} />
+    ${warnings.map((w) => html`<div class="note note-warn">${w}</div>`)}
+    <div class="phase-body"><div class="viz"><${Screen} /></div>
+      <aside><${ParamsForm} phase=${phase} rules=${{ ...(rules || {}), ...(g.data ? { use_pcs: g.data.rules.use_pcs } : {}) }} /></aside></div>
+  </div>`;
+}
+
+function InputScreen() {
+  const wf = state.wf, st = wf.settings, busy = jobRunning();
+  const gb = (st.input_bytes / 1e6).toFixed(1);
+  return html`<div class="phase"><header class="phase-head"><div><h2>Input</h2><p class="muted">First step of an analysis.</p></div></header>
+    <section class="card">
+      <h3>Fingerprint of the input</h3>
+      <p>We make a fingerprint of the file contents to keep reproducibility: a colleague loading your saved workflow can check they start from the same data, even if the file lives elsewhere.</p>
+      <dl class="facts"><dt>file</dt><dd><code>${st.input}</code></dd>
+        <dt>sha256</dt><dd>${st.input_sha256 ? html`<code class="hash">${st.input_sha256}</code>` : html`<span class="muted">not taken yet</span>`}</dd>
+        ${st.input_sha256 && html`<dt>size</dt><dd>${gb} MB</dd>`}
+        <dt>output directory</dt><dd><code>${st.outdir}</code></dd></dl>
+      ${!wf.input_ok && html`<div class="note note-error">The file's contents differ from the saved fingerprint.</div>`}
+      <div class="buttons"><button type="button" class="primary" disabled=${busy} onClick=${() => startJob('input', 'fingerprint')}>${st.input_sha256 ? 'Take it again' : 'Take fingerprint'}</button>
+        ${st.input_sha256 && html`<button type="button" onClick=${() => { location.hash = 'qc'; }}>Continue to QC</button>`}</div>
+      <${Note} n=${state.notes.input} />
+    </section></div>`;
+}
+
+function LoadDialog({ dlg }) {
+  const [path, setPath] = useState(''), [input, setInput] = useState(''), [outdir, setOutdir] = useState(''), [err, setErr] = useState('');
+  return html`<dialog ref=${dlg}><form method="dialog" onSubmit=${async (e) => {
+    e.preventDefault();
+    try { await loadFile(path, input, outdir); setErr(''); dlg.current.close(); } catch (x) { setErr(x.message); }
+  }}>
+    <h3>Load a workflow file</h3>
+    <p class="muted">A file on the machine that runs cellStudio (.yaml or .json). Give your own input and output paths if the file comes from a colleague; the input is checked against the saved fingerprint.</p>
+    <label>file <input type="text" value=${path} onInput=${(e) => setPath(e.target.value)} required placeholder="/path/to/workflow.yaml" /></label>
+    <label>input (optional) <input type="text" value=${input} onInput=${(e) => setInput(e.target.value)} /></label>
+    <label>output directory (optional) <input type="text" value=${outdir} onInput=${(e) => setOutdir(e.target.value)} /></label>
+    ${err && html`<div class="note note-error">${err}</div>`}
+    <div class="buttons"><button type="submit" class="primary">Load</button><button type="button" onClick=${() => dlg.current.close()}>Cancel</button></div>
+  </form></dialog>`;
+}
+
+function App() {
+  useStore();
+  const dlg = useRef(null);
+  if (!state.wf || !state.schema || !state.screen) return html`<div class="empty">Loading...</div>`;
+  const screen = state.screen;
+  return html`<div class="shell">
+    <header class="top"><h1>cellStudio</h1><span class="muted">RNA workflow</span>
+      <div class="spacer"></div>
+      <${Note} n=${state.notes._} />
+      <button type="button" onClick=${() => saveFile('yaml')} title="download the shareable workflow file">Save .yaml</button>
+      <button type="button" onClick=${() => saveFile('json')}>Save .json</button>
+      <button type="button" onClick=${() => dlg.current.showModal()}>Load</button>
+      <button type="button" onClick=${exportScript} title="the shell commands that reproduce the analysis">Export script</button>
+    </header>
+    <${Rail} />
+    <main>${screen === 'input' ? html`<${InputScreen} />` : html`<${PhaseScreen} phase=${screen} key=${screen} />`}<${LogPanel} /></main>
+    <${LoadDialog} dlg=${dlg} />
+  </div>`;
+}
+
+function route() {
+  const h = location.hash.slice(1);
+  update({ screen: h === 'input' || state.phases.includes(h) ? h : state.screen });
+}
+
+async function init() {
+  const s = await api.schema();
+  update({ schema: s.schema, phases: s.phases, statusLabels: s.status_labels });
+  await refresh();
+  update({ screen: state.wf.settings.input_sha256 ? 'qc' : 'input' });
+  route();
+  window.addEventListener('hashchange', route);
+}
+
+render(html`<${App} />`, document.getElementById('app'));
+init().catch((e) => { document.getElementById('app').textContent = 'Cannot reach the cellStudio server: ' + e.message; });
