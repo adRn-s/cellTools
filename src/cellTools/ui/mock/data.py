@@ -83,13 +83,21 @@ def make_scree(n_pcs: int = 50, seed: int = 3) -> dict:
     return dict(rows=rows, n_pcs=n_pcs, n_pcs_elbow=elbow, n_pcs_asymptote=asym, n_pcs_jackstraw=jack)
 
 
-def make_sweep() -> list[dict]:
+def make_sweep(rmin: float = 0.2, rmax: float = 2.0, step: float = 0.2, seeds: int = 5,
+               auto: bool = True) -> list[dict]:
+    """Criterion rows. ``auto``: the rows of an auto-resolution run (they carry ``chosen``); otherwise an
+    explore sweep, whose stability is only there with 2 or more seeds."""
     rows = []
-    for i, res in enumerate([0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]):
-        clusters = [5, 7, 9, 11, 13, 14, 16, 18, 19, 21][i]
-        ari = [0.99, 0.97, 0.93, 0.88, 0.81, 0.77, 0.72, 0.70, 0.66, 0.63][i]
-        rows.append(dict(resolution=res, clusters=clusters, clusters_sd=0.0, mean_pairwise_ari=ari,
-                         min_pairwise_ari=round(ari - 0.04, 3), modularity=0.80 - 0.012 * i, chosen=(res == 0.6)))
+    n = int((rmax - rmin) / step + 1e-9) + 1 if step > 0 and rmax >= rmin else 0
+    for i in range(n):
+        res = rmin + i * step     # unrounded, like the real tool (0.6000000000000001)
+        ari = max(0.3, 0.99 - 0.045 * i * (0.2 / step) ** 0.5) if seeds >= 2 else None
+        row = dict(resolution=res, clusters=int(5 + 1.6 * i * step / 0.2 + 2 * (i > 0)), clusters_sd=0.4 if seeds >= 2 else 0.0,
+                   mean_pairwise_ari=ari, min_pairwise_ari=None if ari is None else round(ari - 0.04, 3),
+                   modularity=0.80 - 0.012 * i)
+        if auto:
+            row["chosen"] = abs(res - 0.6) < 1e-6
+        rows.append(row)
     return rows
 
 

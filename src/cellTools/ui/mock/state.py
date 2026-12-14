@@ -112,7 +112,7 @@ class MockWorkflow:
         warnings = {p: [str(w) for w in tool_decisions[p].get("warnings", [])] for p in self.doc["runs"]
                     if p in tool_decisions and tool_decisions[p].get("warnings")}
         for p in self.doc["runs"]:
-            if p not in tool_decisions:
+            if p not in tool_decisions and p != "umap":   # umap has no decisions.json by design
                 warnings[p] = ["%s wrote no decisions.json: resolved values unknown" % p]
         return dict(
             parameters={p: d[p] for p in PHASES}, settings=d["settings"], explore=d["explore"],
@@ -126,11 +126,19 @@ class MockWorkflow:
         self.doc["decisions"].append(dict(time=now(), phase=phase, action=action, detail=detail))
 
     def check(self, phase: str) -> None:
-        if phase not in PHASES:
+        if phase not in PHASES and phase != "explore":
             raise Invalid("unknown phase %r; phases are %s" % (phase, ", ".join(PHASES)))
 
     def set(self, phase: str, values: dict) -> None:
         self.check(phase)
+        if phase == "explore":   # the sweep settings: not a phase, never locked, not logged
+            props = SCHEMA_JSON["$defs"]["ClusterExplore"]["properties"]
+            for k, v in values.items():
+                if k not in props:
+                    raise Invalid("%s: unknown field" % k)
+                _check_type(k, props[k], v)
+            self.doc["explore"]["cluster"].update(values)
+            return
         if self.doc["status"][phase] == "locked":
             raise Conflict("phase %r is locked; reopen it first" % phase)
         props = field_props(phase)

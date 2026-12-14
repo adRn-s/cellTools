@@ -6,7 +6,7 @@ export function theme() {
   const cs = getComputedStyle(document.documentElement);
   const g = (n) => cs.getPropertyValue(n).trim();
   return { fg: g('--fg'), muted: g('--muted'), grid: g('--grid'), bg: g('--panel'), accent: g('--accent'),
-    kept: g('--kept'), removed: g('--removed'), ghost: g('--ghost'), warn: g('--warn') };
+    kept: g('--kept'), removed: g('--removed'), ghost: g('--ghost'), warn: g('--warn'), suggest: g('--suggest') };
 }
 
 /** Linear map from [d0, d1] to [r0, r1]. */
@@ -101,7 +101,7 @@ export function drawAxes(ctx, box, xs, ys, th, { xlabel, ylabel } = {}) {
 }
 
 /** A labelled threshold line; `vertical` runs top to bottom. */
-export function drawLine(ctx, box, vertical, p, color, label, { dash = [], align = 'left', active = false, row = 0 } = {}) {
+export function drawLine(ctx, box, vertical, p, color, label, { dash = [], align = 'left', active = false, row = 0, grip = true } = {}) {
   ctx.save();
   ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = active ? 2.5 : 1.75; ctx.setLineDash(dash);
   ctx.beginPath();
@@ -115,7 +115,7 @@ export function drawLine(ctx, box, vertical, p, color, label, { dash = [], align
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText(label, Math.max(box.l, Math.min(box.r - w, x)), box.t + 2 + 14 * row);
     // a grip so that the line looks draggable
-    ctx.fillRect(p - 3, (box.t + box.b) / 2 - 10, 6, 20);
+    if (grip) ctx.fillRect(p - 3, (box.t + box.b) / 2 - 10, 6, 20);
   } else {
     ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
     ctx.fillText(label, box.r - 2, p - 2);

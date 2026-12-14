@@ -143,6 +143,7 @@ def test_state_independent_endpoints(pair):
     both(pair, "GET", "/api/workflow/save?fmt=json")
     both(pair, "PUT", "/api/workflow/params", {"phase": "qc", "values": {"mt_prefix": "mt-"}})
     both(pair, "PUT", "/api/workflow/params", {"phase": "qc", "values": {"min_genes": "high"}})
+    both(pair, "PUT", "/api/workflow/params", {"phase": "explore", "values": {"seeds": 5}})
     both(pair, "POST", "/api/phases/qc/lock")             # 409: run first
     both(pair, "POST", "/api/phases/features/run")        # 409: run qc before
     both(pair, "GET", "/api/data/qc/cells")               # 404
@@ -185,7 +186,10 @@ def test_real_chain(pair):
     run("/api/phases/cluster/run")
     both(pair, "GET", "/api/data/cluster/decisions")
     both(pair, "GET", "/api/data/cluster/sweep")
+    both(pair, "PUT", "/api/workflow/params", {"phase": "explore", "values": {"resolution_step": 0.5, "seeds": 3}})
+    both(pair, "PUT", "/api/workflow/params", {"phase": "explore", "values": {"seeds": "many"}})   # 422
     run("/api/phases/cluster/explore")
+    both(pair, "GET", "/api/data/cluster/sweep")   # now the explore rows, with stability
     both(pair, "POST", "/api/phases/features/reopen")
     both(pair, "GET", "/api/workflow/save?fmt=json")
     for ph in ("doublets",):

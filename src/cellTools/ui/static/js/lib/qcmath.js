@@ -89,6 +89,45 @@ export function quantile(a, q) {
   return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))];
 }
 
+/** Median of the finite values (what rust/src/metrics.rs `median` does: even length averages the middle two). */
+export function median(a) {
+  const v = Float64Array.from(Array.from(a).filter(Number.isFinite)).sort();
+  if (!v.length) return NaN;
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m] : 0.5 * (v[m - 1] + v[m]);
+}
+
+/**
+ * The value the tool's `auto` picks for a min/max gate on a count metric: the MAD bound
+ * median -/+ 3 x 1.4826 x MAD on log1p(x), back-transformed with expm1 and floored at 0.
+ * A zero MAD gives the median itself (rust/src/metrics.rs mad_lower_bound / mad_upper_bound).
+ * Computed over ALL cells (the tool does not look at who passes).
+ */
+export function madBound(values, upper, k = 3) {
+  const lg = Array.from(values, (x) => Math.log1p(x));
+  const med = median(lg);
+  if (!Number.isFinite(med)) return NaN;
+  const mad = median(lg.map((x) => Math.abs(x - med)));
+  const t = mad === 0 ? med : med + (upper ? 1 : -1) * k * 1.4826 * mad;
+  return Math.max(0, Math.expm1(t));
+}
+
+/** Suggested value of every count gate: {min_counts, max_counts, min_genes, max_genes}. */
+export function suggestedGates(cols) {
+  return {
+    min_counts: madBound(cols.total_counts, false), max_counts: madBound(cols.total_counts, true),
+    min_genes: madBound(cols.n_genes, false), max_genes: madBound(cols.n_genes, true),
+  };
+}
+
+/** Summary of % mito for the hint under its plot. */
+export function mitoSummary(pct) {
+  const s = Float64Array.from(pct).sort();
+  const at = (q) => s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))];
+  const med = median(s);
+  return { p95: at(0.95), p99: at(0.99), median: med, nucleiLike: med < 0.1 };
+}
+
 /** Round a dragged value to what the metric deserves (whole counts, 2 decimals for %, ...). */
 export function roundTo(v, digits) {
   const f = Math.pow(10, digits);

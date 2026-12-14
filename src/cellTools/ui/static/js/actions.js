@@ -1,12 +1,17 @@
 // Everything the UI does to the server: parameter edits, jobs, lock/reopen, files.
 import { api } from './api.js';
 import { state, update, note } from './store.js';
+import { phaseFields } from './lib/fields.js';
+import { computeChanges, describeChanges, autoRulesOf } from './lib/apply.js';
 
 const dirty = {};   // phase -> {name: value} not yet sent
 let timer = 0;
 
 function mergeDirty(wf) {
-  for (const [p, vals] of Object.entries(dirty)) wf.parameters = { ...wf.parameters, [p]: { ...wf.parameters[p], ...vals } };
+  for (const [p, vals] of Object.entries(dirty)) {
+    if (p === 'explore') wf.explore = { ...wf.explore, cluster: { ...wf.explore.cluster, ...vals } };
+    else wf.parameters = { ...wf.parameters, [p]: { ...wf.parameters[p], ...vals } };
+  }
   return wf;
 }
 
@@ -21,7 +26,8 @@ export async function refresh() {
 
 /** Change a parameter now in the UI; it goes to the server shortly after (a drag sends once). */
 export function setParam(phase, name, value, { immediate = false } = {}) {
-  update({ wf: { ...state.wf, parameters: { ...state.wf.parameters, [phase]: { ...state.wf.parameters[phase], [name]: value } } } });
+  if (phase === 'explore') update({ wf: { ...state.wf, explore: { ...state.wf.explore, cluster: { ...state.wf.explore.cluster, [name]: value } } } });
+  else update({ wf: { ...state.wf, parameters: { ...state.wf.parameters, [phase]: { ...state.wf.parameters[phase], [name]: value } } } });
   dirty[phase] = { ...dirty[phase], [name]: value };
   clearTimeout(timer);
   timer = setTimeout(flush, immediate ? 0 : 350);
@@ -32,7 +38,7 @@ export async function flush() {
   for (const phase of Object.keys(dirty)) {
     const values = dirty[phase];
     delete dirty[phase];
-    try { note(phase, 'error', ''); update({ wf: await api.setParams(phase, values) }); }
+    try { if ((state.notes[phase] || {}).kind === 'error') note(phase, 'error', ''); update({ wf: await api.setParams(phase, values) }); }
     catch (e) { note(phase, 'error', e.message); await refresh(); }
   }
 }
@@ -109,4 +115,29 @@ export async function loadFile(path, input, outdir) {
   await api.load(path, input, outdir);
   await refresh();
   update({ dataVersion: state.dataVersion + 1 });
+}
+
+// ---- "Use auto rules" / "Reset to defaults": edit the form, never run ---------------------------
+export function applyToPhase(phase, mode) {
+  const wf = state.wf;
+  if (wf.status[phase] === 'locked') { note(phase, 'error', `phase ${phase} is locked: reopen it first`); return []; }
+  const changes = computeChanges(phaseFields(state.schema, phase), wf.parameters[phase], mode);
+  for (const c of changes) setParam(phase, c.name, c.to, { immediate: true });
+  note(phase, 'info', describeChanges(changes));
+  return changes;
+}
+
+/** Auto rules for every phase that is open or stale; locked ones are skipped and named. */
+export function applyEverywhere() {
+  const wf = state.wf, done = [], skipped = [];
+  for (const p of state.phases) {
+    if (p === 'doublets' && !wf.parameters.doublets.enabled) continue;
+    if (!autoRulesOf(phaseFields(state.schema, p)).length) continue;
+    if (wf.status[p] === 'locked') { skipped.push(p); continue; }
+    const ch = applyToPhase(p, 'auto');
+    if (ch.length) done.push(`${p}: ${ch.map((c) => `${c.name} ${c.from === null ? 'off' : c.from} -> ${c.to}`).join(', ')}`);
+  }
+  const text = (done.length ? 'changed: ' + done.join('; ') : 'nothing to change')
+    + (skipped.length ? `. Skipped locked: ${skipped.join(', ')} (reopen to change them)` : '');
+  note('_', 'info', text);
 }

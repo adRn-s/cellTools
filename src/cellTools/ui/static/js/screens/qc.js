@@ -6,7 +6,7 @@ import { setParam, flush } from '../actions.js';
 import { Segmented } from '../ui.js';
 import { phaseFields, describeField } from '../lib/fields.js';
 import { useCanvas, useLineDrag, drawAxes, drawLine, lin, labelTicks } from '../lib/chart.js';
-import { GATES, METRICS, gatesOf, numericGates, applyGates, makeTransform, extent, histogram, quantile, roundTo, niceTicks, logTicks, fmt } from '../lib/qcmath.js';
+import { GATES, METRICS, gatesOf, numericGates, applyGates, makeTransform, extent, histogram, quantile, roundTo, suggestedGates, mitoSummary, niceTicks, logTicks, fmt } from '../lib/qcmath.js';
 import { sequentialLut, viridisCss, packRgb, KEPT } from '../lib/palette.js';
 
 const BOX = (w, h) => ({ l: 54, r: w - 10, t: 8, b: h - 36 });
@@ -21,6 +21,22 @@ function dragSet(g, v, gates) {
   setParam('qc', g.field, Math.max(0, v));
 }
 
+function SuggestChips({ col, qc, sugg, locked }) {
+  return html`<span class="gate-chips">${gatesOf(col).map((g) => {
+    const v = sugg[g.field];
+    if (!Number.isFinite(v)) return null;
+    const set = qc[g.field] === 'auto';
+    return html`<button type="button" class="chip chip-suggest" disabled=${locked || set} title=${'what auto would pick: MAD bound on log1p, all cells. Sets the field to auto (not to the number).'}
+      onClick=${() => setParam('qc', g.field, 'auto', { immediate: true })}>${set ? 'auto set: ' : 'auto would be '}${word(g)} ${fmt(v)}${set ? '' : ' \u00b7 use'}</button>`;
+  })}</span>`;
+}
+
+function MitoNote({ pct }) {
+  const s = useMemo(() => mitoSummary(pct), [pct]);
+  return html`<p class="mito-note muted">95% of cells are below ${fmt(s.p95)}% mito, 99% below ${fmt(s.p99)}% (median ${fmt(s.median)}%). The tool has no auto for this gate.
+    ${s.nucleiLike ? html`<b>Median near 0: this looks like nuclei, a mito gate does little.</b>` : ''}</p>`;
+}
+
 function GateChips({ col, gates, qc, cols }) {
   return html`<span class="gate-chips">${gatesOf(col).map((g) => {
     const raw = qc[g.field];
@@ -33,7 +49,7 @@ function GateChips({ col, gates, qc, cols }) {
   })}</span>`;
 }
 
-function HistPlot({ m, cols, mask, gates, qc, mode, log, locked }) {
+function HistPlot({ m, cols, mask, gates, qc, mode, log, locked, sugg }) {
   const a = cols[m.col];
   const tf = useMemo(() => makeTransform(log, m.off), [log, m.col]);
   const [lo, hi] = useMemo(() => { const [l, h] = extent(a, tf); const pad = (h - l) * 0.03; return [l - pad, h + pad]; }, [a, tf]);
@@ -66,10 +82,17 @@ function HistPlot({ m, cols, mask, gates, qc, mode, log, locked }) {
       const auto = qc[L.g.field] === 'auto';
       drawLine(ctx, box, true, L.px, th.removed, `${word(L.g)} ${auto ? 'auto ' : ''}${fmt(L.v)}`, { align: L.g.op === 'min' ? 'left' : 'right', dash: auto ? [5, 3] : [] });
     }
+    // what `auto` would pick: dashed, other colour, not draggable (set it to auto with its chip)
+    for (const g of gatesOf(m.col)) {
+      const v = sugg && sugg[g.field];
+      if (typeof v !== 'number' || !Number.isFinite(v) || qc[g.field] === 'auto') continue;
+      drawLine(ctx, box, true, Math.max(box.l, Math.min(box.r, x(tf.fwd(v)))), th.suggest, `auto ${word(g)} ${fmt(v)}`, { align: g.op === 'min' ? 'left' : 'right', dash: [6, 4], row: g.op === 'min' ? 1 : 2, grip: false });
+    }
     geo.current = { lines, x, tf, box };
+    ctx.canvas.dataset.suggest = JSON.stringify(Object.fromEntries(gatesOf(m.col).filter((g) => sugg && Number.isFinite(sugg[g.field])).map((g) => [g.field, sugg[g.field]])));
     ctx.canvas.dataset.lines = JSON.stringify(lines.map((L) => ({ field: L.g.field, px: L.px })));  // read by the e2e test
   };
-  const ref = useCanvas(draw, [a, tf, mode, mask, JSON.stringify(gates), JSON.stringify(qc), lo, hi]);
+  const ref = useCanvas(draw, [a, tf, mode, mask, JSON.stringify(gates), JSON.stringify(qc), JSON.stringify(sugg), lo, hi]);
   const api_ = useRef(null);
   api_.current = {
     hit: (px) => {
@@ -183,6 +206,7 @@ export function QcScreen() {
   }, [hasRun, state.dataVersion]);
   const order = useMemo(() => cols && Uint32Array.from({ length: cols.pct_mt.length }, (_, i) => i).sort((p, q) => cols.pct_mt[p] - cols.pct_mt[q]), [cols]);
   const mask = useMemo(() => cols && new Uint8Array(cols.pct_mt.length), [cols]);
+  const sugg = useMemo(() => (cols ? suggestedGates(cols) : {}), [cols]);
   const gates = numericGates(wf.parameters.qc, wf.runs.qc ? wf.runs.qc.resolved : {});
   if (!hasRun) return html`<div class="empty"><h3>Run QC once to see the cells</h3><p>Mouse data: set <code>mt_prefix</code> to <code>mt-</code> (human: <code>MT-</code>) in the form first, a wrong prefix gives 0% mito for every cell. The per-cell metrics (UMIs, genes, % mito, complexity) come from the first run of <code>cellQC-rna</code>; they do not depend on the thresholds. After that you can drag the gate lines and see how many cells each choice keeps, then Run again to apply them.</p></div>`;
   if (err) return html`<div class="note note-error">${err}</div>`;
@@ -203,8 +227,11 @@ export function QcScreen() {
     <div class="hist-grid">${METRICS.map((m) => html`<section class="plotbox" key=${m.col}>
       <header><${GateChips} col=${m.col} gates=${gates} qc=${wf.parameters.qc} cols=${cols} />
         ${m.col !== 'complexity' && html`<label class="toggle"><input type="checkbox" checked=${logs[m.col]} onChange=${(e) => setLogs({ ...logs, [m.col]: e.target.checked })} /> log</label>`}</header>
-      <${HistPlot} m=${m} cols=${cols} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} log=${logs[m.col]} locked=${locked} />
+      ${(m.col === 'total_counts' || m.col === 'n_genes') && html`<${SuggestChips} col=${m.col} qc=${wf.parameters.qc} sugg=${sugg} locked=${locked} />`}
+      <${HistPlot} m=${m} cols=${cols} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} log=${logs[m.col]} locked=${locked} sugg=${sugg} />
+      ${m.col === 'pct_mt' && html`<${MitoNote} pct=${cols.pct_mt} />`}
     </section>`)}</div>
+    <p class="legend-line"><span><span class="dash"></span>dashed green line: the value <code>auto</code> would pick (MAD bound on log1p, 3 x 1.4826 x MAD, over all cells of the last QC run). Not draggable; <b>use</b> sets the gate to <code>auto</code>, so it follows the data.</span></p>
     <section class="plotbox"><header><b>UMIs vs genes</b><span class="muted"> coloured by % mito; dashed curve = complexity gate</span></header>
       <${ScatterPlot} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} logs=${logs} locked=${locked} />
     </section>
