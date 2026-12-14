@@ -99,7 +99,8 @@ def _f32(values: list[str]) -> np.ndarray:
     return np.array([float("nan") if (v := _num(x)) is None else v for x in values], dtype=np.float32)
 
 
-def qc_cells(path: Path) -> list[Column]:
+def _qc_table(path: Path) -> tuple[list[str] | None, list[Column]]:
+    """The barcodes (None when the table has no such column) and the per-cell columns of a cellQC-rna table."""
     header, rows = _read_tsv(path)
     total = _col(header, rows, "total_counts")
     genes = _col(header, rows, "n_genes", "n_genes_by_counts")
@@ -115,9 +116,41 @@ def qc_cells(path: Path) -> list[Column]:
         with np.errstate(divide="ignore", invalid="ignore"):
             complexity = np.where(t > 1, np.log10(np.maximum(g, 1)) / np.log10(np.maximum(t, 2)), 0)
         complexity = complexity.astype(np.float32)
-    return [Column("total_counts", t), Column("n_genes", g), Column("pct_mt", _f32(mt)),
-            Column("complexity", complexity),
-            Column("pass_qc", np.array([_bool(x) for x in passed], dtype=np.uint8))]
+    return _col(header, rows, "barcode"), [
+        Column("total_counts", t), Column("n_genes", g), Column("pct_mt", _f32(mt)), Column("complexity", complexity),
+        Column("pass_qc", np.array([_bool(x) for x in passed], dtype=np.uint8))]
+
+
+def qc_cells(path: Path) -> list[Column]:
+    return _qc_table(path)[1]
+
+
+# What removes a cell on the QC screen. Codes are indices into REMOVED_BY: 0 passes, 1..7 the one gate that
+# removes it, 8 more than one gate. Same rule as cellQC-rna and as the client (qcmath.js removedBy).
+REMOVED_BY = ["pass", "min_genes", "max_genes", "min_counts", "max_counts", "min_complexity",
+              "min_pct_mt", "max_pct_mt", "several"]
+# gate -> (metric, passes?); max_pct_mt is strict; a NaN metric fails every gate that is on
+_GATE_TESTS = {
+    "min_genes": ("n_genes", np.greater_equal), "max_genes": ("n_genes", np.less_equal),
+    "min_counts": ("total_counts", np.greater_equal), "max_counts": ("total_counts", np.less_equal),
+    "min_complexity": ("complexity", np.greater_equal),
+    "min_pct_mt": ("pct_mt", np.greater_equal), "max_pct_mt": ("pct_mt", np.less),
+}
+
+
+def removed_by(metrics: dict[str, np.ndarray], thresholds: dict[str, float | None]) -> np.ndarray:
+    """uint8 code per cell for the applied ``thresholds`` (None = gate off)."""
+    n = len(metrics["total_counts"])
+    failed, code = np.zeros(n, dtype=np.uint8), np.zeros(n, dtype=np.uint8)
+    for gate, (metric, passes) in _GATE_TESTS.items():
+        t = thresholds.get(gate)
+        if t is None:
+            continue
+        bad = ~passes(np.asarray(metrics[metric], dtype=np.float64), float(t))  # float64 like the client
+        failed += bad
+        code[bad] = REMOVED_BY.index(gate)
+    code[failed > 1] = REMOVED_BY.index("several")
+    return code
 
 
 def scree(path: Path) -> list[dict[str, Any]]:
@@ -220,3 +253,38 @@ def embedding(store: Path, cluster_store: Path | None = None) -> list[Column]:
     if "pass_qc" in obs:
         cols.append(Column("pass_qc", np.asarray(obs["pass_qc"][:]).astype(np.uint8)))
     return cols
+
+
+def qc_view(store: Path, qc_table: Path, thresholds: dict[str, float | None]) -> list[Column]:
+    """All cells on a UMAP for the QC screen: x, y from ``store`` (laid out with every gate off), joined by
+    barcode to the rows of the current QC table, which give the metrics; ``removed_by`` follows the current
+    ``thresholds``, so changing a gate needs a new QC run but never a new layout."""
+    if not store.is_dir():
+        raise DataNotFound("no layout of all cells yet: press 'Show removed cells on a UMAP'")
+    try:
+        import zarr
+        g = zarr.open_group(str(store), mode="r")
+    except ImportError as e:
+        raise DataNotFound("reading the layout needs the zarr package") from e
+    except Exception as e:  # noqa: BLE001
+        raise DataNotFound(f"{store.name} cannot be read: {e}") from e
+    if "obsm" not in g or "X_umap" not in g["obsm"] or "obs" not in g:
+        raise DataNotFound(f"no UMAP in {store.name} (obsm/X_umap): compute the layout again")
+    xy = np.asarray(g["obsm"]["X_umap"][:], dtype=np.float32)
+    obs = g["obs"]
+    key = obs.attrs.get("_index", "_index")
+    if key not in obs:
+        raise DataNotFound(f"{store.name} has no barcodes (obs/{key})")
+    layout_bc = [b.decode() if isinstance(b, bytes) else str(b) for b in np.asarray(obs[key][:])]
+    table_bc, cols = _qc_table(qc_table)
+    if table_bc is None:
+        raise DataNotFound(f"{qc_table.name} has no barcode column; run qc again")
+    row = {b: i for i, b in enumerate(table_bc)}
+    pick = np.array([row.get(b, -1) for b in layout_bc], dtype=np.int64)
+    if len(pick) != len(xy) or not (pick >= 0).any():
+        raise DataNotFound("the layout and the QC table have no cells in common; compute the layout again")
+    keep = pick >= 0  # the layout can hold fewer cells than the table (never more)
+    metrics = {c.name: c.values[pick[keep]] for c in cols}
+    return [Column("x", np.ascontiguousarray(xy[keep, 0])), Column("y", np.ascontiguousarray(xy[keep, 1])),
+            Column("removed_by", removed_by(metrics, thresholds), list(REMOVED_BY)),
+            *(Column(m, metrics[m]) for m in ("total_counts", "n_genes", "pct_mt", "complexity"))]

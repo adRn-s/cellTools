@@ -295,6 +295,24 @@ def test_explore_runs_on_a_copy(tmp_path):
         build_explore(wf, "qc")
 
 
+def test_qc_view_stages_switch_every_gate_off(tmp_path):
+    from cellTools.workflow.commands import QC_VIEW_PCS, UMAP_MODULE, build_qc_view
+    wf = _wf(tmp_path)
+    wf.set("qc", mt_prefix="mt-", min_genes=500)  # the user's own gates must not leak into the view
+    qc, feat, umap = build_qc_view(wf)
+    ex = str(tmp_path / "out" / "explore")
+    assert qc.argv[0] == "cellQC-rna" and qc.output == f"{ex}/qc_all.zarr" and qc.extra_outputs == [f"{ex}/qc_all.tsv"]
+    for flag, val in (("--min-genes", "0"), ("--max-pct-mt", "101"), ("--mt-prefix", "mt-"), ("--table", f"{ex}/qc_all.tsv")):
+        assert qc.argv[qc.argv.index(flag) + 1] == val
+    assert feat.argv[:5] == ["cellRNA", "-i", qc.output, "-o", f"{ex}/qc_view.zarr"]
+    assert feat.argv[feat.argv.index("--n-pcs") + 1] == str(QC_VIEW_PCS)
+    assert umap.argv[:len(UMAP_MODULE) + 1] == [*UMAP_MODULE, f"{ex}/qc_view.zarr"]
+    assert not any(s.output.startswith(f"{tmp_path}/out/0") for s in (qc, feat, umap))
+    wf.settings.outdir = ""
+    with pytest.raises(ValueError):
+        build_qc_view(wf)
+
+
 def test_saved_file_keeps_auto_and_resolved_but_not_threads(tmp_path):
     wf = _wf(tmp_path)
     wf.settings.threads = 64

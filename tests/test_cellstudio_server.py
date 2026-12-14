@@ -51,6 +51,7 @@ store.mkdir(parents=True, exist_ok=True)
 resolved, counts, diag, phase = {{}}, {{}}, {{}}, None
 if tool == "cellQC-rna":
     phase, resolved = "qc", {{"min_genes": 851.6}}
+    diag = {{"thresholds": {{"min_genes": float(opt("--min-genes") or 200), "max_pct_mt": 20.0}}}}
     with open(opt("--table"), "w") as f:
         f.write("barcode\\ttotal_counts\\tn_genes_by_counts\\tpct_counts_mt\\tpass_qc\\n")
         for i in range(20):
@@ -304,6 +305,93 @@ def test_explore_job(make_client, tmp_path):
     assert c.post("/api/phases/graph/explore").status_code in (404, 405, 409, 422)
 
 
+UMAP_STUB = """
+import sys
+import numpy as np
+import zarr
+g = zarr.open_group(sys.argv[1], mode="w")  # the cellRNA stub left an empty store
+bc = [f"C{i}-1" for i in range(19, -1, -1) if i != 3]  # reversed, one cell short: the join is by barcode
+obs = g.create_group("obs")
+obs.attrs["_index"] = "_index"
+obs.create_array("_index", data=np.array(bc, dtype=str))
+xy = np.array([[int(b[1:].split("-")[0]), 0] for b in bc], dtype=np.float32)  # x = cell number
+g.create_group("obsm").create_array("X_umap", data=xy)
+"""
+
+
+@pytest.fixture
+def qc_view_client(make_client, tmp_path, monkeypatch):
+    pytest.importorskip("zarr")
+    from cellTools.workflow import commands
+    script = tmp_path / "umap_stub.py"
+    script.write_text(UMAP_STUB)
+    monkeypatch.setattr(commands, "UMAP_MODULE", ["python3", str(script)])
+    return make_client()
+
+
+def _removed(c):
+    header, cols = decode_columns(c.get("/api/data/qc/umap").content)
+    return header, cols, dict(zip(cols["x"].astype(int).tolist(), cols["removed_by"].tolist()))
+
+
+def test_qc_view_layout_and_join(qc_view_client, tmp_path):
+    c, _ = qc_view_client
+    assert c.post("/api/phases/qc/explore").status_code == 409  # qc not run
+    assert c.get("/api/data/qc/umap").status_code == 404
+    assert c.get("/api/workflow").json()["qc_view"] is None
+    run(c, "qc")
+    c.put("/api/workflow/params", json=dict(phase="qc", values=dict(min_genes=505)))
+    run(c, "qc")
+    assert c.get("/api/data/qc/umap").status_code == 404  # still no layout
+    info = wait_job(c, c.post("/api/phases/qc/explore").json())
+    assert info["state"] == "done" and info["kind"] == "explore" and info["phase"] == "qc"
+    out = tmp_path / "out"
+    assert (out / "explore" / "qc_view.zarr").is_dir() and (out / "explore" / "qc_view.json").is_file()
+    st = c.get("/api/workflow").json()
+    assert st["qc_view"]["current"] is True and st["qc_view"]["finished"]
+    assert st["runs"].keys() == {"qc"}  # exploring never marks a run
+    header, cols, by = _removed(c)
+    assert [m["name"] for m in header["columns"]] == ["x", "y", "removed_by", "total_counts", "n_genes", "pct_mt", "complexity"]
+    assert header["columns"][2]["categories"][:2] == ["pass", "min_genes"] and len(header["columns"][2]["categories"]) == 9
+    assert header["n"] == 19 and 3 not in by  # cell 3 is not in the layout
+    assert {i for i, v in by.items() if v} == {0, 1, 2, 4}  # n_genes = 500 + i < 505
+    assert set(by.values()) == {0, 1}
+    assert cols["n_genes"][cols["x"].argmax()] == 519  # metrics follow the barcode, not the row
+    # a new gate and a new qc run recolour the same layout: no layout job, store untouched
+    layout_mtime = (out / "explore" / "qc_view.zarr").stat().st_mtime_ns
+    c.put("/api/workflow/params", json=dict(phase="qc", values=dict(min_genes=510)))
+    run(c, "qc")
+    _, _, by2 = _removed(c)
+    assert {i for i, v in by2.items() if v} == {0, 1, 2, 4, 5, 6, 7, 8, 9}
+    assert (out / "explore" / "qc_view.zarr").stat().st_mtime_ns == layout_mtime
+    assert c.get("/api/workflow").json()["qc_view"]["current"] is True
+
+
+def test_qc_view_goes_stale_with_the_seed_and_failure_leaves_nothing(qc_view_client, tmp_path, monkeypatch):
+    c, wf = qc_view_client
+    run(c, "qc")
+    wait_job(c, c.post("/api/phases/qc/explore").json())
+    assert c.get("/api/workflow").json()["qc_view"]["current"] is True
+    wf.settings.seed = wf.settings.seed + 1
+    assert c.get("/api/workflow").json()["qc_view"]["current"] is False
+    from cellTools.workflow import commands
+    monkeypatch.setattr(commands, "UMAP_MODULE", ["python3", "-c", "import sys; sys.exit(3)"])
+    assert wait_job(c, c.post("/api/phases/qc/explore").json())["state"] == "failed"
+    assert c.get("/api/workflow").json()["qc_view"] is None  # a failed run never looks done
+
+
+def test_removed_by_rule():
+    from cellTools.ui.server.data import REMOVED_BY, removed_by
+    m = dict(total_counts=np.array([100, 100, 100, 100, np.nan], np.float32),
+             n_genes=np.array([50, 50, 50, 5, 50], np.float32),
+             pct_mt=np.array([1, 20, 5, 30, 1], np.float32),
+             complexity=np.array([.5] * 5, np.float32))
+    codes = removed_by(m, dict(min_genes=10, max_pct_mt=20, min_counts=None, max_counts=1000))
+    # strict max_pct_mt: 20 is removed; two gates fail -> several; NaN counts fail max_counts
+    assert [REMOVED_BY[i] for i in codes] == ["pass", "max_pct_mt", "pass", "several", "max_counts"]
+    assert removed_by(m, {}).tolist() == [0] * 5  # every gate off
+
+
 # ---- files -------------------------------------------------------------------------------------
 def test_save_load_export(make_client, tmp_path):
     c, wf = make_client()
@@ -480,3 +568,23 @@ def test_end_to_end_real_tools(tmp_path):
     header, cols = decode_columns(c.get("/api/data/umap/embedding").content)
     assert {"x", "y", "cluster"} <= set(cols) and len(cols["x"]) == header["n"] > 5000
     assert c.get("/api/workflow").json()["is_current"]["umap"]
+
+
+def test_real_qc_view_all_cells_on_martzloff(tmp_path):
+    h5, env = _real_setup()
+    pytest.importorskip("umap")
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+    wf.settings.threads = 2
+    c = TestClient(create_app(wf, runner=JobRunner(env=env)))
+    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 200
+    assert run(c, "qc")["state"] == "done"
+    info = wait_job(c, c.post("/api/phases/qc/explore").json())
+    assert info["state"] == "done", (info, c.get(f"/api/jobs/{info['id']}").json())
+    header, cells = decode_columns(c.get("/api/data/qc/cells").content)
+    header, cols = decode_columns(c.get("/api/data/qc/umap").content)
+    assert header["n"] == 7022 and {"x", "y", "removed_by"} <= set(cols)
+    # the server colours the layout by the applied thresholds: it agrees with pass_qc cell for cell
+    assert int((cols["removed_by"] == 0).sum()) == int(cells["pass_qc"].sum())
+    assert 0 < (cols["removed_by"] != 0).sum() < 7022 and np.isfinite(cols["x"]).all()
+    assert c.get("/api/workflow").json()["qc_view"]["current"] is True

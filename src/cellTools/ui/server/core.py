@@ -27,12 +27,13 @@ from cellTools.workflow import (
     field_meta,
     script,
 )
-from cellTools.workflow.commands import STORES, TOOLS
+from cellTools.workflow.commands import QC_VIEW_STORE, STORES, TOOLS, build_qc_view
 from cellTools.workflow.schema import PHASE_MODELS, STATUS_LABELS, ClusterExplore, Settings
 from cellTools.workflow.state import Decision
 
 EDITABLE_SETTINGS = ("seed", "threads")
 EXPLORE_STORE = "explore/cluster_sweep.zarr"
+QC_VIEW_MANIFEST = "explore/qc_view.json"
 
 
 class ApiError(Exception):
@@ -129,7 +130,7 @@ def workflow_state(session: Session) -> dict[str, Any]:
             status=doc["status"], runs=doc["runs"], decisions=doc["decisions"],
             is_current={p: wf.is_current(p) for p in PHASES}, active={p: wf.active(p) for p in PHASES},
             input_ok=session.input_ok(), tool_decisions=tool_decisions, warnings=warnings,
-            tool_versions=doc["tool_versions"],
+            tool_versions=doc["tool_versions"], qc_view=qc_view_state(session),
             running_job=next((j.id for j in session.runner.jobs.values() if j.state in ("queued", "running")), None))
 
 
@@ -342,6 +343,53 @@ def explore_cluster(session: Session) -> Job:
         return _submit(session, "explore", "cluster", _steps(stage))
 
 
+def _layout_key(wf: Workflow) -> dict[str, Any]:
+    """What the all-cells layout depends on: the input file and the seed (not the gates, features or graph)."""
+    s = wf.settings
+    try:
+        st = Path(s.input).stat()
+        size, mtime = st.st_size, st.st_mtime_ns
+    except OSError:
+        size = mtime = None
+    return dict(input=s.input, size=size, mtime_ns=mtime, seed=s.seed)
+
+
+def qc_view_state(session: Session) -> dict[str, Any] | None:
+    """None until the QC screen's layout was computed; ``current`` is False when input or seed changed since."""
+    if not session.workflow.settings.outdir:
+        return None
+    try:
+        m = json.loads((session.outdir / QC_VIEW_MANIFEST).read_text())
+        return dict(finished=m["finished"], current=m["key"] == _layout_key(session.workflow))
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def explore_qc(session: Session) -> Job:
+    """Lay out all cells (QC with every gate off, PCA, umap-learn) under explore/; the analysis is untouched."""
+    with session.lock:
+        wf = session.workflow
+        _check_idle(session)
+        if "qc" not in wf.runs:
+            raise ApiError(409, "run 'qc' first: the view colours the cells by its gates")
+        if not session.input_ok():
+            raise ApiError(409, "the input file is missing or changed")
+        try:
+            stages = build_qc_view(wf)
+        except ValueError as e:
+            raise ApiError(422, str(e)) from e
+        manifest = session.outdir / QC_VIEW_MANIFEST
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.unlink(missing_ok=True)  # written on success only: a failed or cancelled run never looks done
+        key = _layout_key(wf)
+
+        def finish(job: Job) -> None:
+            manifest.write_text(json.dumps(dict(key=key, finished=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))))
+
+        steps = [Step(st.argv, replace=st.output) for st in stages[:-1]] + _steps(stages[-1])
+        return _submit(session, "explore", "qc", steps, finish)
+
+
 _FINGERPRINT_CODE = ("import sys; from cellTools.workflow.fingerprint import file_fingerprint as f; "
                      "h, n = f(sys.argv[1]); print('FINGERPRINT', h, n)")
 
@@ -404,6 +452,11 @@ def plot_data(session: Session, phase: str, name: str) -> tuple[str, Any]:
                 return "json", d
             if (phase, name) == ("qc", "cells"):
                 return "columns", data.qc_cells(out / "01_qc.tsv")
+            if (phase, name) == ("qc", "umap"):
+                thr = ((phase_decisions(session, "qc") or {}).get("diagnostics") or {}).get("thresholds")
+                if thr is None:
+                    raise data.DataNotFound("no applied QC thresholds: run qc first")
+                return "columns", data.qc_view(out / "explore" / QC_VIEW_STORE, out / "01_qc.tsv", thr)
             if (phase, name) == ("features", "scree"):
                 store = store_path(session, "features")
                 diag = (phase_decisions(session, "features") or {}).get("diagnostics") or {}

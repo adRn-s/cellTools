@@ -105,7 +105,7 @@ class MockWorkflow:
         run = self.doc["runs"].get(phase)
         return run is not None and run["params_hash"] == self.params_hash(phase)
 
-    def view(self, tool_decisions=None, running_job=None) -> dict:
+    def view(self, tool_decisions=None, running_job=None, qc_view=None) -> dict:
         """The shape of ``GET /api/workflow`` of the real server."""
         d = copy.deepcopy(self.doc)
         tool_decisions = tool_decisions or {}
@@ -119,7 +119,7 @@ class MockWorkflow:
             status=d["status"], runs=d["runs"], decisions=d["decisions"],
             is_current={p: self.is_current(p) for p in PHASES}, active={p: self.active(p) for p in PHASES},
             input_ok=True, tool_decisions=tool_decisions, warnings=warnings,
-            tool_versions=d["tool_versions"], running_job=running_job)
+            tool_versions=d["tool_versions"], running_job=running_job, qc_view=qc_view)
 
     # -- actions -------------------------------------------------------------------------
     def log(self, phase: str, action: str, **detail) -> None:

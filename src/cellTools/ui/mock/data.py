@@ -140,3 +140,21 @@ def make_umap(cells: dict[str, list[float]], k: int = 9, seed: int = 6) -> dict:
         y.append(centers[c][1] + rnd.gauss(0, s))
         cl.append(c)
     return dict(x=x, y=y, cluster=cl, categories=[str(i) for i in range(k)])
+
+
+REMOVED_BY = ["pass", "min_genes", "max_genes", "min_counts", "max_counts", "min_complexity",
+              "min_pct_mt", "max_pct_mt", "several"]
+# gate -> (metric, passes?); max_pct_mt is strict, as in cellQC-rna
+_GATES = {"min_genes": ("n_genes", lambda v, t: v >= t), "max_genes": ("n_genes", lambda v, t: v <= t),
+          "min_counts": ("total_counts", lambda v, t: v >= t), "max_counts": ("total_counts", lambda v, t: v <= t),
+          "min_complexity": ("complexity", lambda v, t: v >= t), "min_pct_mt": ("pct_mt", lambda v, t: v >= t),
+          "max_pct_mt": ("pct_mt", lambda v, t: v < t)}
+
+
+def removed_by(cells: dict[str, list[float]], thresholds: dict) -> list[int]:
+    """The code of the one gate that removes each cell (REMOVED_BY index), 8 if several, 0 if it passes."""
+    out = []
+    for i in range(len(cells["total_counts"])):
+        bad = [g for g, (m, ok) in _GATES.items() if thresholds.get(g) is not None and not ok(cells[m][i], thresholds[g])]
+        out.append(0 if not bad else REMOVED_BY.index(bad[0]) if len(bad) == 1 else REMOVED_BY.index("several"))
+    return out
