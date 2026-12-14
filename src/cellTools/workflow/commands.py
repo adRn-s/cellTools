@@ -43,7 +43,9 @@ class Stage:
     def shell(self) -> str:
         cmd = shlex.join(self.argv)
         if self.copy_from:
-            return f"cp -r {shlex.quote(self.copy_from)} {shlex.quote(self.output)} && {cmd}"
+            # replace the stage's own store: cp -r onto an existing directory would nest the copy in it
+            out = shlex.quote(self.output)
+            return f"rm -rf {out} && cp -r {shlex.quote(self.copy_from)} {out} && {cmd}"
         return cmd
 
 

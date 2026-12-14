@@ -178,7 +178,8 @@ def load_workflow(session: Session, path: str, input: str | None = None, outdir:
         _check_idle(session)
         old = session.workflow.settings
         try:
-            wf = Workflow.load(path, input=input or old.input or None, outdir=outdir or old.outdir or None)
+            wf = Workflow.load(path, input=input or old.input or None, outdir=outdir or old.outdir or None,
+                               check_outputs=True)
         except InputMismatchError as e:
             raise ApiError(409, str(e)) from e
         except FileNotFoundError as e:

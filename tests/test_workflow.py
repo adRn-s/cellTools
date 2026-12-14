@@ -18,6 +18,7 @@ from cellTools.workflow import (  # noqa: E402
     Workflow,
     build,
     build_explore,
+    commands,  # noqa: E402
     field_meta,
     script,
 )
@@ -144,7 +145,6 @@ def test_builder_emits_only_changed_flags(tmp_path):
 
 def test_pending_flag_is_refused(tmp_path, monkeypatch):
     """No field is pending in a built phase any more, so mark one (the QC gates have landed)."""
-    from cellTools.workflow import commands
 
     real = commands.field_meta
     monkeypatch.setattr(commands, "field_meta", lambda m, n: {**real(m, n), "pending": n == "max_counts"})
@@ -234,6 +234,34 @@ def test_umap_is_display_only_and_does_not_gate_cluster(tmp_path):
     assert wf.reopen("umap") == []  # nothing depends on it
     assert wf.status["cluster"] == "locked"
     assert wf.reopen("graph") == ["cluster"]  # cluster does, umap was never locked
+
+
+def test_copy_stage_replaces_its_store_so_the_script_can_be_rerun(tmp_path):
+    src, dst = tmp_path / "src.zarr", tmp_path / "dst.zarr"
+    src.mkdir()
+    (src / "a").write_text("1")
+    st = commands.Stage("graph", ["true"], str(dst), copy_from=str(src))
+    for _ in range(2):  # the second run must not nest src.zarr inside dst.zarr
+        subprocess.run(["bash", "-c", st.shell()], check=True)
+    assert (dst / "a").is_file() and not (dst / "src.zarr").exists()
+
+
+def test_load_drops_runs_whose_store_is_missing(tmp_path):
+    wf = _wf(tmp_path)
+    store = tmp_path / "out" / "01_qc.zarr"
+    store.mkdir(parents=True)
+    wf.mark_run("qc", str(store))
+    wf.lock("qc")
+    wf.mark_run("features", str(tmp_path / "out" / "02_features.zarr"))  # never written
+    p = tmp_path / "w.yaml"
+    wf.save(p)
+    kept = Workflow.load(p, check_outputs=True)
+    assert list(kept.runs) == ["qc"] and kept.status["qc"] == "locked"
+    store.rmdir()
+    gone = Workflow.load(p, check_outputs=True)
+    assert gone.runs == {} and gone.status["qc"] == "stale" and not gone.is_current("qc")
+    assert gone.decisions[-1].detail["missing_outputs"] == ["qc", "features"]
+    assert Workflow.load(p).runs.keys() == {"qc", "features"}  # off by default
 
 
 def test_explore_runs_on_a_copy(tmp_path):

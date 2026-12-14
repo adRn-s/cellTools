@@ -227,8 +227,14 @@ class Workflow(BaseModel):
             path.write_text(yaml.safe_dump(data, sort_keys=False))
 
     @classmethod
-    def load(cls, path: str | Path, *, input: str | None = None, outdir: str | None = None) -> Workflow:
-        """Read a saved file; ``input`` and ``outdir`` replace the saved paths (a colleague's machine)."""
+    def load(cls, path: str | Path, *, input: str | None = None, outdir: str | None = None,
+             check_outputs: bool = False) -> Workflow:
+        """Read a saved file; ``input`` and ``outdir`` replace the saved paths (a colleague's machine).
+
+        With ``check_outputs`` a run whose store is not on disk (a file loaded on another machine, or
+        an outdir that was cleaned) is dropped: without its store it is not a run. A locked phase
+        that loses its run becomes stale, and the decision log says which stores were missing.
+        """
         path = Path(path)
         data = json.loads(path.read_text()) if path.suffix == ".json" else yaml.safe_load(path.read_text())
         if not isinstance(data, dict):
@@ -243,4 +249,17 @@ class Workflow(BaseModel):
                 raise InputMismatchError(f"{input}: contents differ from the fingerprint saved in {path}")
         if outdir is not None:
             wf.settings.outdir = outdir
+        if check_outputs:
+            wf.drop_missing_runs()
         return wf
+
+    def drop_missing_runs(self) -> list[str]:
+        """Forget runs whose output store is missing; returns the phases affected."""
+        missing = [p for p, run in self.runs.items() if not Path(run.output).exists()]
+        for p in missing:
+            del self.runs[p]
+            if self.status[p] == "locked":
+                self.status[p] = "stale"
+        if missing:
+            self._log("input", "run", missing_outputs=missing)
+        return missing
