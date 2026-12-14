@@ -1,0 +1,2072 @@
+dataset	experiment	tool	variant	k	min_dist	init	seed	threads	metric	value
+brain10k	reference	pca50	high-D						sil_label	0.207276
+brain10k	reference	pca50	high-D						sil_leiden	0.145162
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						knn_pres	0.21712
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						trust	0.931143
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						sil_label	0.072558
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						purity_label	0.833204
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						sil_leiden	0.321058
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						procrustes_vs_umap-learn	0.0
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						knn_overlap_vs_umap-learn	1.0
+brain10k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						centroid_rho_vs_umap-learn	1.0
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						knn_pres	0.039484
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						trust	0.654458
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						sil_label	-0.410819
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						purity_label	0.556175
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						sil_leiden	-0.290313
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						procrustes_vs_umap-learn	0.992296
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						knn_overlap_vs_umap-learn	0.043022
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						centroid_rho_vs_umap-learn	0.481702
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						knn_pres	0.042929
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						trust	0.551735
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						sil_label	-0.43169
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						purity_label	0.4232
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						sil_leiden	-0.275425
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						procrustes_vs_umap-learn	0.983505
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						knn_overlap_vs_umap-learn	0.023771
+brain10k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						centroid_rho_vs_umap-learn	0.469977
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						knn_pres	0.088413
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						trust	0.64353
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						sil_label	-0.483475
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						purity_label	0.526941
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						sil_leiden	-0.297611
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						procrustes_vs_umap-learn	0.974944
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						knn_overlap_vs_umap-learn	0.057154
+brain10k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						centroid_rho_vs_umap-learn	0.36326
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						knn_pres	0.209486
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						trust	0.931229
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						sil_label	0.192967
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						purity_label	0.832945
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						sil_leiden	0.344472
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						procrustes_vs_umap-learn	0.328019
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						knn_overlap_vs_umap-learn	0.363524
+brain10k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						centroid_rho_vs_umap-learn	0.539451
+brain10k	ablation	umap-rs	umap-rs + both patches						knn_pres	0.221999
+brain10k	ablation	umap-rs	umap-rs + both patches						trust	0.932039
+brain10k	ablation	umap-rs	umap-rs + both patches						sil_label	0.074051
+brain10k	ablation	umap-rs	umap-rs + both patches						purity_label	0.832932
+brain10k	ablation	umap-rs	umap-rs + both patches						sil_leiden	0.322228
+brain10k	ablation	umap-rs	umap-rs + both patches						procrustes_vs_umap-learn	0.139586
+brain10k	ablation	umap-rs	umap-rs + both patches						knn_overlap_vs_umap-learn	0.388828
+brain10k	ablation	umap-rs	umap-rs + both patches						centroid_rho_vs_umap-learn	0.796305
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						knn_pres	0.222915
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						trust	0.933008
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						sil_label	0.185733
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						purity_label	0.833237
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						sil_leiden	0.33284
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						procrustes_vs_umap-learn	0.129405
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						knn_overlap_vs_umap-learn	0.395294
+brain10k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						centroid_rho_vs_umap-learn	0.766541
+brain10k	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						procrustes	0.146761
+brain10k	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						knn_overlap	0.401084
+brain10k	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						centroid_rho	0.782793
+brain10k	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						procrustes	0.107478
+brain10k	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						knn_overlap	0.402782
+brain10k	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						centroid_rho	0.812935
+brain10k	seeds	pair	spectral: umap-rs as published vs itself						procrustes	0.993084
+brain10k	seeds	pair	spectral: umap-rs as published vs itself						knn_overlap	0.015107
+brain10k	seeds	pair	spectral: umap-rs as published vs itself						centroid_rho	0.491556
+brain10k	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						procrustes	0.174741
+brain10k	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						knn_overlap	0.38671
+brain10k	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						centroid_rho	0.754272
+brain10k	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						procrustes	0.990859
+brain10k	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						knn_overlap	0.043913
+brain10k	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						centroid_rho	0.444971
+brain10k	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						procrustes	0.820289
+brain10k	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						knn_overlap	0.370756
+brain10k	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						centroid_rho	0.318278
+brain10k	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						procrustes	0.732797
+brain10k	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						knn_overlap	0.38686
+brain10k	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						centroid_rho	0.330193
+brain10k	seeds	pair	random: umap-rs as published vs itself						procrustes	0.999802
+brain10k	seeds	pair	random: umap-rs as published vs itself						knn_overlap	0.003039
+brain10k	seeds	pair	random: umap-rs as published vs itself						centroid_rho	0.340463
+brain10k	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						procrustes	0.818809
+brain10k	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						knn_overlap	0.371521
+brain10k	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						centroid_rho	0.312
+brain10k	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						procrustes	0.999734
+brain10k	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						knn_overlap	0.014796
+brain10k	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						centroid_rho	0.226016
+brain10k	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						procrustes	0.156458
+brain10k	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						knn_overlap	0.4125
+brain10k	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						centroid_rho	0.797593
+brain10k	seeds	umap-learn	spectral seed 0			spectral	0.0		knn_pres	0.21712
+brain10k	seeds	umap-learn	spectral seed 0			spectral	0.0		trust	0.931143
+brain10k	seeds	umap-learn	spectral seed 0			spectral	0.0		sil_label	0.072558
+brain10k	seeds	umap-learn	spectral seed 0			spectral	0.0		purity_label	0.833204
+brain10k	seeds	umap-learn	spectral seed 0			spectral	0.0		sil_leiden	0.321058
+brain10k	seeds	umap-learn	spectral seed 1			spectral	1.0		knn_pres	0.217989
+brain10k	seeds	umap-learn	spectral seed 1			spectral	1.0		trust	0.93226
+brain10k	seeds	umap-learn	spectral seed 1			spectral	1.0		sil_label	0.043631
+brain10k	seeds	umap-learn	spectral seed 1			spectral	1.0		purity_label	0.834133
+brain10k	seeds	umap-learn	spectral seed 1			spectral	1.0		sil_leiden	0.337095
+brain10k	seeds	umap-learn	spectral seed 2			spectral	2.0		knn_pres	0.217498
+brain10k	seeds	umap-learn	spectral seed 2			spectral	2.0		trust	0.931079
+brain10k	seeds	umap-learn	spectral seed 2			spectral	2.0		sil_label	0.073611
+brain10k	seeds	umap-learn	spectral seed 2			spectral	2.0		purity_label	0.833523
+brain10k	seeds	umap-learn	spectral seed 2			spectral	2.0		sil_leiden	0.322388
+brain10k	seeds	umap-learn	spectral seed 3			spectral	3.0		knn_pres	0.21785
+brain10k	seeds	umap-learn	spectral seed 3			spectral	3.0		trust	0.931396
+brain10k	seeds	umap-learn	spectral seed 3			spectral	3.0		sil_label	0.039545
+brain10k	seeds	umap-learn	spectral seed 3			spectral	3.0		purity_label	0.833728
+brain10k	seeds	umap-learn	spectral seed 3			spectral	3.0		sil_leiden	0.323175
+brain10k	seeds	umap-learn	spectral seed 4			spectral	4.0		knn_pres	0.217259
+brain10k	seeds	umap-learn	spectral seed 4			spectral	4.0		trust	0.930999
+brain10k	seeds	umap-learn	spectral seed 4			spectral	4.0		sil_label	0.067752
+brain10k	seeds	umap-learn	spectral seed 4			spectral	4.0		purity_label	0.833456
+brain10k	seeds	umap-learn	spectral seed 4			spectral	4.0		sil_leiden	0.352315
+brain10k	seeds	umap-learn	random seed 0			random	0.0		knn_pres	0.215673
+brain10k	seeds	umap-learn	random seed 0			random	0.0		trust	0.932234
+brain10k	seeds	umap-learn	random seed 0			random	0.0		sil_label	-0.003297
+brain10k	seeds	umap-learn	random seed 0			random	0.0		purity_label	0.832427
+brain10k	seeds	umap-learn	random seed 0			random	0.0		sil_leiden	0.244178
+brain10k	seeds	umap-learn	random seed 1			random	1.0		knn_pres	0.211836
+brain10k	seeds	umap-learn	random seed 1			random	1.0		trust	0.930794
+brain10k	seeds	umap-learn	random seed 1			random	1.0		sil_label	0.017058
+brain10k	seeds	umap-learn	random seed 1			random	1.0		purity_label	0.832766
+brain10k	seeds	umap-learn	random seed 1			random	1.0		sil_leiden	0.217198
+brain10k	seeds	umap-learn	random seed 2			random	2.0		knn_pres	0.214577
+brain10k	seeds	umap-learn	random seed 2			random	2.0		trust	0.931646
+brain10k	seeds	umap-learn	random seed 2			random	2.0		sil_label	-0.041193
+brain10k	seeds	umap-learn	random seed 2			random	2.0		purity_label	0.831896
+brain10k	seeds	umap-learn	random seed 2			random	2.0		sil_leiden	0.198107
+brain10k	seeds	umap-learn	random seed 3			random	3.0		knn_pres	0.213509
+brain10k	seeds	umap-learn	random seed 3			random	3.0		trust	0.930814
+brain10k	seeds	umap-learn	random seed 3			random	3.0		sil_label	0.079514
+brain10k	seeds	umap-learn	random seed 3			random	3.0		purity_label	0.832288
+brain10k	seeds	umap-learn	random seed 3			random	3.0		sil_leiden	0.216475
+brain10k	seeds	umap-learn	random seed 4			random	4.0		knn_pres	0.215195
+brain10k	seeds	umap-learn	random seed 4			random	4.0		trust	0.931415
+brain10k	seeds	umap-learn	random seed 4			random	4.0		sil_label	-0.009353
+brain10k	seeds	umap-learn	random seed 4			random	4.0		purity_label	0.832806
+brain10k	seeds	umap-learn	random seed 4			random	4.0		sil_leiden	0.221211
+brain10k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		knn_pres	0.221873
+brain10k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		trust	0.931357
+brain10k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		sil_label	0.245624
+brain10k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		purity_label	0.833463
+brain10k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		sil_leiden	0.334093
+brain10k	seeds	umap-rs + both patches	random seed 0			random	0.0		knn_pres	0.219191
+brain10k	seeds	umap-rs + both patches	random seed 0			random	0.0		trust	0.932045
+brain10k	seeds	umap-rs + both patches	random seed 0			random	0.0		sil_label	-0.119306
+brain10k	seeds	umap-rs + both patches	random seed 0			random	0.0		purity_label	0.833496
+brain10k	seeds	umap-rs + both patches	random seed 0			random	0.0		sil_leiden	0.248982
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		knn_pres	0.038209
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		trust	0.656808
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		sil_label	-0.367875
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		purity_label	0.559083
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		sil_leiden	-0.279368
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		knn_pres	0.016821
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		trust	0.562713
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		sil_label	-0.459753
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		purity_label	0.428046
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		sil_leiden	-0.124282
+brain10k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		knn_pres	0.217339
+brain10k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		trust	0.932135
+brain10k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		sil_label	0.058016
+brain10k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		purity_label	0.832766
+brain10k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		sil_leiden	0.346952
+brain10k	seeds	umap-rs + both patches	random seed 1			random	1.0		knn_pres	0.214391
+brain10k	seeds	umap-rs + both patches	random seed 1			random	1.0		trust	0.931283
+brain10k	seeds	umap-rs + both patches	random seed 1			random	1.0		sil_label	0.048614
+brain10k	seeds	umap-rs + both patches	random seed 1			random	1.0		purity_label	0.831139
+brain10k	seeds	umap-rs + both patches	random seed 1			random	1.0		sil_leiden	0.234834
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		knn_pres	0.040293
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		trust	0.654439
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		sil_label	-0.398639
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		purity_label	0.555511
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		sil_leiden	-0.275417
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		knn_pres	0.018826
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		trust	0.561928
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		sil_label	-0.533092
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		purity_label	0.429706
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		sil_leiden	-0.133212
+brain10k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		knn_pres	0.221514
+brain10k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		trust	0.93362
+brain10k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		sil_label	0.044974
+brain10k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		purity_label	0.83325
+brain10k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		sil_leiden	0.316716
+brain10k	seeds	umap-rs + both patches	random seed 2			random	2.0		knn_pres	0.217213
+brain10k	seeds	umap-rs + both patches	random seed 2			random	2.0		trust	0.930752
+brain10k	seeds	umap-rs + both patches	random seed 2			random	2.0		sil_label	-0.01871
+brain10k	seeds	umap-rs + both patches	random seed 2			random	2.0		purity_label	0.832633
+brain10k	seeds	umap-rs + both patches	random seed 2			random	2.0		sil_leiden	0.218006
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		knn_pres	0.040333
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		trust	0.659158
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		sil_label	-0.494949
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		purity_label	0.557177
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		sil_leiden	-0.28177
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		knn_pres	0.017657
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		trust	0.566725
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		sil_label	-0.413874
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		purity_label	0.43643
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		sil_leiden	-0.147665
+brain10k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		knn_pres	0.221554
+brain10k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		trust	0.931907
+brain10k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		sil_label	0.109424
+brain10k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		purity_label	0.833091
+brain10k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		sil_leiden	0.32361
+brain10k	seeds	umap-rs + both patches	random seed 3			random	3.0		knn_pres	0.218261
+brain10k	seeds	umap-rs + both patches	random seed 3			random	3.0		trust	0.931385
+brain10k	seeds	umap-rs + both patches	random seed 3			random	3.0		sil_label	0.095928
+brain10k	seeds	umap-rs + both patches	random seed 3			random	3.0		purity_label	0.831179
+brain10k	seeds	umap-rs + both patches	random seed 3			random	3.0		sil_leiden	0.244607
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		knn_pres	0.037525
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		trust	0.653437
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		sil_label	-0.484741
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		purity_label	0.558857
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		sil_leiden	-0.263645
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		knn_pres	0.017923
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		trust	0.560275
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		sil_label	-0.374843
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		purity_label	0.427103
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		sil_leiden	-0.088054
+brain10k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		knn_pres	0.220206
+brain10k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		trust	0.932654
+brain10k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		sil_label	0.077371
+brain10k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		purity_label	0.832022
+brain10k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		sil_leiden	0.348478
+brain10k	seeds	umap-rs + both patches	random seed 4			random	4.0		knn_pres	0.217863
+brain10k	seeds	umap-rs + both patches	random seed 4			random	4.0		trust	0.932079
+brain10k	seeds	umap-rs + both patches	random seed 4			random	4.0		sil_label	-0.041419
+brain10k	seeds	umap-rs + both patches	random seed 4			random	4.0		purity_label	0.834147
+brain10k	seeds	umap-rs + both patches	random seed 4			random	4.0		sil_leiden	0.201425
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		knn_pres	0.041814
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		trust	0.659942
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		sil_label	-0.38452
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		purity_label	0.561711
+brain10k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		sil_leiden	-0.306476
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		knn_pres	0.017684
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		trust	0.558577
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		sil_label	-0.399797
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		purity_label	0.423227
+brain10k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		sil_leiden	-0.134274
+brain10k	sweep	umap-learn	k8_md0.1	8.0	0.1				knn_pres	0.222968
+brain10k	sweep	umap-learn	k8_md0.1	8.0	0.1				trust	0.931749
+brain10k	sweep	umap-learn	k8_md0.1	8.0	0.1				sil_label	0.104722
+brain10k	sweep	umap-learn	k8_md0.1	8.0	0.1				purity_label	0.833058
+brain10k	sweep	umap-learn	k8_md0.1	8.0	0.1				sil_leiden	0.347668
+brain10k	sweep	umap-learn	k12_md0.1	12.0	0.1				knn_pres	0.219264
+brain10k	sweep	umap-learn	k12_md0.1	12.0	0.1				trust	0.932147
+brain10k	sweep	umap-learn	k12_md0.1	12.0	0.1				sil_label	0.139657
+brain10k	sweep	umap-learn	k12_md0.1	12.0	0.1				purity_label	0.832042
+brain10k	sweep	umap-learn	k12_md0.1	12.0	0.1				sil_leiden	0.328973
+brain10k	sweep	umap-learn	k16_md0.1	16.0	0.1				knn_pres	0.220273
+brain10k	sweep	umap-learn	k16_md0.1	16.0	0.1				trust	0.932246
+brain10k	sweep	umap-learn	k16_md0.1	16.0	0.1				sil_label	0.121634
+brain10k	sweep	umap-learn	k16_md0.1	16.0	0.1				purity_label	0.833204
+brain10k	sweep	umap-learn	k16_md0.1	16.0	0.1				sil_leiden	0.366258
+brain10k	sweep	umap-learn	k30_md0.1	30.0	0.1				knn_pres	0.211225
+brain10k	sweep	umap-learn	k30_md0.1	30.0	0.1				trust	0.93174
+brain10k	sweep	umap-learn	k30_md0.1	30.0	0.1				sil_label	0.096273
+brain10k	sweep	umap-learn	k30_md0.1	30.0	0.1				purity_label	0.8311
+brain10k	sweep	umap-learn	k30_md0.1	30.0	0.1				sil_leiden	0.298262
+brain10k	sweep	umap-learn	k50_md0.1	50.0	0.1				knn_pres	0.201301
+brain10k	sweep	umap-learn	k50_md0.1	50.0	0.1				trust	0.931933
+brain10k	sweep	umap-learn	k50_md0.1	50.0	0.1				sil_label	-0.040483
+brain10k	sweep	umap-learn	k50_md0.1	50.0	0.1				purity_label	0.8326
+brain10k	sweep	umap-learn	k50_md0.1	50.0	0.1				sil_leiden	0.284561
+brain10k	sweep	umap-learn	k8_md0.4	8.0	0.4				knn_pres	0.216297
+brain10k	sweep	umap-learn	k8_md0.4	8.0	0.4				trust	0.927971
+brain10k	sweep	umap-learn	k8_md0.4	8.0	0.4				sil_label	0.099616
+brain10k	sweep	umap-learn	k8_md0.4	8.0	0.4				purity_label	0.833031
+brain10k	sweep	umap-learn	k8_md0.4	8.0	0.4				sil_leiden	0.310719
+brain10k	sweep	umap-learn	k8_md0.8	8.0	0.8				knn_pres	0.197464
+brain10k	sweep	umap-learn	k8_md0.8	8.0	0.8				trust	0.919205
+brain10k	sweep	umap-learn	k8_md0.8	8.0	0.8				sil_label	0.016684
+brain10k	sweep	umap-learn	k8_md0.8	8.0	0.8				purity_label	0.832042
+brain10k	sweep	umap-learn	k8_md0.8	8.0	0.8				sil_leiden	0.211617
+brain10k	sweep	umap-learn	k12_md0.4	12.0	0.4				knn_pres	0.211451
+brain10k	sweep	umap-learn	k12_md0.4	12.0	0.4				trust	0.927247
+brain10k	sweep	umap-learn	k12_md0.4	12.0	0.4				sil_label	0.026892
+brain10k	sweep	umap-learn	k12_md0.4	12.0	0.4				purity_label	0.832779
+brain10k	sweep	umap-learn	k12_md0.4	12.0	0.4				sil_leiden	0.30726
+brain10k	sweep	umap-learn	k12_md0.8	12.0	0.8				knn_pres	0.205994
+brain10k	sweep	umap-learn	k12_md0.8	12.0	0.8				trust	0.925854
+brain10k	sweep	umap-learn	k12_md0.8	12.0	0.8				sil_label	-0.005148
+brain10k	sweep	umap-learn	k12_md0.8	12.0	0.8				purity_label	0.833177
+brain10k	sweep	umap-learn	k12_md0.8	12.0	0.8				sil_leiden	0.244997
+brain10k	sweep	umap-learn	k16_md0.4	16.0	0.4				knn_pres	0.215712
+brain10k	sweep	umap-learn	k16_md0.4	16.0	0.4				trust	0.929029
+brain10k	sweep	umap-learn	k16_md0.4	16.0	0.4				sil_label	0.048445
+brain10k	sweep	umap-learn	k16_md0.4	16.0	0.4				purity_label	0.833635
+brain10k	sweep	umap-learn	k16_md0.4	16.0	0.4				sil_leiden	0.279541
+brain10k	sweep	umap-learn	k16_md0.8	16.0	0.8				knn_pres	0.203014
+brain10k	sweep	umap-learn	k16_md0.8	16.0	0.8				trust	0.924984
+brain10k	sweep	umap-learn	k16_md0.8	16.0	0.8				sil_label	0.082555
+brain10k	sweep	umap-learn	k16_md0.8	16.0	0.8				purity_label	0.832314
+brain10k	sweep	umap-learn	k16_md0.8	16.0	0.8				sil_leiden	0.239657
+brain10k	sweep	umap-learn	k30_md0.4	30.0	0.4				knn_pres	0.210375
+brain10k	sweep	umap-learn	k30_md0.4	30.0	0.4				trust	0.93012
+brain10k	sweep	umap-learn	k30_md0.4	30.0	0.4				sil_label	0.08386
+brain10k	sweep	umap-learn	k30_md0.4	30.0	0.4				purity_label	0.833556
+brain10k	sweep	umap-learn	k30_md0.4	30.0	0.4				sil_leiden	0.260668
+brain10k	sweep	umap-learn	k30_md0.8	30.0	0.8				knn_pres	0.198798
+brain10k	sweep	umap-learn	k30_md0.8	30.0	0.8				trust	0.925192
+brain10k	sweep	umap-learn	k30_md0.8	30.0	0.8				sil_label	0.03311
+brain10k	sweep	umap-learn	k30_md0.8	30.0	0.8				purity_label	0.832009
+brain10k	sweep	umap-learn	k30_md0.8	30.0	0.8				sil_leiden	0.217443
+brain10k	sweep	umap-learn	k50_md0.4	50.0	0.4				knn_pres	0.200611
+brain10k	sweep	umap-learn	k50_md0.4	50.0	0.4				trust	0.926951
+brain10k	sweep	umap-learn	k50_md0.4	50.0	0.4				sil_label	0.076429
+brain10k	sweep	umap-learn	k50_md0.4	50.0	0.4				purity_label	0.833337
+brain10k	sweep	umap-learn	k50_md0.4	50.0	0.4				sil_leiden	0.243562
+brain10k	sweep	umap-learn	k50_md0.8	50.0	0.8				knn_pres	0.19524
+brain10k	sweep	umap-learn	k50_md0.8	50.0	0.8				trust	0.92608
+brain10k	sweep	umap-learn	k50_md0.8	50.0	0.8				sil_label	0.02981
+brain10k	sweep	umap-learn	k50_md0.8	50.0	0.8				purity_label	0.832421
+brain10k	sweep	umap-learn	k50_md0.8	50.0	0.8				sil_leiden	0.234796
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				knn_pres	0.224037
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				trust	0.931077
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				sil_label	0.055363
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				purity_label	0.832626
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				sil_leiden	0.325077
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.417016
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.407813
+brain10k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.637387
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				knn_pres	0.220804
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				trust	0.931957
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				sil_label	0.252196
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				purity_label	0.833211
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				sil_leiden	0.321047
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.676745
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.3783
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.436629
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				knn_pres	0.036125
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				trust	0.624607
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				sil_label	-0.442329
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				purity_label	0.505413
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				sil_leiden	-0.259661
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.997956
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.036589
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.281088
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				knn_pres	0.222218
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				trust	0.930284
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				sil_label	0.122769
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				purity_label	0.832527
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				sil_leiden	0.366859
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.24008
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.38685
+brain10k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.619583
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				knn_pres	0.217033
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				trust	0.928122
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				sil_label	0.115433
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				purity_label	0.833848
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				sil_leiden	0.28996
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.227685
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.417153
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.630058
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				knn_pres	0.040765
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				trust	0.627445
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				sil_label	-0.575816
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				purity_label	0.506124
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				sil_leiden	-0.209973
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.98946
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.042988
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.513287
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				knn_pres	0.225032
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				trust	0.931422
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				sil_label	-0.005129
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				purity_label	0.832693
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				sil_leiden	0.316263
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.53046
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.285957
+brain10k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.63324
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				knn_pres	0.201533
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				trust	0.923168
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				sil_label	-0.009482
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				purity_label	0.831684
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				sil_leiden	0.216512
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.575389
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.328388
+brain10k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.569989
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				knn_pres	0.042072
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				trust	0.62832
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				sil_label	-0.414294
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				purity_label	0.503707
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				sil_leiden	-0.278803
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.99111
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.042291
+brain10k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.623553
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				knn_pres	0.224256
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				trust	0.932935
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				sil_label	0.030052
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				purity_label	0.832812
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				sil_leiden	0.364424
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.210921
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.398221
+brain10k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.784842
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				knn_pres	0.222742
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				trust	0.931858
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				sil_label	0.263232
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				purity_label	0.832507
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				sil_leiden	0.355519
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.2935
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.433244
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.671612
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				knn_pres	0.038455
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				trust	0.644533
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				sil_label	-0.469294
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				purity_label	0.535557
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				sil_leiden	-0.330419
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.998235
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.039656
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.506319
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				knn_pres	0.221421
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				trust	0.930385
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				sil_label	-0.003735
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				purity_label	0.831956
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				sil_leiden	0.305484
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.138477
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.375552
+brain10k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.778359
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				knn_pres	0.21625
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				trust	0.928856
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				sil_label	0.037417
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				purity_label	0.833416
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				sil_leiden	0.270837
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.313972
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.394517
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.651008
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				knn_pres	0.045358
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				trust	0.653215
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				sil_label	-0.433601
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				purity_label	0.548959
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				sil_leiden	-0.374819
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.993624
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.045889
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.58154
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				knn_pres	0.220572
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				trust	0.932696
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				sil_label	0.011069
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				purity_label	0.832188
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				sil_leiden	0.357121
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.403349
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.324584
+brain10k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.67789
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				knn_pres	0.206917
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				trust	0.926764
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				sil_label	-0.01042
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				purity_label	0.832958
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				sil_leiden	0.258562
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.48586
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.385741
+brain10k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.542963
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				knn_pres	0.042172
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				trust	0.646591
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				sil_label	-0.464673
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				purity_label	0.538723
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				sil_leiden	-0.339716
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.990784
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.043533
+brain10k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.594325
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				knn_pres	0.221056
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				trust	0.932948
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				sil_label	0.038168
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				purity_label	0.833888
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				sil_leiden	0.347495
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.100313
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.431398
+brain10k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.816099
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				knn_pres	0.220386
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				trust	0.932047
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				sil_label	0.055578
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				purity_label	0.833244
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				sil_leiden	0.313802
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.094869
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.432215
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.850291
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				knn_pres	0.040758
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				trust	0.654841
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				sil_label	-0.453338
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				purity_label	0.553865
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				sil_leiden	-0.30073
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.990913
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.045982
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.427717
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				knn_pres	0.22103
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				trust	0.931124
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				sil_label	0.199535
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				purity_label	0.833297
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				sil_leiden	0.316321
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.208692
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.351608
+brain10k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.681258
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				knn_pres	0.216217
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				trust	0.928892
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				sil_label	0.09027
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				purity_label	0.832925
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				sil_leiden	0.26882
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.277652
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.398852
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.822149
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				knn_pres	0.041243
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				trust	0.656693
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				sil_label	-0.501261
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				purity_label	0.557609
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				sil_leiden	-0.293864
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.986866
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.043752
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.720048
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				knn_pres	0.223067
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				trust	0.932184
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				sil_label	0.068752
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				purity_label	0.833808
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				sil_leiden	0.317969
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.13005
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.348794
+brain10k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.756384
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				knn_pres	0.204925
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				trust	0.926405
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				sil_label	0.073471
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				purity_label	0.833297
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				sil_leiden	0.237385
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.454767
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.347088
+brain10k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.683765
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				knn_pres	0.040101
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				trust	0.658234
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				sil_label	-0.46949
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				purity_label	0.562183
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				sil_leiden	-0.302721
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.985801
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.041747
+brain10k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.594732
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				knn_pres	0.214066
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				trust	0.931513
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				sil_label	0.023834
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				purity_label	0.833483
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				sil_leiden	0.299355
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.160772
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.416423
+brain10k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.696535
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				knn_pres	0.214856
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				trust	0.932141
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				sil_label	0.034248
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				purity_label	0.833715
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				sil_leiden	0.30019
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.171983
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.38065
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.632265
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				knn_pres	0.036244
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				trust	0.654196
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				sil_label	-0.44661
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				purity_label	0.556162
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				sil_leiden	-0.191191
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.992293
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.038282
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.546204
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				knn_pres	0.2125
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				trust	0.93134
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				sil_label	0.051978
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				purity_label	0.833456
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				sil_leiden	0.303831
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.079553
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.406698
+brain10k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.856657
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				knn_pres	0.210163
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				trust	0.928435
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				sil_label	0.071588
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				purity_label	0.834405
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				sil_leiden	0.254825
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.077555
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.376879
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.803867
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				knn_pres	0.035082
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				trust	0.655712
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				sil_label	-0.464378
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				purity_label	0.568967
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				sil_leiden	-0.287252
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.992853
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.037771
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.425893
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				knn_pres	0.217505
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				trust	0.93303
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				sil_label	0.056059
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				purity_label	0.834644
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				sil_leiden	0.298442
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.20261
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.328235
+brain10k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.629957
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				knn_pres	0.198082
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				trust	0.926176
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				sil_label	0.053195
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				purity_label	0.831943
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				sil_leiden	0.231845
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.301043
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.374071
+brain10k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.631496
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				knn_pres	0.03945
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				trust	0.668329
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				sil_label	-0.470809
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				purity_label	0.580637
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				sil_leiden	-0.272257
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.99029
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.040054
+brain10k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.42329
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				knn_pres	0.206977
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				trust	0.932301
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				sil_label	0.010952
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				purity_label	0.832095
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				sil_leiden	0.285207
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.129626
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.357051
+brain10k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.732418
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				knn_pres	0.207408
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				trust	0.932107
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				sil_label	0.040378
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				purity_label	0.833748
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				sil_leiden	0.290327
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.166691
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.368237
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.699769
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				knn_pres	0.038109
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				trust	0.669063
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				sil_label	-0.518011
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				purity_label	0.571476
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				sil_leiden	-0.274303
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.993012
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.042497
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.476442
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				knn_pres	0.207979
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				trust	0.930888
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				sil_label	0.044076
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				purity_label	0.833244
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				sil_leiden	0.294868
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.101422
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.359999
+brain10k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.870218
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				knn_pres	0.205191
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				trust	0.928611
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				sil_label	0.008037
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				purity_label	0.833104
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				sil_leiden	0.257645
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.132602
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.362813
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.846655
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				knn_pres	0.036118
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				trust	0.662078
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				sil_label	-0.504334
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				purity_label	0.572273
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				sil_leiden	-0.255588
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.994288
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.042019
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.387038
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				knn_pres	0.211019
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				trust	0.931874
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				sil_label	0.076854
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				purity_label	0.83325
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				sil_leiden	0.288921
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.340114
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.324067
+brain10k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.664227
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				knn_pres	0.196382
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				trust	0.925899
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				sil_label	-0.031586
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				purity_label	0.831604
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				sil_leiden	0.224111
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.368797
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.370779
+brain10k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.618006
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				knn_pres	0.035965
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				trust	0.662458
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				sil_label	-0.561407
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				purity_label	0.580271
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				sil_leiden	-0.31128
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.992435
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.039503
+brain10k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.42796
+bmmc	reference	pca50	high-D						sil_label	0.092975
+bmmc	reference	pca50	high-D						sil_leiden	0.134099
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						knn_pres	0.232005
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						trust	0.985034
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						sil_label	0.177355
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						purity_label	0.794583
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						sil_leiden	0.428598
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						procrustes_vs_umap-learn	0.0
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						knn_overlap_vs_umap-learn	1.0
+bmmc	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						centroid_rho_vs_umap-learn	1.0
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						knn_pres	0.047826
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						trust	0.686244
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						sil_label	-0.176935
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						purity_label	0.338374
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						sil_leiden	-0.174287
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						procrustes_vs_umap-learn	0.96487
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						knn_overlap_vs_umap-learn	0.050756
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						centroid_rho_vs_umap-learn	0.808163
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						knn_pres	0.054169
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						trust	0.578062
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						sil_label	-0.156647
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						purity_label	0.19298
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						sil_leiden	-0.149759
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						procrustes_vs_umap-learn	0.93519
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						knn_overlap_vs_umap-learn	0.026651
+bmmc	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						centroid_rho_vs_umap-learn	0.782864
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						knn_pres	0.117679
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						trust	0.720669
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						sil_label	-0.163261
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						purity_label	0.39166
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						sil_leiden	-0.172516
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						procrustes_vs_umap-learn	0.906791
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						knn_overlap_vs_umap-learn	0.07561
+bmmc	ablation	umap-rs	umap-rs + tail aliased (patch 1)						centroid_rho_vs_umap-learn	0.805421
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						knn_pres	0.220258
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						trust	0.985104
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						sil_label	0.16321
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						purity_label	0.793183
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						sil_leiden	0.425452
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						procrustes_vs_umap-learn	0.043532
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						knn_overlap_vs_umap-learn	0.425621
+bmmc	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						centroid_rho_vs_umap-learn	0.939835
+bmmc	ablation	umap-rs	umap-rs + both patches						knn_pres	0.235302
+bmmc	ablation	umap-rs	umap-rs + both patches						trust	0.985357
+bmmc	ablation	umap-rs	umap-rs + both patches						sil_label	0.184659
+bmmc	ablation	umap-rs	umap-rs + both patches						purity_label	0.79396
+bmmc	ablation	umap-rs	umap-rs + both patches						sil_leiden	0.425198
+bmmc	ablation	umap-rs	umap-rs + both patches						procrustes_vs_umap-learn	0.033854
+bmmc	ablation	umap-rs	umap-rs + both patches						knn_overlap_vs_umap-learn	0.504195
+bmmc	ablation	umap-rs	umap-rs + both patches						centroid_rho_vs_umap-learn	0.923544
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						knn_pres	0.236155
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						trust	0.985055
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						sil_label	0.182322
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						purity_label	0.793656
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						sil_leiden	0.427952
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						procrustes_vs_umap-learn	0.016318
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						knn_overlap_vs_umap-learn	0.513326
+bmmc	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						centroid_rho_vs_umap-learn	0.982947
+bmmc	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						procrustes	0.044811
+bmmc	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						knn_overlap	0.506052
+bmmc	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						centroid_rho	0.948904
+bmmc	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						procrustes	0.074235
+bmmc	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						knn_overlap	0.521888
+bmmc	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						centroid_rho	0.935951
+bmmc	seeds	pair	spectral: umap-rs as published vs itself						procrustes	0.992029
+bmmc	seeds	pair	spectral: umap-rs as published vs itself						knn_overlap	0.017539
+bmmc	seeds	pair	spectral: umap-rs as published vs itself						centroid_rho	0.922244
+bmmc	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						procrustes	0.070746
+bmmc	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						knn_overlap	0.497715
+bmmc	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						centroid_rho	0.926652
+bmmc	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						procrustes	0.964954
+bmmc	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						knn_overlap	0.053029
+bmmc	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						centroid_rho	0.827712
+bmmc	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						procrustes	0.717695
+bmmc	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						knn_overlap	0.454988
+bmmc	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						centroid_rho	0.486119
+bmmc	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						procrustes	0.741921
+bmmc	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						knn_overlap	0.445416
+bmmc	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						centroid_rho	0.428964
+bmmc	seeds	pair	random: umap-rs as published vs itself						procrustes	0.999899
+bmmc	seeds	pair	random: umap-rs as published vs itself						knn_overlap	0.002061
+bmmc	seeds	pair	random: umap-rs as published vs itself						centroid_rho	0.09631
+bmmc	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						procrustes	0.769838
+bmmc	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						knn_overlap	0.435601
+bmmc	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						centroid_rho	0.393973
+bmmc	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						procrustes	0.999909
+bmmc	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						knn_overlap	0.014163
+bmmc	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						centroid_rho	0.076152
+bmmc	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						procrustes	0.07719
+bmmc	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						knn_overlap	0.507979
+bmmc	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						centroid_rho	0.923918
+bmmc	seeds	umap-learn	spectral seed 0			spectral	0.0		knn_pres	0.232005
+bmmc	seeds	umap-learn	spectral seed 0			spectral	0.0		trust	0.985034
+bmmc	seeds	umap-learn	spectral seed 0			spectral	0.0		sil_label	0.177355
+bmmc	seeds	umap-learn	spectral seed 0			spectral	0.0		purity_label	0.794583
+bmmc	seeds	umap-learn	spectral seed 0			spectral	0.0		sil_leiden	0.428598
+bmmc	seeds	umap-learn	spectral seed 1			spectral	1.0		knn_pres	0.232775
+bmmc	seeds	umap-learn	spectral seed 1			spectral	1.0		trust	0.985118
+bmmc	seeds	umap-learn	spectral seed 1			spectral	1.0		sil_label	0.174187
+bmmc	seeds	umap-learn	spectral seed 1			spectral	1.0		purity_label	0.79497
+bmmc	seeds	umap-learn	spectral seed 1			spectral	1.0		sil_leiden	0.429887
+bmmc	seeds	umap-learn	spectral seed 2			spectral	2.0		knn_pres	0.233382
+bmmc	seeds	umap-learn	spectral seed 2			spectral	2.0		trust	0.98482
+bmmc	seeds	umap-learn	spectral seed 2			spectral	2.0		sil_label	0.174047
+bmmc	seeds	umap-learn	spectral seed 2			spectral	2.0		purity_label	0.79424
+bmmc	seeds	umap-learn	spectral seed 2			spectral	2.0		sil_leiden	0.422465
+bmmc	seeds	umap-learn	spectral seed 3			spectral	3.0		knn_pres	0.232575
+bmmc	seeds	umap-learn	spectral seed 3			spectral	3.0		trust	0.984582
+bmmc	seeds	umap-learn	spectral seed 3			spectral	3.0		sil_label	0.175075
+bmmc	seeds	umap-learn	spectral seed 3			spectral	3.0		purity_label	0.79412
+bmmc	seeds	umap-learn	spectral seed 3			spectral	3.0		sil_leiden	0.42008
+bmmc	seeds	umap-learn	spectral seed 4			spectral	4.0		knn_pres	0.230418
+bmmc	seeds	umap-learn	spectral seed 4			spectral	4.0		trust	0.983931
+bmmc	seeds	umap-learn	spectral seed 4			spectral	4.0		sil_label	0.165445
+bmmc	seeds	umap-learn	spectral seed 4			spectral	4.0		purity_label	0.793423
+bmmc	seeds	umap-learn	spectral seed 4			spectral	4.0		sil_leiden	0.413407
+bmmc	seeds	umap-learn	random seed 0			random	0.0		knn_pres	0.233955
+bmmc	seeds	umap-learn	random seed 0			random	0.0		trust	0.985411
+bmmc	seeds	umap-learn	random seed 0			random	0.0		sil_label	0.172394
+bmmc	seeds	umap-learn	random seed 0			random	0.0		purity_label	0.789939
+bmmc	seeds	umap-learn	random seed 0			random	0.0		sil_leiden	0.356621
+bmmc	seeds	umap-learn	random seed 1			random	1.0		knn_pres	0.231452
+bmmc	seeds	umap-learn	random seed 1			random	1.0		trust	0.984125
+bmmc	seeds	umap-learn	random seed 1			random	1.0		sil_label	0.163451
+bmmc	seeds	umap-learn	random seed 1			random	1.0		purity_label	0.792496
+bmmc	seeds	umap-learn	random seed 1			random	1.0		sil_leiden	0.43609
+bmmc	seeds	umap-learn	random seed 2			random	2.0		knn_pres	0.231608
+bmmc	seeds	umap-learn	random seed 2			random	2.0		trust	0.98463
+bmmc	seeds	umap-learn	random seed 2			random	2.0		sil_label	0.145363
+bmmc	seeds	umap-learn	random seed 2			random	2.0		purity_label	0.791523
+bmmc	seeds	umap-learn	random seed 2			random	2.0		sil_leiden	0.417213
+bmmc	seeds	umap-learn	random seed 3			random	3.0		knn_pres	0.232295
+bmmc	seeds	umap-learn	random seed 3			random	3.0		trust	0.985204
+bmmc	seeds	umap-learn	random seed 3			random	3.0		sil_label	0.114219
+bmmc	seeds	umap-learn	random seed 3			random	3.0		purity_label	0.792813
+bmmc	seeds	umap-learn	random seed 3			random	3.0		sil_leiden	0.385946
+bmmc	seeds	umap-learn	random seed 4			random	4.0		knn_pres	0.230615
+bmmc	seeds	umap-learn	random seed 4			random	4.0		trust	0.985101
+bmmc	seeds	umap-learn	random seed 4			random	4.0		sil_label	0.155906
+bmmc	seeds	umap-learn	random seed 4			random	4.0		purity_label	0.79316
+bmmc	seeds	umap-learn	random seed 4			random	4.0		sil_leiden	0.397197
+bmmc	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		knn_pres	0.235712
+bmmc	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		trust	0.985128
+bmmc	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		sil_label	0.179724
+bmmc	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		purity_label	0.795166
+bmmc	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		sil_leiden	0.426124
+bmmc	seeds	umap-rs + both patches	random seed 0			random	0.0		knn_pres	0.235108
+bmmc	seeds	umap-rs + both patches	random seed 0			random	0.0		trust	0.984575
+bmmc	seeds	umap-rs + both patches	random seed 0			random	0.0		sil_label	0.136855
+bmmc	seeds	umap-rs + both patches	random seed 0			random	0.0		purity_label	0.79143
+bmmc	seeds	umap-rs + both patches	random seed 0			random	0.0		sil_leiden	0.428741
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		knn_pres	0.046752
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		trust	0.685485
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		sil_label	-0.17429
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		purity_label	0.33861
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		sil_leiden	-0.172977
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		knn_pres	0.020444
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		trust	0.553891
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		sil_label	-0.095632
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		purity_label	0.166538
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		sil_leiden	-0.0671
+bmmc	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		knn_pres	0.234445
+bmmc	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		trust	0.984522
+bmmc	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		sil_label	0.152673
+bmmc	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		purity_label	0.787923
+bmmc	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		sil_leiden	0.423892
+bmmc	seeds	umap-rs + both patches	random seed 1			random	1.0		knn_pres	0.234708
+bmmc	seeds	umap-rs + both patches	random seed 1			random	1.0		trust	0.984391
+bmmc	seeds	umap-rs + both patches	random seed 1			random	1.0		sil_label	0.138736
+bmmc	seeds	umap-rs + both patches	random seed 1			random	1.0		purity_label	0.790313
+bmmc	seeds	umap-rs + both patches	random seed 1			random	1.0		sil_leiden	0.340322
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		knn_pres	0.046569
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		trust	0.686728
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		sil_label	-0.165158
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		purity_label	0.342934
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		sil_leiden	-0.154627
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		knn_pres	0.020284
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		trust	0.552278
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		sil_label	-0.093386
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		purity_label	0.165185
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		sil_leiden	-0.072998
+bmmc	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		knn_pres	0.236232
+bmmc	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		trust	0.985289
+bmmc	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		sil_label	0.17438
+bmmc	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		purity_label	0.79421
+bmmc	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		sil_leiden	0.422611
+bmmc	seeds	umap-rs + both patches	random seed 2			random	2.0		knn_pres	0.236515
+bmmc	seeds	umap-rs + both patches	random seed 2			random	2.0		trust	0.984887
+bmmc	seeds	umap-rs + both patches	random seed 2			random	2.0		sil_label	0.070716
+bmmc	seeds	umap-rs + both patches	random seed 2			random	2.0		purity_label	0.792173
+bmmc	seeds	umap-rs + both patches	random seed 2			random	2.0		sil_leiden	0.431944
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		knn_pres	0.046139
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		trust	0.686472
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		sil_label	-0.169714
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		purity_label	0.34013
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		sil_leiden	-0.170501
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		knn_pres	0.019884
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		trust	0.551576
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		sil_label	-0.093719
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		purity_label	0.163708
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		sil_leiden	-0.061685
+bmmc	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		knn_pres	0.236415
+bmmc	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		trust	0.985057
+bmmc	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		sil_label	0.173465
+bmmc	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		purity_label	0.794773
+bmmc	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		sil_leiden	0.42856
+bmmc	seeds	umap-rs + both patches	random seed 3			random	3.0		knn_pres	0.237369
+bmmc	seeds	umap-rs + both patches	random seed 3			random	3.0		trust	0.98476
+bmmc	seeds	umap-rs + both patches	random seed 3			random	3.0		sil_label	0.134896
+bmmc	seeds	umap-rs + both patches	random seed 3			random	3.0		purity_label	0.7928
+bmmc	seeds	umap-rs + both patches	random seed 3			random	3.0		sil_leiden	0.370489
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		knn_pres	0.048336
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		trust	0.685957
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		sil_label	-0.173085
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		purity_label	0.334263
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		sil_leiden	-0.170083
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		knn_pres	0.021004
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		trust	0.555095
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		sil_label	-0.14317
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		purity_label	0.171119
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		sil_leiden	-0.077822
+bmmc	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		knn_pres	0.235398
+bmmc	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		trust	0.98529
+bmmc	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		sil_label	0.177709
+bmmc	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		purity_label	0.79427
+bmmc	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		sil_leiden	0.428893
+bmmc	seeds	umap-rs + both patches	random seed 4			random	4.0		knn_pres	0.234468
+bmmc	seeds	umap-rs + both patches	random seed 4			random	4.0		trust	0.985012
+bmmc	seeds	umap-rs + both patches	random seed 4			random	4.0		sil_label	0.153117
+bmmc	seeds	umap-rs + both patches	random seed 4			random	4.0		purity_label	0.793376
+bmmc	seeds	umap-rs + both patches	random seed 4			random	4.0		sil_leiden	0.345967
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		knn_pres	0.046416
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		trust	0.68431
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		sil_label	-0.163948
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		purity_label	0.337097
+bmmc	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		sil_leiden	-0.159556
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		knn_pres	0.019854
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		trust	0.550342
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		sil_label	-0.09739
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		purity_label	0.165088
+bmmc	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		sil_leiden	-0.066544
+bmmc	sweep	umap-learn	k8_md0.1	8.0	0.1				knn_pres	0.243382
+bmmc	sweep	umap-learn	k8_md0.1	8.0	0.1				trust	0.985627
+bmmc	sweep	umap-learn	k8_md0.1	8.0	0.1				sil_label	0.150365
+bmmc	sweep	umap-learn	k8_md0.1	8.0	0.1				purity_label	0.794406
+bmmc	sweep	umap-learn	k8_md0.1	8.0	0.1				sil_leiden	0.387719
+bmmc	sweep	umap-learn	k12_md0.1	12.0	0.1				knn_pres	0.237289
+bmmc	sweep	umap-learn	k12_md0.1	12.0	0.1				trust	0.985146
+bmmc	sweep	umap-learn	k12_md0.1	12.0	0.1				sil_label	0.174176
+bmmc	sweep	umap-learn	k12_md0.1	12.0	0.1				purity_label	0.789756
+bmmc	sweep	umap-learn	k12_md0.1	12.0	0.1				sil_leiden	0.423354
+bmmc	sweep	umap-learn	k16_md0.1	16.0	0.1				knn_pres	0.231182
+bmmc	sweep	umap-learn	k16_md0.1	16.0	0.1				trust	0.985165
+bmmc	sweep	umap-learn	k16_md0.1	16.0	0.1				sil_label	0.179562
+bmmc	sweep	umap-learn	k16_md0.1	16.0	0.1				purity_label	0.79477
+bmmc	sweep	umap-learn	k16_md0.1	16.0	0.1				sil_leiden	0.42153
+bmmc	sweep	umap-learn	k30_md0.1	30.0	0.1				knn_pres	0.218168
+bmmc	sweep	umap-learn	k30_md0.1	30.0	0.1				trust	0.984198
+bmmc	sweep	umap-learn	k30_md0.1	30.0	0.1				sil_label	0.178439
+bmmc	sweep	umap-learn	k30_md0.1	30.0	0.1				purity_label	0.794226
+bmmc	sweep	umap-learn	k30_md0.1	30.0	0.1				sil_leiden	0.424581
+bmmc	sweep	umap-learn	k50_md0.1	50.0	0.1				knn_pres	0.205274
+bmmc	sweep	umap-learn	k50_md0.1	50.0	0.1				trust	0.983683
+bmmc	sweep	umap-learn	k50_md0.1	50.0	0.1				sil_label	0.179669
+bmmc	sweep	umap-learn	k50_md0.1	50.0	0.1				purity_label	0.791103
+bmmc	sweep	umap-learn	k50_md0.1	50.0	0.1				sil_leiden	0.422396
+bmmc	sweep	umap-learn	k8_md0.4	8.0	0.4				knn_pres	0.205717
+bmmc	sweep	umap-learn	k8_md0.4	8.0	0.4				trust	0.978746
+bmmc	sweep	umap-learn	k8_md0.4	8.0	0.4				sil_label	0.117563
+bmmc	sweep	umap-learn	k8_md0.4	8.0	0.4				purity_label	0.780402
+bmmc	sweep	umap-learn	k8_md0.4	8.0	0.4				sil_leiden	0.375568
+bmmc	sweep	umap-learn	k8_md0.8	8.0	0.8				knn_pres	0.165955
+bmmc	sweep	umap-learn	k8_md0.8	8.0	0.8				trust	0.973018
+bmmc	sweep	umap-learn	k8_md0.8	8.0	0.8				sil_label	0.089409
+bmmc	sweep	umap-learn	k8_md0.8	8.0	0.8				purity_label	0.769305
+bmmc	sweep	umap-learn	k8_md0.8	8.0	0.8				sil_leiden	0.278528
+bmmc	sweep	umap-learn	k12_md0.4	12.0	0.4				knn_pres	0.20353
+bmmc	sweep	umap-learn	k12_md0.4	12.0	0.4				trust	0.979247
+bmmc	sweep	umap-learn	k12_md0.4	12.0	0.4				sil_label	0.137541
+bmmc	sweep	umap-learn	k12_md0.4	12.0	0.4				purity_label	0.784183
+bmmc	sweep	umap-learn	k12_md0.4	12.0	0.4				sil_leiden	0.354266
+bmmc	sweep	umap-learn	k12_md0.8	12.0	0.8				knn_pres	0.168252
+bmmc	sweep	umap-learn	k12_md0.8	12.0	0.8				trust	0.973943
+bmmc	sweep	umap-learn	k12_md0.8	12.0	0.8				sil_label	0.086756
+bmmc	sweep	umap-learn	k12_md0.8	12.0	0.8				purity_label	0.769522
+bmmc	sweep	umap-learn	k12_md0.8	12.0	0.8				sil_leiden	0.281126
+bmmc	sweep	umap-learn	k16_md0.4	16.0	0.4				knn_pres	0.198983
+bmmc	sweep	umap-learn	k16_md0.4	16.0	0.4				trust	0.97856
+bmmc	sweep	umap-learn	k16_md0.4	16.0	0.4				sil_label	0.13265
+bmmc	sweep	umap-learn	k16_md0.4	16.0	0.4				purity_label	0.782486
+bmmc	sweep	umap-learn	k16_md0.4	16.0	0.4				sil_leiden	0.342465
+bmmc	sweep	umap-learn	k16_md0.8	16.0	0.8				knn_pres	0.165928
+bmmc	sweep	umap-learn	k16_md0.8	16.0	0.8				trust	0.973094
+bmmc	sweep	umap-learn	k16_md0.8	16.0	0.8				sil_label	0.098426
+bmmc	sweep	umap-learn	k16_md0.8	16.0	0.8				purity_label	0.767328
+bmmc	sweep	umap-learn	k16_md0.8	16.0	0.8				sil_leiden	0.273995
+bmmc	sweep	umap-learn	k30_md0.4	30.0	0.4				knn_pres	0.191766
+bmmc	sweep	umap-learn	k30_md0.4	30.0	0.4				trust	0.978376
+bmmc	sweep	umap-learn	k30_md0.4	30.0	0.4				sil_label	0.144528
+bmmc	sweep	umap-learn	k30_md0.4	30.0	0.4				purity_label	0.785083
+bmmc	sweep	umap-learn	k30_md0.4	30.0	0.4				sil_leiden	0.344584
+bmmc	sweep	umap-learn	k30_md0.8	30.0	0.8				knn_pres	0.162078
+bmmc	sweep	umap-learn	k30_md0.8	30.0	0.8				trust	0.96961
+bmmc	sweep	umap-learn	k30_md0.8	30.0	0.8				sil_label	0.090494
+bmmc	sweep	umap-learn	k30_md0.8	30.0	0.8				purity_label	0.767668
+bmmc	sweep	umap-learn	k30_md0.8	30.0	0.8				sil_leiden	0.266442
+bmmc	sweep	umap-learn	k50_md0.4	50.0	0.4				knn_pres	0.182976
+bmmc	sweep	umap-learn	k50_md0.4	50.0	0.4				trust	0.977575
+bmmc	sweep	umap-learn	k50_md0.4	50.0	0.4				sil_label	0.147896
+bmmc	sweep	umap-learn	k50_md0.4	50.0	0.4				purity_label	0.783776
+bmmc	sweep	umap-learn	k50_md0.4	50.0	0.4				sil_leiden	0.331832
+bmmc	sweep	umap-learn	k50_md0.8	50.0	0.8				knn_pres	0.158925
+bmmc	sweep	umap-learn	k50_md0.8	50.0	0.8				trust	0.971415
+bmmc	sweep	umap-learn	k50_md0.8	50.0	0.8				sil_label	0.104571
+bmmc	sweep	umap-learn	k50_md0.8	50.0	0.8				purity_label	0.770305
+bmmc	sweep	umap-learn	k50_md0.8	50.0	0.8				sil_leiden	0.271147
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				knn_pres	0.243952
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				trust	0.984838
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				sil_label	0.153511
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				purity_label	0.787639
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				sil_leiden	0.379143
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.076192
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.459496
+bmmc	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.911237
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				knn_pres	0.246586
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				trust	0.985173
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				sil_label	0.157875
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				purity_label	0.79405
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				sil_leiden	0.42074
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.091453
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.511516
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.924907
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				knn_pres	0.044142
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				trust	0.667592
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				sil_label	-0.158459
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				purity_label	0.314776
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				sil_leiden	-0.162825
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.961719
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.048956
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.814718
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				knn_pres	0.233605
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				trust	0.984006
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				sil_label	0.154845
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				purity_label	0.79029
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				sil_leiden	0.390476
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.100092
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.407224
+bmmc	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.911937
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				knn_pres	0.2043
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				trust	0.977855
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				sil_label	0.128167
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				purity_label	0.781749
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				sil_leiden	0.344284
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.029145
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.403097
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.961715
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				knn_pres	0.043906
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				trust	0.665395
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				sil_label	-0.162428
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				purity_label	0.315579
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				sil_leiden	-0.161888
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.967306
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.040715
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.794402
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				knn_pres	0.249252
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				trust	0.985963
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				sil_label	0.123565
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				purity_label	0.7918
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				sil_leiden	0.358572
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.161628
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.267793
+bmmc	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.865513
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				knn_pres	0.165908
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				trust	0.971202
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				sil_label	0.082667
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				purity_label	0.761851
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				sil_leiden	0.251459
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.022158
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.354348
+bmmc	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.980799
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				knn_pres	0.044926
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				trust	0.67437
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				sil_label	-0.17341
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				purity_label	0.318803
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				sil_leiden	-0.184735
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.955265
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.036979
+bmmc	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.820806
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				knn_pres	0.240492
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				trust	0.985318
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				sil_label	0.170349
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				purity_label	0.794023
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				sil_leiden	0.428085
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.100712
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.485734
+bmmc	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.903673
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				knn_pres	0.242295
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				trust	0.985685
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				sil_label	0.173478
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				purity_label	0.79528
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				sil_leiden	0.423644
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.079918
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.47493
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.916612
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				knn_pres	0.047676
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				trust	0.680585
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				sil_label	-0.168605
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				purity_label	0.333947
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				sil_leiden	-0.160703
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.96472
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.051456
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.817165
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				knn_pres	0.230788
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				trust	0.983686
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				sil_label	0.155862
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				purity_label	0.79164
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				sil_leiden	0.423938
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.131499
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.4065
+bmmc	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.890916
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				knn_pres	0.203017
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				trust	0.979118
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				sil_label	0.136087
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				purity_label	0.784939
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				sil_leiden	0.346881
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.041763
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.469473
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.953828
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				knn_pres	0.044259
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				trust	0.672535
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				sil_label	-0.183762
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				purity_label	0.318433
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				sil_leiden	-0.168008
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.971579
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.045996
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.706911
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				knn_pres	0.242455
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				trust	0.984678
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				sil_label	0.174903
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				purity_label	0.794246
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				sil_leiden	0.396066
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.210549
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.296265
+bmmc	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.82281
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				knn_pres	0.165185
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				trust	0.970719
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				sil_label	0.079814
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				purity_label	0.755724
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				sil_leiden	0.30489
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.231427
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.339704
+bmmc	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.885337
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				knn_pres	0.044242
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				trust	0.680564
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				sil_label	-0.177582
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				purity_label	0.33178
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				sil_leiden	-0.174266
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.953024
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.040055
+bmmc	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.777361
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				knn_pres	0.236062
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				trust	0.984832
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				sil_label	0.157573
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				purity_label	0.791393
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				sil_leiden	0.451243
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.102827
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.47317
+bmmc	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.91859
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				knn_pres	0.237539
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				trust	0.985694
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				sil_label	0.180585
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				purity_label	0.79361
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				sil_leiden	0.429711
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.018586
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.531797
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.980607
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				knn_pres	0.047289
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				trust	0.684315
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				sil_label	-0.174874
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				purity_label	0.33691
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				sil_leiden	-0.157071
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.969048
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.050286
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.708118
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				knn_pres	0.226311
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				trust	0.983395
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				sil_label	0.150195
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				purity_label	0.79176
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				sil_leiden	0.418298
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.062175
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.40506
+bmmc	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.940969
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				knn_pres	0.200667
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				trust	0.979719
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				sil_label	0.139881
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				purity_label	0.785813
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				sil_leiden	0.350048
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.009757
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.491755
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.9898
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				knn_pres	0.046032
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				trust	0.682146
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				sil_label	-0.172511
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				purity_label	0.33635
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				sil_leiden	-0.159326
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.971832
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.044336
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.757304
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				knn_pres	0.239082
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				trust	0.98506
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				sil_label	0.164685
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				purity_label	0.79508
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				sil_leiden	0.410326
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.057775
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.291051
+bmmc	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.937363
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				knn_pres	0.163372
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				trust	0.9673
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				sil_label	0.078238
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				purity_label	0.751654
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				sil_leiden	0.237868
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.057885
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.320366
+bmmc	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.938173
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				knn_pres	0.046632
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				trust	0.687716
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				sil_label	-0.173206
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				purity_label	0.343007
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				sil_leiden	-0.171574
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.959132
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.041749
+bmmc	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.723653
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				knn_pres	0.222091
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				trust	0.984617
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				sil_label	0.176565
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				purity_label	0.79419
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				sil_leiden	0.420074
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.022366
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.529593
+bmmc	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.904165
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				knn_pres	0.220811
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				trust	0.9841
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				sil_label	0.175081
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				purity_label	0.793693
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				sil_leiden	0.418481
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.108144
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.517666
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.890399
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				knn_pres	0.046092
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				trust	0.691365
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				sil_label	-0.169993
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				purity_label	0.348244
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				sil_leiden	-0.148426
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.971094
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.054623
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.71856
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				knn_pres	0.214314
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				trust	0.982252
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				sil_label	0.160075
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				purity_label	0.79023
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				sil_leiden	0.388439
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.019552
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.434998
+bmmc	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.95312
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				knn_pres	0.19139
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				trust	0.977833
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				sil_label	0.135802
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				purity_label	0.784806
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				sil_leiden	0.331962
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.020026
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.456386
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.930181
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				knn_pres	0.043709
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				trust	0.691836
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				sil_label	-0.164567
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				purity_label	0.343704
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				sil_leiden	-0.156991
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.971696
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.050009
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.799327
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				knn_pres	0.224128
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				trust	0.983803
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				sil_label	0.138143
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				purity_label	0.790826
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				sil_leiden	0.42096
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.088893
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.287624
+bmmc	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.900268
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				knn_pres	0.164688
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				trust	0.972445
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				sil_label	0.093543
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				purity_label	0.769385
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				sil_leiden	0.287135
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.030076
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.361348
+bmmc	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.921114
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				knn_pres	0.042405
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				trust	0.692287
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				sil_label	-0.185188
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				purity_label	0.346947
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				sil_leiden	-0.168999
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.957773
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.040849
+bmmc	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.80636
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				knn_pres	0.210727
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				trust	0.982999
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				sil_label	0.179713
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				purity_label	0.79332
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				sil_leiden	0.402688
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.085087
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.462573
+bmmc	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.890225
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				knn_pres	0.210074
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				trust	0.982595
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				sil_label	0.175951
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				purity_label	0.791726
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				sil_leiden	0.412273
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.011181
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.463873
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.979761
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				knn_pres	0.046852
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				trust	0.706019
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				sil_label	-0.147573
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				purity_label	0.364395
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				sil_leiden	-0.16952
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.959001
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.055506
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.849524
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				knn_pres	0.203944
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				trust	0.981988
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				sil_label	0.164917
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				purity_label	0.789883
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				sil_leiden	0.389811
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.011478
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.442922
+bmmc	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.990114
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				knn_pres	0.185276
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				trust	0.978301
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				sil_label	0.148185
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				purity_label	0.784063
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				sil_leiden	0.347488
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.009328
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.454186
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.985981
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				knn_pres	0.044426
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				trust	0.701083
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				sil_label	-0.168466
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				purity_label	0.363972
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				sil_leiden	-0.176975
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.958746
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.051893
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.817814
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				knn_pres	0.214191
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				trust	0.983791
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				sil_label	0.175444
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				purity_label	0.793073
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				sil_leiden	0.414164
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.0585
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.299458
+bmmc	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.909609
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				knn_pres	0.162848
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				trust	0.97343
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				sil_label	0.102953
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				purity_label	0.772852
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				sil_leiden	0.276527
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.027043
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.381809
+bmmc	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.971864
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				knn_pres	0.049186
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				trust	0.708381
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				sil_label	-0.16452
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				purity_label	0.370719
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				sil_leiden	-0.188315
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.937469
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.046882
+bmmc	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.791304
+pbmc3k	reference	pca50	high-D						sil_leiden	0.073142
+pbmc3k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						knn_pres	0.143958
+pbmc3k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						trust	0.8782
+pbmc3k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						sil_leiden	0.490104
+pbmc3k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						procrustes_vs_umap-learn	0.0
+pbmc3k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						knn_overlap_vs_umap-learn	1.0
+pbmc3k	ablation	umap-learn	umap-learn 0.5.12 (seed 0, spectral)						centroid_rho_vs_umap-learn	1.0
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						knn_pres	0.033605
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						trust	0.664975
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						sil_leiden	-0.096707
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						procrustes_vs_umap-learn	0.978011
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						knn_overlap_vs_umap-learn	0.043464
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: fit() semantics						centroid_rho_vs_umap-learn	0.607792
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						knn_pres	0.043044
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						trust	0.562159
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						sil_leiden	-0.110695
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						procrustes_vs_umap-learn	0.955339
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						knn_overlap_vs_umap-learn	0.023029
+pbmc3k	ablation	umap-rs	umap-rs 0.4.5 as published: step_epochs(1)						centroid_rho_vs_umap-learn	0.938961
+pbmc3k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						knn_pres	0.086509
+pbmc3k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						trust	0.670361
+pbmc3k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						sil_leiden	-0.21375
+pbmc3k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						procrustes_vs_umap-learn	0.929281
+pbmc3k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						knn_overlap_vs_umap-learn	0.056758
+pbmc3k	ablation	umap-rs	umap-rs + tail aliased (patch 1)						centroid_rho_vs_umap-learn	0.598701
+pbmc3k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						knn_pres	0.132246
+pbmc3k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						trust	0.87372
+pbmc3k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						sil_leiden	0.478071
+pbmc3k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						procrustes_vs_umap-learn	0.227589
+pbmc3k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						knn_overlap_vs_umap-learn	0.312898
+pbmc3k	ablation	umap-rs	umap-rs + kernel fixed (patch 2)						centroid_rho_vs_umap-learn	0.612987
+pbmc3k	ablation	umap-rs	umap-rs + both patches						knn_pres	0.148307
+pbmc3k	ablation	umap-rs	umap-rs + both patches						trust	0.878139
+pbmc3k	ablation	umap-rs	umap-rs + both patches						sil_leiden	0.529314
+pbmc3k	ablation	umap-rs	umap-rs + both patches						procrustes_vs_umap-learn	0.098568
+pbmc3k	ablation	umap-rs	umap-rs + both patches						knn_overlap_vs_umap-learn	0.381987
+pbmc3k	ablation	umap-rs	umap-rs + both patches						centroid_rho_vs_umap-learn	0.819481
+pbmc3k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						knn_pres	0.145416
+pbmc3k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						trust	0.876545
+pbmc3k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						sil_leiden	0.538935
+pbmc3k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						procrustes_vs_umap-learn	0.189163
+pbmc3k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						knn_overlap_vs_umap-learn	0.374005
+pbmc3k	ablation	umap-rs	umap-rs + both patches + umap-learn a,b						centroid_rho_vs_umap-learn	0.749351
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						procrustes	0.191695
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						knn_overlap	0.373872
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-learn (5 seeds, 10 pairs)						centroid_rho	0.635455
+pbmc3k	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						procrustes	0.121952
+pbmc3k	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						knn_overlap	0.383934
+pbmc3k	seeds	pair	spectral: umap-rs patched vs umap-rs patched (5 init seeds)						centroid_rho	0.756753
+pbmc3k	seeds	pair	spectral: umap-rs as published vs itself						procrustes	0.993988
+pbmc3k	seeds	pair	spectral: umap-rs as published vs itself						knn_overlap	0.020044
+pbmc3k	seeds	pair	spectral: umap-rs as published vs itself						centroid_rho	0.722987
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						procrustes	0.205509
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						knn_overlap	0.374228
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-rs patched (same seed/init)						centroid_rho	0.572208
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						procrustes	0.97553
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						knn_overlap	0.047635
+pbmc3k	seeds	pair	spectral: umap-learn vs umap-rs as published (same seed/init)						centroid_rho	0.595065
+pbmc3k	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						procrustes	0.309891
+pbmc3k	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						knn_overlap	0.369207
+pbmc3k	seeds	pair	random: umap-learn vs umap-learn (5 seeds, 10 pairs)						centroid_rho	0.708052
+pbmc3k	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						procrustes	0.291435
+pbmc3k	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						knn_overlap	0.383076
+pbmc3k	seeds	pair	random: umap-rs patched vs umap-rs patched (5 init seeds)						centroid_rho	0.710649
+pbmc3k	seeds	pair	random: umap-rs as published vs itself						procrustes	0.999328
+pbmc3k	seeds	pair	random: umap-rs as published vs itself						knn_overlap	0.008436
+pbmc3k	seeds	pair	random: umap-rs as published vs itself						centroid_rho	-0.031558
+pbmc3k	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						procrustes	0.340959
+pbmc3k	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						knn_overlap	0.372404
+pbmc3k	seeds	pair	random: umap-learn vs umap-rs patched (same seed/init)						centroid_rho	0.610909
+pbmc3k	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						procrustes	0.999682
+pbmc3k	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						knn_overlap	0.020573
+pbmc3k	seeds	pair	random: umap-learn vs umap-rs as published (same seed/init)						centroid_rho	-0.120779
+pbmc3k	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						procrustes	0.08924
+pbmc3k	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						knn_overlap	0.383808
+pbmc3k	seeds	pair	spectral: umap-rs patched, SAME init x5 (SGD nondeterminism only)						centroid_rho	0.803377
+pbmc3k	seeds	umap-learn	spectral seed 0			spectral	0.0		knn_pres	0.143958
+pbmc3k	seeds	umap-learn	spectral seed 0			spectral	0.0		trust	0.8782
+pbmc3k	seeds	umap-learn	spectral seed 0			spectral	0.0		sil_leiden	0.490104
+pbmc3k	seeds	umap-learn	spectral seed 1			spectral	1.0		knn_pres	0.14213
+pbmc3k	seeds	umap-learn	spectral seed 1			spectral	1.0		trust	0.877357
+pbmc3k	seeds	umap-learn	spectral seed 1			spectral	1.0		sil_leiden	0.532753
+pbmc3k	seeds	umap-learn	spectral seed 2			spectral	2.0		knn_pres	0.144354
+pbmc3k	seeds	umap-learn	spectral seed 2			spectral	2.0		trust	0.877708
+pbmc3k	seeds	umap-learn	spectral seed 2			spectral	2.0		sil_leiden	0.509211
+pbmc3k	seeds	umap-learn	spectral seed 3			spectral	3.0		knn_pres	0.141833
+pbmc3k	seeds	umap-learn	spectral seed 3			spectral	3.0		trust	0.878962
+pbmc3k	seeds	umap-learn	spectral seed 3			spectral	3.0		sil_leiden	0.535305
+pbmc3k	seeds	umap-learn	spectral seed 4			spectral	4.0		knn_pres	0.143365
+pbmc3k	seeds	umap-learn	spectral seed 4			spectral	4.0		trust	0.877743
+pbmc3k	seeds	umap-learn	spectral seed 4			spectral	4.0		sil_leiden	0.514051
+pbmc3k	seeds	umap-learn	random seed 0			random	0.0		knn_pres	0.143464
+pbmc3k	seeds	umap-learn	random seed 0			random	0.0		trust	0.878378
+pbmc3k	seeds	umap-learn	random seed 0			random	0.0		sil_leiden	0.503506
+pbmc3k	seeds	umap-learn	random seed 1			random	1.0		knn_pres	0.145762
+pbmc3k	seeds	umap-learn	random seed 1			random	1.0		trust	0.877862
+pbmc3k	seeds	umap-learn	random seed 1			random	1.0		sil_leiden	0.501358
+pbmc3k	seeds	umap-learn	random seed 2			random	2.0		knn_pres	0.146775
+pbmc3k	seeds	umap-learn	random seed 2			random	2.0		trust	0.87707
+pbmc3k	seeds	umap-learn	random seed 2			random	2.0		sil_leiden	0.508139
+pbmc3k	seeds	umap-learn	random seed 3			random	3.0		knn_pres	0.144972
+pbmc3k	seeds	umap-learn	random seed 3			random	3.0		trust	0.876614
+pbmc3k	seeds	umap-learn	random seed 3			random	3.0		sil_leiden	0.528889
+pbmc3k	seeds	umap-learn	random seed 4			random	4.0		knn_pres	0.14512
+pbmc3k	seeds	umap-learn	random seed 4			random	4.0		trust	0.878496
+pbmc3k	seeds	umap-learn	random seed 4			random	4.0		sil_leiden	0.502136
+pbmc3k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		knn_pres	0.144799
+pbmc3k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		trust	0.87682
+pbmc3k	seeds	umap-rs + both patches	spectral seed 0			spectral	0.0		sil_leiden	0.517375
+pbmc3k	seeds	umap-rs + both patches	random seed 0			random	0.0		knn_pres	0.145021
+pbmc3k	seeds	umap-rs + both patches	random seed 0			random	0.0		trust	0.876125
+pbmc3k	seeds	umap-rs + both patches	random seed 0			random	0.0		sil_leiden	0.5367
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		knn_pres	0.035434
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		trust	0.675312
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 0			spectral	0.0		sil_leiden	-0.151866
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		knn_pres	0.024537
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		trust	0.604259
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 0			random	0.0		sil_leiden	-0.058006
+pbmc3k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		knn_pres	0.147467
+pbmc3k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		trust	0.877202
+pbmc3k	seeds	umap-rs + both patches	spectral seed 1			spectral	1.0		sil_leiden	0.514184
+pbmc3k	seeds	umap-rs + both patches	random seed 1			random	1.0		knn_pres	0.145762
+pbmc3k	seeds	umap-rs + both patches	random seed 1			random	1.0		trust	0.87727
+pbmc3k	seeds	umap-rs + both patches	random seed 1			random	1.0		sil_leiden	0.516951
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		knn_pres	0.034198
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		trust	0.66341
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 1			spectral	1.0		sil_leiden	-0.104569
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		knn_pres	0.020262
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		trust	0.587549
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 1			random	1.0		sil_leiden	-0.093761
+pbmc3k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		knn_pres	0.14596
+pbmc3k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		trust	0.878095
+pbmc3k	seeds	umap-rs + both patches	spectral seed 2			spectral	2.0		sil_leiden	0.537735
+pbmc3k	seeds	umap-rs + both patches	random seed 2			random	2.0		knn_pres	0.145318
+pbmc3k	seeds	umap-rs + both patches	random seed 2			random	2.0		trust	0.877968
+pbmc3k	seeds	umap-rs + both patches	random seed 2			random	2.0		sil_leiden	0.51238
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		knn_pres	0.031307
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		trust	0.660873
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 2			spectral	2.0		sil_leiden	-0.108834
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		knn_pres	0.019249
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		trust	0.581775
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 2			random	2.0		sil_leiden	-0.121508
+pbmc3k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		knn_pres	0.149741
+pbmc3k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		trust	0.877014
+pbmc3k	seeds	umap-rs + both patches	spectral seed 3			spectral	3.0		sil_leiden	0.515925
+pbmc3k	seeds	umap-rs + both patches	random seed 3			random	3.0		knn_pres	0.14549
+pbmc3k	seeds	umap-rs + both patches	random seed 3			random	3.0		trust	0.876555
+pbmc3k	seeds	umap-rs + both patches	random seed 3			random	3.0		sil_leiden	0.505184
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		knn_pres	0.035063
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		trust	0.672382
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 3			spectral	3.0		sil_leiden	-0.113103
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		knn_pres	0.020657
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		trust	0.591923
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 3			random	3.0		sil_leiden	-0.10634
+pbmc3k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		knn_pres	0.146578
+pbmc3k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		trust	0.879065
+pbmc3k	seeds	umap-rs + both patches	spectral seed 4			spectral	4.0		sil_leiden	0.502708
+pbmc3k	seeds	umap-rs + both patches	random seed 4			random	4.0		knn_pres	0.144131
+pbmc3k	seeds	umap-rs + both patches	random seed 4			random	4.0		trust	0.876606
+pbmc3k	seeds	umap-rs + both patches	random seed 4			random	4.0		sil_leiden	0.510117
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		knn_pres	0.036249
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		trust	0.667982
+pbmc3k	seeds	umap-rs 0.4.5 as published	spectral seed 4			spectral	4.0		sil_leiden	-0.220386
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		knn_pres	0.02083
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		trust	0.586364
+pbmc3k	seeds	umap-rs 0.4.5 as published	random seed 4			random	4.0		sil_leiden	-0.07105
+pbmc3k	sweep	umap-learn	k8_md0.1	8.0	0.1				knn_pres	0.149938
+pbmc3k	sweep	umap-learn	k8_md0.1	8.0	0.1				trust	0.876062
+pbmc3k	sweep	umap-learn	k8_md0.1	8.0	0.1				sil_leiden	0.523743
+pbmc3k	sweep	umap-learn	k12_md0.1	12.0	0.1				knn_pres	0.144724
+pbmc3k	sweep	umap-learn	k12_md0.1	12.0	0.1				trust	0.876397
+pbmc3k	sweep	umap-learn	k12_md0.1	12.0	0.1				sil_leiden	0.524389
+pbmc3k	sweep	umap-learn	k16_md0.1	16.0	0.1				knn_pres	0.143958
+pbmc3k	sweep	umap-learn	k16_md0.1	16.0	0.1				trust	0.874955
+pbmc3k	sweep	umap-learn	k16_md0.1	16.0	0.1				sil_leiden	0.506673
+pbmc3k	sweep	umap-learn	k30_md0.1	30.0	0.1				knn_pres	0.136521
+pbmc3k	sweep	umap-learn	k30_md0.1	30.0	0.1				trust	0.878838
+pbmc3k	sweep	umap-learn	k30_md0.1	30.0	0.1				sil_leiden	0.51239
+pbmc3k	sweep	umap-learn	k50_md0.1	50.0	0.1				knn_pres	0.130418
+pbmc3k	sweep	umap-learn	k50_md0.1	50.0	0.1				trust	0.877125
+pbmc3k	sweep	umap-learn	k50_md0.1	50.0	0.1				sil_leiden	0.518762
+pbmc3k	sweep	umap-learn	k8_md0.4	8.0	0.4				knn_pres	0.128169
+pbmc3k	sweep	umap-learn	k8_md0.4	8.0	0.4				trust	0.870352
+pbmc3k	sweep	umap-learn	k8_md0.4	8.0	0.4				sil_leiden	0.464843
+pbmc3k	sweep	umap-learn	k8_md0.8	8.0	0.8				knn_pres	0.1128
+pbmc3k	sweep	umap-learn	k8_md0.8	8.0	0.8				trust	0.867568
+pbmc3k	sweep	umap-learn	k8_md0.8	8.0	0.8				sil_leiden	0.425947
+pbmc3k	sweep	umap-learn	k12_md0.4	12.0	0.4				knn_pres	0.129083
+pbmc3k	sweep	umap-learn	k12_md0.4	12.0	0.4				trust	0.87278
+pbmc3k	sweep	umap-learn	k12_md0.4	12.0	0.4				sil_leiden	0.461771
+pbmc3k	sweep	umap-learn	k12_md0.8	12.0	0.8				knn_pres	0.114702
+pbmc3k	sweep	umap-learn	k12_md0.8	12.0	0.8				trust	0.869287
+pbmc3k	sweep	umap-learn	k12_md0.8	12.0	0.8				sil_leiden	0.421967
+pbmc3k	sweep	umap-learn	k16_md0.4	16.0	0.4				knn_pres	0.127971
+pbmc3k	sweep	umap-learn	k16_md0.4	16.0	0.4				trust	0.8732
+pbmc3k	sweep	umap-learn	k16_md0.4	16.0	0.4				sil_leiden	0.492149
+pbmc3k	sweep	umap-learn	k16_md0.8	16.0	0.8				knn_pres	0.114678
+pbmc3k	sweep	umap-learn	k16_md0.8	16.0	0.8				trust	0.869974
+pbmc3k	sweep	umap-learn	k16_md0.8	16.0	0.8				sil_leiden	0.38815
+pbmc3k	sweep	umap-learn	k30_md0.4	30.0	0.4				knn_pres	0.120608
+pbmc3k	sweep	umap-learn	k30_md0.4	30.0	0.4				trust	0.872235
+pbmc3k	sweep	umap-learn	k30_md0.4	30.0	0.4				sil_leiden	0.442173
+pbmc3k	sweep	umap-learn	k30_md0.8	30.0	0.8				knn_pres	0.111193
+pbmc3k	sweep	umap-learn	k30_md0.8	30.0	0.8				trust	0.869015
+pbmc3k	sweep	umap-learn	k30_md0.8	30.0	0.8				sil_leiden	0.377663
+pbmc3k	sweep	umap-learn	k50_md0.4	50.0	0.4				knn_pres	0.118779
+pbmc3k	sweep	umap-learn	k50_md0.4	50.0	0.4				trust	0.873561
+pbmc3k	sweep	umap-learn	k50_md0.4	50.0	0.4				sil_leiden	0.465517
+pbmc3k	sweep	umap-learn	k50_md0.8	50.0	0.8				knn_pres	0.10939
+pbmc3k	sweep	umap-learn	k50_md0.8	50.0	0.8				trust	0.871802
+pbmc3k	sweep	umap-learn	k50_md0.8	50.0	0.8				sil_leiden	0.381706
+pbmc3k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				knn_pres	0.149864
+pbmc3k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				trust	0.877416
+pbmc3k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				sil_leiden	0.513308
+pbmc3k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.134314
+pbmc3k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.374821
+pbmc3k	sweep	umap-rs + both patches	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.462338
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				knn_pres	0.146355
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				trust	0.875897
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				sil_leiden	0.522103
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.184266
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.376822
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.663636
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				knn_pres	0.031752
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				trust	0.658127
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				sil_leiden	-0.091416
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				procrustes_vs_umap-learn	0.976388
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				knn_overlap_vs_umap-learn	0.046034
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.1	8.0	0.1				centroid_rho_vs_umap-learn	0.615584
+pbmc3k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				knn_pres	0.145614
+pbmc3k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				trust	0.873671
+pbmc3k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				sil_leiden	0.505122
+pbmc3k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.144535
+pbmc3k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.336916
+pbmc3k	sweep	umap-rs + both patches	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.64026
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				knn_pres	0.127057
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				trust	0.870284
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				sil_leiden	0.483615
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.040576
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.325649
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.854545
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				knn_pres	0.030319
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				trust	0.656312
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				sil_leiden	-0.124011
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				procrustes_vs_umap-learn	0.981302
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				knn_overlap_vs_umap-learn	0.04003
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.4	8.0	0.4				centroid_rho_vs_umap-learn	0.876623
+pbmc3k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				knn_pres	0.150037
+pbmc3k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				trust	0.8769
+pbmc3k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				sil_leiden	0.515606
+pbmc3k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.095283
+pbmc3k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.282629
+pbmc3k	sweep	umap-rs + both patches	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.602597
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				knn_pres	0.113467
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				trust	0.86675
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				sil_leiden	0.420844
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.199274
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.350408
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.706494
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				knn_pres	0.032518
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				trust	0.657618
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				sil_leiden	-0.226609
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				procrustes_vs_umap-learn	0.973824
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				knn_overlap_vs_umap-learn	0.037287
+pbmc3k	sweep	umap-rs 0.4.5 as published	k8_md0.8	8.0	0.8				centroid_rho_vs_umap-learn	0.587013
+pbmc3k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				knn_pres	0.145614
+pbmc3k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				trust	0.875796
+pbmc3k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				sil_leiden	0.52931
+pbmc3k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.026675
+pbmc3k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.376847
+pbmc3k	sweep	umap-rs + both patches	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.845455
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				knn_pres	0.147764
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				trust	0.878329
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				sil_leiden	0.520692
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.116874
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.368643
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.753247
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				knn_pres	0.036126
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				trust	0.666086
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				sil_leiden	-0.212328
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				procrustes_vs_umap-learn	0.967008
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				knn_overlap_vs_umap-learn	0.047986
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.1	12.0	0.1				centroid_rho_vs_umap-learn	0.433766
+pbmc3k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				knn_pres	0.14297
+pbmc3k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				trust	0.874187
+pbmc3k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				sil_leiden	0.520672
+pbmc3k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.076697
+pbmc3k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.350902
+pbmc3k	sweep	umap-rs + both patches	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.801299
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				knn_pres	0.126588
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				trust	0.873199
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				sil_leiden	0.483283
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.214416
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.366321
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.658442
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				knn_pres	0.034025
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				trust	0.664837
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				sil_leiden	-0.099857
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				procrustes_vs_umap-learn	0.976037
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				knn_overlap_vs_umap-learn	0.046108
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.4	12.0	0.4				centroid_rho_vs_umap-learn	0.416883
+pbmc3k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				knn_pres	0.14937
+pbmc3k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				trust	0.877214
+pbmc3k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				sil_leiden	0.526035
+pbmc3k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.272281
+pbmc3k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.303805
+pbmc3k	sweep	umap-rs + both patches	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.498701
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				knn_pres	0.113244
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				trust	0.869178
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				sil_leiden	0.397141
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.22192
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.362491
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.884416
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				knn_pres	0.039288
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				trust	0.668242
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				sil_leiden	-0.134134
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				procrustes_vs_umap-learn	0.979654
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				knn_overlap_vs_umap-learn	0.045614
+pbmc3k	sweep	umap-rs 0.4.5 as published	k12_md0.8	12.0	0.8				centroid_rho_vs_umap-learn	0.388312
+pbmc3k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				knn_pres	0.144749
+pbmc3k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				trust	0.877334
+pbmc3k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				sil_leiden	0.516834
+pbmc3k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.157584
+pbmc3k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.376699
+pbmc3k	sweep	umap-rs + both patches	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.548052
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				knn_pres	0.142995
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				trust	0.877146
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				sil_leiden	0.543007
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.15541
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.382926
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.571429
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				knn_pres	0.032691
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				trust	0.671521
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				sil_leiden	-0.080302
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				procrustes_vs_umap-learn	0.981544
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				knn_overlap_vs_umap-learn	0.053496
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.1	16.0	0.1				centroid_rho_vs_umap-learn	0.72987
+pbmc3k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				knn_pres	0.139535
+pbmc3k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				trust	0.87679
+pbmc3k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				sil_leiden	0.491732
+pbmc3k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.160706
+pbmc3k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.352063
+pbmc3k	sweep	umap-rs + both patches	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.855844
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				knn_pres	0.1277
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				trust	0.872539
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				sil_leiden	0.488677
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.396709
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.355819
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.61039
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				knn_pres	0.033506
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				trust	0.663957
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				sil_leiden	-0.083928
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				procrustes_vs_umap-learn	0.98372
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				knn_overlap_vs_umap-learn	0.044131
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.4	16.0	0.4				centroid_rho_vs_umap-learn	0.514286
+pbmc3k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				knn_pres	0.147541
+pbmc3k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				trust	0.878492
+pbmc3k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				sil_leiden	0.511737
+pbmc3k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.363202
+pbmc3k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.300247
+pbmc3k	sweep	umap-rs + both patches	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.612987
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				knn_pres	0.114678
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				trust	0.870011
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				sil_leiden	0.434129
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.137415
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.352607
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.855844
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				knn_pres	0.035878
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				trust	0.654647
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				sil_leiden	-0.080931
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				procrustes_vs_umap-learn	0.971834
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				knn_overlap_vs_umap-learn	0.039535
+pbmc3k	sweep	umap-rs 0.4.5 as published	k16_md0.8	16.0	0.8				centroid_rho_vs_umap-learn	0.712987
+pbmc3k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				knn_pres	0.137015
+pbmc3k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				trust	0.877312
+pbmc3k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				sil_leiden	0.518478
+pbmc3k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.162374
+pbmc3k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.361033
+pbmc3k	sweep	umap-rs + both patches	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.55974
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				knn_pres	0.140079
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				trust	0.877498
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				sil_leiden	0.51452
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.214724
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.354287
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.524675
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				knn_pres	0.037114
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				trust	0.668857
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				sil_leiden	-0.121587
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				procrustes_vs_umap-learn	0.973658
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				knn_overlap_vs_umap-learn	0.052286
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.1	30.0	0.1				centroid_rho_vs_umap-learn	0.583117
+pbmc3k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				knn_pres	0.132123
+pbmc3k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				trust	0.875392
+pbmc3k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				sil_leiden	0.468187
+pbmc3k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.052467
+pbmc3k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.352508
+pbmc3k	sweep	umap-rs + both patches	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.946753
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				knn_pres	0.122733
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				trust	0.873642
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				sil_leiden	0.439491
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.325026
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.36721
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.685714
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				knn_pres	0.035532
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				trust	0.672179
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				sil_leiden	-0.107606
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				procrustes_vs_umap-learn	0.9821
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				knn_overlap_vs_umap-learn	0.049049
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.4	30.0	0.4				centroid_rho_vs_umap-learn	0.696104
+pbmc3k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				knn_pres	0.139733
+pbmc3k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				trust	0.879537
+pbmc3k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				sil_leiden	0.495214
+pbmc3k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.427761
+pbmc3k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.300544
+pbmc3k	sweep	umap-rs + both patches	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.467532
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				knn_pres	0.113022
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				trust	0.869806
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				sil_leiden	0.42638
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.207459
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.341191
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.801299
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				knn_pres	0.036076
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				trust	0.670541
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				sil_leiden	-0.097194
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				procrustes_vs_umap-learn	0.975946
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				knn_overlap_vs_umap-learn	0.041611
+pbmc3k	sweep	umap-rs 0.4.5 as published	k30_md0.8	30.0	0.8				centroid_rho_vs_umap-learn	0.587013
+pbmc3k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				knn_pres	0.133012
+pbmc3k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				trust	0.875954
+pbmc3k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				sil_leiden	0.514886
+pbmc3k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.006674
+pbmc3k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.341265
+pbmc3k	sweep	umap-rs + both patches	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.976623
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				knn_pres	0.133457
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				trust	0.877905
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				sil_leiden	0.512663
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.308514
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.339708
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.581818
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				knn_pres	0.036397
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				trust	0.682817
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				sil_leiden	-0.195964
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				procrustes_vs_umap-learn	0.97743
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				knn_overlap_vs_umap-learn	0.046973
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.1	50.0	0.1				centroid_rho_vs_umap-learn	0.614286
+pbmc3k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				knn_pres	0.12765
+pbmc3k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				trust	0.877107
+pbmc3k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				sil_leiden	0.493117
+pbmc3k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.030017
+pbmc3k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.328391
+pbmc3k	sweep	umap-rs + both patches	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.857143
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				knn_pres	0.121127
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				trust	0.874119
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				sil_leiden	0.461306
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.013059
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.333333
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.976623
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				knn_pres	0.036941
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				trust	0.676944
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				sil_leiden	-0.101539
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				procrustes_vs_umap-learn	0.976645
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				knn_overlap_vs_umap-learn	0.044379
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.4	50.0	0.4				centroid_rho_vs_umap-learn	0.609091
+pbmc3k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				knn_pres	0.135681
+pbmc3k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				trust	0.878868
+pbmc3k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				sil_leiden	0.507976
+pbmc3k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.287388
+pbmc3k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.299012
+pbmc3k	sweep	umap-rs + both patches	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.705195
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				knn_pres	0.111268
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				trust	0.868682
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				sil_leiden	0.390324
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.097681
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.336002
+pbmc3k	sweep	umap-rs + both patches + scipy a,b	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.916883
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				knn_pres	0.038325
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				trust	0.67851
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				sil_leiden	-0.140478
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				procrustes_vs_umap-learn	0.961136
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				knn_overlap_vs_umap-learn	0.045342
+pbmc3k	sweep	umap-rs 0.4.5 as published	k50_md0.8	50.0	0.8				centroid_rho_vs_umap-learn	0.875325
+pbmc3k	graph_check	umap-learn	fuzzy graph	16.0	0.1				edges_umap_learn	70616.0
+pbmc3k	graph_check	umap-rs	fuzzy graph	16.0	0.1				edges_umap_rs	70616.0
+pbmc3k	graph_check	umap-learn	fuzzy graph	16.0	0.1				weight_sum_umap_learn	19984.085938
+pbmc3k	graph_check	umap-rs	fuzzy graph	16.0	0.1				weight_sum_umap_rs	19984.178602
+pbmc3k	graph_check	both	fuzzy graph	16.0	0.1				rel_diff	5e-06
+pbmc3k	graph_check	umap-learn	fuzzy graph	12.0	0.4				edges_umap_learn	52244.0
+pbmc3k	graph_check	umap-rs	fuzzy graph	12.0	0.4				edges_umap_rs	52244.0
+pbmc3k	graph_check	umap-learn	fuzzy graph	12.0	0.4				weight_sum_umap_learn	17869.375
+pbmc3k	graph_check	umap-rs	fuzzy graph	12.0	0.4				weight_sum_umap_rs	17869.402374
+pbmc3k	graph_check	both	fuzzy graph	12.0	0.4				rel_diff	2e-06
+brain10k	graph_check	umap-learn	fuzzy graph	16.0	0.1				edges_umap_learn	251166.0
+brain10k	graph_check	umap-rs	fuzzy graph	16.0	0.1				edges_umap_rs	251166.0
+brain10k	graph_check	umap-learn	fuzzy graph	16.0	0.1				weight_sum_umap_learn	72585.773438
+brain10k	graph_check	umap-rs	fuzzy graph	16.0	0.1				weight_sum_umap_rs	72586.881345
+brain10k	graph_check	both	fuzzy graph	16.0	0.1				rel_diff	1.5e-05
+brain10k	graph_check	umap-learn	fuzzy graph	12.0	0.4				edges_umap_learn	185886.0
+brain10k	graph_check	umap-rs	fuzzy graph	12.0	0.4				edges_umap_rs	185886.0
+brain10k	graph_check	umap-learn	fuzzy graph	12.0	0.4				weight_sum_umap_learn	64808.007812
+brain10k	graph_check	umap-rs	fuzzy graph	12.0	0.4				weight_sum_umap_rs	64808.401178
+brain10k	graph_check	both	fuzzy graph	12.0	0.4				rel_diff	6e-06
+bmmc	graph_check	umap-learn	fuzzy graph	16.0	0.1				edges_umap_learn	455302.0
+bmmc	graph_check	umap-rs	fuzzy graph	16.0	0.1				edges_umap_rs	455302.0
+bmmc	graph_check	umap-learn	fuzzy graph	16.0	0.1				weight_sum_umap_learn	137374.171875
+bmmc	graph_check	umap-rs	fuzzy graph	16.0	0.1				weight_sum_umap_rs	137375.681242
+bmmc	graph_check	both	fuzzy graph	16.0	0.1				rel_diff	1.1e-05
+bmmc	graph_check	umap-learn	fuzzy graph	12.0	0.4				edges_umap_learn	337664.0
+bmmc	graph_check	umap-rs	fuzzy graph	12.0	0.4				edges_umap_rs	337664.0
+bmmc	graph_check	umap-learn	fuzzy graph	12.0	0.4				weight_sum_umap_learn	122192.625
+bmmc	graph_check	umap-rs	fuzzy graph	12.0	0.4				weight_sum_umap_rs	122193.458958
+bmmc	graph_check	both	fuzzy graph	12.0	0.4				rel_diff	7e-06
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	layout_s	2.14
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	wall_s	16.74
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	peak_rss_mb	374.93
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	init_s	0.06
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	import_s	8.16
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	jit_s	5.71
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					4.0	rss_before_fit_mb	371.76
+pbmc3k	timing	umap-learn, random init	n=2698					4.0	layout_s	1.69
+pbmc3k	timing	umap-learn, random init	n=2698					4.0	wall_s	16.44
+pbmc3k	timing	umap-learn, random init	n=2698					4.0	peak_rss_mb	372.59
+pbmc3k	timing	umap-learn, random init	n=2698					4.0	import_s	8.2
+pbmc3k	timing	umap-learn, random init	n=2698					4.0	jit_s	5.74
+pbmc3k	timing	umap-learn, random init	n=2698					4.0	rss_before_fit_mb	369.7
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					4.0	layout_s	1.76
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					4.0	wall_s	1.79
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					4.0	peak_rss_mb	222.79
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					4.0	sgd_s	1.75
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					4.0	graph_s	0.02
+pbmc3k	timing	umap-rs as published, random init	n=2698					4.0	layout_s	1.93
+pbmc3k	timing	umap-rs as published, random init	n=2698					4.0	wall_s	1.96
+pbmc3k	timing	umap-rs as published, random init	n=2698					4.0	peak_rss_mb	222.79
+pbmc3k	timing	umap-rs as published, random init	n=2698					4.0	sgd_s	1.91
+pbmc3k	timing	umap-rs as published, random init	n=2698					4.0	graph_s	0.02
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	layout_s	0.72
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	wall_s	15.58
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	peak_rss_mb	375.84
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	init_s	0.05
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	import_s	8.26
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	jit_s	5.78
+pbmc3k	timing	umap-learn, spectral init (default)	n=2698					16.0	rss_before_fit_mb	372.19
+pbmc3k	timing	umap-learn, random init	n=2698					16.0	layout_s	0.63
+pbmc3k	timing	umap-learn, random init	n=2698					16.0	wall_s	15.77
+pbmc3k	timing	umap-learn, random init	n=2698					16.0	peak_rss_mb	372.14
+pbmc3k	timing	umap-learn, random init	n=2698					16.0	import_s	8.46
+pbmc3k	timing	umap-learn, random init	n=2698					16.0	jit_s	5.83
+pbmc3k	timing	umap-learn, random init	n=2698					16.0	rss_before_fit_mb	369.89
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					16.0	layout_s	0.96
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					16.0	wall_s	1.0
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					16.0	peak_rss_mb	222.79
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					16.0	sgd_s	0.95
+pbmc3k	timing	umap-rs + both patches, random init	n=2698					16.0	graph_s	0.01
+pbmc3k	timing	umap-rs as published, random init	n=2698					16.0	layout_s	0.69
+pbmc3k	timing	umap-rs as published, random init	n=2698					16.0	wall_s	0.72
+pbmc3k	timing	umap-rs as published, random init	n=2698					16.0	peak_rss_mb	222.79
+pbmc3k	timing	umap-rs as published, random init	n=2698					16.0	sgd_s	0.67
+pbmc3k	timing	umap-rs as published, random init	n=2698					16.0	graph_s	0.01
+pbmc3k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=2698					1.0	layout_s	3.9
+pbmc3k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=2698					1.0	wall_s	17.94
+pbmc3k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=2698					1.0	peak_rss_mb	368.85
+pbmc3k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=2698					1.0	import_s	8.43
+pbmc3k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=2698					1.0	jit_s	4.93
+pbmc3k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=2698					1.0	rss_before_fit_mb	365.49
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	layout_s	3.53
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	wall_s	19.17
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	peak_rss_mb	401.58
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	init_s	0.82
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	import_s	8.62
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	jit_s	5.9
+brain10k	timing	umap-learn, spectral init (default)	n=10043					4.0	rss_before_fit_mb	374.1
+brain10k	timing	umap-learn, random init	n=10043					4.0	layout_s	2.91
+brain10k	timing	umap-learn, random init	n=10043					4.0	wall_s	18.02
+brain10k	timing	umap-learn, random init	n=10043					4.0	peak_rss_mb	383.88
+brain10k	timing	umap-learn, random init	n=10043					4.0	import_s	8.47
+brain10k	timing	umap-learn, random init	n=10043					4.0	jit_s	5.76
+brain10k	timing	umap-learn, random init	n=10043					4.0	rss_before_fit_mb	371.81
+brain10k	timing	umap-rs + both patches, random init	n=10043					4.0	layout_s	1.82
+brain10k	timing	umap-rs + both patches, random init	n=10043					4.0	wall_s	1.86
+brain10k	timing	umap-rs + both patches, random init	n=10043					4.0	peak_rss_mb	248.21
+brain10k	timing	umap-rs + both patches, random init	n=10043					4.0	sgd_s	1.78
+brain10k	timing	umap-rs + both patches, random init	n=10043					4.0	graph_s	0.03
+brain10k	timing	umap-rs as published, random init	n=10043					4.0	layout_s	2.22
+brain10k	timing	umap-rs as published, random init	n=10043					4.0	wall_s	2.26
+brain10k	timing	umap-rs as published, random init	n=10043					4.0	peak_rss_mb	248.21
+brain10k	timing	umap-rs as published, random init	n=10043					4.0	sgd_s	2.19
+brain10k	timing	umap-rs as published, random init	n=10043					4.0	graph_s	0.03
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	layout_s	1.71
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	wall_s	17.14
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	peak_rss_mb	429.0
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	init_s	0.77
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	import_s	8.16
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	jit_s	5.73
+brain10k	timing	umap-learn, spectral init (default)	n=10043					16.0	rss_before_fit_mb	374.41
+brain10k	timing	umap-learn, random init	n=10043					16.0	layout_s	0.97
+brain10k	timing	umap-learn, random init	n=10043					16.0	wall_s	15.89
+brain10k	timing	umap-learn, random init	n=10043					16.0	peak_rss_mb	385.4
+brain10k	timing	umap-learn, random init	n=10043					16.0	import_s	8.29
+brain10k	timing	umap-learn, random init	n=10043					16.0	jit_s	5.87
+brain10k	timing	umap-learn, random init	n=10043					16.0	rss_before_fit_mb	372.18
+brain10k	timing	umap-rs + both patches, random init	n=10043					16.0	layout_s	0.51
+brain10k	timing	umap-rs + both patches, random init	n=10043					16.0	wall_s	0.55
+brain10k	timing	umap-rs + both patches, random init	n=10043					16.0	peak_rss_mb	248.21
+brain10k	timing	umap-rs + both patches, random init	n=10043					16.0	sgd_s	0.49
+brain10k	timing	umap-rs + both patches, random init	n=10043					16.0	graph_s	0.02
+brain10k	timing	umap-rs as published, random init	n=10043					16.0	layout_s	0.49
+brain10k	timing	umap-rs as published, random init	n=10043					16.0	wall_s	0.53
+brain10k	timing	umap-rs as published, random init	n=10043					16.0	peak_rss_mb	248.21
+brain10k	timing	umap-rs as published, random init	n=10043					16.0	sgd_s	0.47
+brain10k	timing	umap-rs as published, random init	n=10043					16.0	graph_s	0.02
+brain10k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=10043					1.0	layout_s	6.62
+brain10k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=10043					1.0	wall_s	21.32
+brain10k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=10043					1.0	peak_rss_mb	420.76
+brain10k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=10043					1.0	import_s	8.15
+brain10k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=10043					1.0	jit_s	5.03
+brain10k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=10043					1.0	rss_before_fit_mb	367.79
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	layout_s	5.39
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	wall_s	20.09
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	peak_rss_mb	428.1
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	init_s	0.77
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	import_s	8.25
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	jit_s	5.7
+bmmc	timing	umap-learn, spectral init (default)	n=19999					4.0	rss_before_fit_mb	377.17
+bmmc	timing	umap-learn, random init	n=19999					4.0	layout_s	4.7
+bmmc	timing	umap-learn, random init	n=19999					4.0	wall_s	19.35
+bmmc	timing	umap-learn, random init	n=19999					4.0	peak_rss_mb	403.48
+bmmc	timing	umap-learn, random init	n=19999					4.0	import_s	8.18
+bmmc	timing	umap-learn, random init	n=19999					4.0	jit_s	5.68
+bmmc	timing	umap-learn, random init	n=19999					4.0	rss_before_fit_mb	375.0
+bmmc	timing	umap-rs + both patches, random init	n=19999					4.0	layout_s	3.55
+bmmc	timing	umap-rs + both patches, random init	n=19999					4.0	wall_s	3.61
+bmmc	timing	umap-rs + both patches, random init	n=19999					4.0	peak_rss_mb	282.86
+bmmc	timing	umap-rs + both patches, random init	n=19999					4.0	sgd_s	3.49
+bmmc	timing	umap-rs + both patches, random init	n=19999					4.0	graph_s	0.05
+bmmc	timing	umap-rs as published, random init	n=19999					4.0	layout_s	3.11
+bmmc	timing	umap-rs as published, random init	n=19999					4.0	wall_s	3.17
+bmmc	timing	umap-rs as published, random init	n=19999					4.0	peak_rss_mb	282.86
+bmmc	timing	umap-rs as published, random init	n=19999					4.0	sgd_s	3.05
+bmmc	timing	umap-rs as published, random init	n=19999					4.0	graph_s	0.05
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	layout_s	2.35
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	wall_s	17.66
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	peak_rss_mb	450.15
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	init_s	0.75
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	import_s	8.5
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	jit_s	5.77
+bmmc	timing	umap-learn, spectral init (default)	n=19999					16.0	rss_before_fit_mb	377.38
+bmmc	timing	umap-learn, random init	n=19999					16.0	layout_s	1.55
+bmmc	timing	umap-learn, random init	n=19999					16.0	wall_s	16.59
+bmmc	timing	umap-learn, random init	n=19999					16.0	peak_rss_mb	399.77
+bmmc	timing	umap-learn, random init	n=19999					16.0	import_s	8.49
+bmmc	timing	umap-learn, random init	n=19999					16.0	jit_s	5.83
+bmmc	timing	umap-learn, random init	n=19999					16.0	rss_before_fit_mb	375.29
+bmmc	timing	umap-rs + both patches, random init	n=19999					16.0	layout_s	0.81
+bmmc	timing	umap-rs + both patches, random init	n=19999					16.0	wall_s	0.87
+bmmc	timing	umap-rs + both patches, random init	n=19999					16.0	peak_rss_mb	282.86
+bmmc	timing	umap-rs + both patches, random init	n=19999					16.0	sgd_s	0.77
+bmmc	timing	umap-rs + both patches, random init	n=19999					16.0	graph_s	0.03
+bmmc	timing	umap-rs as published, random init	n=19999					16.0	layout_s	0.79
+bmmc	timing	umap-rs as published, random init	n=19999					16.0	wall_s	0.86
+bmmc	timing	umap-rs as published, random init	n=19999					16.0	peak_rss_mb	282.86
+bmmc	timing	umap-rs as published, random init	n=19999					16.0	sgd_s	0.76
+bmmc	timing	umap-rs as published, random init	n=19999					16.0	graph_s	0.03
+bmmc	timing	umap-learn, seeded (random_state=0, 1 thread)	n=19999					1.0	layout_s	11.39
+bmmc	timing	umap-learn, seeded (random_state=0, 1 thread)	n=19999					1.0	wall_s	25.26
+bmmc	timing	umap-learn, seeded (random_state=0, 1 thread)	n=19999					1.0	peak_rss_mb	446.48
+bmmc	timing	umap-learn, seeded (random_state=0, 1 thread)	n=19999					1.0	import_s	8.17
+bmmc	timing	umap-learn, seeded (random_state=0, 1 thread)	n=19999					1.0	jit_s	4.94
+bmmc	timing	umap-learn, seeded (random_state=0, 1 thread)	n=19999					1.0	rss_before_fit_mb	370.9
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	layout_s	23.13
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	wall_s	46.58
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	peak_rss_mb	659.41
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	init_s	8.94
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	import_s	7.9
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	jit_s	5.51
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					4.0	rss_before_fit_mb	392.63
+bmmc69k	timing	umap-learn, random init	n=69243					4.0	layout_s	16.41
+bmmc69k	timing	umap-learn, random init	n=69243					4.0	wall_s	30.46
+bmmc69k	timing	umap-learn, random init	n=69243					4.0	peak_rss_mb	506.09
+bmmc69k	timing	umap-learn, random init	n=69243					4.0	import_s	7.78
+bmmc69k	timing	umap-learn, random init	n=69243					4.0	jit_s	5.5
+bmmc69k	timing	umap-learn, random init	n=69243					4.0	rss_before_fit_mb	392.19
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					4.0	layout_s	11.92
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					4.0	wall_s	12.07
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					4.0	peak_rss_mb	424.14
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					4.0	sgd_s	11.74
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					4.0	graph_s	0.16
+bmmc69k	timing	umap-rs as published, random init	n=69243					4.0	layout_s	13.11
+bmmc69k	timing	umap-rs as published, random init	n=69243					4.0	wall_s	13.26
+bmmc69k	timing	umap-rs as published, random init	n=69243					4.0	peak_rss_mb	424.14
+bmmc69k	timing	umap-rs as published, random init	n=69243					4.0	sgd_s	12.93
+bmmc69k	timing	umap-rs as published, random init	n=69243					4.0	graph_s	0.16
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	layout_s	12.46
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	wall_s	35.56
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	peak_rss_mb	684.16
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	init_s	7.29
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	import_s	8.43
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	jit_s	6.64
+bmmc69k	timing	umap-learn, spectral init (default)	n=69243					16.0	rss_before_fit_mb	392.83
+bmmc69k	timing	umap-learn, random init	n=69243					16.0	layout_s	5.29
+bmmc69k	timing	umap-learn, random init	n=69243					16.0	wall_s	19.2
+bmmc69k	timing	umap-learn, random init	n=69243					16.0	peak_rss_mb	501.46
+bmmc69k	timing	umap-learn, random init	n=69243					16.0	import_s	7.76
+bmmc69k	timing	umap-learn, random init	n=69243					16.0	jit_s	5.41
+bmmc69k	timing	umap-learn, random init	n=69243					16.0	rss_before_fit_mb	392.61
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					16.0	layout_s	3.41
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					16.0	wall_s	3.56
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					16.0	peak_rss_mb	424.14
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					16.0	sgd_s	3.33
+bmmc69k	timing	umap-rs + both patches, random init	n=69243					16.0	graph_s	0.07
+bmmc69k	timing	umap-rs as published, random init	n=69243					16.0	layout_s	3.68
+bmmc69k	timing	umap-rs as published, random init	n=69243					16.0	wall_s	3.84
+bmmc69k	timing	umap-rs as published, random init	n=69243					16.0	peak_rss_mb	424.14
+bmmc69k	timing	umap-rs as published, random init	n=69243					16.0	sgd_s	3.61
+bmmc69k	timing	umap-rs as published, random init	n=69243					16.0	graph_s	0.07
+bmmc69k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=69243					1.0	layout_s	45.23
+bmmc69k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=69243					1.0	wall_s	58.21
+bmmc69k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=69243					1.0	peak_rss_mb	661.99
+bmmc69k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=69243					1.0	import_s	7.68
+bmmc69k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=69243					1.0	jit_s	4.59
+bmmc69k	timing	umap-learn, seeded (random_state=0, 1 thread)	n=69243					1.0	rss_before_fit_mb	386.32
