@@ -8,8 +8,10 @@ but explicit: later phases become stale and the action goes to the decision log,
 shows the path taken. ``doublets`` is optional: while ``doublets.enabled`` is false it is skipped
 and does not have to be locked.
 
-``auto`` values stay as the user's intent in the parameters; what the tools resolved them to is
-kept per run in ``runs[phase].resolved``.
+``auto`` values stay as the user's intent in the parameters, and the run hash is made of that
+intent plus everything upstream: an auto is re-derived exactly when something it depends on
+changes (an upstream parameter, the seed, the input), never when a later phase is edited. What the
+tools resolved it to is kept per run in ``runs[phase].resolved``.
 """
 from __future__ import annotations
 
@@ -55,7 +57,7 @@ class InputMismatchError(ValueError):
 class Decision(BaseModel):
     time: str
     phase: str
-    action: Literal["lock", "reopen", "set", "run", "pin", "fingerprint"]
+    action: Literal["lock", "reopen", "set", "run", "fingerprint"]
     detail: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -121,12 +123,8 @@ class Workflow(BaseModel):
         """Hash of the phase's parameters, the seed, the input and the hashes upstream of it."""
         self._check(phase)
         st = self.settings
-        resolved = self.runs[phase].resolved if phase in self.runs else {}
-        # An auto value counts as what it resolved to, so pinning it to that number changes nothing.
-        params = {n: (resolved[n] if isinstance(v, str) and v.startswith("auto") and n in resolved else v)
-                  for _, n, v in self.tool_fields(phase)}
         payload = {"phase": phase, "input": st.input_sha256 or st.input, "seed": st.seed,
-                   "params": params,
+                   "params": {n: v for _, n, v in self.tool_fields(phase)},
                    "upstream": [self.params_hash(p) for p in self.upstream(phase)]}
         return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -154,9 +152,8 @@ class Workflow(BaseModel):
         self._check(phase)
         if self.status[phase] == "locked":
             raise PhaseLockedError(f"phase {phase!r} is locked; reopen it first")
-        self.runs[phase] = RunRecord(params_hash="", output=output, finished=_now(),
-                                     resolved=resolved or {})
-        self.runs[phase].params_hash = self.params_hash(phase)  # after resolved: see params_hash
+        self.runs[phase] = RunRecord(params_hash=self.params_hash(phase), output=output,
+                                     finished=_now(), resolved=resolved or {})
         self._log(phase, "run", output=output, resolved=resolved or {})
 
     def fingerprint_input(self) -> str:
@@ -172,25 +169,6 @@ class Workflow(BaseModel):
         if not self.settings.input_sha256:
             return True
         return file_fingerprint(self.settings.input)[0] == self.settings.input_sha256
-
-    def pin(self, phase: str) -> dict[str, Any]:
-        """Replace every ``auto`` of a finished run by the number it resolved to; returns what changed.
-
-        The analysis does not change (``params_hash`` counts an auto as its resolved value), so this is
-        allowed on a locked phase and keeps runs current.
-        """
-        self._check(phase)
-        if not self.is_current(phase):
-            raise ValueError(f"run {phase!r} with its current parameters before pinning it")
-        owner = {cls: name for name, cls in PHASE_MODELS.items()}
-        changed: dict[str, Any] = {}
-        for model_cls, name, value in self.tool_fields(phase):
-            resolved = self.runs[phase].resolved
-            if isinstance(value, str) and value.startswith("auto") and name in resolved:
-                setattr(getattr(self, owner[model_cls]), name, resolved[name])
-                changed[f"{owner[model_cls]}.{name}"] = resolved[name]
-        self._log(phase, "pin", **changed)
-        return changed
 
     def lock(self, phase: str) -> None:
         """Freeze a phase: needs a run with its current parameters, and earlier phases locked."""

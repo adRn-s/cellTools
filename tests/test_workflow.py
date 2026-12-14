@@ -274,27 +274,21 @@ def test_without_fingerprint_a_changed_path_invalidates(tmp_path):
     assert not wf.is_current("qc")
 
 
-def test_pin_replaces_auto_by_resolved_and_keeps_runs_current(tmp_path):
+def test_auto_values_are_rederived_only_when_their_inputs_change(tmp_path):
     wf = _wf(tmp_path)
     wf.set("qc", min_genes="auto")
-    with pytest.raises(ValueError, match="run 'qc'"):
-        wf.pin("qc")
-    wf.mark_run("qc", "01_qc.zarr", resolved={"min_genes": 851.6})
-    assert wf.is_current("qc")  # an auto counts as what it resolved to
-    wf.lock("qc")
-    _run(wf, "features")
-    before = wf.params_hash("features")
-    assert wf.pin("qc") == {"qc.min_genes": 851.6}  # allowed on a locked phase
-    assert wf.qc.min_genes == 851.6 and wf.is_current("qc") and wf.status["qc"] == "locked"
-    assert wf.params_hash("features") == before and wf.is_current("features")
-    assert wf.decisions[-1].action == "pin"
-
-
-def test_pin_reaches_the_owner_of_a_cross_phase_parameter(tmp_path):
-    wf = _wf(tmp_path)
     wf.set("features", use_pcs="auto-asymptote")
-    wf.mark_run("graph", "04_graph.zarr", resolved={"use_pcs": 20})
-    assert wf.pin("graph") == {"features.use_pcs": 20} and wf.features.use_pcs == 20
+    wf.set("cluster", resolution="auto")
+    wf.mark_run("qc", "qc.zarr", resolved={"min_genes": 851.6})
+    wf.mark_run("features", "f.zarr")
+    wf.mark_run("graph", "g.zarr", resolved={"use_pcs": 20})
+    wf.mark_run("cluster", "c.zarr", resolved={"resolution": 0.8})
+    wf.set("cluster", unweighted=True)  # a downstream edit leaves qc's auto alone
+    assert wf.is_current("qc") and wf.is_current("graph") and not wf.is_current("cluster")
+    wf.mark_run("cluster", "c.zarr", resolved={"resolution": 0.8})
+    wf.set("features", use_pcs="auto-elbow")  # an upstream edit re-derives the auto after it
+    assert wf.is_current("qc") and wf.is_current("features")
+    assert not wf.is_current("graph") and not wf.is_current("cluster")
 
 
 @pytest.mark.skipif(not MARTZLOFF_H5.exists(), reason="martzloff data not available")
