@@ -13,6 +13,7 @@ dependencies = ["pysam>=0.22", "mudata>=0.2.0"]
 test = ["pytest", "pyBigWig", "scanpy", "h5py", "pydantic>=2", "pyyaml"]
 workflow = ["pydantic>=2", "pyyaml"]
 snapatac2 = ["snapatac2"]
+umap = ["umap-learn", "scikit-learn", "anndata", "zarr"]
 docs = ["jupyterlab", "nbconvert", "ipykernel", "scanpy", "matplotlib", "pyBigWig", "igraph", "umap-learn", "scikit-learn", "snapatac2", "hdf5plugin"]
 
 [project.scripts]
