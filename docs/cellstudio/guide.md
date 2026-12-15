@@ -88,7 +88,11 @@ downstream reads it, so it never blocks clustering. Only cells that passed QC (a
 used) are in the embedding. It is the slowest phase to start: umap-learn begins a new process on every
 Run, spends about 10 s importing and then compiles its numba functions before the first fit, so the first
 layout of a few thousand cells takes from half a minute to a minute (longer on a busy machine), not only
-the first one, although the fit itself takes seconds. The layout engine is the `umap.engine` field, so a faster implementation can
+the first one, although the fit itself takes seconds. The advanced option `precomputed_knn` (off by default) feeds
+umap-learn the graph of the graph phase instead of its own neighbour search; that saves about 15 s of the
+first fit and changes the layout no more than a different seed does
+([measurements](../benchmarks/umap_precomputed_knn.md)). It needs the graph phase's `n_neighbors` to be at
+least UMAP's minus one. The layout engine is the `umap.engine` field, so a faster implementation can
 replace it later.
 
 ![Cluster phase](img/07-cluster.png)
