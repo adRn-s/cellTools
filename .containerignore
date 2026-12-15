@@ -4,7 +4,10 @@
 *.egg-info
 dist
 data
-docs
+docs/*
+!docs/doublet_tools.md
+!docs/cellstudio
+!docs/benchmarks
 tests
 work
 rust/target
