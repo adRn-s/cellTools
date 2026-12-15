@@ -536,10 +536,10 @@ def markers_dotplot(cluster_store: Path, groupby: str, picks: list[dict[str, Any
     if not cluster_store.is_dir():
         raise DataNotFound("no cluster store: run cluster first")
     var = _open_zarr(cluster_store)["var"]
-    symbols = np.asarray(var[var.attrs.get("_index", "_index")][:]).astype(str)
+    symbols = [str(s) for s in np.asarray(var[var.attrs.get("_index", "_index")][:]).tolist()]
     if "gene_ids" not in var:
         raise DataNotFound("the cluster store has no var/gene_ids column")
-    ids = np.asarray(var["gene_ids"][:]).astype(str)
+    ids = [str(s) for s in np.asarray(var["gene_ids"][:]).tolist()]
     pos = {g: i for i, g in enumerate(ids)}
     for p in picks:
         if p["gene_id"] not in pos:
