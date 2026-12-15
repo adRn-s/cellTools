@@ -1,0 +1,320 @@
+"""cellStudio markers phase: command line, run, the read endpoints and export, against a stub
+``cellMarkers`` (STUB: writes the contract's files, computes nothing) and a hand-built cluster store."""
+import csv
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pydantic")
+pytest.importorskip("yaml")
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+np = pytest.importorskip("numpy")
+zarr = pytest.importorskip("zarr")
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from cellTools.ui.server import create_app  # noqa: E402
+from cellTools.ui.server.jobs import JobRunner  # noqa: E402
+from cellTools.workflow import Workflow  # noqa: E402
+from cellTools.workflow.commands import STORES, build  # noqa: E402
+from cellTools.workflow.schema import PHASES, Contrast  # noqa: E402
+
+GENES = [("GeneA", "ENSG1"), ("GeneB", "ENSG2"), ("GeneC", "ENSG3"), ("GeneD", "ENSG4")]
+HEADER = ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a",
+          "mean_b", "log2fc", "z", "p", "p_adj", "tested", "p_adj_method"]
+
+# STUB: a stand-in for cellMarkers. It reads --contrast and writes 06_markers.tsv/.csv and the
+# decisions.json with the contract's keys; every value is fixed. It is not a Wilcoxon test.
+MARKERS_STUB = f"""#!{sys.executable}
+import csv, json, os, sys
+from pathlib import Path
+a = sys.argv[1:]
+if os.environ.get("STUB_COUNT"):
+    open(os.environ["STUB_COUNT"], "a").write("cellMarkers\\n")
+out = Path(a[a.index("-o") + 1])
+contrasts = []
+for i, x in enumerate(a):
+    if x == "--contrast":
+        left, right = a[i + 1].split(":")
+        contrasts.append(([*left.split(",")], right))
+genes = {GENES!r}
+rows = []
+for ca, cb in contrasts:
+    label = "+".join(ca) + " vs " + ("rest" if cb == "rest" else cb.replace(",", "+"))
+    for k, (g, gid) in enumerate(genes):
+        tested = k < 3
+        rows.append([label, "+".join(ca), "rest" if cb == "rest" else cb.replace(",", "+"), g, gid,
+                     "10", "20", "0.5", "0.2", "1.5", "0.4", "{{:.4f}}".format(1.0 + k), "2.0",
+                     "0.001" if tested else "NA", "0.004" if tested else "NA",
+                     "true" if tested else "false", "BH"])
+with open(out, "w", newline="") as f:
+    w = csv.writer(f, delimiter="\\t", lineterminator="\\n")
+    w.writerow({HEADER!r})
+    w.writerows(rows)
+with open(out.with_suffix(".csv"), "w", newline="") as f:
+    w = csv.writer(f, lineterminator="\\n")
+    w.writerow({HEADER!r})
+    w.writerows(rows)
+name = out.name.removesuffix(".tsv")
+decisions = {{"schema": 1, "tool": "cellMarkers", "phase": "markers", "resolved": {{}}, "rules": {{}},
+             "counts": {{"contrasts": len(contrasts), "rows": len(rows)}}, "warnings": [],
+             "diagnostics": {{"test": "wilcoxon", "tie_correct": True, "logfc_method": "seurat",
+                             "p_adjust": "bh", "p_adjust_rule": "all genes in store", "p_caveat": None,
+                             "genes_in_store": len(genes), "groupby": "leiden", "min_pct": 0.08,
+                             "min_logfc": 0.25, "only_pos": True, "write_all": False,
+                             "table_tsv": out.name, "table_csv": out.with_suffix(".csv").name}}}}
+out.with_name(name + ".cellMarkers.decisions.json").write_text(json.dumps(decisions))
+print("cellMarkers ok")
+"""
+
+
+@pytest.fixture
+def stub_bin(tmp_path):
+    d = tmp_path / "stubbin"
+    d.mkdir()
+    p = d / "cellMarkers"
+    p.write_text(MARKERS_STUB)
+    p.chmod(0o755)
+    return d
+
+
+@pytest.fixture
+def make_client(tmp_path, stub_bin, monkeypatch):
+    def make(**env):
+        h5 = tmp_path / "in.h5"
+        h5.write_bytes(b"not really an h5 file")
+        wf = Workflow()
+        wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+        e = dict(os.environ, PATH=f"{stub_bin}{os.pathsep}{os.environ['PATH']}", **env)
+        return TestClient(create_app(wf, runner=JobRunner(env=e))), wf
+    return make
+
+
+def write_cluster(out: Path, leiden=("0", "0", "1", "1", "2", "2"), genes=GENES) -> Path:
+    """A cluster store as the cluster tool writes it: obs/leiden labels, var/_index, var/gene_ids, X."""
+    store = out / STORES["cluster"]
+    store.mkdir(parents=True, exist_ok=True)
+    g = zarr.open_group(str(store), mode="w")
+    obs = g.create_group("obs")
+    _put(obs, "leiden", np.array(leiden))
+    var = g.create_group("var")
+    _put(var, "_index", np.array([s for s, _ in genes]))
+    var.attrs["_index"] = "_index"
+    _put(var, "gene_ids", np.array([i for _, i in genes]))
+    x = np.arange(len(leiden) * len(genes), dtype=np.float32).reshape(len(leiden), len(genes)) % 3
+    _put(g, "X", x)
+    return store
+
+
+def _put(group, name, data):
+    make = getattr(group, "create_array", None) or group.create_dataset
+    make(name, data=data)
+
+
+def mark_upstream(wf: Workflow, out: Path) -> None:
+    """Pretend every phase upstream of markers ran and wrote its store (the cluster store is real)."""
+    for p in wf.upstream("markers"):
+        wf.mark_run(p, str(out / STORES[p]))
+
+
+def run_markers(client, timeout=60):
+    job = client.post("/api/phases/markers/run")
+    assert job.status_code == 200, job.text
+    job = job.json()
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        info = client.get(f"/api/jobs/{job['id']}").json()
+        if info["state"] in ("done", "failed", "cancelled"):
+            return info
+        time.sleep(0.05)
+    raise AssertionError("markers job did not finish")
+
+
+@pytest.fixture
+def ran(make_client, tmp_path):
+    """A client with markers run once on the stub: contrasts '0+1 vs 2' and '3 vs rest'-free set."""
+    client, wf = make_client()
+    out = tmp_path / "out"
+    out.mkdir(parents=True, exist_ok=True)
+    write_cluster(out)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0", "1"], b=["2"])])
+    mark_upstream(wf, out)
+    info = run_markers(client)
+    assert info["state"] == "done" and info["exit"] == 0, info
+    return client, wf, out
+
+
+# --- command line -------------------------------------------------------------------------------
+
+def test_command_line_list_case_off_switches_and_defaults(tmp_path):
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = "in.h5", str(tmp_path / "out")
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0", "1"], b=["2"]),
+                                                   Contrast(a=["3"], b="rest")], only_pos=False)
+    stage = build(wf, ("markers",))[-1]
+    argv = stage.argv
+    assert argv[0] == "cellMarkers"
+    assert argv[argv.index("-o") + 1].endswith("/06_markers.tsv")
+    assert argv[argv.index("--contrast") + 1] == "0,1:2"
+    assert argv[argv.index("--contrast", argv.index("--contrast") + 1) + 1] == "3:rest"
+    assert argv[argv.index("--only-pos") + 1] == "false"
+    assert "--seed" in argv and "-p" in argv
+    assert [Path(p).name for p in stage.extra_outputs] == ["06_markers.csv"]
+
+
+def test_command_line_defaults_are_not_passed(tmp_path):
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = "in.h5", str(tmp_path / "out")
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1"])])
+    argv = build(wf, ("markers",))[-1].argv
+    assert "--min-pct" not in argv and "--min-logfc" not in argv and "--p-adjust" not in argv
+    assert "--only-pos" not in argv  # default True is the tool's own default, nothing sent
+
+
+# --- validation and locks -----------------------------------------------------------------------
+
+def test_run_without_cluster_store_is_409(make_client, tmp_path):
+    client, wf = make_client()
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1"])])
+    assert client.post("/api/phases/markers/run").status_code == 409
+
+
+def test_run_with_unknown_group_is_422_and_names_it(make_client, tmp_path):
+    client, wf = make_client()
+    out = tmp_path / "out"
+    out.mkdir(parents=True, exist_ok=True)
+    write_cluster(out)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["9"])])
+    mark_upstream(wf, out)
+    r = client.post("/api/phases/markers/run")
+    assert r.status_code == 422
+    assert "contrast 1 (0 vs 9): group '9' does not exist in 'leiden' (have: 0 to 2)" in r.json()["detail"]
+
+
+def test_bad_contrast_params_are_422(make_client):
+    client, _ = make_client()
+    r = client.put("/api/workflow/params", json=dict(phase="markers", values=dict(contrasts=[dict(a=[], b=["1"])])))
+    assert r.status_code == 422
+
+
+def test_stale_contrast_naming_removed_group_is_refused(ran, tmp_path):
+    client, wf, out = ran
+    write_cluster(out, leiden=("0", "0", "1", "1", "1", "1"))  # group 2 is gone
+    assert client.post("/api/phases/markers/run").status_code == 422
+
+
+def test_lock_refuses_run_and_params_then_reopen(ran):
+    client, wf, out = ran
+    for p in PHASES[: PHASES.index("cluster") + 1]:  # a lock needs a current run and every earlier phase locked
+        if wf.active(p):
+            wf.mark_run(p, str(out / STORES[p]))
+            assert client.post(f"/api/phases/{p}/lock").status_code == 200, p
+    assert client.post("/api/phases/markers/lock").json()["status"]["markers"] == "locked"
+    assert client.post("/api/phases/markers/run").status_code == 409
+    assert client.put("/api/workflow/params", json=dict(phase="markers", values=dict(min_pct=0.1))).status_code == 409
+    assert client.post("/api/phases/markers/reopen").json()["status"]["markers"] == "open"
+
+
+def test_upstream_param_change_makes_markers_stale(ran):
+    client, wf, _ = ran
+    assert client.get("/api/workflow").json()["is_current"]["markers"] is True
+    wf.set("cluster", resolution=0.9)
+    assert client.get("/api/workflow").json()["is_current"]["markers"] is False
+
+
+# --- run, reads, export --------------------------------------------------------------------------
+
+def test_run_writes_table_decisions_and_sidecar(ran):
+    client, wf, out = ran
+    tsv = out / STORES["markers"]
+    assert tsv.is_file() and tsv.with_suffix(".csv").is_file()
+    assert (out / "06_markers.cellMarkers.decisions.json").is_file()
+    st = client.get("/api/workflow").json()
+    assert st["runs"]["markers"]["resolved"] == {}
+    assert "markers" not in st["warnings"]  # no warnings: the key is omitted
+
+
+def test_table_shape_pagination_sort_and_filters(ran):
+    client, _, _ = ran
+    t = client.get("/api/data/markers/table").json()
+    assert set(t) == {"contrast", "contrasts", "p_adjust", "p_caveat", "total", "offset", "limit", "rows"}
+    assert t["contrast"] == "0+1 vs 2" and t["contrasts"] == ["0+1 vs 2"]
+    assert t["p_adjust"] == "bh" and t["total"] == 4 and t["offset"] == 0 and t["limit"] == 100
+    row = t["rows"][0]
+    assert set(row) >= {"gene", "gene_id", "log2fc", "p_adj", "tested"}
+    assert isinstance(row["tested"], bool) and isinstance(row["gene"], str)
+    page = client.get("/api/data/markers/table?limit=2&offset=1").json()
+    assert page["total"] == 4 and len(page["rows"]) == 2 and page["rows"][0]["gene"] == "GeneB"
+    desc = client.get("/api/data/markers/table?sort=log2fc&order=desc").json()["rows"]
+    vals = [r["log2fc"] for r in desc]
+    assert vals == sorted(vals, reverse=True)
+    tested = client.get("/api/data/markers/table?tested=true").json()
+    assert tested["total"] == 3 and all(r["tested"] for r in tested["rows"])
+    assert client.get("/api/data/markers/table?q=genec").json()["rows"][0]["gene"] == "GeneC"
+
+
+def test_volcano_groups_and_dotplot_shapes(ran):
+    client, _, _ = ran
+    v = client.get("/api/data/markers/volcano").json()
+    assert set(v) == {"contrast", "p_adjust", "min_logfc", "n", "gene", "gene_id", "log2fc", "neglog10_p_adj",
+                      "z", "tested"}
+    assert v["n"] == 4 and len(v["gene"]) == 4 and len(v["neglog10_p_adj"]) == 4
+    g = client.get("/api/data/markers/groups").json()
+    assert set(g) == {"groupby", "n_cells", "groups"} and g["n_cells"] == 6
+    assert g["groups"] == [{"id": "0", "n": 2}, {"id": "1", "n": 2}, {"id": "2", "n": 2}]
+    d = client.get("/api/data/markers/dotplot?genes=ENSG2,ENSG3").json()
+    assert set(d) == {"groupby", "groups", "p_adjust", "genes", "mean", "pct"}
+    assert [x["gene"] for x in d["genes"]] == ["GeneB", "GeneC"]
+    assert len(d["mean"]) == 3 and len(d["mean"][0]) == 2 and len(d["pct"][0]) == 2
+    assert client.get("/api/data/markers/dotplot?genes=NOPE").status_code == 422
+
+
+def test_missing_table_and_unknown_contrast_codes(make_client):
+    client, _ = make_client()
+    assert client.get("/api/data/markers/table").status_code == 404
+    assert client.get("/api/export/markers").status_code == 404
+
+
+def test_bad_query_values_are_422(ran):
+    client, _, _ = ran
+    assert client.get("/api/data/markers/table?limit=0").status_code == 422
+    assert client.get("/api/data/markers/table?sort=nope").status_code == 422
+    assert client.get("/api/data/markers/table?contrast=nope").status_code == 404
+
+
+def test_export_whole_file_and_contrast_slice(ran):
+    client, _, _ = ran
+    r = client.get("/api/export/markers?fmt=csv")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    assert r.headers["content-disposition"] == 'attachment; filename="markers.csv"'
+    assert r.text.splitlines()[0].split(",")[0] == "contrast"
+    r = client.get("/api/export/markers?contrast=0%2B1%20vs%202")
+    assert r.headers["content-disposition"] == 'attachment; filename="markers_0_1_vs_2.tsv"'
+    rows = list(csv.reader(r.text.splitlines(), delimiter="\t"))
+    assert rows[0][0] == "contrast" and len(rows) == 5
+    assert client.get("/api/export/markers?contrast=zzz").status_code == 404
+    assert client.get("/api/export/markers?fmt=xlsx").status_code == 422
+
+
+def test_script_export_contains_markers_stage_without_copy(ran):
+    client, _, _ = ran
+    script = client.get("/api/export/script").text
+    assert "cellMarkers" in script and "06_markers.tsv" in script
+
+
+def test_second_identical_run_is_a_cache_hit(make_client, tmp_path, monkeypatch):
+    count = tmp_path / "count.txt"
+    client, wf = make_client(STUB_COUNT=str(count))
+    out = tmp_path / "out"
+    out.mkdir(parents=True, exist_ok=True)
+    write_cluster(out)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1"])])
+    mark_upstream(wf, out)
+    assert run_markers(client)["state"] == "done"
+    assert run_markers(client)["state"] in ("done",)
+    assert count.read_text().count("cellMarkers") == 1
