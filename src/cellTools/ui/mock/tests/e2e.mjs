@@ -3,6 +3,7 @@
 //   node e2e.mjs http://127.0.0.1:8777 [shots-dir]
 import assert from 'node:assert/strict';
 import { launch } from './cdp.mjs';
+import { markersScenario } from './markers_scenario.mjs';
 
 const base = process.argv[2] || 'http://127.0.0.1:8777';
 const shots = process.argv[3];
@@ -79,6 +80,7 @@ try {
   await b.waitFor(`document.querySelector('.phase-head .chip-locked')`);
   check('qc locked; fields disabled', await b.eval(`document.getElementById('f-qc-min_genes').disabled`));
   check('no console errors', !b.logs.some((l) => /EXCEPTION|error/i.test(l)));
+  await markersScenario({ b, base, shot, check, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
   console.log(`${ok} checks passed`);
 } catch (e) {
   console.error('FAIL', e.message, b.logs.slice(-5));

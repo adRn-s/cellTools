@@ -12,9 +12,10 @@ import { DoubletsScreen } from './screens/doublets.js';
 import { GraphScreen } from './screens/graph.js';
 import { UmapScreen } from './screens/umap.js';
 import { ClusterScreen } from './screens/cluster.js';
+import { MarkersScreen } from './screens/markers.js';
 
-const SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen };
-const TITLES = { qc: 'QC', features: 'Features', doublets: 'Doublets', graph: 'Graph', umap: 'UMAP', cluster: 'Cluster' };
+const SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen, markers: MarkersScreen };
+const TITLES = { qc: 'QC', features: 'Features', doublets: 'Doublets', graph: 'Graph', umap: 'UMAP', cluster: 'Cluster', markers: 'Markers' };
 const BLURB = {
   qc: 'Per-cell gates. Nothing is removed here: cells failing a gate are flagged.',
   features: 'Gene filter, normalisation, highly variable genes and PCA.',
@@ -22,6 +23,7 @@ const BLURB = {
   graph: 'Nearest-neighbour graph on the PCs chosen in features.',
   umap: '2-D layout for display only.',
   cluster: 'Leiden clustering.',
+  markers: 'Differential expression per cluster: markers of each group against the rest or against another group.',
 };
 
 const isActive = (p) => p !== "doublets" || state.wf.parameters.doublets.enabled;
@@ -66,7 +68,7 @@ function PhaseBar({ phase }) {
     <div><h2>${TITLES[phase]}</h2><p class="muted">${BLURB[phase]}</p></div>
     <div class="buttons">
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
-      <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase)} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
+      <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase) || !!state.runBlock[phase]} title=${state.runBlock[phase] || ''} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
       <button type="button" aria-expanded=${!!(state.job && state.job.phase === phase)} onClick=${() => showLog(phase)}>Log</button>
       ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
       ${st === 'locked'

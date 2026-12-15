@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import data
+from . import data, markers
 from .state import Conflict, Invalid, MockWorkflow, now, to_yaml
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -78,6 +78,7 @@ class App:
         self.qc_pass: list | None = None
         self.qc_view: str | None = None  # when the all-cells layout of the QC screen was "computed"
         self.decisions: dict[str, dict] = {}
+        self.markers: markers.Run | None = None
         self.scree = data.make_scree()
         self.sweep = data.make_sweep()   # rows of an auto cluster run
         self.umap = data.make_umap(self.cells)
@@ -219,7 +220,11 @@ class App:
         return sum(self.qc_pass) if self.qc_pass else self.n
 
     def _finish(self, phase: str) -> None:
-        dec = self._decisions(phase)
+        if phase == "markers":
+            self.markers = markers.Run(self.wf.doc["markers"])
+            dec = self.markers.decisions()
+        else:
+            dec = self._decisions(phase)
         if dec is not None:
             self.decisions[phase] = dec
         self.wf.mark_run(phase, "%s/%s.zarr" % (self.wf.doc["settings"]["outdir"], phase),
@@ -272,7 +277,7 @@ class App:
         if job.kind == "run" and self.wf.cache_hit(job.phase):
             return ["cache hit: %s" % self.wf.params_hash(job.phase)]
         tool = dict(qc="cellQC-rna", features="cellRNA", doublets="cellDoublet-rna", graph="cellNeighbors",
-                    umap="umap-learn", cluster="cellCluster")[job.phase]
+                    umap="umap-learn", cluster="cellCluster", markers="cellMarkers")[job.phase]
         return ["$ %s --input %s --seed %s" % (tool, wf["settings"]["input"], wf["settings"]["seed"]),
                 "reading %d cells" % self.n] + ["step %d/12 ..." % i for i in range(1, 13)] + [
                 "writing store", "%s: done" % tool]
@@ -454,6 +459,8 @@ def make_handler(app: App):
                     return self.json(app.state())
                 if (method, p) == ("PUT", "workflow/params"):
                     b = self.body()
+                    if b.get("phase") == "markers" and "contrasts" in (b.get("values") or {}):
+                        markers.check_contrasts(b["values"]["contrasts"])
                     wf.set(b.get("phase", ""), b.get("values") or {})
                     return self.json(app.state())
                 if (method, p) == ("POST", "workflow/load"):
@@ -497,6 +504,8 @@ def make_handler(app: App):
                 m = re.fullmatch(r"phases/(\w+)/(run|lock|reopen|explore)", p)
                 if method == "POST" and m:
                     phase, act = m.groups()
+                    if act == "run" and phase == "markers":
+                        markers.check_groups(markers.normalise(wf.doc["markers"]["contrasts"]))
                     if act == "run":
                         return self.json(app.start_job(phase, "run").view())
                     if act == "explore":
@@ -525,6 +534,21 @@ def make_handler(app: App):
                         raise KeyError("not found")
                 else:
                     job = None
+                mk = markers.Api(app.markers)
+                if method == "GET" and p == "data/markers/groups":
+                    return self.json(mk.groups("cluster" in wf.doc["runs"]))
+                if method == "GET" and p == "data/markers/table":
+                    return self.json(mk.table(q))
+                if method == "GET" and p == "data/markers/volcano":
+                    return self.json(mk.volcano(q))
+                if method == "GET" and p == "data/markers/dotplot":
+                    return self.json(mk.dotplot(q))
+                if method == "GET" and p == "export/markers":
+                    fmt = (q.get("fmt") or [""])[0]
+                    body, name = mk.export(fmt, q)
+                    ctype = "text/tab-separated-values" if fmt == "tsv" else "text/csv"
+                    return self.send(200, body, ctype + "; charset=utf-8",
+                                     {"Content-Disposition": 'attachment; filename="%s"' % name})
                 m2 = re.fullmatch(r"data/(\w+)/(\w+)", p)
                 if method == "GET" and m2:
                     ctype, body = app.plot_data(*m2.groups())
