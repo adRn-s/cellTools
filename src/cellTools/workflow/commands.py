@@ -11,18 +11,20 @@ touch the stores of the analysis.
 """
 from __future__ import annotations
 
+import re
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from cellTools.workflow.schema import PHASES, ClusterExplore, field_meta
+from cellTools.workflow.schema import PHASES, Contrast, ClusterExplore, field_meta
 from cellTools.workflow.state import Workflow
 
 TOOLS = {"qc": "cellQC-rna", "features": "cellRNA", "doublets": "cellDoublet-rna",
-         "graph": "cellNeighbors", "cluster": "cellCluster"}
-TAKES_SEED = {"cellRNA", "cellDoublet-rna", "cellCluster"}
+         "graph": "cellNeighbors", "cluster": "cellCluster", "markers": "cellMarkers"}
+TAKES_SEED = {"cellRNA", "cellDoublet-rna", "cellCluster", "cellMarkers"}
 STORES = {"qc": "01_qc.zarr", "features": "02_features.zarr", "doublets": "03_doublets.zarr",
-          "graph": "04_graph.zarr", "umap": "04_umap.zarr", "cluster": "05_cluster.zarr"}
+          "graph": "04_graph.zarr", "umap": "04_umap.zarr", "cluster": "05_cluster.zarr",
+          "markers": "06_markers.tsv"}
 # The layout is computed by this module (umap-learn), run as a Python process; "python3" is swapped
 # for the running interpreter by the backend.
 UMAP_MODULE = ["python3", "-m", "cellTools.ui.umap"]
@@ -49,6 +51,16 @@ class Stage:
         return cmd
 
 
+def _escape(label: str) -> str:
+    """A group label as ``--contrast`` takes it: ``,`` ``:`` and ``\\`` are backslash-escaped."""
+    return re.sub(r"([\\,:])", r"\\\1", label)
+
+
+def _contrast_arg(c: Contrast) -> str:
+    b = "rest" if c.b == "rest" else ",".join(_escape(x) for x in c.b)
+    return f"{','.join(_escape(x) for x in c.a)}:{b}"
+
+
 def _flags(wf: Workflow, phase: str) -> list[str]:
     out: list[str] = []
     for model_cls, name, value in wf.tool_fields(phase):
@@ -61,8 +73,12 @@ def _flags(wf: Workflow, phase: str) -> list[str]:
         flag = meta["flag"]
         if flag is None:
             continue
-        if isinstance(value, bool):
-            if value:
+        if isinstance(value, list):  # one flag per item: --contrast
+            out += [x for item in value for x in (flag, _contrast_arg(item))]
+        elif isinstance(value, bool):
+            if meta.get("onoff"):  # a switch that defaults on: --only-pos false
+                out += [flag, "true" if value else "false"]
+            elif value:
                 out.append(flag)
         elif value is not None:
             out += [flag, str(value)]
@@ -123,6 +139,12 @@ def build(wf: Workflow, phases: tuple[str, ...] = PHASES) -> list[Stage]:
         elif phase == "cluster":
             argv = [tool, "-i", store["cluster"], *common]
             stages.append(Stage(phase, argv + flags, store["cluster"], copy_from=store["graph"]))
+        elif phase == "markers":
+            # reads the cluster store and writes a file beside it: no copy, no store to replace
+            csv = store["markers"].removesuffix(".tsv") + ".csv"
+            argv = [tool, "-i", store["cluster"], "-o", store["markers"], *flags,
+                    "--seed", str(s.seed), "-p", str(s.threads)]
+            stages.append(Stage(phase, argv, store["markers"], extra_outputs=[csv]))
     return stages
 
 

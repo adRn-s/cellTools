@@ -92,7 +92,7 @@ def entry_dir(outdir: Path, name: str, k: str) -> Path:
 
 def outputs(output: Path) -> list[Path]:
     """Everything beside ``output`` that belongs to it: ``<stem>`` and ``<stem>.*`` (store, tables, sidecars)."""
-    stem = output.name.removesuffix(".zarr")
+    stem = output.name.removesuffix(".zarr").removesuffix(".tsv")
     try:
         names = os.listdir(output.parent)
     except FileNotFoundError:

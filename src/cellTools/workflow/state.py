@@ -37,6 +37,7 @@ from cellTools.workflow.schema import (
     Graph,
     Settings,
     Umap,
+    Markers,
     field_meta,
 )
 
@@ -44,7 +45,14 @@ Status = Literal["open", "locked", "stale"]
 FORMAT_VERSION = 2
 # What each phase reads (doublets is left out of the chain while it is disabled).
 DEPS = {"qc": (), "features": ("qc",), "doublets": ("features",), "graph": ("doublets",),
-        "umap": ("graph",), "cluster": ("graph",)}
+        "umap": ("graph",), "cluster": ("graph",), "markers": ("cluster",)}
+
+
+def _plain(value: Any) -> Any:
+    """JSON default for the parameter hash: a nested model (a contrast) by its fields."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    return str(value)
 
 
 class PhaseLockedError(ValueError):
@@ -86,6 +94,7 @@ class Workflow(BaseModel):
     graph: Graph = Field(default_factory=Graph)
     umap: Umap = Field(default_factory=Umap)
     cluster: Cluster = Field(default_factory=Cluster)
+    markers: Markers = Field(default_factory=Markers)
     explore: Explore = Field(default_factory=Explore)
     status: dict[str, Status] = Field(default_factory=lambda: {p: "open" for p in PHASES})
     runs: dict[str, RunRecord] = Field(default_factory=dict)
@@ -138,7 +147,8 @@ class Workflow(BaseModel):
         payload = {"phase": phase, "input": st.input_sha256 or st.input, "seed": st.seed,
                    "params": {n: v for _, n, v in self.tool_fields(phase)},
                    "upstream": [self.params_hash(p) for p in self.upstream(phase)]}
-        return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        blob = json.dumps(payload, sort_keys=True, default=_plain)
+        return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
     def is_current(self, phase: str) -> bool:
         """The phase has a run made with its present parameters and upstream."""

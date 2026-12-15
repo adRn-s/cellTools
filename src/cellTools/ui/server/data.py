@@ -203,7 +203,7 @@ def read_decisions(store: Path, tool: str) -> dict[str, Any] | None:
 
 
 def sidecar_path(store: Path, tool: str) -> Path:
-    name = store.name.removesuffix(".zarr")
+    name = store.name.removesuffix(".zarr").removesuffix(".tsv")
     return store.with_name(f"{name}.{tool}.decisions.json")
 
 

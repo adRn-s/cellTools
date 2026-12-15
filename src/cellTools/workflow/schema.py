@@ -19,9 +19,9 @@ diagnostic sweeps, apart from the parameters that define the analysis.
 """
 from __future__ import annotations
 
-from typing import Any, Literal, Union
+from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 Auto = Literal["auto"]
 Num = Union[float, int]
@@ -40,12 +40,14 @@ STATUS_LABELS = {
 
 def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = None,
       pending: bool = False, advanced: bool = False, tool_phase: str | None = None,
-      cli_default: Any = None, **kw: Any) -> Any:
+      cli_default: Any = None, onoff: bool = False, **kw: Any) -> Any:
     """A schema field with its UI/CLI metadata. ``cli_default``: the tool's own default, when the
     schema default differs (the builder then always passes the flag)."""
     extra: dict[str, Any] = {"flag": flag, "guide": guide, "pending": pending, "advanced": advanced}
     if cli_default is not None:
         extra["cli_default"] = cli_default
+    if onoff:
+        extra["onoff"] = True
     if tool_phase:
         extra["tool_phase"] = tool_phase
     if recommend:
@@ -205,6 +207,101 @@ class Cluster(_Model):
                                               advanced=True)
 
 
+def _label(v: Any) -> Any:
+    """Group labels are strings; an integer is its decimal text (``0`` -> ``"0"``)."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        return str(v)
+    return v
+
+
+Label = Annotated[str, BeforeValidator(_label)]
+
+
+class Contrast(_Model):
+    """One contrast: the groups of side ``a`` against side ``b`` (groups, or ``rest``: every other cell)."""
+
+    a: list[Label] = Field(description="Groups of side A (non-empty).")
+    b: Union[list[Label], Literal["rest"]] = Field(description="Groups of side B (non-empty), or 'rest'.")
+
+    @model_validator(mode="after")
+    def _sides(self) -> Contrast:
+        if not self.a:
+            raise ValueError("side a is empty")
+        if isinstance(self.b, list) and not self.b:
+            raise ValueError("side b is empty")
+        if len(set(self.a)) != len(self.a):
+            raise ValueError("a group is listed twice in side a")
+        if isinstance(self.b, list):
+            if len(set(self.b)) != len(self.b):
+                raise ValueError("a group is listed twice in side b")
+            both = sorted(set(self.a) & set(self.b))
+            if both:
+                raise ValueError(f"group {both[0]!r} is on both sides")
+        return self
+
+
+class Markers(_Model):
+    """Marker genes per group (``cellMarkers``): a rank-sum test per gene and contrast. Leaf phase:
+    ``umap`` is display only and is not an input."""
+
+    groupby: str = P("leiden", "--groupby", "Cluster column of the cluster store: the groups of every contrast.",
+                     recommend={"rule": "the cluster ids", "status": "default",
+                                "doc": "docs/cellstudio/markers_contract.md"})
+    contrasts: list[Contrast] = P(
+        [], "--contrast",
+        "Each contrast compares a set of clusters with another set or with all other cells. Empty: every "
+        "cluster against the rest.",
+        recommend={"rule": "[] = every cluster against the rest", "status": "none",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    test: Literal["wilcoxon"] = P("wilcoxon", "--test", "Rank-sum test (the only one for now).",
+                                  recommend={"rule": "rank-sum, tie-corrected", "status": "default",
+                                             "doc": "docs/cellstudio/markers_contract.md"})
+    tie_correct: bool = P(
+        True, "--tie-correct",
+        "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+        onoff=True, recommend={"rule": "R wilcox.test behaviour; false = scanpy default",
+                               "status": "studio-default", "doc": "docs/cellstudio/markers_contract.md"})
+    logfc_method: Literal["seurat", "scanpy"] = P(
+        "seurat", "--logfc-method",
+        "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. "
+        "scanpy: log2 ratio of the exponentiated means.",
+        recommend={"rule": "Seurat avg_log2FC", "status": "default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    min_logfc: float = P(
+        0.25, "--min-logfc",
+        "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the "
+        "positive direction).", ge=0,
+        recommend={"rule": "Seurat logfc.threshold", "status": "default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    min_pct: float = P(
+        0.08, "--min-pct",
+        "A gene is tested only if detected in at least this fraction of the cells of one side.", ge=0, le=1,
+        recommend={"rule": "between Seurat 0.1 and the original analysis 0.05", "status": "studio-default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    only_pos: bool = P(
+        True, "--only-pos",
+        "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes "
+        "higher in b are listed too (negative log2fc).",
+        onoff=True, recommend={"rule": "positive markers only; Seurat only.pos is false",
+                               "status": "studio-default", "doc": "docs/cellstudio/markers_contract.md"})
+    max_cells_per_group: int | None = P(
+        None, "--max-cells-per-group",
+        "Each side of a contrast is downsampled to at most this many cells (seeded).", ge=1,
+        recommend={"rule": "no downsampling", "status": "none", "doc": "docs/cellstudio/markers_contract.md"})
+    p_adjust: Literal["bh", "holm"] = P(
+        "bh", "--p-adjust",
+        "BH controls the false discovery rate and assumes independence or positive dependence between genes. "
+        "Holm controls the family-wise error rate under any dependence and is never less powerful than "
+        "Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent "
+        "samples and the clusters were defined from the same data, so these p-values are inflated: use them to "
+        "rank genes.",
+        recommend={"rule": "Benjamini-Hochberg", "status": "studio-default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    write_all: bool = P(
+        False, "--write-all",
+        "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.")
+
+
 class Settings(_Model):
     """Run-wide settings. ``threads`` is machine-specific and is not saved to the shared file."""
 
@@ -237,10 +334,10 @@ class Explore(_Model):
 
 
 # Phases in run order. ``doublets`` can be switched off (enabled = False) and is then skipped.
-PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster")
+PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster", "markers")
 PHASE_MODELS: dict[str, type[_Model]] = {
     "qc": QC, "features": Features, "doublets": Doublets, "graph": Graph, "umap": Umap,
-    "cluster": Cluster}
+    "cluster": Cluster, "markers": Markers}
 
 
 def field_meta(model: type[BaseModel], name: str) -> dict:
