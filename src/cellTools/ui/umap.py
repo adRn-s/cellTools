@@ -1,7 +1,8 @@
-"""UMAP stage of cellStudio: a 2-D layout of obsm/X_pca with umap-learn.
+"""UMAP stage of cellStudio: a 2-D layout of obsm/X_pca with umap-learn (default) or umapx.
 
-Not a Rust tool (yet): ``engine`` is a field (``cellTools.workflow.schema.Umap.engine``) so a Rust
-engine can be added next to ``umap-learn`` in ``_ENGINES``.
+``engine`` is a field (``cellTools.workflow.schema.Umap.engine``); engines are in ``_ENGINES``.
+``umapx`` (Rust, ``umapx`` binary found like the ``*-rs`` tools) lays out the cellNeighbors graph
+and does no neighbour search, so it always reads the stored graph (``precomputed_knn`` is implied).
 
 CLI (what the backend calls as a subprocess; prints one JSON line)::
 
@@ -12,14 +13,16 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import warnings
 from pathlib import Path
 
 import numpy as np
 
-ENGINES = ("umap-learn",)
+ENGINES = ("umap-learn", "umapx")
 
 
 def _read_pca(store, n_pcs):
@@ -93,7 +96,29 @@ def _fit_umap_learn(x, *, n_neighbors, min_dist, spread, metric, seed, threads, 
     return np.asarray(emb, dtype=np.float32), n_jobs, umap.__version__
 
 
-_ENGINES = {"umap-learn": _fit_umap_learn}
+def _fit_umapx(x, *, n_neighbors, min_dist, spread, metric, seed, threads, knn):
+    from .._bin import find_binary
+
+    exe = find_binary("umapx")
+    # deterministic mode: same layout for the same seed whatever the thread count; seed=None: parallel mode
+    mode = "parallel" if seed is None else "deterministic"
+    with tempfile.TemporaryDirectory(prefix="umapx-") as tmp:
+        tmp = Path(tmp)
+        np.save(tmp / "idx.npy", knn[0])
+        np.save(tmp / "dist.npy", knn[1])
+        cmd = [exe, "--knn-idx", str(tmp / "idx.npy"), "--knn-dist", str(tmp / "dist.npy"),
+               "--output", str(tmp / "out.npy"), "--min-dist", repr(float(min_dist)),
+               "--spread", repr(float(spread)), "--seed", str(seed or 0), "--mode", mode,
+               "--threads", str(max(1, int(threads)))]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode:
+            raise RuntimeError(f"umapx failed ({proc.returncode}): {proc.stderr.strip()}")
+        emb = np.load(tmp / "out.npy")
+    version = subprocess.run([exe, "--version"], capture_output=True, text=True).stdout.strip()
+    return np.asarray(emb, dtype=np.float32), int(threads), version
+
+
+_ENGINES = {"umap-learn": _fit_umap_learn, "umapx": _fit_umapx}
 
 
 def compute_umap(store, out_store=None, *, n_pcs=None, n_neighbors=15, min_dist=0.5, spread=1.0,
@@ -134,12 +159,13 @@ def compute_umap(store, out_store=None, *, n_pcs=None, n_neighbors=15, min_dist=
         raise ValueError("UMAP needs at least 3 cells and n_neighbors >= 2")
     n_neighbors = min(n_neighbors, n - 1)
     knn = None
-    if precomputed_knn:
+    if precomputed_knn or engine == "umapx":
+        precomputed_knn = True
         if metric != "euclidean":
             raise ValueError("precomputed_knn needs metric='euclidean' (cellNeighbors distances)")
         say("reading the cellNeighbors graph")
         knn = read_knn(store, n_neighbors, knn_key)
-    say(f"umap-learn on {n} cells x {x.shape[1]} PCs")
+    say(f"{engine} on {n} cells x {x.shape[1]} PCs")
     emb, n_jobs, version = _ENGINES[engine](
         x, n_neighbors=n_neighbors, min_dist=min_dist, spread=spread, metric=metric, seed=seed,
         threads=threads, knn=knn)
