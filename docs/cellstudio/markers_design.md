@@ -19,32 +19,34 @@ contrasts, a table, a volcano and a dot plot, and an export.
 
 - `DEPS["markers"] = ("cluster",)`. `umap` is display only and not a dependency.
 - Open, run, lock. It can only be locked after a run with its current parameters and when `cluster` (and
-  everything upstream) is locked. Nothing depends on `markers` yet; a future annotation phase would.
+everything upstream) is locked. Nothing depends on `markers` yet; a future annotation phase would.
 - It reads the cluster store (`05_cluster.zarr`) read only and does **not** copy it. Other phases copy the
-  previous store and add to it; a markers table is derived output, and copying a 7k-cell store per run is
-  waste. Outputs are `06_markers.tsv` and `06_markers.cellMarkers.decisions.json` (section 4).
-  [To check at implementation: `commands.py` `STORES`/`copy_from` assume every stage writes a store; markers
-  needs a stage whose output is a TSV. Small change in `commands.py`, none in the Rust store code.]
+previous store and add to it; a markers table is derived output, and copying a 7k-cell store per run is
+waste. Outputs are `06_markers.tsv` and `06_markers.cellMarkers.decisions.json` (section 4).
+[To check at implementation: `commands.py` `STORES`/`copy_from` assume every stage writes a store; markers
+needs a stage whose output is a TSV. Small change in `commands.py`, none in the Rust store code.]
 - It tests genes on `X` of the cluster store: log1p of counts per 10k, all genes kept by `features`
-  (20,300 in the spike), not only the highly variable ones. The raw counts layer is not needed by the
-  Wilcoxon test. (A pseudobulk or count-based test would use `layers/counts`.)
+(20,300 in the spike), not only the highly variable ones. The raw counts layer is not needed by the
+Wilcoxon test. (A pseudobulk or count-based test would use `layers/counts`.)
 
 ## 3. Parameters
 
 Names are workflow field names (`schema.py` style, a `Markers` model). Seurat is the reference for defaults
 because the original analysis is Seurat. scanpy equivalents are in the last column.
 
-| field | default | meaning | Seurat | scanpy |
-|---|---|---|---|---|
-| `groupby` | `cluster` (store column `leiden`) | partition the cells are grouped by. Only the cluster labels exist in the store today | `Idents` | `groupby` |
-| `contrasts` | `[]` = every group against the rest | list of `{a: [ids], b: [ids] or "rest"}`. `a` and `b` are sets of groups, so cluster-vs-cluster and group-vs-group (`{0,1}` against `{2}`) are the same thing | `FindAllMarkers`; `FindMarkers(ident.1, ident.2)` | `groups`, `reference` (one group each; no sets) |
-| `test` | `wilcoxon` | rank-sum test, normal approximation, tie-corrected with continuity correction (section 5). `mast` is not offered (section 9) | `test.use = "wilcox"` | `method="wilcoxon"` |
-| `tie_correct` | `true` | tie-corrected variance and continuity correction (R `wilcox.test` behaviour). `false` reproduces scanpy's default | built in | `tie_correct` (default `False`) |
-| `logfc_method` | `seurat` | `seurat`: `log2(mean(expm1 x)+1)` in the group minus the same in the rest. `scanpy`: `log2` of the ratio of `expm1(mean x)` plus 1e-9. The two are different quantities (spike: Spearman 0.61) | `avg_log2FC` | `logfoldchanges` |
-| `min_logfc` | `0.25` | minimum absolute log2 fold change to be tested/reported | `logfc.threshold` | none (filter afterwards) |
-| `min_pct` | `0.1` | a gene is tested if detected in at least this fraction of the cells of either side. The original analysis used 0.05; Seurat's own default is 0.1 | `min.pct` | none (`pts` is only reported) |
-| `only_pos` | `true` for one-vs-rest, `false` for contrasts | keep only genes up in group `a` | `only.pos` | none (filter on the score) |
-| `max_cells_per_group` | none (all cells) | downsample each side to at most this many cells, seeded, before testing. Speeds up and trims the effect of one huge group on p-values | `max.cells.per.ident` | none |
+
+| field                 | default                                       | meaning                                                                                                                                                                                        | Seurat                                            | scanpy                                          |
+| --------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------- |
+| `groupby`             | `cluster` (store column `leiden`)             | partition the cells are grouped by. Only the cluster labels exist in the store today                                                                                                           | `Idents`                                          | `groupby`                                       |
+| `contrasts`           | `[]` = every group against the rest           | list of `{a: [ids], b: [ids] or "rest"}`. `a` and `b` are sets of groups, so cluster-vs-cluster and group-vs-group (`{0,1}` against `{2}`) are the same thing                                  | `FindAllMarkers`; `FindMarkers(ident.1, ident.2)` | `groups`, `reference` (one group each; no sets) |
+| `test`                | `wilcoxon`                                    | rank-sum test, normal approximation, tie-corrected with continuity correction (section 5). `mast` is not offered (section 9)                                                                   | `test.use = "wilcox"`                             | `method="wilcoxon"`                             |
+| `tie_correct`         | `true`                                        | tie-corrected variance and continuity correction (R `wilcox.test` behaviour). `false` reproduces scanpy's default                                                                              | built in                                          | `tie_correct` (default `False`)                 |
+| `logfc_method`        | `seurat`                                      | `seurat`: `log2(mean(expm1 x)+1)` in the group minus the same in the rest. `scanpy`: `log2` of the ratio of `expm1(mean x)` plus 1e-9. The two are different quantities (spike: Spearman 0.61) | `avg_log2FC`                                      | `logfoldchanges`                                |
+| `min_logfc`           | `0.25`                                        | minimum absolute log2 fold change to be tested/reported                                                                                                                                        | `logfc.threshold`                                 | none (filter afterwards)                        |
+| `min_pct`             | `0.1`                                         | a gene is tested if detected in at least this fraction of the cells of either side. The original analysis used 0.05; Seurat's own default is 0.1                                               | `min.pct`                                         | none (`pts` is only reported)                   |
+| `only_pos`            | `true` for one-vs-rest, `false` for contrasts | keep only genes up in group `a`                                                                                                                                                                | `only.pos`                                        | none (filter on the score)                      |
+| `max_cells_per_group` | none (all cells)                              | downsample each side to at most this many cells, seeded, before testing. Speeds up and trims the effect of one huge group on p-values                                                          | `max.cells.per.ident`                             | none                                            |
+
 
 Reported for every tested (contrast, gene): fold change, `pct1`, `pct2`, mean of the log values in each
 side, the z score, `p`, and two adjusted p-values: `p_adj_bonferroni` (times the number of genes in the
@@ -74,9 +76,11 @@ written as `0`, and `z` is the ranking key (section 5).
 `06_markers.cellMarkers.decisions.json` follows `contract.md` section 1. Nothing is `auto`, so `resolved`
 and `rules` are empty. Proposed contents (keys can be added, not renamed):
 
-| tool (phase) | resolved | counts | diagnostics |
-|---|---|---|---|
-| cellMarkers (markers) | none | `cells` (in the test), `genes_tested`, `contrasts`, `rows` (written), `significant` {contrast: genes with `p_adj_bonferroni < 0.05` after the filters}, `cells_per_group` {group: n, after downsampling} | `test`, `tie_correct`, `logfc_method`, `zero_fraction` (mean share of zeros per gene), `p_underflow` (rows with `p = 0`), `table_tsv` (path), `downsampled` {group: from, to} |
+
+| tool (phase)          | resolved | counts                                                                                                                                                                                                   | diagnostics                                                                                                                                                                   |
+| --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| cellMarkers (markers) | none     | `cells` (in the test), `genes_tested`, `contrasts`, `rows` (written), `significant` {contrast: genes with `p_adj_bonferroni < 0.05` after the filters}, `cells_per_group` {group: n, after downsampling} | `test`, `tie_correct`, `logfc_method`, `zero_fraction` (mean share of zeros per gene), `p_underflow` (rows with `p = 0`), `table_tsv` (path), `downsampled` {group: from, to} |
+
 
 `warnings` (written for a person): a group smaller than 20 cells ("n cells: the normal approximation is
 rough; read the p-values of this group as a ranking"); a group that makes up most of the test ("rest is
@@ -86,26 +90,26 @@ a group.
 ## 5. Statistics and what the spike showed
 
 - One test per (group, gene) against the rest, rank-sum with the normal approximation. Ties cannot be
-  avoided (log-normalised sparse counts: 87% of the values of a gene are one tied zero), so exact p-values
-  are out; the approximation is the only option. For a group of 12 cells (the smallest at resolution 0.4)
-  it is rough.
+avoided (log-normalised sparse counts: 87% of the values of a gene are one tied zero), so exact p-values
+are out; the approximation is the only option. For a group of 12 cells (the smallest at resolution 0.4)
+it is rough.
 - Tie handling changes the result, not just the p-values. scanpy's default has no tie correction; the
-  tie-corrected z is a median 3 times larger (5th to 95th percentile 1.04 to 24) and the top-50 gene lists share
-  only 22.8 genes on average (minimum 4) with scanpy's default. scanpy with `tie_correct=True` gives the
-  same top 50 and the same ranking as the Rust tie-corrected statistic. We default to the tie-corrected test
-  because it is the one the original analysis family (R) uses, and report the variant in decisions.json.
+tie-corrected z is a median 3 times larger (5th to 95th percentile 1.04 to 24) and the top-50 gene lists share
+only 22.8 genes on average (minimum 4) with scanpy's default. scanpy with `tie_correct=True` gives the
+same top 50 and the same ranking as the Rust tie-corrected statistic. We default to the tie-corrected test
+because it is the one the original analysis family (R) uses, and report the variant in decisions.json.
 - Rust (scanpy formula) and scanpy agree to single precision (z to 4e-6, p to a relative 5e-7).
-  The tie-corrected statistic matches scipy `mannwhitneyu(use_continuity=True, method="asymptotic")`
-  (max difference in z 6e-5 over 300 random pairs).
+The tie-corrected statistic matches scipy `mannwhitneyu(use_continuity=True, method="asymptotic")`
+(max difference in z 6e-5 over 300 random pairs).
 - p underflows to exactly 0 for 561 of 263,900 pairs (tie-corrected). Rank by `z`, not by `p`, and show `p` as
-  `< 1e-300` in the UI.
+`< 1e-300` in the UI.
 - Correction changes the call massively: per cluster, 693 to 9,908 genes pass Bonferroni (x20,300) and 2,051 to
-  13,318 pass BH at 0.05, out of 20,300; with the Seurat filters (`min_pct` 0.05, log2FC > 0.25) 43 to 1,588
-  remain. The number of "significant" genes is a statement about sample size, not biology (section 6).
+13,318 pass BH at 0.05, out of 20,300; with the Seurat filters (`min_pct` 0.05, log2FC > 0.25) 43 to 1,588
+remain. The number of "significant" genes is a statement about sample size, not biology (section 6).
 - Cost: Rust prototype 2.3 s (8 threads) and 250 MB against scanpy 76 s and 645 MB on 6,980 cells, 13 clusters, on a
-  host with load average about 330 of 128 cores. The Rust cost is one sort per gene, independent of the
-  number of groups. Scaling to more cells was not measured; it is O(nnz log) in time and linear in nnz in
-  memory [INFERENCE from the algorithm and the 250 MB at 18 M non-zeros].
+host with load average about 330 of 128 cores. The Rust cost is one sort per gene, independent of the
+number of groups. Scaling to more cells was not measured; it is O(nnz log) in time and linear in nnz in
+memory [INFERENCE from the algorithm and the 250 MB at 18 M non-zeros].
 - A pair contrast takes 1.6 s in Rust (the other cells are dropped, tie term recomputed on the pair).
 
 ## 6. Pseudobulk caveat: what the p-values mean
@@ -117,18 +121,18 @@ different in this one library", not "would a new animal show it". Consequences w
 the output rather than hide:
 
 - Clusters are defined from the same expression data that is then tested: the genes that separate the
-  clusters are tested for separating them. The p-values are inflated by construction. There is no
-  correction for that ("double dipping").
+clusters are tested for separating them. The p-values are inflated by construction. There is no
+correction for that ("double dipping").
 - Large groups give tiny p-values for tiny effects: in the spike 693 to 9,908 of 20,300 genes per cluster pass
-  Bonferroni. Use `log2fc`, `pct_a`/`pct_b` and the ranking, and treat `p` as a sorting aid.
+Bonferroni. Use `log2fc`, `pct_a`/`pct_b` and the ranking, and treat `p` as a sorting aid.
 - Group of a few cells (12 in the spike): the normal approximation is rough, and `p_adj_bonferroni`
-  still lists hundreds of genes; the warning says so.
+still lists hundreds of genes; the warning says so.
 - Group-vs-group contrasts between **conditions** with several samples are where this bites most. Cells of
-  one sample are correlated, so the test overstates certainty. The correct analysis is pseudobulk: sum counts
-  per (sample, group), then a count model (edgeR, DESeq2, limma-voom) with samples as replicates. This
-  design does not implement it, because the cluster store has no sample column (one library per
-  workflow) and the tool would have to add count models. If a sample column arrives (integration or
-  multi-library work), pseudobulk is the right next test (it uses `layers/counts`).
+one sample are correlated, so the test overstates certainty. The correct analysis is pseudobulk: sum counts
+per (sample, group), then a count model (edgeR, DESeq2, limma-voom) with samples as replicates. This
+design does not implement it, because the cluster store has no sample column (one library per
+workflow) and the tool would have to add count models. If a sample column arrives (integration or
+multi-library work), pseudobulk is the right next test (it uses `layers/counts`).
 
 The UI shows a fixed note above the table: "p-values treat every cell as an independent sample. Use them to
 rank genes, not as evidence for a population-level effect." The decisions.json warns when one side is
@@ -140,17 +144,17 @@ A Markers page, same layout as the other phases: parameter form on the left, res
 Run/Lock/Reopen as usual.
 
 - **Table**: per contrast, sortable and filterable (gene name, minimum `log2fc`, maximum `p_adj`, minimum
-  `pct`). Rows come from the TSV as JSON, paged. Shows `p` as `<1e-300` when `p = 0`. Selecting rows
-  feeds the plots.
+`pct`). Rows come from the TSV as JSON, paged. Shows `p` as `<1e-300` when `p = 0`. Selecting rows
+feeds the plots.
 - **Volcano**: `log2fc` against `-log10(p_adj)` (or `z` when p underflows) for the chosen contrast, with
-  threshold lines at `min_logfc` and the adjusted p cut-off; clicking a point selects the gene.
+threshold lines at `min_logfc` and the adjusted p cut-off; clicking a point selects the gene.
 - **Dot plot**: top N genes per group (N = 5 by default) by `z` among the filtered rows; dot size is `pct`,
-  colour the mean log expression, columns are the groups. The size and colour of every (gene, group) cell,
-  including groups where the gene is not a marker, come from the backend reading `X` for the shown genes,
-  not from the TSV (which holds only rows that passed the filters).
+colour the mean log expression, columns are the groups. The size and colour of every (gene, group) cell,
+including groups where the gene is not a marker, come from the backend reading `X` for the shown genes,
+not from the TSV (which holds only rows that passed the filters).
 - **Export**: download of the full table as TSV (and CSV from the same data) for the whole run or a contrast.
-  The original analysis wrote xlsx; if wanted that is a client-side or server-side convert of the same table
-  (question 3). The workflow file records the contrasts and parameters, so the table is regenerable.
+The original analysis wrote xlsx; if wanted that is a client-side or server-side convert of the same table
+(question 3). The workflow file records the contrasts and parameters, so the table is regenerable.
 - **Decisions panel**: the decisions.json (counts, warnings, diagnostics), as on other pages.
 
 Data endpoints (new, following contract section 4): `GET /api/data/markers/table?contrast=&offset=&limit=`
@@ -165,12 +169,12 @@ The run hash is built as for every phase: phase name, input fingerprint, seed, t
 `max_cells_per_group`) and the hashes of the upstream phases (`cluster` and what it depends on).
 
 - Reopening `cluster` (or anything upstream) makes a locked `markers` **stale**: the cluster ids a contrast
-  refers to may mean different cells. The contrasts are labels, so a stale markers phase may name clusters
-  that no longer exist; the form must show a stale/invalid contrast rather than silently drop it.
+refers to may mean different cells. The contrasts are labels, so a stale markers phase may name clusters
+that no longer exist; the form must show a stale/invalid contrast rather than silently drop it.
 - Editing `markers` never changes upstream hashes. Changing `seed` changes every hash as usual; the markers
-  output only differs for it when `max_cells_per_group` is set.
+output only differs for it when `max_cells_per_group` is set.
 - `markers` is not a dependency of anything, so running or reopening it blocks nothing. It is the first leaf
-  phase after `cluster`; `umap` stays display only.
+phase after `cluster`; `umap` stays display only.
 - The workflow decision log records lock and reopen as for other phases.
 
 ## 9. MAST and hurdle models
@@ -190,15 +194,17 @@ not a way to fix pseudobulk. If later wanted, it is added as `test = "mast"` beh
 
 ## 10. Options
 
-| | (a) Rust `cellMarkers` | (b) Python scanpy stage behind `engine` | (c) both |
-|---|---|---|---|
-| runtime on the spike | 2.3 s | 51 to 94 s (plus start-up) | both |
-| memory | 250 MB | 645 MB | both |
-| dependencies | none beyond the tool crate (rayon and libm built offline in the spike) | scanpy (plus numba) in every environment | both |
-| tie-corrected + continuity by default | native | `tie_correct=True` gives the same ranking, but no continuity correction (fold change and filters are ours to code) | yes |
-| Seurat-style filters, log2FC, max cells, contrasts with sets | native, one code path | `rank_genes_groups` has none of them: they are re-implemented on top | native |
-| consistency with the other tools | same pattern (zarr in, decisions.json, TSV out) | like `umap` | yes |
-| work | tool crate (reader of the CSR/CSC, sort-based ranks, test, filters, TSV, decisions.json, tests) plus the phase | a small stage and scanpy-to-TSV mapping | the sum, plus a cross-check test |
+
+|                                                              | (a) Rust `cellMarkers`                                                                                         | (b) Python scanpy stage behind `engine`                                                                            | (c) both                         |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| runtime on the spike                                         | 2.3 s                                                                                                          | 51 to 94 s (plus start-up)                                                                                         | both                             |
+| memory                                                       | 250 MB                                                                                                         | 645 MB                                                                                                             | both                             |
+| dependencies                                                 | none beyond the tool crate (rayon and libm built offline in the spike)                                         | scanpy (plus numba) in every environment                                                                           | both                             |
+| tie-corrected + continuity by default                        | native                                                                                                         | `tie_correct=True` gives the same ranking, but no continuity correction (fold change and filters are ours to code) | yes                              |
+| Seurat-style filters, log2FC, max cells, contrasts with sets | native, one code path                                                                                          | `rank_genes_groups` has none of them: they are re-implemented on top                                               | native                           |
+| consistency with the other tools                             | same pattern (zarr in, decisions.json, TSV out)                                                                | like `umap`                                                                                                        | yes                              |
+| work                                                         | tool crate (reader of the CSR/CSC, sort-based ranks, test, filters, TSV, decisions.json, tests) plus the phase | a small stage and scanpy-to-TSV mapping                                                                            | the sum, plus a cross-check test |
+
 
 Recommendation: (a). The spike prototype is already a single pass of about 200 lines doing the one-vs-rest test, fold
 change and detection fraction, and the pair contrast; the scanpy path is 30 to 40 times slower, brings
@@ -217,22 +223,32 @@ the mock with matching shapes (about 1 day), the Markers page with table, volcan
 ## 11. Questions for the maintainer before implementation
 
 1. **Default `min_pct` and `min_logfc`**: Seurat's 0.1 and 0.25, or the original analysis's 0.05 and 0.25? This
-   design says 0.1 (Seurat) with 0.05 as a one-line change.
+ design says 0.1 (Seurat) with 0.05 as a one-line change.
+   1. Use min\_pct of 0.08
 2. **Default fold change**: `seurat` (as in the original) or `scanpy`? They differ strongly (section 3).
+   1. seurat.
 3. **Export**: is TSV/CSV enough, or must it be xlsx like `Markers_*.xlsx` in the original?
+   1. XLSX only if we can rely on some crate for it.
 4. **Contrasts form**: free sets of clusters (`{0,1}` against `{2}`) from a form with checkboxes, or only
-   one cluster against one cluster plus rest? Sets cost nothing in the engine; the cost is UI.
+ one cluster against one cluster plus rest? Sets cost nothing in the engine; the cost is UI.
+   1. yes I think sets will be important.
 5. **Groups beyond clusters**: any obs column (condition, sample, annotation) needs metadata the store does
-   not have. Is that in scope with this phase, or with annotation/integration later?
+ not have. Is that in scope with this phase, or with annotation/integration later?
+   1. yes fold this now
 6. **Pseudobulk**: stay out for now (as designed), or plan a sample column and a count-model test as the
-   second step?
+ second step?
+   1. enable support for it
 7. **p-value reporting**: both Bonferroni (x all genes) and BH as written, or only one, to avoid choosing for the
-   user?
+ user?
+   1. BH only
 8. **Output store**: markers outside the store as a TSV (as designed) or a table inside the zarr so a later
-   annotation tool finds it next to the cells?
+ annotation tool finds it next to the cells?
+   1. TSV/CSV/XLSX for now.
 9. **MAST engine**: confirmed later and optional (as answered); does it use R as a subprocess when added?
+   1. add it now, via subprocess
 10. **Download and plot of all genes**: write rows that fail the filters too (264k rows, 30 MB) so the
-    volcano shows the whole cloud, or only the passing rows?
+ volcano shows the whole cloud, or only the passing rows?
+    1. both, with an option. by default only passing rows.
 
 ## 12. Not changed by this spike
 
