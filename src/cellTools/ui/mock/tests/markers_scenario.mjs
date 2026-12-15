@@ -11,7 +11,9 @@ export async function markersScenario({ b, base, shot, check, sleep }) {
     for (let i = 0; i < 600 && !(await wf()).runs[p]; i++) await sleep(500);
     check(`upstream ${p} run finished`, !!(await wf()).runs[p]);
   }
-
+  // The page state predates the runs just made: reload so the screen reads the new workflow.
+  await b.eval(`location.reload()`);
+  await sleep(1500);
   await b.eval(`location.hash = 'markers'`);
   await b.waitFor(`document.querySelector('.phase-head h2') && document.querySelector('.phase-head h2').textContent === 'Markers'`);
   await b.waitFor(`document.querySelector('canvas.plot')`, 15000);
