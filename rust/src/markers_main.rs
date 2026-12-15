@@ -287,8 +287,11 @@ fn str_column(df: &DataFrame, name: &str) -> Option<Vec<Option<String>>> {
     )
 }
 
+/// Per-gene offsets into the entry list, and the entries (value, cell).
+type Csc = (Vec<usize>, Vec<(f32, u32)>);
+
 /// CSR (cells x genes) -> per-gene lists of the positive entries (value, cell), sorted by value.
-fn to_csc(x: &CsrMatrix<f32>, g: usize) -> Result<(Vec<usize>, Vec<(f32, u32)>)> {
+fn to_csc(x: &CsrMatrix<f32>, g: usize) -> Result<Csc> {
     let (indptr, cols, vals) = x.csr_data();
     if vals.iter().any(|&v| !v.is_finite() || v < 0.0) {
         return Err(usage(
