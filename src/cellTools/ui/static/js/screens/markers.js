@@ -211,7 +211,7 @@ function VolcanoBox({ ran, diag, view, setView, sel, setSel }) {
         : html`
           <${VolcanoCanvas} d=${d} diag=${diag} geo=${geo} onClick=${onClick} />
           <p class="hint">Blue: significant up (p_adj below 0.05). Orange: significant down. Grey: tested, not significant.
-            Faded on the baseline: not tested. Dashed lines: min_logfc on the fold-change axis and p_adj 0.05.
+            Faded on the baseline: not tested. Dashed lines: ${diag.only_pos === false ? 'min_logfc on both sides' : 'min_logfc on the up side (only_pos is on)'} and p_adj 0.05.
             Click a point to filter the table to that gene.${sel ? ` Selected: ${sel}.` : ''}</p>`}
     </section>`;
 }

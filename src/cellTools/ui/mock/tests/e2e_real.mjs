@@ -4,6 +4,7 @@
 // Assertions read the numbers the server reports (nothing is hard-coded).
 import assert from 'node:assert/strict';
 import { launch } from './cdp.mjs';
+import { markersScenario } from './markers_scenario.mjs';
 
 const base = process.argv[2] || 'http://127.0.0.1:8791';
 const shots = process.argv[3];
@@ -297,6 +298,9 @@ try {
   const h = await b.eval(`[document.documentElement.scrollWidth, innerWidth]`);
   check('no horizontal scroll at 1024', h[0] <= h[1]);
   check('no console errors', !b.logs.some((x) => /EXCEPTION|rror/.test(x)));
+  // REAL-SERVER MARKERS SECTION: needs the markers backend (CellMarkersTool + MarkersBackend). Until it lands,
+  // this fails at the first upstream run that the server does not know. Remove this note once it passes.
+  await markersScenario({ b, base, shot, check, sleep });
   console.log(`${ok} checks passed`);
 } catch (e) {
   console.error('FAIL', e.message, b.logs.slice(-5));
