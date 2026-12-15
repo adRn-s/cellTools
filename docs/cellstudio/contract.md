@@ -191,8 +191,18 @@ with spaces so the data starts 4-byte aligned.
 path. An `auto` is hashed as written, so it is re-derived exactly when something upstream changes.
 Loading a file with a different input verifies the fingerprint (`InputMismatchError`, 409).
 
-**Not built yet.** Differential expression (designed in `markers_design.md`: a `markers` phase after
-`cluster` and a `cellMarkers` tool with a decisions.json) and a Rust UMAP engine.
+**Markers.** Built: phase `markers` after `cluster`, tool `cellMarkers` (`06_markers.tsv` plus `06_markers.csv`
+and `06_markers.cellMarkers.decisions.json`). Contrasts are free sets of cluster labels; a contrast label is
+`<a joined by +> vs <b joined by +, or rest>` (e.g. `0+1 vs 2`, `3 vs rest`) and is the `contrast` query value.
+Defaults: min_pct 0.08, min_logfc 0.25, logfc_method seurat, tie-corrected Wilcoxon, only_pos true. `p_adjust`
+bh or holm over all genes of the store (genes not tested count as p = 1). Run returns 409 without a cluster
+store and 422 naming the contrast and group when a group is missing (`contrast 2 (...): group '17' does not
+exist in 'leiden' (have: 0 to 12)`). Read endpoints are `GET /api/data/markers/{groups,table,volcano,dotplot}`
+and `GET /api/export/markers?fmt=tsv|csv&contrast=`; the export file is `markers.tsv` or `markers.csv` (whole
+file) and `markers_<slug>.tsv|csv` for one contrast. Choices the code makes where the plan is silent:
+`tested` query default is all rows (`tested=false` means no filter); dotplot `genes=` works without a table
+(the cluster store alone is enough, contrast null); the whole-file CSV is named `markers.csv`.
+Still not built: the Rust UMAP engine.
 Built since the first version: the apply-recommended buttons and suggested-threshold overlay, the
 all-cells UMAP in the QC phase, the result cache ([cache.md](cache.md)) and the MCP server
 ([mcp.md](mcp.md)). `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have

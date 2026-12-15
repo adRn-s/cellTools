@@ -25,14 +25,14 @@ from cellTools.workflow import (  # noqa: E402
 from cellTools.workflow.schema import PHASE_MODELS, ClusterExplore  # noqa: E402
 
 BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "doublets": "cellDoublet-rna-rs",
-            "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs"}
+            "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs", "markers": "cellMarkers-rs"}
 MARTZLOFF_H5 = (Path(__file__).resolve().parents[1] / "data/martzloff/resources/raw_data/counts_EU056361/"
                 "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
 
 
 def _help_defaults(binary: str) -> dict[str, str]:
     """flag (short and long) -> the text of `[default: X]` in the binary's --help."""
-    text = subprocess.run([find_binary(binary), "--help"], capture_output=True, text=True, check=True).stdout
+    text = subprocess.run([_bin(binary), "--help"], capture_output=True, text=True, check=True).stdout
     out = {}
     for block in re.split(r"\n(?= {1,6}(?:-\w, )?--[\w-]+(?: <|\n))", text):
         head = re.match(r"\s{1,6}(?:(-\w), )?(--[\w-]+)", block)
@@ -44,7 +44,17 @@ def _help_defaults(binary: str) -> dict[str, str]:
     return out
 
 
+def _bin(name: str) -> str:
+    """Path of a Rust binary, or skip the test when it is not built here (find_binary exits instead)."""
+    try:
+        return find_binary(name)
+    except SystemExit:
+        pytest.skip(f"{name} not found: build it or set CELLTOOLS_BIN_DIR")
+
+
 def _same(a, b) -> bool:
+    if isinstance(a, bool):
+        return str(a).lower() == str(b).lower()
     try:
         return float(a) == float(b)
     except (TypeError, ValueError):
@@ -85,7 +95,7 @@ def test_umap_stage_runs_on_a_copy_of_the_graph_store(tmp_path):
     wf.set("features", use_pcs="auto-asymptote")
     argv = build(wf, ("umap",))[0].argv
     assert argv[argv.index("--n-pcs") + 1] == "auto-asymptote"  # the umap CLI reads uns/pca_n_pcs_asymptote
-    assert [s.phase for s in build(wf)] == ["qc", "features", "graph", "umap", "cluster"]
+    assert [s.phase for s in build(wf)] == ["qc", "features", "graph", "umap", "cluster", "markers"]
 
 
 @pytest.mark.parametrize("phase", sorted(BINARIES))
@@ -104,7 +114,7 @@ def test_schema_defaults_match_cli_help(phase):
 
 @pytest.mark.parametrize("phase", sorted(BINARIES))
 def test_every_non_pending_flag_exists_in_cli(phase):
-    text = subprocess.run([find_binary(BINARIES[phase]), "--help"], capture_output=True, text=True,
+    text = subprocess.run([_bin(BINARIES[phase]), "--help"], capture_output=True, text=True,
                           check=True).stdout
     for model, name in _fields_by_tool()[phase]:
         flag = field_meta(model, name)["flag"]
@@ -143,7 +153,7 @@ def test_builder_emits_only_changed_flags(tmp_path):
     wf.set("qc", mt_prefix="mt-", min_genes="auto")
     wf.set("features", n_pcs=30, select_pcs="asymptote", use_pcs="auto-asymptote")
     wf.set("cluster", resolution=0.15)
-    qc, feat, graph, umap, clu = build(wf)
+    qc, feat, graph, umap, clu, _markers = build(wf)
     assert umap.phase == "umap" and umap.copy_from == graph.output  # display only: cluster does not read it
     out = tmp_path / "out"
     assert qc.argv == ["cellQC-rna", "-i", "in.h5", "-o", str(out / "01_qc.zarr"), "--table", str(out / "01_qc.tsv"),

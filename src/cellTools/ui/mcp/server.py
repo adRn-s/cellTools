@@ -22,9 +22,9 @@ from cellTools.ui.mcp.client import DEFAULT_URL, TERMINAL, Studio, StudioError
 from cellTools.ui.mcp.guide import INSTRUCTIONS, PROMPT
 
 # Kept in step with cellTools.workflow.PHASES by a test (this package does not import the workflow models).
-PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster")
-Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster"]
-ParamTarget = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "explore", "settings"]
+PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster", "markers")
+Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
+ParamTarget = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers", "explore", "settings"]
 Wait = Annotated[int, Field(ge=0, le=3600, description="seconds to wait for the job to finish")]
 
 READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
@@ -33,7 +33,7 @@ DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorl
 
 # Model name of each parameter target in the JSON schema served by /api/schema.
 _DEFS = {"qc": "QC", "features": "Features", "doublets": "Doublets", "graph": "Graph", "umap": "Umap",
-         "cluster": "Cluster", "explore.cluster": "ClusterExplore", "settings": "Settings"}
+         "cluster": "Cluster", "explore.cluster": "ClusterExplore", "markers": "Markers", "settings": "Settings"}
 _OPT_IN = ("opt-in", "unvalidated", "diagnostic")  # an auto rule exists but is not the default
 
 

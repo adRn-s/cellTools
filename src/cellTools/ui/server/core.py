@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sys
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from pydantic import ValidationError
 
@@ -354,6 +355,22 @@ def _store(session: Session, job: Job, name: str, k: str | None, out: Path) -> N
     except OSError as e:
         job.log(f"warning: cache store failed: {e}")
 
+def _check_contrasts(session: Session, wf: Workflow) -> None:
+    """A run names only groups the cluster store has: checked before the tool starts (422)."""
+    groupby = wf.markers.groupby
+    try:
+        groups = [g["id"] for g in data.cluster_groups(store_path(session, "cluster"), groupby)["groups"]]
+    except data.DataNotFound as e:
+        raise ApiError(409, str(e)) from e
+    have = f"{groups[0]} to {groups[-1]}" if groups else "none"
+    for i, c in enumerate(wf.markers.contrasts, 1):
+        label = f"{'+'.join(c.a)} vs {'rest' if c.b == 'rest' else '+'.join(c.b)}"
+        for g in [*c.a, *([] if c.b == "rest" else c.b)]:
+            if g not in groups:
+                raise ApiError(422, f"contrast {i} ({label}): group '{g}' does not exist in '{groupby}' "
+                                    f"(have: {have})")
+
+
 
 def run_phase(session: Session, phase: str) -> Job:
     with session.lock:
@@ -369,6 +386,8 @@ def run_phase(session: Session, phase: str) -> Job:
                 raise ApiError(409, f"run {up!r} before {phase!r}")
         if not session.input_ok():
             raise ApiError(409, f"input {wf.settings.input!r} is missing or differs from its fingerprint")
+        if phase == "markers":
+            _check_contrasts(session, wf)
         try:
             stages = build(wf, (phase,))
         except (PendingFlagError, ValueError) as e:
@@ -527,7 +546,48 @@ def _first_file(*cands: Any) -> Path:
     raise data.DataNotFound("table not found; run the phase first")
 
 
-def plot_data(session: Session, phase: str, name: str) -> tuple[str, Any]:
+MARKER_VIEWS = ("groups", "table", "volcano", "dotplot")
+
+
+def _markers_view(session: Session, name: str, query: Mapping[str, str]) -> Any:
+    """One markers JSON view: groups, table, volcano or dotplot (contract section 6)."""
+    d = phase_decisions(session, "markers")
+    groupby = session.workflow.markers.groupby
+    if name == "groups":
+        return data.cluster_groups(store_path(session, "cluster"), groupby)
+    table = data.markers_table(store_path(session, "markers"))
+    if name == "table":
+        return data.markers_rows(table, d, query)
+    if name == "volcano":
+        return data.markers_volcano(table, d, query)
+    picks = data.dotplot_picks(table, d, query)
+    p_adjust = ((d or {}).get("diagnostics") or {}).get("p_adjust")
+    return data.markers_dotplot(store_path(session, "cluster"), groupby, picks, p_adjust)
+
+
+def export_markers(session: Session, fmt: str, contrast: str | None) -> tuple[Any, str, str]:
+    """(body, filename, media type) of ``GET /api/export/markers``: the file as written, or one contrast of it."""
+    if fmt not in ("tsv", "csv"):
+        raise ApiError(422, "fmt: must be tsv or csv")
+    tsv = store_path(session, "markers")
+    path = tsv if fmt == "tsv" else tsv.with_suffix(".csv")
+    if not path.is_file():
+        raise ApiError(404, "no markers table yet: run markers first")
+    try:
+        if contrast is not None:
+            names = data.contrast_names(data.markers_table(tsv), phase_decisions(session, "markers"))
+            if contrast not in names:
+                raise data.DataNotFound(f"no contrast '{contrast}'; have: {', '.join(names)}")
+        body = data.markers_text(path, "\t" if fmt == "tsv" else ",", contrast)
+    except data.DataNotFound as e:
+        raise ApiError(404, str(e)) from e
+    name = "markers" if contrast is None else f"markers_{re.sub(r'[^A-Za-z0-9]', '_', contrast)}"
+    media = "text/tab-separated-values" if fmt == "tsv" else "text/csv"
+    return body, f"{name}.{fmt}", f"{media}; charset=utf-8"
+
+
+def plot_data(session: Session, phase: str, name: str,
+              query: Mapping[str, str] | None = None) -> tuple[str, Any]:
     """('json', object) or ('columns', list[Column]) for ``GET /api/data/{phase}/{name}``."""
     _check_phase(phase)
     try:
@@ -538,6 +598,8 @@ def plot_data(session: Session, phase: str, name: str) -> tuple[str, Any]:
                 if d is None:
                     raise data.DataNotFound(f"no decisions.json for {phase!r}: run it first")
                 return "json", d
+            if phase == "markers" and name in MARKER_VIEWS:
+                return "json", _markers_view(session, name, query or {})
             if (phase, name) == ("qc", "cells"):
                 return "columns", data.qc_cells(out / "01_qc.tsv")
             if (phase, name) == ("qc", "umap"):
@@ -561,6 +623,8 @@ def plot_data(session: Session, phase: str, name: str) -> tuple[str, Any]:
                 return "json", _sweep_rows(session)
             if (phase, name) == ("umap", "embedding"):
                 return "columns", data.embedding(store_path(session, "umap"), store_path(session, "cluster"))
+    except data.BadQuery as e:
+        raise ApiError(422, str(e)) from e
     except data.DataNotFound as e:
         raise ApiError(404, str(e)) from e
     raise ApiError(404, f"no data {phase}/{name}")

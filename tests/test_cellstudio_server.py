@@ -126,7 +126,7 @@ def run(client, phase, timeout=60):
 def test_schema_and_state(make_client):
     c, _ = make_client()
     s = c.get("/api/schema").json()
-    assert s["phases"] == ["qc", "features", "doublets", "graph", "umap", "cluster"]
+    assert s["phases"] == ["qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
     assert "default" in s["status_labels"]
     flags = {f["name"]: f for f in s["fields"]["qc"]}
     assert flags["mt_prefix"]["flag"] == "--mt-prefix" and flags["mt_prefix"]["guide"]
