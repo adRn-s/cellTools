@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import deque
 from typing import Any
 
@@ -19,7 +20,11 @@ class StudioError(ToolError):
 class Studio:
     def __init__(self, base_url: str = DEFAULT_URL, timeout: float = 120.0):
         self.base_url = base_url.rstrip("/")
-        self._http = httpx.AsyncClient(base_url=self.base_url, timeout=timeout)
+        # Shared secret for a gateway that checks X-Proxy-Token. Read once, kept private, sent on every
+        # request (the job polling goes through the same client), never logged or put in a message.
+        self._token = os.environ.get("CELLSTUDIO_PROXY_TOKEN") or None
+        headers = {"X-Proxy-Token": self._token} if self._token else None
+        self._http = httpx.AsyncClient(base_url=self.base_url, timeout=timeout, headers=headers)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -38,6 +43,12 @@ class Studio:
             if isinstance(detail, list):  # a 422 from request validation
                 detail = "; ".join(str(d.get("msg", d)) if isinstance(d, dict) else str(d) for d in detail)
             msg = f"HTTP {r.status_code}: {detail}"
+            if r.status_code == 401:
+                msg += ("; the proxy token was rejected, check CELLSTUDIO_PROXY_TOKEN in the MCP process"
+                        if self._token else
+                        "; cellStudio wants a proxy token, set CELLSTUDIO_PROXY_TOKEN in the MCP process")
+            if self._token:
+                msg = msg.replace(self._token, "***")
             if r.status_code == 409 and "job" in str(detail).lower():
                 job = (await self._http.get("/api/workflow")).json().get("running_job")
                 if job:

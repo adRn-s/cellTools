@@ -80,4 +80,9 @@ reads or writes a file other than `load_workflow`. `save_workflow` returns the t
 - `qc_summary` describes the last QC run's table. A changed `mt_prefix` shows after a re-run
   (`data_is_current` says whether the last run used the current parameters).
 - One job at a time, as in the UI. A waiting `run_phase` ties up that tool call, not the server.
-- No authentication, like cellStudio: do not point `--url` at a cellStudio on an untrusted network.
+- No authentication of its own, like cellStudio: do not point `--url` at a cellStudio on an untrusted network.
+- Behind a gateway that checks `X-Proxy-Token` (see [container.md](container.md)): set `CELLSTUDIO_PROXY_TOKEN`
+  in the environment of the MCP process. It is sent as that header on every request, including the job polling.
+  It is never logged or returned in a tool result or error. Unset, nothing changes. A missing or wrong token
+  gives the tool error `HTTP 401: unauthorized; ...` that names the variable. Do not put the value on the command
+  line or in `~/.claude.json`: let a launcher script read it from a protected file (see below).

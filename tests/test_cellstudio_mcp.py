@@ -1,6 +1,7 @@
 """cellStudio MCP server: an in-process MCP client against a real cellStudio app (uvicorn thread) with
 stub tools, the summaries as pure functions, and one run of the real chain driven only through tools."""
 import asyncio
+import json
 import os
 import socket
 import threading
@@ -15,11 +16,13 @@ pytest.importorskip("pydantic")
 pytest.importorskip("yaml")
 np = pytest.importorskip("numpy")
 
+import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 from mcp.shared.memory import create_connected_server_and_client_session  # noqa: E402
 from test_cellstudio_server import _real_setup, stub_bin  # noqa: E402,F401  (the stub tools and real-tool setup)
 
 from cellTools.ui.mcp import summaries  # noqa: E402
+from cellTools.ui.mcp.client import Studio, StudioError  # noqa: E402
 from cellTools.ui.mcp.server import PHASES, build_server  # noqa: E402
 from cellTools.ui.server import create_app  # noqa: E402
 from cellTools.ui.server.data import Column, encode_columns  # noqa: E402
@@ -164,6 +167,62 @@ def test_unreachable_app_is_a_clear_error():
         with pytest.raises(AssertionError, match="cannot reach cellStudio"):
             await call("get_state")
     drive("http://127.0.0.1:9", go)
+
+
+# ---- the proxy token ------------------------------------------------------------------------------
+TOKEN = "s3cret-proxy-token-for-tests"
+
+
+def test_proxy_token_missing_or_wrong_is_a_clear_error_and_right_one_works(studio, monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)  # read by the app when it is created
+    url, _ = studio()
+
+    async def refused(call):
+        with pytest.raises(AssertionError, match=r"HTTP 401.*CELLSTUDIO_PROXY_TOKEN") as e:
+            await call("get_state")
+        return str(e.value)
+
+    monkeypatch.delenv("CELLSTUDIO_PROXY_TOKEN")
+    assert "wants a proxy token" in drive(url, refused)
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", "wrong-" + TOKEN)
+    msg = drive(url, refused)
+    assert "was rejected" in msg and "wrong-" + TOKEN not in msg and TOKEN not in msg
+
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+
+    async def works(call):
+        state = await call("get_state")
+        assert "qc" in state["phases"]
+        # the job polling goes through the same client, so it carries the header too
+        res = await call("run_phase", phase="qc", wait_seconds=60)
+        assert res["finished"]
+        assert TOKEN not in json.dumps(res) and TOKEN not in json.dumps(state)
+    drive(url, works)
+
+
+def test_proxy_token_is_scrubbed_from_a_server_error(monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+    seen = []
+
+    def handler(req):
+        seen.append(req.headers.get("x-proxy-token"))
+        return httpx.Response(500, json={"detail": f"upstream echoed {req.headers['x-proxy-token']}"})
+
+    async def go():
+        client = Studio("http://x")
+        await client._http.aclose()
+        client._http = httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(handler),
+                                         headers={"X-Proxy-Token": TOKEN})
+        with pytest.raises(StudioError) as e:
+            await client.json("GET", "/api/workflow")
+        return str(e.value)
+    msg = asyncio.run(go())
+    assert seen == [TOKEN] and TOKEN not in msg and "***" in msg
+
+
+def test_without_the_variable_no_header_is_sent(monkeypatch):
+    monkeypatch.delenv("CELLSTUDIO_PROXY_TOKEN", raising=False)
+    assert "x-proxy-token" not in Studio("http://x")._http.headers
 
 
 # ---- the summaries as pure functions --------------------------------------------------------------
