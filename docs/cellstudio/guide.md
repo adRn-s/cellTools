@@ -185,6 +185,20 @@ The criterion table lists clusters, modularity and, where the tool reports it, t
 seeded runs at each resolution. Stability is a diagnostic: it shows how reproducible a clustering is, not
 which resolution matches cell types. The "use" buttons next to the table rows put that resolution into the form; you still press Run.
 
+## Markers
+
+The Markers phase (after Cluster) finds genes that differ between clusters. The contrasts editor sets the
+comparisons: by default every cluster against the rest. A contrast takes side a and side b, where side b is
+"rest" or a set of clusters; a cluster cannot be on both sides. A contrast that names a cluster that no longer
+exists is kept, marked, and blocks Run until you remove it.
+
+The table shows one row per gene per contrast, with the fraction of cells that detect the gene on each side,
+mean expression, log2 fold-change, z, p and p_adj. The p_adj column names its method (Benjamini-Hochberg or Holm).
+Read the caveat above the table: the p-values treat every cell as an independent sample, and the clusters came
+from the same data. Rank genes by p_adj together with the fold-change; do not read p_adj as proof of a difference.
+The volcano plot and dot plot draw the same numbers. Click a point in the volcano to filter the table to that gene.
+Export writes the run or one contrast as TSV or CSV.
+
 ## The saved file
 
 `workflow.yaml` (or `.json`; **Save .yaml** / **Save .json** download it) contains the parameters of every
@@ -272,8 +286,7 @@ that turns the links back into plain files. See [cache.md](cache.md).
 - One job at a time (also for an agent working through the MCP server: it has the same rights as the UI).
 - Doublet removal is optional, and when enabled it drops cells. It has no review step: you see the score
   histogram and the threshold, not the individual calls.
-- No differential expression, annotation or integration yet. Marker genes and contrasts are designed in
-  `markers_design.md` (a `markers` phase after `cluster`), not built.
+- No annotation or integration yet. Markers need the markers backend; see the Markers section for what the table shows.
 
 ## Troubleshooting
 
