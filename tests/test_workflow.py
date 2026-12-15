@@ -153,7 +153,7 @@ def test_builder_emits_only_changed_flags(tmp_path):
     wf.set("qc", mt_prefix="mt-", min_genes="auto")
     wf.set("features", n_pcs=30, select_pcs="asymptote", use_pcs="auto-asymptote")
     wf.set("cluster", resolution=0.15)
-    qc, feat, graph, umap, clu, markers = build(wf)
+    qc, feat, graph, umap, clu, _markers = build(wf)
     assert umap.phase == "umap" and umap.copy_from == graph.output  # display only: cluster does not read it
     out = tmp_path / "out"
     assert qc.argv == ["cellQC-rna", "-i", "in.h5", "-o", str(out / "01_qc.zarr"), "--table", str(out / "01_qc.tsv"),

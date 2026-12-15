@@ -1,7 +1,6 @@
 """cellStudio markers phase: command line, run, the read endpoints and export, against a stub
 ``cellMarkers`` (STUB: writes the contract's files, computes nothing) and a hand-built cluster store."""
 import csv
-import json
 import os
 import sys
 import time
@@ -203,7 +202,7 @@ def test_bad_contrast_params_are_422(make_client):
 
 
 def test_stale_contrast_naming_removed_group_is_refused(ran, tmp_path):
-    client, wf, out = ran
+    client, _wf, out = ran
     write_cluster(out, leiden=("0", "0", "1", "1", "1", "1"))  # group 2 is gone
     assert client.post("/api/phases/markers/run").status_code == 422
 
@@ -230,7 +229,7 @@ def test_upstream_param_change_makes_markers_stale(ran):
 # --- run, reads, export --------------------------------------------------------------------------
 
 def test_run_writes_table_decisions_and_sidecar(ran):
-    client, wf, out = ran
+    client, _wf, out = ran
     tsv = out / STORES["markers"]
     assert tsv.is_file() and tsv.with_suffix(".csv").is_file()
     assert (out / "06_markers.cellMarkers.decisions.json").is_file()
