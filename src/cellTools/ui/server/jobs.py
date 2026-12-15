@@ -37,7 +37,7 @@ def _now() -> str:
 
 def tool_env() -> dict[str, str]:
     """The environment of the tools: the console scripts next to this interpreter come first."""
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k != "CELLSTUDIO_PROXY_TOKEN"}  # tools never need the proxy secret
     env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
     return env
 
