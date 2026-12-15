@@ -185,9 +185,10 @@ class Umap(_Model):
                         "tighter clumps (martzloff: 0.4).")
     spread: float = P(1.0, "--spread", "Effective scale of embedded points.")
     metric: str = P("euclidean", "--metric", "Distance metric in PCA space.")
-    precomputed_knn: bool = P(False, "--precomputed-knn", "Reuse the graph of the graph phase instead of "
-                              "umap-learn's own neighbour search (faster, layout differs a little; needs "
-                              "its k >= n_neighbors - 1 and the euclidean metric).", advanced=True)
+    precomputed_knn: bool = P(False, "--precomputed-knn", "Feed umap-learn the graph of the graph phase instead of "
+                              "its own neighbour search. Saves about 15 s on the first fit of a Run; the layout "
+                              "differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). "
+                              "Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.", advanced=True)
 
 
 class Cluster(_Model):
