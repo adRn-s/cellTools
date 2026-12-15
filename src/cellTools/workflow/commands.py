@@ -16,7 +16,7 @@ import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from cellTools.workflow.schema import PHASES, Contrast, ClusterExplore, field_meta
+from cellTools.workflow.schema import PHASES, ClusterExplore, Contrast, field_meta
 from cellTools.workflow.state import Workflow
 
 TOOLS = {"qc": "cellQC-rna", "features": "cellRNA", "doublets": "cellDoublet-rna",

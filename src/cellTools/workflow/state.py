@@ -35,9 +35,9 @@ from cellTools.workflow.schema import (
     Explore,
     Features,
     Graph,
+    Markers,
     Settings,
     Umap,
-    Markers,
     field_meta,
 )
 
