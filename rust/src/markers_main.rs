@@ -1,0 +1,978 @@
+//! cellMarkers-rs: marker genes per group, Wilcoxon rank-sum test with Seurat's pre-filter.
+//!
+//! Contract: docs/cellstudio/markers_contract.md (sections 1 to 4). X (log1p normalised, CSR) of a
+//! cluster store is read read-only and transposed once into per-gene lists sorted by value. Every
+//! contrast is then one parallel pass over the genes: the zeros form one tied block, and the counts,
+//! means, rank sums and tie term all come out of the same walk. Nothing is densified; the store is
+//! never written.
+
+use anndata::{AnnData, AnnDataOp, Backend};
+use anndata_zarr::Zarr;
+use anyhow::{Context, Result};
+use celltools_graph::decisions::Decisions;
+use celltools_graph::doublet_io::read_csr;
+use clap::Parser;
+use nalgebra_sparse::csr::CsrMatrix;
+use polars::prelude::{DataFrame, DataType};
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
+use rand_chacha::ChaCha8Rng;
+use rayon::prelude::*;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::f64::consts::SQRT_2;
+use std::fmt;
+use std::io::{BufWriter, Write};
+use std::path::PathBuf;
+
+const NONE: u32 = u32::MAX;
+const CAVEAT: &str = "p-values treat every cell as an independent sample, and the clusters were defined from the same data. Use them to rank genes, not as evidence for a population-level effect.";
+const HEADER: [&str; 17] = [
+    "contrast",
+    "group_a",
+    "group_b",
+    "gene",
+    "gene_id",
+    "n_a",
+    "n_b",
+    "pct_a",
+    "pct_b",
+    "mean_a",
+    "mean_b",
+    "log2fc",
+    "z",
+    "p",
+    "p_adj",
+    "tested",
+    "p_adj_method",
+];
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "cellMarkers",
+    about = "Marker genes per group: Wilcoxon rank-sum with Seurat's pre-filter, on a cellCluster store",
+    after_help = "Usage: --contrast 0,1:2 --contrast 3:rest"
+)]
+struct Args {
+    #[arg(
+        short,
+        long,
+        help = "Cluster store (05_cluster.zarr). Read only; never written, never copied. X = log1p normalised, all genes"
+    )]
+    input: PathBuf,
+    #[arg(
+        short,
+        long,
+        help = "TSV to write (must end in .tsv). Written next to it: <stem>.csv (same table) and <stem>.cellMarkers.decisions.json"
+    )]
+    output: PathBuf,
+    #[arg(
+        long,
+        default_value = "leiden",
+        help = "obs column of the store holding the groups (categorical: strings, or integers read as labels)"
+    )]
+    groupby: String,
+    #[arg(
+        long = "contrast",
+        help = "One contrast A:B, repeatable. A and B are comma-separated group labels; B may be 'rest' (all cells not in A, including groups named in no contrast). \
+                ',', ':' and '\\' inside a label are escaped with a backslash, e.g. 'a\\,b:rest'; shell quotes do not replace this, the shell strips them before the tool sees the text. \
+                The two sides must not share a group and neither may be empty. Without --contrast: every group against rest, in group order"
+    )]
+    contrast: Vec<String>,
+    #[arg(long, default_value = "wilcoxon", value_parser = ["wilcoxon"], help = "Test (only wilcoxon in this version)")]
+    test: String,
+    #[arg(long, default_value = "true", value_parser = ["true", "false"], help = "true: tie-corrected variance and continuity correction (R wilcox.test, scipy mannwhitneyu asymptotic). false: scanpy's default, no tie term, no continuity correction")]
+    tie_correct: String,
+    #[arg(long, default_value = "seurat", value_parser = ["seurat", "scanpy"], help = "seurat: log2(mean(expm1 x)+1) in A minus the same in B. scanpy: log2((expm1(mean x_A)+1e-9)/(expm1(mean x_B)+1e-9))")]
+    logfc_method: String,
+    #[arg(
+        long,
+        default_value_t = 0.25,
+        help = "Fold-change filter on log2fc (>= 0)"
+    )]
+    min_logfc: f64,
+    #[arg(
+        long,
+        default_value_t = 0.08,
+        help = "A gene is tested if max(pct_a, pct_b) >= min_pct (in [0, 1])"
+    )]
+    min_pct: f64,
+    #[arg(long, default_value = "true", value_parser = ["true", "false"], help = "true: test only genes with log2fc >= min_logfc (up in A); false: abs(log2fc) >= min_logfc")]
+    only_pos: String,
+    #[arg(
+        long,
+        help = "Downsample each side of a contrast to at most N cells (seeded, deterministic for seed, contrast order and input), before every statistic"
+    )]
+    max_cells_per_group: Option<usize>,
+    #[arg(long, default_value = "bh", value_parser = ["bh", "holm"], help = "Multiple-testing correction over all genes of the store")]
+    p_adjust: String,
+    #[arg(
+        long,
+        help = "Write every gene detected in at least one cell of the contrast, tested or not (column tested)"
+    )]
+    write_all: bool,
+    #[arg(
+        long,
+        default_value_t = 0,
+        help = "Seed of the downsampling (--max-cells-per-group)"
+    )]
+    seed: u64,
+    #[arg(short = 'p', long, default_value_t = 4, help = "Threads")]
+    threads: usize,
+}
+
+/// Invalid arguments or input: exit 2. Anything else is a runtime error: exit 1.
+#[derive(Debug)]
+struct Usage(String);
+
+impl fmt::Display for Usage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Usage {}
+
+fn usage(msg: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Usage(msg.into()))
+}
+
+fn main() {
+    let a = Args::parse();
+    if let Err(e) = run(&a) {
+        eprintln!("cellMarkers: {e:#}");
+        std::process::exit(if e.downcast_ref::<Usage>().is_some() {
+            2
+        } else {
+            1
+        });
+    }
+}
+
+/// A contrast: groups (indices into the sorted group list) on side A and on side B (None = rest).
+struct Contrast {
+    a: Vec<usize>,
+    b: Option<Vec<usize>>,
+    name: String,
+    a_name: String,
+    b_name: String,
+}
+
+impl Contrast {
+    fn new(a: Vec<usize>, b: Option<Vec<usize>>, groups: &[String]) -> Self {
+        let join = |ix: &[usize]| {
+            ix.iter()
+                .map(|&i| groups[i].as_str())
+                .collect::<Vec<_>>()
+                .join("+")
+        };
+        let a_name = join(&a);
+        let b_name = b.as_deref().map_or("rest".to_string(), join);
+        Self {
+            name: format!("{a_name} vs {b_name}"),
+            a,
+            b,
+            a_name,
+            b_name,
+        }
+    }
+}
+
+/// Splits on `sep` outside backslash escapes; the segments keep their escapes.
+fn split_raw(s: &str, sep: char) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut esc = false;
+    for (i, ch) in s.char_indices() {
+        if esc {
+            esc = false;
+        } else if ch == '\\' {
+            esc = true;
+        } else if ch == sep {
+            out.push(&s[start..i]);
+            start = i + ch.len_utf8();
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
+/// Drops the backslash escapes of a segment from `split_raw`.
+fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c == '\\' {
+            match it.next() {
+                Some(n) => out.push(n),
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn parse_side(text: &str, raw: &str, side: &str) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for seg in split_raw(text, ',') {
+        let label = unescape(seg);
+        if label.is_empty() {
+            return Err(usage(format!(
+                "contrast \"{raw}\": side {side} has an empty group label"
+            )));
+        }
+        if !out.contains(&label) {
+            out.push(label);
+        }
+    }
+    Ok(out)
+}
+
+fn parse_contrast(
+    raw: &str,
+    groups: &[String],
+    gidx: &HashMap<String, usize>,
+    col: &str,
+) -> Result<Contrast> {
+    let sides = split_raw(raw, ':');
+    if sides.len() != 2 {
+        return Err(usage(format!(
+            "contrast \"{raw}\": expected A:B with one unescaped ':'"
+        )));
+    }
+    let resolve = |labels: &[String]| -> Result<Vec<usize>> {
+        labels
+            .iter()
+            .map(|l| {
+                gidx.get(l).copied().ok_or_else(|| {
+                    usage(format!(
+                        "contrast \"{raw}\": group \"{l}\" not found in obs column \"{col}\""
+                    ))
+                })
+            })
+            .collect()
+    };
+    let a = resolve(&parse_side(sides[0], raw, "A")?)?;
+    let b = if sides[1] == "rest" {
+        None
+    } else {
+        Some(resolve(&parse_side(sides[1], raw, "B")?)?)
+    };
+    if let Some(b) = &b {
+        if let Some(&shared) = b.iter().find(|g| a.contains(g)) {
+            return Err(usage(format!(
+                "contrast \"{raw}\": group \"{}\" is on both sides",
+                groups[shared]
+            )));
+        }
+    }
+    Ok(Contrast::new(a, b, groups))
+}
+
+fn str_column(df: &DataFrame, name: &str) -> Option<Vec<Option<String>>> {
+    let s = df.column(name).ok()?;
+    Some(
+        (0..s.len())
+            .map(|i| match s.get(i) {
+                Ok(v) if !v.is_null() => Some(
+                    v.get_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string().trim_matches('"').to_string()),
+                ),
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
+/// CSR (cells x genes) -> per-gene lists of the positive entries (value, cell), sorted by value.
+fn to_csc(x: &CsrMatrix<f32>, g: usize) -> Result<(Vec<usize>, Vec<(f32, u32)>)> {
+    let (indptr, cols, vals) = x.csr_data();
+    if vals.iter().any(|&v| !v.is_finite() || v < 0.0) {
+        return Err(usage(
+            "X has negative or non-finite values; cellMarkers expects log1p-normalised data",
+        ));
+    }
+    let mut ptr = vec![0usize; g + 1];
+    for (p, &c) in cols.iter().enumerate() {
+        if vals[p] > 0.0 {
+            ptr[c + 1] += 1;
+        }
+    }
+    for j in 0..g {
+        ptr[j + 1] += ptr[j];
+    }
+    let mut fill = ptr.clone();
+    let mut ent = vec![(0f32, 0u32); ptr[g]];
+    for r in 0..indptr.len() - 1 {
+        for p in indptr[r]..indptr[r + 1] {
+            let v = vals[p];
+            if v > 0.0 {
+                let c = cols[p];
+                ent[fill[c]] = (v, r as u32);
+                fill[c] += 1;
+            }
+        }
+    }
+    Ok((ptr, ent))
+}
+
+#[derive(Clone, Copy, Default)]
+struct Stat {
+    ca: usize,
+    cb: usize,
+    pa: f64,
+    pb: f64,
+    ma: f64,
+    mb: f64,
+    lfc: f64,
+    z: f64,
+    p: f64,
+    tested: bool,
+}
+
+struct Ctx<'a> {
+    /// per cell: 0 not in the contrast, 1 side A, 2 side B (after downsampling)
+    side: &'a [u8],
+    na: usize,
+    nb: usize,
+    tie: bool,
+    scanpy_lfc: bool,
+    min_pct: f64,
+    min_logfc: f64,
+    only_pos: bool,
+}
+
+/// Statistics of one gene over the cells of one contrast. `ents`: the gene's positive entries sorted
+/// by value. The zeros of the test sample are one tied block below all of them.
+fn gene_stat(ents: &[(f32, u32)], c: &Ctx) -> Stat {
+    let mut cnt = [0usize; 2];
+    let mut sx = [0f64; 2];
+    let mut se = [0f64; 2];
+    let mut ps = [0f64; 2];
+    let mut tsum = 0f64;
+    let mut seen = 0usize; // kept positive cells before this block
+    let mut k = 0;
+    while k < ents.len() {
+        let v = ents[k].0;
+        let mut j = k + 1;
+        while j < ents.len() && ents[j].0 == v {
+            j += 1;
+        }
+        let block = &ents[k..j];
+        let tc = block.iter().filter(|e| c.side[e.1 as usize] != 0).count();
+        if tc > 0 {
+            let mid = seen as f64 + (tc as f64 + 1.0) / 2.0; // mean position within the test sample, zeros excluded
+            let vf = v as f64;
+            let ev = vf.exp_m1();
+            for e in block {
+                let s = c.side[e.1 as usize];
+                if s != 0 {
+                    let s = (s - 1) as usize;
+                    cnt[s] += 1;
+                    sx[s] += vf;
+                    se[s] += ev;
+                    ps[s] += mid;
+                }
+            }
+            let t = tc as f64;
+            tsum += t * t * t - t;
+            seen += tc;
+        }
+        k = j;
+    }
+    let (ca, cb) = (cnt[0], cnt[1]);
+    let (nfa, nfb) = (c.na as f64, c.nb as f64);
+    let (pa, pb) = (ca as f64 / nfa, cb as f64 / nfb);
+    let (ma, mb) = (sx[0] / nfa, sx[1] / nfb);
+    let lfc = if c.scanpy_lfc {
+        ((ma.exp_m1() + 1e-9) / (mb.exp_m1() + 1e-9)).log2()
+    } else {
+        (se[0] / nfa + 1.0).log2() - (se[1] / nfb + 1.0).log2()
+    };
+    let mut st = Stat {
+        ca,
+        cb,
+        pa,
+        pb,
+        ma,
+        mb,
+        lfc,
+        z: 0.0,
+        p: 1.0,
+        tested: false,
+    };
+    let pass_pct = pa.max(pb) >= c.min_pct;
+    let pass_lfc = if c.only_pos {
+        lfc >= c.min_logfc
+    } else {
+        lfc.abs() >= c.min_logfc
+    };
+    if !(pass_pct && pass_lfc) {
+        return st;
+    }
+    st.tested = true;
+
+    let nf = nfa + nfb;
+    let zeros = (c.na + c.nb - seen) as f64;
+    let rank_a = zeros * ca as f64 + ps[0] + (c.na - ca) as f64 * (zeros + 1.0) / 2.0;
+    if c.tie {
+        let u = rank_a - nfa * (nfa + 1.0) / 2.0;
+        let d = u - nfa * nfb / 2.0;
+        let t = zeros * zeros * zeros - zeros + tsum;
+        let var = nfa * nfb / 12.0 * ((nf + 1.0) - t / (nf * (nf - 1.0)));
+        if var > 0.0 {
+            // scipy mannwhitneyu(use_continuity=True): |z| = (|U - mu| - 0.5) / sigma; p two-sided, 1 when negative
+            let zc = (d.abs() - 0.5) / var.sqrt();
+            st.z = if d > 0.0 {
+                zc.max(0.0)
+            } else if d < 0.0 {
+                -zc.max(0.0)
+            } else {
+                0.0
+            };
+            st.p = libm::erfc(zc / SQRT_2).min(1.0);
+        }
+    } else {
+        // scanpy rank_genes_groups default: no tie term, no continuity correction
+        let var = nfa * nfb * (nf + 1.0) / 12.0;
+        if var > 0.0 {
+            let z = (rank_a - nfa * (nf + 1.0) / 2.0) / var.sqrt();
+            st.z = z;
+            st.p = libm::erfc(z.abs() / SQRT_2).min(1.0);
+        }
+    }
+    st
+}
+
+/// Random subset of `cap` cells of side `which` (the others become 0), seeded by `rng`.
+fn downsample(side: &mut [u8], which: u8, cap: usize, rng: &mut ChaCha8Rng) {
+    let mut idx: Vec<u32> = (0..side.len() as u32)
+        .filter(|&c| side[c as usize] == which)
+        .collect();
+    if idx.len() <= cap {
+        return;
+    }
+    let (_, dropped) = idx.partial_shuffle(rng, cap);
+    for &c in dropped.iter() {
+        side[c as usize] = 0;
+    }
+}
+
+/// Adjusted p for the tested genes `order` (already sorted by p, then |z| desc, then gene index).
+/// `m` = genes in the store. Writes into `out[gene]`.
+fn adjust(order: &[usize], st: &[Stat], m: usize, holm: bool, out: &mut [f64]) {
+    let t = order.len();
+    let mut v: Vec<f64> = (0..t)
+        .map(|i| {
+            let p = st[order[i]].p;
+            if holm {
+                (m - i) as f64 * p
+            } else {
+                m as f64 * p / (i + 1) as f64
+            }
+        })
+        .collect();
+    if holm {
+        let mut cur = 0f64;
+        for x in v.iter_mut() {
+            cur = cur.max(*x);
+            *x = cur;
+        }
+    } else {
+        let mut cur = 1f64;
+        for x in v.iter_mut().rev() {
+            cur = cur.min(*x);
+            *x = cur;
+        }
+    }
+    for (i, &g) in order.iter().enumerate() {
+        out[g] = v[i].min(1.0);
+    }
+}
+
+/// Shortest round-trip decimal; exponent form below 1e-4; zero is `0`.
+fn fnum(x: f64) -> String {
+    if x == 0.0 {
+        "0".into()
+    } else if x.abs() < 1e-4 {
+        format!("{x:e}")
+    } else {
+        format!("{x}")
+    }
+}
+
+fn write_line(w: &mut impl Write, cells: &[String], csv: bool) -> std::io::Result<()> {
+    for (i, c) in cells.iter().enumerate() {
+        if i > 0 {
+            w.write_all(if csv { b"," } else { b"\t" })?;
+        }
+        let clean = if c.contains(['\t', '\n', '\r']) {
+            c.replace(['\t', '\n', '\r'], " ")
+        } else {
+            c.clone()
+        };
+        if csv && clean.contains([',', '"']) {
+            w.write_all(b"\"")?;
+            w.write_all(clean.replace('"', "\"\"").as_bytes())?;
+            w.write_all(b"\"")?;
+        } else {
+            w.write_all(clean.as_bytes())?;
+        }
+    }
+    w.write_all(b"\n")
+}
+
+fn run(a: &Args) -> Result<()> {
+    if a.output.extension().and_then(|e| e.to_str()) != Some("tsv") {
+        return Err(usage(format!(
+            "--output must end in .tsv: {}",
+            a.output.display()
+        )));
+    }
+    if !(0.0..=1.0).contains(&a.min_pct) {
+        return Err(usage(format!(
+            "--min-pct must be in [0, 1], got {}",
+            a.min_pct
+        )));
+    }
+    if !(a.min_logfc.is_finite() && a.min_logfc >= 0.0) {
+        return Err(usage(format!(
+            "--min-logfc must be a number >= 0, got {}",
+            a.min_logfc
+        )));
+    }
+    if a.max_cells_per_group == Some(0) {
+        return Err(usage("--max-cells-per-group must be >= 1"));
+    }
+    let tie = a.tie_correct == "true";
+    let only_pos = a.only_pos == "true";
+    let scanpy_lfc = a.logfc_method == "scanpy";
+    let holm = a.p_adjust == "holm";
+    let method = a.p_adjust.as_str();
+
+    // ---- store (read only) ----------------------------------------------------------------------
+    let store =
+        Zarr::open(&a.input).map_err(|e| usage(format!("open {}: {e}", a.input.display())))?;
+    let ad: AnnData<Zarr> =
+        AnnData::open(store).map_err(|e| usage(format!("open AnnData: {e}")))?;
+    let n = ad.n_obs();
+    let g = ad.n_vars();
+    if n == 0 || g == 0 {
+        return Err(usage("the store has no cells or no genes"));
+    }
+    let obs = ad.read_obs().context("read obs")?;
+    let var = ad.read_var().context("read var")?;
+    let gene_names = ad.var_names().into_vec();
+    let gene_ids: Vec<String> = match str_column(&var, "gene_ids") {
+        Some(ids) => ids
+            .into_iter()
+            .zip(&gene_names)
+            .map(|(id, nm)| id.unwrap_or_else(|| nm.clone()))
+            .collect(),
+        None => gene_names.clone(),
+    };
+    let group_col = obs.column(&a.groupby).map_err(|_| {
+        usage(format!(
+            "obs column '{}' not found in {}",
+            a.groupby,
+            a.input.display()
+        ))
+    })?;
+    if matches!(group_col.dtype(), DataType::Float32 | DataType::Float64) {
+        return Err(usage(format!(
+            "obs column '{}' is numeric-continuous; --groupby must be categorical",
+            a.groupby
+        )));
+    }
+    let labels = str_column(&obs, &a.groupby).context("read groupby column")?;
+    let x = {
+        let mut guard = ad.get_x().lock();
+        let data = guard
+            .as_mut()
+            .context("X missing")?
+            .data()
+            .context("read X")?;
+        read_csr(data, "X").map_err(|e| usage(format!("{e:#}")))?
+    };
+    if x.nrows() != n || x.ncols() != g {
+        return Err(usage("X shape does not match n_obs x n_vars"));
+    }
+
+    let mut groups: Vec<String> = labels.iter().flatten().cloned().collect();
+    groups.sort();
+    groups.dedup();
+    if groups.iter().all(|s| s.parse::<i64>().is_ok()) {
+        groups.sort_by_key(|s| s.parse::<i64>().unwrap_or(0));
+    }
+    let gidx: HashMap<String, usize> = groups
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.clone(), i))
+        .collect();
+    let codes: Vec<u32> = labels
+        .iter()
+        .map(|l| l.as_ref().map_or(NONE, |s| gidx[s] as u32))
+        .collect();
+    let mut cells_per_group = vec![0usize; groups.len()];
+    for &c in &codes {
+        if c != NONE {
+            cells_per_group[c as usize] += 1;
+        }
+    }
+
+    let contrasts: Vec<Contrast> = if a.contrast.is_empty() {
+        (0..groups.len())
+            .map(|i| Contrast::new(vec![i], None, &groups))
+            .collect()
+    } else {
+        a.contrast
+            .iter()
+            .map(|raw| parse_contrast(raw, &groups, &gidx, &a.groupby))
+            .collect::<Result<_>>()?
+    };
+
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(a.threads.max(1))
+        .build()?;
+    let (ptr, mut ent) = to_csc(&x, g)?;
+    drop(x);
+    let nnz = ent.len();
+    pool.install(|| {
+        let mut rest: &mut [(f32, u32)] = &mut ent;
+        let mut parts: Vec<&mut [(f32, u32)]> = Vec::with_capacity(g);
+        for j in 0..g {
+            let (head, tail) = std::mem::take(&mut rest).split_at_mut(ptr[j + 1] - ptr[j]);
+            parts.push(head);
+            rest = tail;
+        }
+        parts
+            .par_iter_mut()
+            .for_each(|s| s.sort_unstable_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1))));
+    });
+    let zero_fraction = 1.0 - nnz as f64 / (n as f64 * g as f64);
+
+    // ---- outputs --------------------------------------------------------------------------------
+    let tsv_path = a.output.clone();
+    let csv_path = a.output.with_extension("csv");
+    let mut tsv = BufWriter::new(
+        std::fs::File::create(&tsv_path)
+            .with_context(|| format!("create {}", tsv_path.display()))?,
+    );
+    let mut csv = BufWriter::new(
+        std::fs::File::create(&csv_path)
+            .with_context(|| format!("create {}", csv_path.display()))?,
+    );
+    write_line(&mut tsv, &HEADER.map(String::from), false)?;
+    write_line(&mut csv, &HEADER.map(String::from), true)?;
+
+    let mut genes_tested = Map::new();
+    let mut significant = Map::new();
+    let mut contrast_cells = Map::new();
+    let mut downsampled = Map::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut rows_total = 0usize;
+    let mut p_underflow = 0usize;
+
+    for (ci, ct) in contrasts.iter().enumerate() {
+        let mut in_a = vec![false; groups.len()];
+        for &k in &ct.a {
+            in_a[k] = true;
+        }
+        let in_b: Vec<bool> = match &ct.b {
+            Some(b) => {
+                let mut v = vec![false; groups.len()];
+                for &k in b {
+                    v[k] = true;
+                }
+                v
+            }
+            None => in_a.iter().map(|&x| !x).collect(),
+        };
+        let mut side = vec![0u8; n];
+        for (c, &code) in codes.iter().enumerate() {
+            if code != NONE {
+                let k = code as usize;
+                side[c] = if in_a[k] {
+                    1
+                } else if in_b[k] {
+                    2
+                } else {
+                    0
+                };
+            }
+        }
+        let count = |s: &[u8], w: u8| s.iter().filter(|&&v| v == w).count();
+        let (from_a, from_b) = (count(&side, 1), count(&side, 2));
+        if let Some(cap) = a.max_cells_per_group {
+            let mut rng = ChaCha8Rng::seed_from_u64(
+                a.seed ^ (ci as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15),
+            );
+            downsample(&mut side, 1, cap, &mut rng);
+            downsample(&mut side, 2, cap, &mut rng);
+        }
+        let (na, nb) = (count(&side, 1), count(&side, 2));
+        if na == 0 || nb == 0 {
+            return Err(usage(format!(
+                "contrast \"{}\": a side has no cells",
+                ct.name
+            )));
+        }
+        if (from_a, from_b) != (na, nb) {
+            downsampled.insert(
+                ct.name.clone(),
+                json!({"a": [from_a, na], "b": [from_b, nb]}),
+            );
+            for (s, from, to) in [("a", from_a, na), ("b", from_b, nb)] {
+                if from != to {
+                    warnings.push(format!("contrast \"{}\": side {s} downsampled from {from} to {to} cells (--max-cells-per-group)", ct.name));
+                }
+            }
+        }
+        for (s, cnt) in [("a", na), ("b", nb)] {
+            if cnt < 20 {
+                warnings.push(format!(
+                    "contrast \"{}\": side {s} has {cnt} cells; the normal approximation is rough, read the p-values of this side as a ranking",
+                    ct.name
+                ));
+            }
+        }
+        let share_a = na as f64 / (na + nb) as f64;
+        for (s, share) in [("a", share_a), ("b", 1.0 - share_a)] {
+            if share >= 0.9 {
+                warnings.push(format!(
+                    "contrast \"{}\": side {s} holds {:.0} % of the cells of the contrast; the other side is too small to give a sharp test",
+                    ct.name,
+                    share * 100.0
+                ));
+            }
+        }
+        contrast_cells.insert(ct.name.clone(), json!({"a": na, "b": nb}));
+
+        let ctx = Ctx {
+            side: &side,
+            na,
+            nb,
+            tie,
+            scanpy_lfc,
+            min_pct: a.min_pct,
+            min_logfc: a.min_logfc,
+            only_pos,
+        };
+        let stats: Vec<Stat> = pool.install(|| {
+            (0..g)
+                .into_par_iter()
+                .map(|j| gene_stat(&ent[ptr[j]..ptr[j + 1]], &ctx))
+                .collect()
+        });
+
+        let mut by_p: Vec<usize> = (0..g).filter(|&j| stats[j].tested).collect();
+        by_p.sort_by(|&x, &y| {
+            stats[x]
+                .p
+                .total_cmp(&stats[y].p)
+                .then(stats[y].z.abs().total_cmp(&stats[x].z.abs()))
+                .then(x.cmp(&y))
+        });
+        let mut padj = vec![f64::NAN; g];
+        adjust(&by_p, &stats, g, holm, &mut padj);
+        let mut order = by_p;
+        order.sort_by(|&x, &y| stats[y].z.total_cmp(&stats[x].z).then(x.cmp(&y)));
+
+        let n_sig = order.iter().filter(|&&j| padj[j] < 0.05).count();
+        p_underflow += order.iter().filter(|&&j| stats[j].p == 0.0).count();
+        genes_tested.insert(ct.name.clone(), json!(order.len()));
+        significant.insert(ct.name.clone(), json!(n_sig));
+        if order.is_empty() {
+            warnings.push(format!(
+                "contrast \"{}\": no gene is tested; check --min-pct and --min-logfc",
+                ct.name
+            ));
+        }
+
+        let untested: Vec<usize> = if a.write_all {
+            (0..g)
+                .filter(|&j| !stats[j].tested && stats[j].ca + stats[j].cb > 0)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let emit = |j: usize,
+                    tsv: &mut BufWriter<std::fs::File>,
+                    csv: &mut BufWriter<std::fs::File>|
+         -> Result<()> {
+            let s = &stats[j];
+            let (z, p, pa) = if s.tested {
+                (fnum(s.z), fnum(s.p), fnum(padj[j]))
+            } else {
+                (String::new(), String::new(), String::new())
+            };
+            let cells = [
+                ct.name.clone(),
+                ct.a_name.clone(),
+                ct.b_name.clone(),
+                gene_names[j].clone(),
+                gene_ids[j].clone(),
+                na.to_string(),
+                nb.to_string(),
+                fnum(s.pa),
+                fnum(s.pb),
+                fnum(s.ma),
+                fnum(s.mb),
+                fnum(s.lfc),
+                z,
+                p,
+                pa,
+                s.tested.to_string(),
+                method.to_string(),
+            ];
+            write_line(tsv, &cells, false)?;
+            write_line(csv, &cells, true)?;
+            Ok(())
+        };
+        for &j in &order {
+            emit(j, &mut tsv, &mut csv)?;
+        }
+        for &j in &untested {
+            emit(j, &mut tsv, &mut csv)?;
+        }
+        rows_total += order.len() + untested.len();
+        eprintln!(
+            "cellMarkers: {} tested {} of {} genes ({} cells, {} vs {})",
+            ct.name,
+            order.len(),
+            g,
+            na + nb,
+            na,
+            nb
+        );
+    }
+    tsv.flush()?;
+    csv.flush()?;
+
+    if a.write_all && rows_total > 1_000_000 {
+        warnings.push(format!("--write-all wrote {rows_total} rows; above 1e6 rows the tables are large, consider a higher --min-pct"));
+    }
+    let mut dec = Decisions::new("cellMarkers", "markers");
+    dec.count("cells", n);
+    dec.count("groups", groups.len());
+    dec.count("contrasts", contrasts.len());
+    dec.count("rows", rows_total);
+    dec.count("genes_tested", Value::Object(genes_tested));
+    dec.count("significant", Value::Object(significant));
+    dec.count(
+        "cells_per_group",
+        Value::Object(
+            groups
+                .iter()
+                .zip(&cells_per_group)
+                .map(|(k, &v)| (k.clone(), json!(v)))
+                .collect(),
+        ),
+    );
+    dec.count("contrast_cells", Value::Object(contrast_cells));
+    for w in warnings {
+        dec.warn(w);
+    }
+    let rule = if holm {
+        format!("Holm step-down over all {g} genes of the store; untested genes count as p = 1")
+    } else {
+        format!("Benjamini-Hochberg over all {g} genes of the store; untested genes count as p = 1")
+    };
+    dec.diagnostic("test", a.test.as_str());
+    dec.diagnostic("tie_correct", tie);
+    dec.diagnostic("logfc_method", a.logfc_method.as_str());
+    dec.diagnostic("p_adjust", method);
+    dec.diagnostic("p_adjust_rule", rule);
+    dec.diagnostic("p_caveat", CAVEAT);
+    dec.diagnostic("genes_in_store", g);
+    dec.diagnostic("groupby", a.groupby.as_str());
+    dec.diagnostic("min_pct", a.min_pct);
+    dec.diagnostic("min_logfc", a.min_logfc);
+    dec.diagnostic("only_pos", only_pos);
+    dec.diagnostic("write_all", a.write_all);
+    dec.diagnostic("max_cells_per_group", a.max_cells_per_group);
+    dec.diagnostic("zero_fraction", zero_fraction);
+    dec.diagnostic("p_underflow", p_underflow);
+    dec.diagnostic("downsampled", Value::Object(downsampled));
+    dec.diagnostic(
+        "table_tsv",
+        std::path::absolute(&tsv_path)?
+            .to_string_lossy()
+            .into_owned(),
+    );
+    dec.diagnostic(
+        "table_csv",
+        std::path::absolute(&csv_path)?
+            .to_string_lossy()
+            .into_owned(),
+    );
+    let side_path = dec.write(&tsv_path.with_extension("zarr"))?;
+    eprintln!(
+        "cellMarkers: wrote {} rows to {} and {} ({})",
+        rows_total,
+        tsv_path.display(),
+        csv_path.display(),
+        side_path.display()
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contrast_escapes_keep_separators_inside_labels() {
+        let parts = split_raw(r"a\,b,c:rest", ':');
+        assert_eq!(parts, vec![r"a\,b,c", "rest"]);
+        let labels: Vec<String> = split_raw(parts[0], ',').into_iter().map(unescape).collect();
+        assert_eq!(labels, vec!["a,b", "c"]);
+        assert_eq!(unescape(r"x\:y\\z"), r"x:y\z");
+    }
+
+    #[test]
+    fn fnum_uses_exponent_below_1e4() {
+        assert_eq!(fnum(0.0), "0");
+        assert_eq!(fnum(1.5e-300), "1.5e-300");
+        assert_eq!(fnum(0.25), "0.25");
+        assert_eq!(fnum(-2.0), "-2");
+    }
+
+    #[test]
+    fn bh_and_holm_match_the_formulas() {
+        let st = vec![
+            Stat {
+                p: 0.01,
+                tested: true,
+                ..Stat::default()
+            },
+            Stat {
+                p: 0.04,
+                tested: true,
+                ..Stat::default()
+            },
+            Stat {
+                p: 0.03,
+                tested: true,
+                ..Stat::default()
+            },
+        ];
+        let order = vec![0, 2, 1];
+        let mut out = vec![0.0; 3];
+        adjust(&order, &st, 10, false, &mut out);
+        assert!(
+            (out[0] - 0.1).abs() < 1e-12
+                && (out[2] - 0.15).abs() < 1e-12
+                && (out[1] - 0.4).abs() < 1e-12
+        );
+        adjust(&order, &st, 10, true, &mut out);
+        assert!(
+            (out[0] - 0.1).abs() < 1e-12
+                && (out[2] - 0.2).abs() < 1e-12
+                && (out[1] - 0.4).abs() < 1e-12
+        );
+    }
+}
