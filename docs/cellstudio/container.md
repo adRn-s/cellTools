@@ -100,9 +100,10 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
      `--threads 16` on the command line (soft cap per tool run; `settings.threads` defaults to 4 and is editable in the UI).
 3. **Headscale ACL.** Add port `8088` to the `gw@` to `deep19:` rule in
    `flights/headscale/policy.hujson` and apply it on `hscl`. Without it the gateway returns 502.
-4. **tinyauth.** Add `TINYAUTH_APPS_CELL_CONFIG_DOMAIN="cell.omics.dev"` and
-   `TINYAUTH_APPS_CELL_USERS_BLOCK="guest"` to `flights/tinyauth/fly.toml`, then redeploy `tny`.
-   The app has no login, so a guest session must not get in.
+4. **tinyauth.** Nothing to add: any tinyauth user, including `guest`, may open the app, because `fly.toml` has no
+   `TINYAUTH_APPS_CELL_*` entry. To block `guest` again, add `TINYAUTH_APPS_CELL_CONFIG_DOMAIN="cell.omics.dev"` and
+   `TINYAUTH_APPS_CELL_USERS_BLOCK="guest"` to `flights/tinyauth/fly.toml` and redeploy `tny`.
+   The app has no login of its own: whoever gets in can run the tools and read the mounted data.
 5. **Gateway.** Set the same value as a Fly secret, from stdin so it never lands in argv or shell
    history: `flyctl secrets import -a gwy` (restarts gwy, 30-60 s of 502 on every host). Then add an
    `http://cell.omics.dev` block to `flights/gateway/Caddyfile` with `import tinyauth_forwarder` and
