@@ -193,7 +193,6 @@ function VolcanoBox({ ran, diag, view, setView, sel, setSel }) {
     [ran, view.contrast, state.dataVersion]);
   const geo = useRef(null);
   const d = data.data;
-  const ref = useCanvas((ctx, w, h, th) => d && drawVolcano(ctx, w, h, th, d, diag, geo), [d, diag]);
   const onClick = (e) => {
     const g = geo.current;
     if (!g) return;
@@ -210,12 +209,17 @@ function VolcanoBox({ ran, diag, view, setView, sel, setSel }) {
         : data.err ? html`<${Empty}>${data.err}<//>`
         : !d ? html`<p class="muted" role="status">Loading volcano…</p>`
         : html`
-          <canvas ref=${ref} class="plot tall" role="img" onClick=${onClick}
-            aria-label=${`Volcano plot of ${d.contrast}: log2 fold-change against -log10 p_adj for ${d.n} genes. The table has the same values.`}></canvas>
+          <${VolcanoCanvas} d=${d} diag=${diag} geo=${geo} onClick=${onClick} />
           <p class="hint">Blue: significant up (p_adj below 0.05). Orange: significant down. Grey: tested, not significant.
             Faded on the baseline: not tested. Dashed lines: min_logfc on the fold-change axis and p_adj 0.05.
             Click a point to filter the table to that gene.${sel ? ` Selected: ${sel}.` : ''}</p>`}
     </section>`;
+}
+
+function VolcanoCanvas({ d, diag, geo, onClick }) {
+  const ref = useCanvas((ctx, w, h, th) => drawVolcano(ctx, w, h, th, d, diag, geo), [d, diag]);
+  return html`<canvas ref=${ref} class="plot tall" role="img" onClick=${onClick}
+    aria-label=${`Volcano plot of ${d.contrast}: log2 fold-change against -log10 p_adj for ${d.n} genes. The table has the same values.`}></canvas>`;
 }
 
 function drawVolcano(ctx, w, h, th, d, diag, geo) {
@@ -251,7 +255,6 @@ function DotBox({ ran }) {
   const n_ = M.clampTop(top);
   const data = useData(() => (ran ? api.markersDotplot(n_) : Promise.resolve(null)), [ran, n_, state.dataVersion]);
   const d = data.data;
-  const ref = useCanvas((ctx, w, h, th) => d && drawDot(ctx, w, h, th, d), [d]);
   const n = d ? d.genes.length : 0;
   return html`
     <section class="plotbox" aria-labelledby="mk-dot-h">
@@ -263,11 +266,16 @@ function DotBox({ ran }) {
         : !d ? html`<p class="muted" role="status">Loading dot plot…</p>`
         : n === 0 ? html`<${Empty}>No gene passes the test for these contrasts.<//>`
         : html`
-          <canvas ref=${ref} class="plot" role="img" style=${`height:${Math.max(220, 40 + n * 18)}px`}
-            aria-label=${`Dot plot of the top ${n_} genes per contrast across ${d.groups.length} groups`}></canvas>
+          <${DotCanvas} d=${d} top=${n_} />
           <p class="hint">Dot size: share of cells in the group that detect the gene. Colour: mean expression,
             scaled to the highest group mean of that gene (light to dark).</p>`}
     </section>`;
+}
+
+function DotCanvas({ d, top }) {
+  const ref = useCanvas((ctx, w, h, th) => drawDot(ctx, w, h, th, d), [d]);
+  return html`<canvas ref=${ref} class="plot" role="img" style=${`height:${Math.max(220, 40 + d.genes.length * 18)}px`}
+    aria-label=${`Dot plot of the top ${top} genes per contrast across ${d.groups.length} groups`}></canvas>`;
 }
 
 function drawDot(ctx, w, h, th, d) {

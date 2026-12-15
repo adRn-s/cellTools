@@ -142,7 +142,8 @@ class Run:
             pb = sum(SIZES[k] * pct[k] for k in b_idx) / nb
             l2 = math.log2(ma + 1) - math.log2(mb + 1)
             tested = max(pa, pb) >= p["min_pct"] and (l2 >= p["min_logfc"] if p["only_pos"] else abs(l2) >= p["min_logfc"])
-            z = l2 * math.sqrt(min(na, nb)) * 0.35 + rng.gauss(0, 0.8) if tested else None
+            # the strongest marker of the store gets a z large enough for p to underflow to 0 (erfc)
+            z = (l2 * math.sqrt(min(na, nb)) * 0.35 + rng.gauss(0, 0.8)) * (4 if name == prof[0][0] else 1) if tested else None
             pv = math.erfc(abs(z) / math.sqrt(2)) if tested else 1.0
             stats.append((name, gid, na, nb, pa, pb, ma, mb, l2, z, pv, tested))
         adj = bh if p["p_adjust"] == "bh" else holm
