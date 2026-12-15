@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from cellTools.ui.server import data
+from cellTools.ui.server import cache, data
 from cellTools.ui.server.jobs import BusyError, Job, JobRunner, Step
 from cellTools.workflow import (
     PHASES,
@@ -44,10 +44,12 @@ class ApiError(Exception):
 class Session:
     """The workflow being edited, its job runner and the autosave target."""
 
-    def __init__(self, workflow: Workflow, runner: JobRunner | None = None, autosave: bool = True):
+    def __init__(self, workflow: Workflow, runner: JobRunner | None = None, autosave: bool = True,
+                 cache_limit_gb: float = cache.DEFAULT_LIMIT_GB):
         self.workflow = workflow
         self.runner = runner or JobRunner()
         self.autosave_enabled = autosave
+        self.cache_limit = int(cache_limit_gb * 1e9)  # bytes; 0 = no cache
         self.lock = threading.RLock()
         self._input_cache: tuple[tuple, bool] | None = None
 
@@ -129,8 +131,28 @@ def workflow_state(session: Session) -> dict[str, Any]:
             status=doc["status"], runs=doc["runs"], decisions=doc["decisions"],
             is_current={p: wf.is_current(p) for p in PHASES}, active={p: wf.active(p) for p in PHASES},
             input_ok=session.input_ok(), tool_decisions=tool_decisions, warnings=warnings,
-            tool_versions=doc["tool_versions"],
+            tool_versions=doc["tool_versions"], cache=cache_state(session),
             running_job=next((j.id for j in session.runner.jobs.values() if j.state in ("queued", "running")), None))
+
+
+def cache_state(session: Session) -> dict[str, Any]:
+    """Size of the cache and, per phase (and the sweep), whether a result for the present parameters is in it."""
+    wf = session.workflow
+    names = [p for p in PHASES if p in STORES] + [cache.EXPLORE]
+    if not wf.settings.outdir:
+        return dict(enabled=session.cache_limit > 0, limit_bytes=session.cache_limit, entries=0, bytes=0,
+                    in_use_bytes=0, hit=dict.fromkeys(names, False))
+    hit = {n: session.cache_limit > 0 and (n == cache.EXPLORE or wf.active(n)) and cache.usable(wf, n)
+           and cache.has(session.outdir, n, cache.key(wf, n, session.runner.env)) for n in names}
+    return dict(cache.info(session.outdir, session.cache_limit), hit=hit)
+
+
+def clear_cache(session: Session) -> dict[str, Any]:
+    with session.lock:
+        _check_idle(session)
+        if session.workflow.settings.outdir:
+            cache.clear(session.outdir)
+        return workflow_state(session)
 
 
 def _check_idle(session: Session) -> None:
@@ -241,10 +263,11 @@ def _check_phase(phase: str) -> None:
 
 # ---- jobs --------------------------------------------------------------------------------------
 def _steps(stage: Stage) -> list[Step]:
-    """The commands of a stage: the ``cp -r`` of a copy_from stage (replacing an old copy), then the tool."""
+    """The commands of a stage: the ``cp -rL`` of a copy_from stage (replacing an old copy), then the tool.
+    ``-L``: the source store may be a symlink into the cache."""
     steps = []
     if stage.copy_from:
-        steps.append(Step(["cp", "-r", stage.copy_from, stage.output], replace=stage.output))
+        steps.append(Step(["cp", "-rL", stage.copy_from, stage.output], replace=stage.output))
     argv = list(stage.argv)
     if argv and argv[0] == "python3":  # the umap stage: run it with the interpreter that runs the server
         argv[0] = sys.executable
@@ -289,6 +312,32 @@ def _record_versions(wf: Workflow, phases: list[str]) -> None:
         wf.tool_versions["umap-learn"] = v
 
 
+def _cache_plan(session: Session, name: str) -> tuple[str | None, Path | None]:
+    """(key, entry) of the result for the present parameters; (None, None) when the cache is off or what the
+    phase builds on is not current (such a result could not be told apart by its key)."""
+    wf = session.workflow
+    if session.cache_limit <= 0 or not cache.usable(wf, name):
+        return None, None
+    k = cache.key(wf, name, session.runner.env)
+    return k, cache.lookup(session.outdir, name, k)
+
+
+def _link_hit(job: Job, k: str | None, entry: Path, out: Path) -> None:
+    job.log(f"cache hit: {k} (computed {cache.created(entry)})")
+    cache.link(entry, out)
+
+
+def _store(session: Session, job: Job, name: str, k: str | None, out: Path) -> None:
+    """Keep a fresh result in the cache. The result is already valid where it is, so a failure only costs the reuse."""
+    if not out.exists():
+        return
+    try:
+        cache.store(session.outdir, name, k, out, session.cache_limit)
+        job.log(f"cache: stored {k}")
+    except OSError as e:
+        job.log(f"warning: cache store failed: {e}")
+
+
 def run_phase(session: Session, phase: str) -> Job:
     with session.lock:
         wf = session.workflow
@@ -309,17 +358,27 @@ def run_phase(session: Session, phase: str) -> Job:
             raise ApiError(422, str(e)) from e
         if not stages:
             raise ApiError(501, f"phase {phase!r} has no command to run here")
-        Path(wf.settings.outdir).mkdir(parents=True, exist_ok=True)
-        steps = [s for st in stages for s in _steps(st)]
+        out = Path(stages[0].output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cache.sweep_tmp(session.outdir)
+        k, entry = _cache_plan(session, phase)
+        if entry is None:
+            for st in stages:
+                cache.detach(Path(st.output))
+        steps = [] if entry else [s for st in stages for s in _steps(st)]
 
         def finish(job: Job) -> None:
             with session.lock:
+                if entry is not None:
+                    _link_hit(job, k, entry, out)
                 for st in stages:
-                    d = phase_decisions(session, st.phase, since=job.started_ts)
+                    d = phase_decisions(session, st.phase, since=None if entry else job.started_ts)
                     if d is None and TOOLS.get(st.phase):
                         job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
                     resolved = (d or {}).get("resolved") or {}
                     wf.mark_run(st.phase, st.output, resolved)
+                if k and entry is None:
+                    _store(session, job, phase, k, out)
                 _record_versions(wf, [st.phase for st in stages])
                 msg = session.autosave()
                 if msg:
@@ -338,8 +397,21 @@ def explore_cluster(session: Session) -> Job:
             stage = build_explore(wf, "cluster")
         except (PendingFlagError, ValueError) as e:
             raise ApiError(422, str(e)) from e
-        Path(stage.output).parent.mkdir(parents=True, exist_ok=True)
-        return _submit(session, "explore", "cluster", _steps(stage))
+        out = Path(stage.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cache.sweep_tmp(session.outdir)
+        k, entry = _cache_plan(session, cache.EXPLORE)
+        if entry is None:
+            cache.detach(out)
+
+        def finish(job: Job) -> None:
+            with session.lock:
+                if entry is not None:
+                    _link_hit(job, k, entry, out)
+                else:
+                    _store(session, job, cache.EXPLORE, k, out)
+
+        return _submit(session, "explore", "cluster", [] if entry else _steps(stage), finish if k else None)
 
 
 _FINGERPRINT_CODE = ("import sys; from cellTools.workflow.fingerprint import file_fingerprint as f; "

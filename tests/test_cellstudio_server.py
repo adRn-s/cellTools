@@ -37,6 +37,8 @@ a = sys.argv[1:]
 def opt(name):
     return a[a.index(name) + 1] if name in a else None
 mode = os.environ.get("STUB_MODE", "")
+if os.environ.get("STUB_COUNT"):
+    open(os.environ["STUB_COUNT"], "a").write(tool + "\\n")
 if mode == "sleep":
     child = subprocess.Popen(["sleep", "60"])
     Path(os.environ["STUB_PIDS"]).write_text(f"{{os.getpid()}} {{child.pid}}")
@@ -92,13 +94,14 @@ def stub_bin(tmp_path):
 
 @pytest.fixture
 def make_client(tmp_path, stub_bin, monkeypatch):
-    def make(**env):
+    def make(cache_size_gb=None, **env):
         h5 = tmp_path / "in.h5"
         h5.write_bytes(b"not really an h5 file")
         wf = Workflow()
         wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
         e = dict(os.environ, PATH=f"{stub_bin}{os.pathsep}{os.environ['PATH']}", **env)
-        return TestClient(create_app(wf, runner=JobRunner(env=e))), wf
+        kw = {} if cache_size_gb is None else dict(cache_size_gb=cache_size_gb)
+        return TestClient(create_app(wf, runner=JobRunner(env=e), **kw)), wf
     return make
 
 
@@ -112,10 +115,10 @@ def wait_job(client, job, timeout=60):
     raise AssertionError(f"job still {info['state']}")
 
 
-def run(client, phase):
+def run(client, phase, timeout=60):
     r = client.post(f"/api/phases/{phase}/run")
     assert r.status_code == 200, r.text
-    return wait_job(client, r.json())
+    return wait_job(client, r.json(), timeout)
 
 
 # ---- state, schema, parameters -----------------------------------------------------------------
@@ -462,7 +465,7 @@ def test_end_to_end_real_tools(tmp_path):
     c = TestClient(create_app(wf, runner=JobRunner(env=env)))
     assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 200
     for phase in ("qc", "features", "graph", "cluster"):
-        info = run(c, phase)
+        info = run(c, phase, 900)
         assert info["state"] == "done", (phase, c.get(f"/api/jobs/{info['id']}").json())
         if phase != "cluster":
             assert c.post(f"/api/phases/{phase}/lock").status_code == 200, phase
@@ -474,7 +477,7 @@ def test_end_to_end_real_tools(tmp_path):
     assert c.get("/api/data/umap/embedding").status_code == 404  # not computed yet
     pytest.importorskip("umap")
     c.put("/api/workflow/params", json={"phase": "umap", "values": {"n_neighbors": 12}})
-    info = run(c, "umap")
+    info = run(c, "umap", 900)
     assert info["state"] == "done", (info, c.get(f"/api/jobs/{info['id']}").json())
     assert (tmp_path / "out" / "04_umap.zarr").is_dir() and not (tmp_path / "out" / "04_umap.zarr" / "04_graph.zarr").exists()
     header, cols = decode_columns(c.get("/api/data/umap/embedding").content)
@@ -483,6 +486,7 @@ def test_end_to_end_real_tools(tmp_path):
 
 
 # ---- shared-secret proxy check (CELLSTUDIO_PROXY_TOKEN) ------------------------------------------
+
 TOKEN = "s3cr3t-proxy-token"
 GUARDED = [("GET", "/api/workflow"), ("GET", "/api/schema"), ("POST", "/api/phases/qc/run"),
            ("GET", "/"), ("GET", "/docs"), ("GET", "/api/jobs/x/events")]
@@ -540,3 +544,166 @@ def test_proxy_token_unset_or_empty_changes_nothing(make_client, monkeypatch):
 def test_tools_do_not_inherit_the_proxy_token(monkeypatch):
     monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
     assert "CELLSTUDIO_PROXY_TOKEN" not in tool_env()
+
+
+# ---- result cache ------------------------------------------------------------------------------
+def _starts(log):
+    return log.read_text().split() if log.exists() else []
+
+
+def _set(c, phase, **values):
+    assert c.put("/api/workflow/params", json=dict(phase=phase, values=values)).status_code == 200
+
+
+def _files(root):
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(Path(root).rglob("*")) if p.is_file()}
+
+
+def _outputs(out, stem):
+    """name -> contents of the store and sidecars of a phase, whether they are links or plain files."""
+    return {p.name: (_files(p) if p.is_dir() else p.read_bytes()) for p in sorted(out.glob(f"{stem}*"))}
+
+
+def test_cache_second_run_and_change_and_revert_start_no_process(make_client, tmp_path):
+    log, out = tmp_path / "starts.txt", tmp_path / "out"
+    c, _ = make_client(STUB_COUNT=str(log))
+    _set(c, "cluster", resolution=0.4)
+    for phase in ("qc", "features", "graph", "cluster"):
+        assert run(c, phase)["state"] == "done"
+    assert _starts(log) == ["cellQC-rna", "cellRNA", "cellNeighbors", "cellCluster"]
+    first = _outputs(out, "05_cluster")
+    assert (out / "05_cluster.zarr").is_symlink() and "05_cluster.cellCluster.decisions.json" in first
+    assert c.get("/api/workflow").json()["cache"]["hit"]["cluster"] is True  # a rerun would be a hit
+
+    assert run(c, "cluster")["state"] == "done"  # identical parameters
+    assert len(_starts(log)) == 4
+    assert "cache hit" in (out / "logs" / "cluster.log").read_text()
+
+    _set(c, "cluster", resolution=0.8)
+    assert c.get("/api/workflow").json()["cache"]["hit"]["cluster"] is False
+    assert run(c, "cluster")["state"] == "done"
+    assert _starts(log)[4:] == ["cellCluster"]
+
+    _set(c, "cluster", resolution=0.4)  # back to the first value
+    assert c.get("/api/workflow").json()["cache"]["hit"]["cluster"] is True
+    assert run(c, "cluster")["state"] == "done"
+    assert len(_starts(log)) == 5
+    assert _outputs(out, "05_cluster") == first  # what a recomputation produced
+    st = c.get("/api/workflow").json()
+    assert st["is_current"]["cluster"] and st["runs"]["cluster"]["resolved"] == {"resolution": 0.4}
+    assert st["status"]["cluster"] == "open"
+
+
+def test_cache_upstream_change_misses_downstream_and_reverts_upstream(make_client, tmp_path):
+    log = tmp_path / "starts.txt"
+    c, _ = make_client(STUB_COUNT=str(log))
+    for phase in ("qc", "features", "graph", "cluster"):
+        run(c, phase)
+    _set(c, "graph", n_neighbors=30)
+    assert run(c, "graph")["state"] == "done" and len(_starts(log)) == 5
+    assert c.get("/api/workflow").json()["cache"]["hit"]["cluster"] is False  # built on another graph
+    run(c, "cluster")
+    assert len(_starts(log)) == 6
+    _set(c, "graph", n_neighbors=15)
+    assert run(c, "graph")["state"] == "done"
+    _set(c, "graph", n_neighbors=30)
+    run(c, "graph")
+    run(c, "cluster")
+    assert len(_starts(log)) == 7  # only the 'auto' graph was new; the graph and cluster for 30 came from the cache
+
+
+def test_cache_never_serves_a_damaged_entry(make_client, tmp_path):
+    log, out = tmp_path / "starts.txt", tmp_path / "out"
+    c, _ = make_client(STUB_COUNT=str(log))
+    _set(c, "cluster", resolution=0.4)
+    for phase in ("qc", "features", "graph", "cluster"):
+        run(c, phase)
+    entry = (out / "05_cluster.zarr").resolve().parent
+    _set(c, "cluster", resolution=0.8)
+    run(c, "cluster")
+    (entry / "05_cluster.zarr" / "zarr.json").unlink()  # a killed job's leftovers, a deleted file
+    _set(c, "cluster", resolution=0.4)
+    run(c, "cluster")
+    assert len(_starts(log)) == 6  # recomputed, not served
+    assert (out / "05_cluster.zarr" / "zarr.json").is_file()
+    assert not list((out / "cache").glob(".tmp-*"))
+
+
+def test_cache_explore_and_clear(make_client, tmp_path):
+    log, out = tmp_path / "starts.txt", tmp_path / "out"
+    c, _ = make_client(STUB_COUNT=str(log))
+    for phase in ("qc", "features", "graph"):
+        run(c, phase)
+    wait_job(c, c.post("/api/phases/cluster/explore").json())
+    assert len(_starts(log)) == 4
+    wait_job(c, c.post("/api/phases/cluster/explore").json())
+    assert len(_starts(log)) == 4 and c.get("/api/data/cluster/sweep").json()[0]["clusters"] == 3
+    cache = c.get("/api/workflow").json()["cache"]
+    assert cache["entries"] == 4 and cache["bytes"] > 0 and cache["hit"]["explore"] is True
+
+    r = c.post("/api/cache/clear")
+    assert r.status_code == 200 and r.json()["cache"]["entries"] == 0 and r.json()["cache"]["bytes"] == 0
+    assert not (out / "04_graph.zarr").is_symlink() and (out / "04_graph.zarr" / "zarr.json").is_file()
+    assert c.get("/api/data/cluster/sweep").json()[0]["clusters"] == 3  # results shown are kept as plain files
+    assert run(c, "graph")["state"] == "done" and _starts(log)[-1] == "cellNeighbors"  # nothing left to reuse
+
+
+def test_cache_off_runs_every_time(make_client, tmp_path):
+    log = tmp_path / "starts.txt"
+    c, _ = make_client(cache_size_gb=0, STUB_COUNT=str(log))
+    run(c, "qc")
+    run(c, "qc")
+    assert _starts(log) == ["cellQC-rna", "cellQC-rna"]
+    assert not (tmp_path / "out" / "01_qc.zarr").is_symlink() and not (tmp_path / "out" / "cache").exists()
+
+
+def test_cache_real_tools_hit_equals_recomputation(tmp_path):
+    """Run, change a parameter, change it back: the stores of the cache hit are those of a recomputation."""
+    pytest.importorskip("umap")
+    h5, env = _real_setup()
+
+    def make(name, **kw):
+        wf = Workflow()
+        wf.settings.input, wf.settings.outdir, wf.settings.threads = str(h5), str(tmp_path / name), 2
+        c = TestClient(create_app(wf, runner=JobRunner(env=env), **kw))
+        _set(c, "qc", mt_prefix="mt-")
+        _set(c, "cluster", resolution=0.4)
+        return c
+
+    def chain(c, phases=("qc", "features", "graph", "cluster", "umap")):
+        for phase in phases:
+            info = run(c, phase, 900)
+            assert info["state"] == "done", (phase, c.get(f"/api/jobs/{info['id']}").json())
+
+    def stores(name):  # the stores, not the sidecars: those name the output directory
+        out = tmp_path / name
+        return {p.name: _files(p) for p in sorted(out.glob("0*.zarr"))}
+
+    c = make("cached")
+    chain(c)
+    first = stores("cached")
+    assert (tmp_path / "cached" / "05_cluster.zarr").is_symlink()
+
+    _set(c, "cluster", resolution=0.8)
+    chain(c, ["cluster"])
+    assert stores("cached")["05_cluster.zarr"] != first["05_cluster.zarr"]
+    _set(c, "cluster", resolution=0.4)
+    assert c.get("/api/workflow").json()["cache"]["hit"]["cluster"] is True
+    t0 = time.monotonic()
+    chain(c, ["cluster"])
+    hit_s = time.monotonic() - t0
+    print(f"cache hit of the cluster phase: {hit_s:.2f} s (shared, heavily loaded machine)")
+    assert "cache hit" in (tmp_path / "cached" / "logs" / "cluster.log").read_text()
+    assert stores("cached") == first
+
+    _set(c, "graph", n_neighbors=25)  # a new graph, then back: graph and cluster come from the cache
+    chain(c, ["graph", "cluster"])
+    _set(c, "graph", n_neighbors=15)
+    chain(c, ["graph", "cluster"])
+    assert stores("cached") == first
+
+    fresh = make("fresh", cache_size_gb=0)  # the same chain computed from scratch, no cache
+    chain(fresh)
+    assert stores("fresh") == first
+    assert c.get("/api/workflow").json()["runs"]["cluster"]["resolved"] == \
+        fresh.get("/api/workflow").json()["runs"]["cluster"]["resolved"]

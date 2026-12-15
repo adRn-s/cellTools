@@ -107,6 +107,9 @@ async function lockAction(phase, fn) {
 }
 export const lockPhase = (p) => lockAction(p, api.lock);
 export const reopenPhase = (p) => lockAction(p, api.reopen);
+export async function clearCache() {
+  try { update({ wf: await api.clearCache() }); } catch (e) { note('_', 'error', e.message); }
+}
 
 function download(blob, name) {
   const a = document.createElement('a');

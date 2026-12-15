@@ -55,7 +55,7 @@ export function ClusterScreen() {
       <div class="explore-box">
         ${[['resolution_min', 'from', false], ['resolution_max', 'to', false], ['resolution_step', 'step', false], ['seeds', 'seeds per resolution', true]].map(([k, t, int]) => html`<label>${t}
           <${NumberInput} value=${ex[k]} integer=${int} disabled=${busy} onChange=${(v) => v !== null && setParam('explore', k, v)} /></label>`)}
-        <button type="button" class="primary" disabled=${busy || est.n < 1} onClick=${() => startJob('cluster', 'explore')}>Explore resolutions</button>
+        <button type="button" class="primary" disabled=${busy || est.n < 1} onClick=${() => startJob('cluster', 'explore')}>${wf.cache.hit.explore ? 'Load cached sweep' : 'Explore resolutions'}</button>
       </div>
       <p class="muted" style="margin:8px 0 0">${est.n} resolutions x ${ex.seeds} seeds = ${est.n * ex.seeds} Leiden runs.
         ${' '}${ex.seeds >= 2 ? 'Stability (mean pairwise ARI between the seeds) is computed per resolution.' : 'With fewer than 2 seeds there is no stability: set 2 or more.'}</p></section>
