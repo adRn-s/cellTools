@@ -126,6 +126,42 @@
      "title": "ClusterExplore",
      "type": "object"
     },
+    "Contrast": {
+     "additionalProperties": false,
+     "description": "One contrast: the groups of side ``a`` against side ``b`` (groups, or ``rest``: every other cell).",
+     "properties": {
+      "a": {
+       "description": "Groups of side A (non-empty).",
+       "items": {
+        "type": "string"
+       },
+       "title": "A",
+       "type": "array"
+      },
+      "b": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "const": "rest",
+         "type": "string"
+        }
+       ],
+       "description": "Groups of side B (non-empty), or 'rest'.",
+       "title": "B"
+      }
+     },
+     "required": [
+      "a",
+      "b"
+     ],
+     "title": "Contrast",
+     "type": "object"
+    },
     "Decision": {
      "properties": {
       "time": {
@@ -574,6 +610,209 @@
      "title": "Graph",
      "type": "object"
     },
+    "Markers": {
+     "additionalProperties": false,
+     "description": "Marker genes per group (``cellMarkers``): a rank-sum test per gene and contrast. Leaf phase:\n``umap`` is display only and is not an input.",
+     "properties": {
+      "groupby": {
+       "advanced": false,
+       "default": "leiden",
+       "description": "Cluster column of the cluster store: the groups of every contrast.",
+       "flag": "--groupby",
+       "guide": "Cluster column of the cluster store: the groups of every contrast.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "tool default",
+        "rule": "the cluster ids",
+        "status": "default"
+       },
+       "title": "Groupby",
+       "type": "string"
+      },
+      "contrasts": {
+       "advanced": false,
+       "default": [],
+       "description": "Each contrast compares a set of clusters with another set or with all other cells. Empty: every cluster against the rest.",
+       "flag": "--contrast",
+       "guide": "Each contrast compares a set of clusters with another set or with all other cells. Empty: every cluster against the rest.",
+       "items": {
+        "$ref": "#/$defs/Contrast"
+       },
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "no data-derived rule",
+        "rule": "[] = every cluster against the rest",
+        "status": "none"
+       },
+       "title": "Contrasts",
+       "type": "array"
+      },
+      "test": {
+       "advanced": false,
+       "const": "wilcoxon",
+       "default": "wilcoxon",
+       "description": "Rank-sum test (the only one for now).",
+       "flag": "--test",
+       "guide": "Rank-sum test (the only one for now).",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "tool default",
+        "rule": "rank-sum, tie-corrected",
+        "status": "default"
+       },
+       "title": "Test",
+       "type": "string"
+      },
+      "tie_correct": {
+       "advanced": false,
+       "default": true,
+       "description": "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+       "flag": "--tie-correct",
+       "guide": "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+       "onoff": true,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "R wilcox.test behaviour; false = scanpy default",
+        "status": "studio-default"
+       },
+       "title": "Tie Correct",
+       "type": "boolean"
+      },
+      "logfc_method": {
+       "advanced": false,
+       "default": "seurat",
+       "description": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
+       "enum": [
+        "seurat",
+        "scanpy"
+       ],
+       "flag": "--logfc-method",
+       "guide": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "tool default",
+        "rule": "Seurat avg_log2FC",
+        "status": "default"
+       },
+       "title": "Logfc Method",
+       "type": "string"
+      },
+      "min_logfc": {
+       "advanced": false,
+       "default": 0.25,
+       "description": "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the positive direction).",
+       "flag": "--min-logfc",
+       "guide": "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the positive direction).",
+       "minimum": 0,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "tool default",
+        "rule": "Seurat logfc.threshold",
+        "status": "default"
+       },
+       "title": "Min Logfc",
+       "type": "number"
+      },
+      "min_pct": {
+       "advanced": false,
+       "default": 0.08,
+       "description": "A gene is tested only if detected in at least this fraction of the cells of one side.",
+       "flag": "--min-pct",
+       "guide": "A gene is tested only if detected in at least this fraction of the cells of one side.",
+       "maximum": 1,
+       "minimum": 0,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "between Seurat 0.1 and the original analysis 0.05",
+        "status": "studio-default"
+       },
+       "title": "Min Pct",
+       "type": "number"
+      },
+      "only_pos": {
+       "advanced": false,
+       "default": true,
+       "description": "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes higher in b are listed too (negative log2fc).",
+       "flag": "--only-pos",
+       "guide": "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes higher in b are listed too (negative log2fc).",
+       "onoff": true,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "positive markers only; Seurat only.pos is false",
+        "status": "studio-default"
+       },
+       "title": "Only Pos",
+       "type": "boolean"
+      },
+      "max_cells_per_group": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Each side of a contrast is downsampled to at most this many cells (seeded).",
+       "flag": "--max-cells-per-group",
+       "guide": "Each side of a contrast is downsampled to at most this many cells (seeded).",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "no data-derived rule",
+        "rule": "no downsampling",
+        "status": "none"
+       },
+       "title": "Max Cells Per Group"
+      },
+      "p_adjust": {
+       "advanced": false,
+       "default": "bh",
+       "description": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
+       "enum": [
+        "bh",
+        "holm"
+       ],
+       "flag": "--p-adjust",
+       "guide": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "Benjamini-Hochberg",
+        "status": "studio-default"
+       },
+       "title": "P Adjust",
+       "type": "string"
+      },
+      "write_all": {
+       "advanced": false,
+       "default": false,
+       "description": "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.",
+       "flag": "--write-all",
+       "guide": "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.",
+       "pending": false,
+       "title": "Write All",
+       "type": "boolean"
+      }
+     },
+     "title": "Markers",
+     "type": "object"
+    },
     "QC": {
      "additionalProperties": false,
      "description": "Per-cell gates. Nothing is removed here: cells failing a gate get ``pass_qc`` = false.",
@@ -875,9 +1114,9 @@
        "advanced": false,
        "const": "umap-learn",
        "default": "umap-learn",
-       "description": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+       "description": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
        "flag": "--engine",
-       "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+       "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
        "pending": false,
        "title": "Engine",
        "type": "string"
@@ -925,9 +1164,9 @@
       "precomputed_knn": {
        "advanced": true,
        "default": false,
-       "description": "Reuse the graph of the graph phase instead of umap-learn's own neighbour search (faster, layout differs a little; needs its k >= n_neighbors - 1 and the euclidean metric).",
+       "description": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
        "flag": "--precomputed-knn",
-       "guide": "Reuse the graph of the graph phase instead of umap-learn's own neighbour search (faster, layout differs a little; needs its k >= n_neighbors - 1 and the euclidean metric).",
+       "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
        "pending": false,
        "title": "Precomputed Knn",
        "type": "boolean"
@@ -964,6 +1203,9 @@
     },
     "cluster": {
      "$ref": "#/$defs/Cluster"
+    },
+    "markers": {
+     "$ref": "#/$defs/Markers"
     },
     "explore": {
      "$ref": "#/$defs/Explore"
@@ -1356,7 +1598,7 @@
      "name": "engine",
      "default": "umap-learn",
      "flag": "--engine",
-     "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+     "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
      "pending": false,
      "advanced": false
     },
@@ -1396,7 +1638,7 @@
      "name": "precomputed_knn",
      "default": false,
      "flag": "--precomputed-knn",
-     "guide": "Reuse the graph of the graph phase instead of umap-learn's own neighbour search (faster, layout differs a little; needs its k >= n_neighbors - 1 and the euclidean metric).",
+     "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
      "pending": false,
      "advanced": true
     }
@@ -1447,6 +1689,158 @@
      "guide": "Leiden quality function.",
      "pending": false,
      "advanced": true
+    }
+   ],
+   "markers": [
+    {
+     "name": "groupby",
+     "default": "leiden",
+     "flag": "--groupby",
+     "guide": "Cluster column of the cluster store: the groups of every contrast.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "the cluster ids",
+      "status": "default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "contrasts",
+     "default": [],
+     "flag": "--contrast",
+     "guide": "Each contrast compares a set of clusters with another set or with all other cells. Empty: every cluster against the rest.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "[] = every cluster against the rest",
+      "status": "none",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "test",
+     "default": "wilcoxon",
+     "flag": "--test",
+     "guide": "Rank-sum test (the only one for now).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "rank-sum, tie-corrected",
+      "status": "default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "tie_correct",
+     "default": true,
+     "flag": "--tie-correct",
+     "guide": "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+     "pending": false,
+     "advanced": false,
+     "onoff": true,
+     "recommend": {
+      "rule": "R wilcox.test behaviour; false = scanpy default",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "logfc_method",
+     "default": "seurat",
+     "flag": "--logfc-method",
+     "guide": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "Seurat avg_log2FC",
+      "status": "default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "min_logfc",
+     "default": 0.25,
+     "flag": "--min-logfc",
+     "guide": "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the positive direction).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "Seurat logfc.threshold",
+      "status": "default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "min_pct",
+     "default": 0.08,
+     "flag": "--min-pct",
+     "guide": "A gene is tested only if detected in at least this fraction of the cells of one side.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "between Seurat 0.1 and the original analysis 0.05",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "only_pos",
+     "default": true,
+     "flag": "--only-pos",
+     "guide": "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes higher in b are listed too (negative log2fc).",
+     "pending": false,
+     "advanced": false,
+     "onoff": true,
+     "recommend": {
+      "rule": "positive markers only; Seurat only.pos is false",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "max_cells_per_group",
+     "default": null,
+     "flag": "--max-cells-per-group",
+     "guide": "Each side of a contrast is downsampled to at most this many cells (seeded).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "no downsampling",
+      "status": "none",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "p_adjust",
+     "default": "bh",
+     "flag": "--p-adjust",
+     "guide": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "Benjamini-Hochberg",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "write_all",
+     "default": false,
+     "flag": "--write-all",
+     "guide": "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.",
+     "pending": false,
+     "advanced": false
     }
    ],
    "explore.cluster": [
@@ -1540,7 +1934,8 @@
    "doublets",
    "graph",
    "umap",
-   "cluster"
+   "cluster",
+   "markers"
   ],
   "status_labels": {
    "default": "tool default",
@@ -1619,6 +2014,19 @@
    "unweighted": false,
    "quality": "modularity"
   },
+  "markers": {
+   "groupby": "leiden",
+   "contrasts": [],
+   "test": "wilcoxon",
+   "tie_correct": true,
+   "logfc_method": "seurat",
+   "min_logfc": 0.25,
+   "min_pct": 0.08,
+   "only_pos": true,
+   "max_cells_per_group": null,
+   "p_adjust": "bh",
+   "write_all": false
+  },
   "explore": {
    "cluster": {
     "resolution_min": 0.2,
@@ -1633,7 +2041,8 @@
    "doublets": "open",
    "graph": "open",
    "umap": "open",
-   "cluster": "open"
+   "cluster": "open",
+   "markers": "open"
   },
   "runs": {},
   "decisions": [],

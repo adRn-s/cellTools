@@ -25,68 +25,9 @@ def load_cells() -> dict[str, list[float]]:
     return cols
 
 
-MARKERS_CAVEAT_GUIDE = "p-values treat every cell as an independent sample; use them to rank genes."
-
-
-def _spec(title, default, flag, status, rule, guide, **extra):
-    s = {"title": title, "default": default, "flag": flag, "guide": guide,
-         "recommend": {"status": status, "rule": rule}}
-    s.update(extra)
-    return s
-
-
-# Fallback for fixtures/schema.json until gen_schema.py regenerates it with the Markers model
-# (markers_contract.md section 5). Used only when the fixture has no markers phase.
-MARKERS_PROPS = {
-    "groupby": _spec("Groupby", "leiden", "--groupby", "default", "the cluster ids", "Cluster column to group cells by.", type="string"),
-    "contrasts": _spec("Contrasts", [], "--contrast", "none", "[] = every cluster against the rest",
-                       "Free sets of clusters: a vs b, or a vs rest. Empty list: every cluster against the rest.",
-                       type="array", items={"$ref": "#/$defs/Contrast"}),
-    "test": _spec("Test", "wilcoxon", "--test", "default", "rank-sum, tie-corrected", "Rank-sum test.", enum=["wilcoxon"], type="string"),
-    "tie_correct": _spec("Tie correction", True, "--tie-correct", "studio-default",
-                         "R wilcox.test behaviour; False = scanpy default", "Correct the rank-sum test for ties.", type="boolean"),
-    "logfc_method": _spec("logFC method", "seurat", "--logfc-method", "default", "Seurat avg_log2FC",
-                          "Log2 fold-change formula.", enum=["seurat", "scanpy"], type="string"),
-    "min_logfc": _spec("Min log2 fold-change", 0.25, "--min-logfc", "default", "Seurat logfc.threshold",
-                       "Genes below this log2 fold-change are not tested.", type="number", minimum=0),
-    "min_pct": _spec("Min detection fraction", 0.08, "--min-pct", "studio-default",
-                     "between Seurat 0.1 and the original analysis 0.05",
-                     "Genes detected in fewer than this fraction of cells in both sides are not tested.",
-                     type="number", minimum=0, maximum=1),
-    "only_pos": _spec("Positive only", True, "--only-pos", "studio-default",
-                      "positive markers only (Seurat only.pos is false; a contrast a vs b then lists only genes higher in a)",
-                      "Only genes higher in side a are tested.", type="boolean"),
-    "max_cells_per_group": {"title": "Max cells per group", "default": None, "flag": "--max-cells-per-group",
-                            "guide": "Downsample each group to this many cells.", "recommend": {"status": "none", "rule": ""},
-                            "anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
-    "p_adjust": _spec("p-value adjustment", "bh", "--p-adjust", "studio-default", "BH",
-                      "bh: Benjamini-Hochberg. holm: Holm, stricter. Both run over all genes of the store. " + MARKERS_CAVEAT_GUIDE,
-                      enum=["bh", "holm"], type="string"),
-    "write_all": _spec("Write all genes", False, "--write-all", "none", "",
-                       "Also write genes that are not tested, with tested = false.", type="boolean"),
-}
-
-
 def load_schema() -> dict:
     d = json.loads((FIX / "schema.json").read_text())
-    info = dict(d["info"])
-    defaults = d["defaults"]
-    if "markers" not in info["phases"]:
-        info["phases"] = info["phases"] + ["markers"]
-        schema = dict(info["schema"])
-        schema["$defs"] = dict(schema["$defs"], Markers={"title": "Markers", "type": "object", "additionalProperties": False,
-                                                          "properties": MARKERS_PROPS},
-                               Contrast={"title": "Contrast", "type": "object", "required": ["a", "b"],
-                                         "properties": {"a": {"type": "array", "items": {"type": "string"}},
-                                                        "b": {"anyOf": [{"type": "array", "items": {"type": "string"}},
-                                                                        {"const": "rest"}]}}})
-        schema["properties"] = dict(schema["properties"], markers={"$ref": "#/$defs/Markers"})
-        info["schema"] = schema
-        info["fields"] = dict(info["fields"], markers=[dict(name=k, **{x: v[x] for x in v if x != "title"})
-                                                      for k, v in MARKERS_PROPS.items()])
-        defaults = dict(defaults, status=dict(defaults["status"], markers="open"),
-                        markers={k: v["default"] for k, v in MARKERS_PROPS.items()})
-    return dict(info, defaults=defaults)
+    return dict(d["info"], defaults=d["defaults"])
 
 
 def scale_cells(cells: dict[str, list[float]], n: int, seed: int = 1) -> dict[str, list[float]]:
