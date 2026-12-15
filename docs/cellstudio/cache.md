@@ -36,6 +36,12 @@ give different output for different thread counts, add it to `key()`.
 **Only with a current upstream.** If an upstream phase is stale the key would not identify the result, so
 that run is not cached and is not looked up.
 
+**Markers.** The markers entry holds three files: `06_markers.tsv`, its `06_markers.csv` sibling (listed as
+an extra output of the stage) and `06_markers.cellMarkers.decisions.json`. The TSV and CSV are the table
+as written, and the decisions file is the stage's sidecar. A hit re-creates the links to all three. The key
+includes the contrast list as given, so a different contrast order is a different result. `threads` is not
+in the key, as for the other phases.
+
 **Never serve a damaged entry.** An entry is built in `cache/.tmp-*` and renamed into place only when
 complete. A lookup checks the manifest, the file names, the file count and the byte size, and deletes an
 entry that fails. A run that was killed leaves only a `.tmp-*` directory, which the next run removes.
