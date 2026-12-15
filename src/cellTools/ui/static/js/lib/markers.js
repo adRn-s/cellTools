@@ -41,7 +41,7 @@ export function effectiveContrasts(contrasts, groupIds) {
 }
 
 export function contrastLabel(c) {
-  return `${c.a.join(', ') || '…'} vs ${isRest(c.b) ? 'rest' : c.b.join(', ') || '…'}`;
+  return `${c.a.join('+') || '…'} vs ${isRest(c.b) ? 'rest' : c.b.join('+') || '…'}`;
 }
 
 // Why a contrast cannot run, or null. Ids that are not in the store are reported as `missing`

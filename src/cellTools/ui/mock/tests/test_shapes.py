@@ -29,7 +29,8 @@ from cellTools.workflow import Workflow  # noqa: E402
 H5 = os.environ.get("CELLSTUDIO_TEST_H5", "")
 CHAIN = bool(H5) and os.path.isfile(H5) and bool(os.environ.get("CELLTOOLS_BIN_DIR"))
 # maps whose keys are data, not structure
-FREE = {"resolved", "rules", "failed_by", "thresholds", "detail", "tool_versions"}
+FREE = {"resolved", "rules", "failed_by", "thresholds", "detail", "tool_versions", "warnings",
+        "cells_per_group", "contrast_cells", "genes_tested", "significant"}
 
 
 def free_port() -> int:
@@ -56,8 +57,7 @@ class Client:
         return code, json.loads(raw)
 
 
-@pytest.fixture(scope="module")
-def pair():
+def _make_pair():
     tmp = tempfile.mkdtemp(prefix="cs-shapes-")
     inp = H5 if H5 else os.path.join(tmp, "in.h5")
     if not H5:
@@ -81,6 +81,16 @@ def pair():
     yield real, Client(f"http://127.0.0.1:{mport}")
     server.should_exit = True
     mock.shutdown()
+
+
+@pytest.fixture(scope="module")
+def pair():
+    yield from _make_pair()
+
+
+@pytest.fixture(scope="module")
+def pair_markers():
+    yield from _make_pair()
 
 
 def kind(v):
@@ -223,3 +233,53 @@ def test_real_chain(pair):
         assert columns(real, f"/api/data/{ph}/scores") == columns(mock, f"/api/data/{ph}/scores")
         both(pair, "GET", f"/api/data/{ph}/hist")
         both(pair, "GET", f"/api/data/{ph}/decisions")
+
+
+@pytest.mark.skipif(not CHAIN, reason="set CELLSTUDIO_TEST_H5 and CELLTOOLS_BIN_DIR to run the real tools")
+def test_real_markers(pair_markers):
+    """Markers routes of the real server against the mock, after a real qc -> cluster chain."""
+    pair = pair_markers
+    real, mock = pair
+
+    def run(path):
+        (rc, rb), (mc, mb) = real.json("POST", path), mock.json("POST", path)
+        assert rc == mc == 200, (path, rb, mb)
+        jr, jm = wait(real, rb["id"]), wait(mock, mb["id"])
+        assert jr["state"] == jm["state"] == "done", (path, jr, jm)
+
+    run("/api/input/fingerprint")
+    run("/api/phases/qc/run")
+    both(pair, "POST", "/api/phases/qc/lock")
+    both(pair, "PUT", "/api/workflow/params", {"phase": "features", "values": {"select_pcs": "asymptote", "use_pcs": "auto-asymptote"}})
+    run("/api/phases/features/run")
+    both(pair, "POST", "/api/phases/features/lock")
+    run("/api/phases/graph/run")
+    both(pair, "POST", "/api/phases/graph/lock")
+    both(pair, "PUT", "/api/workflow/params", {"phase": "cluster", "values": {"resolution": 0.4}})
+    run("/api/phases/cluster/run")
+    both(pair, "POST", "/api/phases/cluster/lock")
+    both(pair, "GET", "/api/data/markers/groups")
+    both(pair, "GET", "/api/data/markers/table")      # 404 before the first run
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"contrasts": [{"a": ["0"], "b": ["0"]}]}})   # 422
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"contrasts": [{"a": ["0", "1"], "b": ["2"]}, {"a": ["3"], "b": "rest"}]}})
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"write_all": True, "min_pct": 0.1}})
+    run("/api/phases/markers/run")
+    both(pair, "GET", "/api/workflow")
+    both(pair, "GET", "/api/data/markers/decisions")
+    both(pair, "GET", "/api/data/markers/table")
+    both(pair, "GET", "/api/data/markers/table?contrast=3+vs+rest&limit=5&offset=2&sort=p_adj&q=a&min_abs_log2fc=0.5&max_p_adj=0.05&min_pct=0.1&direction=up&tested=true")
+    both(pair, "GET", "/api/data/markers/table?contrast=nope")   # 404
+    both(pair, "GET", "/api/data/markers/table?limit=0")         # 422
+    both(pair, "GET", "/api/data/markers/volcano")
+    both(pair, "GET", "/api/data/markers/dotplot?top=3")
+    both(pair, "GET", "/api/data/markers/dotplot?top=99")        # 422
+    for fmt in ("tsv", "csv"):
+        (rc, rh, rb), (mc, mh, mb) = (c.call("GET", f"/api/export/markers?fmt={fmt}") for c in pair)
+        assert rc == mc == 200 and rh.get("content-type") == mh.get("content-type"), (rh, mh)
+        assert rb.split(b"\n", 1)[0] == mb.split(b"\n", 1)[0], (rb[:200], mb[:200])   # same header row
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"p_adjust": "holm"}})
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"p_adjust": "bonferroni"}})   # 422
+    run("/api/phases/markers/run")
+    both(pair, "GET", "/api/data/markers/volcano")
+    both(pair, "POST", "/api/phases/cluster/reopen")
+    both(pair, "GET", "/api/workflow")   # markers is stale

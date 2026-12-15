@@ -74,8 +74,8 @@ def holm(p):
 
 
 def label(c):
-    a = ",".join(c["a"])
-    b = "rest" if c["b"] == "rest" else ",".join(c["b"])
+    a = "+".join(c["a"])
+    b = "rest" if c["b"] == "rest" else "+".join(c["b"])
     return "%s vs %s" % (a, b)
 
 
@@ -152,8 +152,8 @@ class Run:
         for (name, gid, na, nb, pa, pb, ma, mb, l2, z, pv, tested), pa_j in zip(stats, padj):
             if not tested and not p["write_all"]:
                 continue
-            rows.append({"contrast": label(c), "group_a": ",".join(c["a"]),
-                         "group_b": "rest" if c["b"] == "rest" else ",".join(c["b"]),
+            rows.append({"contrast": label(c), "group_a": "+".join(c["a"]),
+                         "group_b": "rest" if c["b"] == "rest" else "+".join(c["b"]),
                          "gene": name, "gene_id": gid, "n_a": na, "n_b": nb,
                          "pct_a": _r(pa), "pct_b": _r(pb), "mean_a": _r(ma), "mean_b": _r(mb),
                          "log2fc": _r(l2), "z": _r(z), "p": _r(pv) if tested else None,
@@ -167,7 +167,7 @@ class Run:
         p = self.p
         cells = sum(SIZES)
         rows = sum(len(r) for r in self.rows.values())
-        return {"schema": 1, "tool": "cellMarkers", "version": "0.0.0", "phase": "markers", "resolved": {},
+        return {"schema": 1, "tool": "cellMarkers", "version": "0.0.0", "phase": "markers", "resolved": {}, "rules": {},
                 "counts": {"cells": cells, "groups": len(GROUPS), "contrasts": len(self.labels), "rows": rows,
                            "genes_tested": dict(self.n_tested),
                            "significant": {n: sum(1 for r in self.rows[n] if r["p_adj"] is not None and r["p_adj"] < 0.05)
