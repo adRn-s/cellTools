@@ -8,6 +8,7 @@ export const state = {
   notes: {},          // phase -> {kind: 'error'|'info', text} next to the buttons
   dataVersion: 0,     // bumped when new results exist: screens refetch
   showAdvanced: false,
+  runBlock: {},       // phase -> why its Run button is disabled (a screen sets it while it has invalid input)
   doc: null,          // the document open in the side panel: {rel, hash?, focus?, prev?}
 };
 
@@ -23,3 +24,6 @@ export function useStore() {
 }
 
 export function note(phase, kind, text) { update({ notes: { ...state.notes, [phase]: text ? { kind, text } : null } }); }
+
+// Disable a phase's Run button with a reason; null lifts it.
+export function blockRun(phase, reason) { update({ runBlock: { ...state.runBlock, [phase]: reason || null } }); }

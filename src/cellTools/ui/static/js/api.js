@@ -42,6 +42,12 @@ export const api = {
   data: (phase, name) => json('GET', `/api/data/${phase}/${name}`),
   columns: async (phase, name) => decodeColumns(await (await call('GET', `/api/data/${phase}/${name}`)).arrayBuffer()),
   script: async () => (await call('GET', '/api/export/script')).text(),
+  /** Markers routes (contract section 6). ``query``: a URLSearchParams string, '' for none. */
+  markersGroups: () => json('GET', '/api/data/markers/groups'),
+  markersTable: (query) => json('GET', `/api/data/markers/table${query ? `?${query}` : ''}`),
+  markersVolcano: (contrast) => json('GET', `/api/data/markers/volcano${contrast ? `?contrast=${encodeURIComponent(contrast)}` : ''}`),
+  markersDotplot: (top) => json('GET', `/api/data/markers/dotplot?top=${top}`),
+  exportMarkersUrl: (fmt, contrast) => `/api/export/markers?fmt=${fmt}${contrast ? `&contrast=${encodeURIComponent(contrast)}` : ''}`,
   saveUrl: (fmt) => `/api/workflow/save?fmt=${fmt}`,
   events: (id) => new EventSource(`/api/jobs/${id}/events`),
 };

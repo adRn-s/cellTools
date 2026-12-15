@@ -12,9 +12,9 @@ SCHEMA = load_schema()
 PHASES = SCHEMA["phases"]
 SCHEMA_JSON = SCHEMA["schema"]
 DEPS = {"qc": (), "features": ("qc",), "doublets": ("features",), "graph": ("doublets",),
-        "umap": ("graph",), "cluster": ("graph",)}
+        "umap": ("graph",), "cluster": ("graph",), "markers": ("cluster",)}
 MODELS = {"qc": "QC", "features": "Features", "doublets": "Doublets", "graph": "Graph",
-          "umap": "Umap", "cluster": "Cluster"}
+          "umap": "Umap", "cluster": "Cluster", "markers": "Markers"}
 
 
 class Conflict(ValueError):
@@ -50,6 +50,8 @@ def _check_type(name: str, spec: dict, v) -> None:
         if t == "number" and isinstance(v, (int, float)) and not isinstance(v, bool):
             return
         if t == "string" and isinstance(v, str) and "enum" not in s and "const" not in s:
+            return
+        if t == "array" and isinstance(v, list):   # contrasts: checked by markers.check_contrasts
             return
     raise Invalid("%s: %r is not a valid value" % (name, v))
 

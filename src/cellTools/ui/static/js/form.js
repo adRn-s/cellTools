@@ -48,6 +48,11 @@ function Control({ phase, name, spec, d, value, locked, resolved, disabled }) {
   </span>`;
 }
 
+/** Caveats printed next to a choice, keyed `phase.field`. The same text is on the Markers table. */
+const CAVEATS = {
+  'markers.p_adjust': 'Both methods run over every gene of the store, with the same p-value caveat: the p-values treat cells as independent samples. Rank by p_adj with the fold-change, do not read p_adj as proof.',
+};
+
 function Field({ phase, name, spec, wf, locked, rules }) {
   const [open, setOpen] = useState(false);
   const d = describeField(spec);
@@ -64,6 +69,7 @@ function Field({ phase, name, spec, wf, locked, rules }) {
     <div class=${'field-body' + (value === 'auto' && stale ? ' stale-resolved' : '')}>
       <${Control} phase=${phase} name=${name} spec=${spec} d=${d} value=${value} locked=${locked} disabled=${pending} resolved=${resolved} />
     </div>
+    ${CAVEATS[`${phase}.${name}`] && html`<p class="caveat">${CAVEATS[`${phase}.${name}`]}</p>`}
     ${pending && html`<div class="pending-note">not in the CLI yet</div>`}
     ${value === 'auto' && rules && rules[name] && html`<div class="muted rule">auto rule: ${rules[name]}</div>`}
     ${open && html`<${Guide} spec=${spec} />`}
@@ -90,7 +96,8 @@ function RulesBar({ phase, fields, locked }) {
 export function ParamsForm({ phase, rules }) {
   const wf = state.wf;
   const locked = wf.status[phase] === 'locked';
-  const fields = phaseFields(state.schema, phase);
+  // Lists (markers contrasts) have their own editor on the screen, not a text field here.
+  const fields = phaseFields(state.schema, phase).filter((f) => f.spec.type !== 'array');
   const adv = fields.filter((f) => f.spec.advanced);
   const main = fields.filter((f) => !f.spec.advanced);
   const render = (f) => html`<${Field} key=${f.name} phase=${phase} name=${f.name} spec=${f.spec} wf=${wf} locked=${locked} rules=${rules} />`;
