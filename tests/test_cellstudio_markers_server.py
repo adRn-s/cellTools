@@ -14,6 +14,9 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 np = pytest.importorskip("numpy")
 zarr = pytest.importorskip("zarr")
+sparse = pytest.importorskip("scipy.sparse")
+anndata = pytest.importorskip("anndata")
+pd = pytest.importorskip("pandas")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -95,18 +98,13 @@ def make_client(tmp_path, stub_bin, monkeypatch):
 
 
 def write_cluster(out: Path, leiden=("0", "0", "1", "1", "2", "2"), genes=GENES) -> Path:
-    """A cluster store as the cluster tool writes it: obs/leiden labels, var/_index, var/gene_ids, X."""
+    """A cluster store in AnnData zarr layout (what cellCluster writes): obs/leiden, var/_index, var/gene_ids, X."""
     store = out / STORES["cluster"]
-    store.mkdir(parents=True, exist_ok=True)
-    g = zarr.open_group(str(store), mode="w")
-    obs = g.create_group("obs")
-    _put(obs, "leiden", np.array(leiden))
-    var = g.create_group("var")
-    _put(var, "_index", np.array([s for s, _ in genes]))
-    var.attrs["_index"] = "_index"
-    _put(var, "gene_ids", np.array([i for _, i in genes]))
-    x = np.arange(len(leiden) * len(genes), dtype=np.float32).reshape(len(leiden), len(genes)) % 3
-    _put(g, "X", x)
+    store.parent.mkdir(parents=True, exist_ok=True)
+    x = sparse.csr_matrix(np.arange(len(leiden) * len(genes), dtype=np.float32).reshape(len(leiden), len(genes)) % 3)
+    obs = pd.DataFrame({"leiden": pd.Categorical(list(leiden))}, index=[f"c{i}" for i in range(len(leiden))])
+    var = pd.DataFrame({"gene_ids": [i for _, i in genes]}, index=[s for s, _ in genes])
+    anndata.AnnData(X=x, obs=obs, var=var).write_zarr(store)
     return store
 
 
@@ -317,3 +315,42 @@ def test_second_identical_run_is_a_cache_hit(make_client, tmp_path, monkeypatch)
     assert run_markers(client)["state"] == "done"
     assert run_markers(client)["state"] in ("done",)
     assert count.read_text().count("cellMarkers") == 1
+
+
+# --- real chain: the Rust cellMarkers on a cluster store made by the test ---------------------------
+
+REAL_BIN = Path("/scratch/local/nano/home/.cache/nono-tmp/cargo-target-feat-cellmarkers-tool/release/cellMarkers-rs")
+
+
+@pytest.fixture
+def real_bin_dir(tmp_path, monkeypatch):
+    """CELLTOOLS_BIN_DIR with cellMarkers -> the built cellMarkers-rs; skips when it is not built here."""
+    if not REAL_BIN.is_file():
+        pytest.skip(f"{REAL_BIN} not built: build cellMarkers-rs on feat/cellmarkers-tool first")
+    d = tmp_path / "realbin"
+    d.mkdir()
+    for name in ("cellMarkers", "cellMarkers-rs"):
+        (d / name).symlink_to(REAL_BIN)
+    monkeypatch.setenv("CELLTOOLS_BIN_DIR", str(d))
+    return d
+
+
+def test_real_cellmarkers_runs_on_cluster_store(real_bin_dir, tmp_path):
+    h5 = tmp_path / "in.h5"
+    h5.write_bytes(b"not really an h5 file")
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+    out = tmp_path / "out"
+    out.mkdir()
+    write_cluster(out, leiden=("0",) * 30 + ("1",) * 30 + ("2",) * 30)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1", "2"])], min_pct=0.0, min_logfc=0.0)
+    mark_upstream(wf, out)
+    e = dict(os.environ, PATH=f"{real_bin_dir}{os.pathsep}{os.environ['PATH']}")
+    client = TestClient(create_app(wf, runner=JobRunner(env=e)))
+    info = run_markers(client, timeout=120)
+    assert info["state"] == "done" and info["exit"] == 0, info
+    t = client.get("/api/data/markers/table?limit=1000").json()
+    assert t["contrast"] == "0 vs 1+2" and t["total"] == 4
+    assert {r["gene"] for r in t["rows"]} == {g for g, _ in GENES}
+    assert all(isinstance(r["tested"], bool) for r in t["rows"])
+    assert (out / "06_markers.cellMarkers.decisions.json").is_file()

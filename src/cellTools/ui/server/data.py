@@ -470,7 +470,12 @@ def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[
     obs = _open_zarr(cluster_store)["obs"]
     if groupby not in obs:
         raise DataNotFound(f"no column '{groupby}' in the cluster store")
-    codes, cats = _category_codes(np.asarray(obs[groupby][:]))
+    import zarr
+    col = obs[groupby]
+    if isinstance(col, zarr.Group):  # AnnData categorical: codes into categories, in the store's order
+        cats = [str(c) for c in np.asarray(col["categories"][:])]
+        return np.asarray(col["codes"][:]).astype(np.uint16), cats
+    codes, cats = _category_codes(np.asarray(col[:]))
     return codes, cats
 
 
