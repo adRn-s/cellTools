@@ -100,7 +100,7 @@ passes) stays.
 One job at a time (a second `run` returns 409). The workflow autosaves to `<outdir>/workflow.yaml`
 after every state change. The server starts from `cellStudio --input FILE --outdir DIR
 [--workflow FILE] [--port N] [--host H] [--no-browser]` and serves the frontend from
-`cellTools/ui/static/` at `/`. Every endpoint is a candidate MCP tool later: keep handlers thin and
+`cellTools/ui/static/` at `/`. Every endpoint is an MCP tool candidate (`cellTools/ui/mcp`, `docs/cellstudio/mcp.md`): keep handlers thin and
 put the logic in plain functions that take and return the workflow models.
 
 ## 4. Plot data
@@ -191,9 +191,10 @@ with spaces so the data starts 4-byte aligned.
 path. An `auto` is hashed as written, so it is re-derived exactly when something upstream changes.
 Loading a file with a different input verifies the fingerprint (`InputMismatchError`, 409).
 
-**Not built yet.** Apply-recommended buttons and the suggested-threshold overlay (in progress), a
-UMAP of all cells coloured by QC result, differential expression, the MCP, a Rust UMAP
-engine. `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have
+**Not built yet.** Differential expression (designed in `markers_design.md`) and a Rust UMAP engine.
+Built since the first version: the apply-recommended buttons and suggested-threshold overlay, the
+all-cells UMAP in the QC phase, the result cache ([cache.md](cache.md)) and the MCP server
+([mcp.md](mcp.md)). `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have
 no version of their own (crate 0.0.0), so cellTools stands for the tree they were built from.
 
 **Cache.** Built (design and limits in [cache.md](cache.md)). Results are stored in `<outdir>/cache/` and
