@@ -269,7 +269,8 @@ that turns the links back into plain files. See [cache.md](cache.md).
 - One job at a time (also for an agent working through the MCP server: it has the same rights as the UI).
 - Doublet removal is optional, and when enabled it drops cells. It has no review step: you see the score
   histogram and the threshold, not the individual calls.
-- No differential expression, annotation or integration yet.
+- No differential expression, annotation or integration yet. Marker genes and contrasts are designed in
+  `markers_design.md` (a `markers` phase after `cluster`), not built.
 
 ## Troubleshooting
 

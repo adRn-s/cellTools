@@ -191,7 +191,8 @@ with spaces so the data starts 4-byte aligned.
 path. An `auto` is hashed as written, so it is re-derived exactly when something upstream changes.
 Loading a file with a different input verifies the fingerprint (`InputMismatchError`, 409).
 
-**Not built yet.** Differential expression (designed in `markers_design.md`) and a Rust UMAP engine.
+**Not built yet.** Differential expression (designed in `markers_design.md`: a `markers` phase after
+`cluster` and a `cellMarkers` tool with a decisions.json) and a Rust UMAP engine.
 Built since the first version: the apply-recommended buttons and suggested-threshold overlay, the
 all-cells UMAP in the QC phase, the result cache ([cache.md](cache.md)) and the MCP server
 ([mcp.md](mcp.md)). `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have
