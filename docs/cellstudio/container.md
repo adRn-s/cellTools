@@ -6,11 +6,16 @@ The image holds the Rust binaries (`/usr/local/bin/*-rs`, found through `PATH` b
 
 ## Security: read this first
 
-cellStudio has **no authentication**: whoever can reach the port can run the tools and read files as
+cellStudio has **no login of its own**: whoever can reach the port can run the tools and read files as
 the container user. The image binds `0.0.0.0` *inside* the container (`CELLSTUDIO_ALLOW_REMOTE=1`
 silences the non-loopback warning there), so what is exposed is decided only by how you publish the
 port. Publish to `127.0.0.1` (the default in `compose.yaml`). Publishing beyond loopback is the
 operator's decision; if you do, put an authenticating proxy in front.
+
+Optional shared secret: with `CELLSTUDIO_PROXY_TOKEN` set in the container, every request (API, static
+files, `/docs/`, SSE) without the header `X-Proxy-Token: <value>` gets 401. The proxy adds the header, so
+the published port is useless without the proxy. Set it through an `EnvironmentFile`, never as `-e VALUE`
+on a command line (see "Site setup").
 
 ## Build
 
@@ -20,7 +25,10 @@ podman build -t cellstudio .          # docker build -f Containerfile -t cellstu
 
 The first build compiles all Rust binaries (several minutes); manifests are copied first, so a
 change to `rust/src` or to Python code reuses the dependency layer. Targets: `runtime` (default) and
-`dev` (editable install).
+`dev` (editable install). The documentation is baked into the image (`/docs/` serves it; the
+interactive OpenAPI UI is at `/api/docs`): the `Containerfile` copies `README.md` and `docs/`, and
+`.containerignore` must let `docs/doublet_tools.md`, `docs/cellstudio` and `docs/benchmarks` through.
+Measured on deep19 (2026-12-15, Rust layers cached, `--target dev`): 1 min 27 s, image 1.65 GB.
 
 ## Run
 
@@ -83,7 +91,9 @@ host. Frontend requests use root-relative `/api/...`, so serve cellStudio at the
 Chain: browser, Fly gateway `gwy` (Caddy plus tinyauth forward-auth), tailnet, rootless quadlet on
 deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstudio.container`).
 
-1. **Image.** `podman build --target dev -t cellstudio:dev .` in this repo (master).
+1. **Image.** `podman build --target dev -t cellstudio:dev .` in this repo (master). Measured 2026-12-15:
+   1 min 27 s with the Rust layers cached, image 1.65 GB. The service keeps running on the old image until
+   `systemctl --user restart cellstudio`, which took 2 min 15 s here (rootless uid remap) and drops a running job.
 2. **Quadlet.** Copy `flights/cellstudio/quadlet/cellstudio.container` (a copy, not a symlink) to
    `~/.config/containers/systemd/`, then `systemctl --user daemon-reload` and
    `systemctl --user start cellstudio`. The first start can take minutes (rootless uid remap).
@@ -95,6 +105,10 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
      every request without the matching `X-Proxy-Token` header, so the tailnet address alone is useless.
    - Mounts: `src` read-only (live reload only reads it), `data` read-only, `/work` read-write
      under `/scratch/local/nano/cellstudio-work/dev`.
+   - Result cache: on by default, in `/work/cache` (the path is `<outdir>/cache`, fixed), limit 10 GB
+     (`--cache-size GB`, 0 = off; see [cache.md](cache.md)). Left at the default here: a full chain is about
+     450 MB, so 10 GB keeps about 20 chains, and `/work` has terabytes free. The first run after the
+     update turns the stores in `/work` into symlinks into `cache/`.
    - Limits: `--memory=64g --memory-swap=64g --pids-limit=4096`. No `--cpus`: the user cgroup
      delegates only the `memory` and `pids` controllers, so crun refuses it. The CPU cap is
      `--threads 16` on the command line (soft cap per tool run; `settings.threads` defaults to 4 and is editable in the UI).
@@ -114,7 +128,8 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
    run `flyctl certs create cell.omics.dev -a gwy`.
 7. **Check.** An unauthenticated `GET https://cell.omics.dev/` and `/api/workflow` must return 401
    or a redirect to `auth.omics.dev`, never app content.
-   From deep19, `curl http://100.64.0.12:8088/api/workflow` (around the gateway) must return 401.
+   From deep19, `curl http://100.64.0.12:8088/api/workflow` (around the gateway) must return 401, also
+   for `/docs/README.md` and `/api/docs`. With the header `X-Proxy-Token` they return 200.
 
 Day to day:
 
@@ -122,8 +137,8 @@ Day to day:
 podman logs -f cellstudio               # logs
 systemctl --user stop cellstudio        # stop
 systemctl --user restart cellstudio     # restart, e.g. after a rebuild
-# update after a git pull on master (dev mode reads src live; rebuild only for dependency or
-# Containerfile changes)
+# update after a git pull on master (dev mode reads src live; rebuild for dependency, Containerfile or
+# documentation changes: the docs are baked into the image)
 cd ~/bioinfo/scdeeptools && git pull && podman build --target dev -t cellstudio:dev . \
   && systemctl --user restart cellstudio
 ```
@@ -150,5 +165,5 @@ Work and `workflow.yaml` live in `./work`, so a new image resumes where the old 
 
 ## Not covered
 
-No authentication or TLS, no multi-user sessions, no GPU, no ATAC tools tested in the image (the
+No login or TLS of its own (only the optional `X-Proxy-Token` check), no multi-user sessions, no GPU, no ATAC tools tested in the image (the
 binaries are built, the UI drives RNA), no image registry publishing.
