@@ -45,7 +45,7 @@ brackets. The exact defaults and guide texts are in `markers_contract.md`.
   `log2` of the ratio of `expm1(mean x)` plus 1e-9. The two differ (spike: Spearman 0.61).
 - `min_logfc` = 0.25 (`logfc.threshold`). `min_pct` = 0.08 (`min.pct`): a gene is tested if detected in at least
   this fraction of the cells of either side. Seurat's own default is 0.1, the original analysis used 0.05.
-- `only_pos` = `false`: test only genes up in `a` (`only.pos`).
+- `only_pos` = `true`: test only genes up in `a` (`only.pos`; Seurat's own default is false).
 - `max_cells_per_group` = none: downsample each side to at most this many cells, seeded, before testing.
 - `p_adjust` = `bh`: `bh` or `holm`.
 - `write_all` = `false`: write every detected gene instead of tested genes only (section 4).

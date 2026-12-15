@@ -19,13 +19,13 @@ cellMarkers-rs -i <cluster store .zarr> -o <out .tsv> [options]
 | `-i`, `--input` | path | required | cluster store (`05_cluster.zarr`). Read only; never written, never copied. `X` = log1p normalised, all genes |
 | `-o`, `--output` | path | required | the TSV to write; must end in `.tsv`. Siblings written next to it: `<stem>.csv` (same table) and `<stem>.cellMarkers.decisions.json` (`stem` = path without `.tsv`) |
 | `--groupby` | str | `leiden` | obs column of the store holding the groups; must be categorical (strings, or integers read as labels) |
-| `--contrast` | `A:B`, repeatable | none | one contrast. `A` and `B` are comma-separated group labels; `B` may be the word `rest` (all cells not in `A`, including groups named in no contrast). No `--contrast` at all means every group against `rest`, in group order. `,`, `:` and `\` inside a label are escaped with `\`. The two sides must not share a group and neither may be empty: exit 2 |
+| `--contrast` | `A:B`, repeatable | none | one contrast. `A` and `B` are comma-separated group labels; `B` may be the word `rest` (all cells not in `A`, including groups named in no contrast). No `--contrast` at all means every group against `rest`, in group order. `,`, `:` and `\` inside a label are escaped with a backslash (`'a\,b:rest'`); shell quotes do not replace this, the shell strips them before the tool sees the text. The two sides must not share a group and neither may be empty: exit 2. The `--help` text must state the backslash rule with this example, and `Usage: --contrast 0,1:2 --contrast 3:rest` |
 | `--test` | `wilcoxon` | `wilcoxon` | only value in stages 1 to 3 (later: `pseudobulk`, `mast`) |
 | `--tie-correct` | `true`\|`false` | `true` | `true`: tie-corrected variance and continuity correction (R `wilcox.test`, scipy `mannwhitneyu(use_continuity=True, method="asymptotic")`). `false`: scanpy's default, no tie term and no continuity correction |
 | `--logfc-method` | `seurat`\|`scanpy` | `seurat` | `seurat`: `log2(mean(expm1 x)+1)` in A minus the same in B. `scanpy`: `log2((expm1(mean x_A)+1e-9)/(expm1(mean x_B)+1e-9))` |
 | `--min-logfc` | float >= 0 | `0.25` | fold-change filter, on `log2fc` |
 | `--min-pct` | float in [0,1] | `0.08` | a gene is tested if `max(pct_a, pct_b) >= min_pct` |
-| `--only-pos` | flag | off | test only genes with `log2fc >= min_logfc` (up in A); off: `abs(log2fc) >= min_logfc` |
+| `--only-pos` | `true`\|`false` | `true` | `true`: test only genes with `log2fc >= min_logfc` (up in A); `false`: `abs(log2fc) >= min_logfc` (also genes down in A) |
 | `--max-cells-per-group` | int >= 1 | none | each side of a contrast is downsampled to at most N cells, seeded and deterministic for (seed, contrast order, input), before every statistic including `n_a`, `pct`, `mean` |
 | `--p-adjust` | `bh`\|`holm` | `bh` | section 3 |
 | `--write-all` | flag | off | write every gene detected in at least one cell of the contrast, tested or not; off: tested genes only |
@@ -101,7 +101,7 @@ Per `contract.md` section 1 (`schema` 1, `tool` `cellMarkers`, `phase` `markers`
                  "p_adjust_rule": "Benjamini-Hochberg over all 20300 genes of the store; untested genes count as p = 1",
                  "p_caveat": "p-values treat every cell as an independent sample, and the clusters were defined from the same data. Use them to rank genes, not as evidence for a population-level effect.",
                  "genes_in_store": 20300, "groupby": "leiden", "min_pct": 0.08, "min_logfc": 0.25,
-                 "only_pos": false, "write_all": false, "max_cells_per_group": null,
+                 "only_pos": true, "write_all": false, "max_cells_per_group": null,
                  "zero_fraction": 0.87, "p_underflow": 12,
                  "downsampled": {"0 vs rest": {"a": [812, 500], "b": [6168, 500]}},
                  "table_tsv": "/abs/path/06_markers.tsv", "table_csv": "/abs/path/06_markers.csv"}}
@@ -130,7 +130,7 @@ for the other fields). Model is `extra="forbid"` like the others.
 | `logfc_method` | `Literal["seurat","scanpy"]` | `"seurat"` | `--logfc-method` | `default`, Seurat `avg_log2FC` |
 | `min_logfc` | `float >= 0` | `0.25` | `--min-logfc` | `default`, Seurat `logfc.threshold` |
 | `min_pct` | `float in [0,1]` | `0.08` | `--min-pct` | `studio-default`, between Seurat 0.1 and the original analysis 0.05 |
-| `only_pos` | `bool` | `False` | `--only-pos` | `none` |
+| `only_pos` | `bool` | `True` | `--only-pos` | `studio-default`, positive markers only (Seurat `only.pos` is false; a contrast "a vs b" then lists only genes higher in a) |
 | `max_cells_per_group` | `int >= 1 \| None` | `None` | `--max-cells-per-group` | `none` |
 | `p_adjust` | `Literal["bh","holm"]` | `"bh"` | `--p-adjust` | `studio-default`, BH |
 | `write_all` | `bool` | `False` | `--write-all` | `none` |
@@ -150,8 +150,8 @@ Command building (`commands.py`), exact:
 
 - `contrasts` gives one `--contrast "<a joined by ,>:<b joined by , | rest>"` per item, labels escaped as in
   section 1. `[]` gives none. This needs a list case in `_flags`.
-- A `bool` field with default `True` that is switched off is emitted as `--tie-correct false`; `True` is skipped as
-  the default always is. `only_pos` and `write_all` are bare flags when true.
+- A `bool` field with default `True` that is switched off is emitted as `--tie-correct false` / `--only-pos false`;
+  `True` is skipped as the default always is. `write_all` is a bare flag when true.
 - `Stage("markers", [tool, "-i", store["cluster"], "-o", store["markers"], *flags, "--seed", seed, "-p", threads],
   output=store["markers"], copy_from=None, extra_outputs=[<06_markers.csv>])`. No `cp`, no `rm -rf` of a store.
 - The decisions.json path rule strips `.tsv` as it strips `.zarr` (`06_markers.cellMarkers.decisions.json`).
@@ -172,8 +172,10 @@ Guide texts, to be written in these words (UI shows them; keep them accurate):
   Either way the correction runs over all genes of the store, and cells are not independent samples and the
   clusters were defined from the same data, so these p-values are inflated: use them to rank genes."
 - `min_pct`: "A gene is tested only if detected in at least this fraction of the cells of one side."
-- `min_logfc`: "A gene is tested only if its log2 fold change is at least this large (positive side only with
-  only_pos)."
+- `min_logfc`: "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the
+  positive direction)."
+- `only_pos`: "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes
+  higher in b are listed too (negative log2fc)."
 - `tie_correct`: "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default."
 - `logfc_method`: "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides.
   scanpy: log2 ratio of the exponentiated means."
