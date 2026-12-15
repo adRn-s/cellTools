@@ -451,7 +451,11 @@ def test_load_uploaded_content(make_client, tmp_path):
     assert r.status_code == 200 and r.json()["settings"]["input"] == str(other_in)
     assert r.json()["settings"]["outdir"] == str(tmp_path / "o2")
     # a store that is gone: the run is dropped and the locked phase goes stale
-    shutil.rmtree(wf.runs["qc"].output)
+    store = Path(wf.runs["qc"].output)
+    if store.is_symlink():  # with the cache on, the visible store is a link into <outdir>/cache/
+        store.unlink()
+    else:
+        shutil.rmtree(store)
     r = c.post(load, json=dict(content=texts["yaml"], format="yaml"))
     assert r.status_code == 200 and r.json()["status"]["qc"] == "stale" and r.json()["runs"] == {}
     # the input's fingerprint is checked
@@ -770,7 +774,8 @@ def test_cache_upstream_change_misses_downstream_and_reverts_upstream(make_clien
     _set(c, "graph", n_neighbors=30)
     run(c, "graph")
     run(c, "cluster")
-    assert len(_starts(log)) == 7  # only the 'auto' graph was new; the graph and cluster for 30 came from the cache
+    # 15 is the default, already computed in the first chain, so going back to 15 and again to 30 starts nothing
+    assert len(_starts(log)) == 6
 
 
 def test_cache_never_serves_a_damaged_entry(make_client, tmp_path):
@@ -879,7 +884,8 @@ def test_real_qc_view_all_cells_on_martzloff(tmp_path):
     c = TestClient(create_app(wf, runner=JobRunner(env=env)))
     assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 200
     assert run(c, "qc")["state"] == "done"
-    info = wait_job(c, c.post("/api/phases/qc/explore").json())
+    # cellQC-rna + cellRNA + a cold umap-learn process: about a minute, several on a loaded machine
+    info = wait_job(c, c.post("/api/phases/qc/explore").json(), timeout=900)
     assert info["state"] == "done", (info, c.get(f"/api/jobs/{info['id']}").json())
     header, cells = decode_columns(c.get("/api/data/qc/cells").content)
     header, cols = decode_columns(c.get("/api/data/qc/umap").content)
