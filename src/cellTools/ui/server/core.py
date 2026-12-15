@@ -196,19 +196,35 @@ def _validate(model: Any, values: dict[str, Any]) -> None:
         raise ApiError(422, "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors())) from e
 
 
-def load_workflow(session: Session, path: str, input: str | None = None, outdir: str | None = None) -> dict[str, Any]:
+MAX_WORKFLOW_BYTES = 256 * 1024   # a workflow file is a few KB; an uploaded one is bounded
+
+
+def load_workflow(session: Session, path: str | None = None, input: str | None = None,
+                  outdir: str | None = None, content: str | None = None,
+                  fmt: str | None = None) -> dict[str, Any]:
+    """Replace the workflow by a saved file: a server-side ``path``, or the ``content`` of a file read in the
+    browser (``fmt``: yaml or json). Same checks for both: the input's fingerprint (409), runs whose store
+    is missing are dropped, a bad file is a 422."""
+    if (path is None) == (content is None):
+        raise ApiError(422, "give either path or content")
+    if content is not None:
+        if len(content.encode()) > MAX_WORKFLOW_BYTES:
+            raise ApiError(413, f"workflow file larger than {MAX_WORKFLOW_BYTES // 1024} KiB")
+        if fmt not in ("yaml", "json"):
+            raise ApiError(422, "format must be yaml or json")
+    name = path if content is None else "uploaded file"
     with session.lock:
         _check_idle(session)
         old = session.workflow.settings
+        want = dict(input=input or old.input or None, outdir=outdir or old.outdir or None, check_outputs=True)
         try:
-            wf = Workflow.load(path, input=input or old.input or None, outdir=outdir or old.outdir or None,
-                               check_outputs=True)
+            wf = Workflow.load(path, **want) if content is None else Workflow.loads(content, fmt, source=name, **want)
         except InputMismatchError as e:
             raise ApiError(409, str(e)) from e
         except FileNotFoundError as e:
             raise ApiError(404, f"{path}: no such file") from e
         except Exception as e:  # noqa: BLE001 - bad format, schema or YAML errors
-            raise ApiError(422, f"{path}: {e}") from e
+            raise ApiError(422, f"{name}: {e}") from e
         wf.settings.threads = old.threads
         session.workflow = wf
         session._input_cache = None

@@ -41,7 +41,7 @@ export function UmapScreen() {
   const emb = useData(() => (has ? api.columns('umap', 'embedding') : null), [has, state.dataVersion]);
   const learn = (state.wf.parameters.umap || {}).engine === 'umap-learn';
   if (!has) return html`<${Empty}><h3>Run umap to see the layout</h3><p>The layout is for display only; it does not change the clusters.</p>
-    ${learn ? html`<p class="muted">umap-learn starts a new process on every Run: about 10 s importing, then numba compiles its functions before the first fit, so expect from half a minute to a minute (longer on a busy machine) for every layout of 5-10k cells, not just the first. The fit itself takes a few seconds.</p>` : null}</${Empty}>`;
+    ${learn ? html`<p class="muted">Every Run pays the start-up, not only the first: umap-learn starts a new process each time, spends about 10 s importing, then numba compiles its functions before the fit. Expect from half a minute to a minute (longer on a busy machine) for a layout of 5-10k cells. The fit itself takes a few seconds.</p>` : null}</${Empty}>`;
   if (emb.err) return html`<div class="note note-error">${emb.err}</div>`;
   if (!emb.data) return html`<${Empty}>Loading...</${Empty}>`;
   const d = emb.data;

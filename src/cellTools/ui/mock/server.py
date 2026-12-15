@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 import json
 import math
 import mimetypes
@@ -15,13 +16,25 @@ import statistics
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import data
 from .state import Conflict, Invalid, MockWorkflow, now, to_yaml
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COLUMNS_MIME = "application/x-cellstudio-columns"
+MAX_WORKFLOW_BYTES = 256 * 1024   # as the real server
+
+
+def _load_docs():
+    """server/docs.py by path: it is stdlib only, but importing cellTools.ui.server needs fastapi."""
+    spec = importlib.util.spec_from_file_location("cellstudio_docs", STATIC.parent / "server" / "docs.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+docs = _load_docs()
 
 
 class Job:
@@ -397,6 +410,8 @@ def make_handler(app: App):
             try:
                 if path.startswith("/api/"):
                     self.api(method, path[5:], q)
+                elif method == "GET" and path.startswith("/docs/"):
+                    self.doc(path[6:])
                 elif method == "GET":
                     self.static(path)
                 else:
@@ -411,6 +426,12 @@ def make_handler(app: App):
                 pass
             except Exception as e:  # noqa: BLE001
                 self.err(500, "%s: %s" % (type(e).__name__, e))
+
+        def doc(self, rel: str):
+            found = docs.read(unquote(rel))
+            if found is None:
+                return self.err(404, "%s: no such document" % rel)
+            self.send(200, found[0], found[1])
 
         def static(self, path: str):
             rel = "index.html" if path in ("/", "") else path.lstrip("/")
@@ -437,13 +458,25 @@ def make_handler(app: App):
                     return self.json(app.state())
                 if (method, p) == ("POST", "workflow/load"):
                     b = self.body()
+                    has_path, has_content = b.get("path") is not None, b.get("content") is not None
+                    if has_path == has_content:
+                        raise Invalid("give either path or content")
+                    if has_content:
+                        if len(b["content"].encode()) > MAX_WORKFLOW_BYTES:
+                            return self.err(413, "workflow file larger than %d KiB" % (MAX_WORKFLOW_BYTES // 1024))
+                        if b.get("format") not in ("yaml", "json"):
+                            raise Invalid("format must be yaml or json")
+                    name = "uploaded file" if has_content else b["path"]
                     try:
-                        text = Path(b["path"]).read_text()
+                        text = b["content"] if has_content else Path(b["path"]).read_text()
+                    except OSError as e:
+                        raise Invalid("cannot read %s: %s" % (name, e))
+                    try:
                         doc = json.loads(text)
-                    except (OSError, KeyError) as e:
-                        raise Invalid("cannot read %s: %s" % (b.get("path"), e))
                     except ValueError:
-                        raise Invalid("the mock reads JSON files only (the real server reads yaml too)")
+                        raise Invalid("%s: the mock reads JSON files only (the real server reads yaml too)" % name)
+                    if not isinstance(doc, dict):
+                        raise Invalid("%s: not a workflow file" % name)
                     wf.load(doc, b.get("input"), b.get("outdir"))
                     return self.json(app.state())
                 if (method, p) == ("GET", "workflow/save"):

@@ -5,6 +5,7 @@ import { refresh, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam
 import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
 import { ParamsForm } from './form.js';
+import { DocPanel } from './docs.js';
 import { QcScreen } from './screens/qc.js';
 import { FeaturesScreen } from './screens/features.js';
 import { DoubletsScreen } from './screens/doublets.js';
@@ -79,13 +80,15 @@ function PhaseBar({ phase }) {
 
 function LogPanel() {
   const j = state.job;
-  const ref = useRef(null);
-  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.lines.length]);
+  const ref = useRef(null), atBottom = useRef(true);
+  // follow new lines only while the reader is at the bottom; scrolling up to read stays put
+  useEffect(() => { if (ref.current && atBottom.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.id, j && j.lines.length]);
   if (!j) return null;
+  const onScroll = (e) => { const p = e.target; atBottom.current = p.scrollHeight - p.scrollTop - p.clientHeight < 24; };
   return html`<section class="log" aria-label="job log">
     <header><b>${j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : TITLES[j.phase] + ' run'}</b>
       <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}></header>
-    <pre ref=${ref} tabindex="0">${j.lines.join('\n')}</pre></section>`;
+    <pre ref=${ref} tabindex="0" onScroll=${onScroll}>${j.lines.join('\n')}</pre></section>`;
 }
 
 
@@ -137,15 +140,31 @@ function InputScreen() {
   </div>`;
 }
 
+const MAX_WORKFLOW_BYTES = 256 * 1024;   // as the server: a workflow file is a few KB
+
 function LoadDialog({ dlg }) {
   const [path, setPath] = useState(''), [input, setInput] = useState(''), [outdir, setOutdir] = useState(''), [err, setErr] = useState('');
+  const [picked, setPicked] = useState(null);   // {name, content, format}: a file the browser read
+  const fileBox = useRef(null);
+  const pick = async (e) => {
+    const f = e.target.files[0];
+    setPicked(null);
+    if (!f) return;
+    if (f.size > MAX_WORKFLOW_BYTES) { e.target.value = ''; setErr(`${f.name} is larger than ${MAX_WORKFLOW_BYTES / 1024} KiB: not a workflow file.`); return; }
+    setErr('');
+    setPicked({ name: f.name, content: await f.text(), format: /\.json$/i.test(f.name) ? 'json' : 'yaml' });
+  };
   return html`<dialog ref=${dlg}><form method="dialog" onSubmit=${async (e) => {
     e.preventDefault();
-    try { await loadFile(path, input, outdir); setErr(''); dlg.current.close(); } catch (x) { setErr(x.message); }
+    try {
+      await loadFile(picked ? { content: picked.content, format: picked.format } : { path }, input, outdir);
+      setErr(''); setPicked(null); if (fileBox.current) fileBox.current.value = ''; dlg.current.close();
+    } catch (x) { setErr(x.message); }
   }}>
     <h3>Load a workflow file</h3>
-    <p class="muted">A file on the machine that runs cellStudio (.yaml or .json). Give your own input and output paths if the file comes from a colleague; the input is checked against the saved fingerprint.</p>
-    <label>file <input type="text" value=${path} onInput=${(e) => setPath(e.target.value)} required placeholder="/path/to/workflow.yaml" /></label>
+    <p class="muted">Pick a .yaml or .json file from this computer, or give the path of a file on the machine that runs cellStudio. Give your own input and output paths if the file comes from a colleague; the input is checked against the saved fingerprint.</p>
+    <label>file from this computer <input type="file" ref=${fileBox} accept=".yaml,.yml,.json" onChange=${pick} /></label>
+    <label>or path on the server <input type="text" value=${path} onInput=${(e) => setPath(e.target.value)} required=${!picked} disabled=${!!picked} placeholder="/path/to/workflow.yaml" /></label>
     <label>input (optional) <input type="text" value=${input} onInput=${(e) => setInput(e.target.value)} /></label>
     <label>output directory (optional) <input type="text" value=${outdir} onInput=${(e) => setOutdir(e.target.value)} /></label>
     ${err && html`<div class="note note-error">${err}</div>`}
@@ -156,6 +175,12 @@ function LoadDialog({ dlg }) {
 function App() {
   useStore();
   const dlg = useRef(null);
+  // Ctrl+. (Cmd+. on a Mac) cancels the running job from every screen
+  useEffect(() => {
+    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === '.' && jobRunning()) { e.preventDefault(); cancelJob(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   if (!state.wf || !state.schema || !state.screen) return html`<div class="empty">Loading...</div>`;
   const screen = state.screen;
   return html`<div class="shell">
@@ -166,11 +191,13 @@ function App() {
       <button type="button" onClick=${() => saveFile('json')}>Save .json</button>
       <button type="button" onClick=${() => dlg.current.showModal()}>Load</button>
       <button type="button" onClick=${exportScript} title="the shell commands that reproduce the analysis">Export script</button>
+      ${jobRunning() && html`<button type="button" class="danger" onClick=${cancelJob} title="Cancel the running job (Ctrl+.)">Cancel job</button>`}
       <${Note} n=${state.notes._} />
     </header>
     <${Rail} />
     <main>${screen === 'input' ? html`<${InputScreen} />` : html`<${PhaseScreen} phase=${screen} key=${screen} />`}<${LogPanel} /></main>
     <${LoadDialog} dlg=${dlg} />
+    ${state.doc && html`<${DocPanel} doc=${state.doc} />`}
   </div>`;
 }
 

@@ -30,8 +30,12 @@ COPY --from=rust /out/ /usr/local/bin/
 # setuptools_scm needs a version without .git
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=0+container PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml setup.py README.md ./
 COPY src ./src
+# the files behind the ? panels: setup.py packs them into the wheel; the dev stage reads them from /app
+COPY docs/doublet_tools.md ./docs/doublet_tools.md
+COPY docs/cellstudio ./docs/cellstudio
+COPY docs/benchmarks/*.md ./docs/benchmarks/
 RUN pip install ".[ui,umap]"
 RUN useradd --create-home --uid 10001 studio \
  && mkdir -p /data /work && chown studio /work

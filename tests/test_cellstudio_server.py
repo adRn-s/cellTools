@@ -434,6 +434,44 @@ def test_save_load_export(make_client, tmp_path):
     assert (tmp_path / "o2" / "workflow.yaml").is_file()
 
 
+def test_load_uploaded_content(make_client, tmp_path):
+    c, wf = make_client()
+    run(c, "qc")
+    assert c.post("/api/phases/qc/lock").status_code == 200
+    texts = {"yaml": c.get("/api/workflow/save?fmt=yaml").text, "json": c.get("/api/workflow/save?fmt=json").text}
+    load = "/api/workflow/load"
+    # the same file from the browser: the locked phase and its run come back, the store is on disk
+    for fmt, text in texts.items():
+        r = c.post(load, json=dict(content=text, format=fmt))
+        assert r.status_code == 200 and r.json()["status"]["qc"] == "locked" and "qc" in r.json()["runs"]
+    # input / outdir replace the saved ones, as for a path
+    other_in = tmp_path / "other.h5"
+    other_in.write_bytes(b"x")
+    r = c.post(load, json=dict(content=texts["yaml"], format="yaml", input=str(other_in), outdir=str(tmp_path / "o2")))
+    assert r.status_code == 200 and r.json()["settings"]["input"] == str(other_in)
+    assert r.json()["settings"]["outdir"] == str(tmp_path / "o2")
+    # a store that is gone: the run is dropped and the locked phase goes stale
+    shutil.rmtree(wf.runs["qc"].output)
+    r = c.post(load, json=dict(content=texts["yaml"], format="yaml"))
+    assert r.status_code == 200 and r.json()["status"]["qc"] == "stale" and r.json()["runs"] == {}
+    # the input's fingerprint is checked
+    data = json.loads(texts["json"])
+    data["settings"]["input_sha256"] = "0" * 64
+    r = c.post(load, json=dict(content=json.dumps(data), format="json"))
+    assert r.status_code == 409 and "fingerprint" in r.json()["detail"] and "uploaded file" in r.json()["detail"]
+    # errors
+    assert c.post(load, json=dict(content=texts["yaml"])).status_code == 422                        # no format
+    assert c.post(load, json=dict(content="a: 1", format="xml")).status_code == 422
+    assert c.post(load, json=dict(content="a: 1", format="yaml", path="x.yaml")).status_code == 422  # both
+    assert c.post(load, json=dict(format="yaml")).status_code == 422                                # neither
+    for text, fmt in (("[1, 2]", "yaml"), ("{not json", "json"), ("format: 99\n", "yaml"), ("qc: {nope: 1}", "yaml")):
+        r = c.post(load, json=dict(content=text, format=fmt))
+        assert r.status_code == 422 and r.json()["detail"].startswith("uploaded file"), (text, r.text)
+    r = c.post(load, json=dict(content="# " + "x" * (256 * 1024), format="yaml"))
+    assert r.status_code == 413
+    assert c.get("/api/workflow").json()["status"]["qc"] == "stale"   # none of the failures replaced the workflow
+
+
 def test_make_workflow_resumes_autosave(tmp_path):
     h5 = tmp_path / "a.h5"
     h5.write_bytes(b"1")
@@ -527,6 +565,40 @@ def test_static_and_placeholder(make_client, tmp_path):
     assert "hello ui" in c2.get("/").text and c2.get("/api/workflow").status_code == 200
 
 
+def test_docs_served_whitelisted(make_client, tmp_path):
+    from cellTools.ui.server import docs
+    c, _ = make_client()
+    r = c.get("/docs/cellstudio/guide.md")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/markdown")
+    assert r.content == (REPO / "docs/cellstudio/guide.md").read_bytes()
+    assert c.get("/docs/README.md").content == (REPO / "README.md").read_bytes()
+    assert c.get("/docs/doublet_tools.md").status_code == 200
+    assert c.get("/docs/benchmarks/neighbors_k_auto.md").status_code == 200
+    img = c.get("/docs/cellstudio/img/02-qc.png")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content[:4] == b"\x89PNG"
+    assert c.get("/api/docs").status_code == 200   # the OpenAPI page moved here; /docs/ is the documentation
+    # nothing else is served, and the URL never leaves the whitelist
+    for bad in ("", "contract.md", "cellstudio", "cellstudio/", "cellstudio/notes.txt", "cellstudio/none.md",
+                "tutorials/index.md", "benchmarks/markers_spike.rs", "cellstudio/img/none.png",
+                "../pyproject.toml", "%2e%2e/pyproject.toml", "..%2fpyproject.toml", "cellstudio/../../pyproject.toml",
+                "cellstudio/%2e%2e/%2e%2e/pyproject.toml", "cellstudio/img/..%2f..%2fguide.md",
+                "cellstudio%2f..%2f..%2fpyproject.toml", "/etc/passwd", "%2fetc%2fpasswd", "cellstudio/guide.md%00",
+                "cellstudio/guide.md/", "cellstudio\\guide.md", "README.md/../setup.py", "setup.py", "src/cellTools/__init__.py"):
+        r = c.get(f"/docs/{bad}")
+        assert r.status_code == 404, (bad, r.status_code)
+    # a symlink inside the whitelisted names may not lead out of the root
+    root = tmp_path / "root"
+    (root / "docs" / "benchmarks").mkdir(parents=True)
+    (root / "docs" / "cellstudio").mkdir()
+    (tmp_path / "secret.md").write_text("secret")
+    (root / "docs" / "benchmarks" / "evil.md").symlink_to(tmp_path / "secret.md")
+    (root / "docs" / "cellstudio" / "ok.md").write_text("fine")
+    (root / "README.md").write_text("readme")
+    assert docs.read("benchmarks/evil.md", root) is None
+    assert docs.read("cellstudio/ok.md", root) == (b"fine", "text/markdown; charset=utf-8")
+    assert docs.read("README.md", root)[0] == b"readme"
+
+
 # ---- the real tools ----------------------------------------------------------------------------
 def _real_setup():
     h5 = next((p for p in (REPO / H5_REL, Path.home() / "bioinfo/scdeeptools" / H5_REL) if p.is_file()), None)
@@ -577,7 +649,7 @@ def test_end_to_end_real_tools(tmp_path):
 
 TOKEN = "s3cr3t-proxy-token"
 GUARDED = [("GET", "/api/workflow"), ("GET", "/api/schema"), ("POST", "/api/phases/qc/run"),
-           ("GET", "/"), ("GET", "/docs"), ("GET", "/api/jobs/x/events")]
+           ("GET", "/"), ("GET", "/api/docs"), ("GET", "/docs/README.md"), ("GET", "/api/jobs/x/events")]
 
 
 def test_proxy_token_rejects_missing_and_wrong_header(make_client, monkeypatch):
@@ -597,7 +669,8 @@ def test_proxy_token_right_header_reaches_the_app_and_sse(make_client, monkeypat
     c, _ = make_client()
     c.headers["X-Proxy-Token"] = TOKEN
     assert c.get("/api/schema").status_code == 200
-    assert c.get("/docs").status_code == 200
+    assert c.get("/api/docs").status_code == 200
+    assert c.get("/docs/README.md").status_code == 200  # the served documentation sits behind the token too
     job = c.post("/api/phases/qc/run").json()
     with c.stream("GET", f"/api/jobs/{job['id']}/events") as r:
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")

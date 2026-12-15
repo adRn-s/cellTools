@@ -157,6 +157,25 @@ def test_state_independent_endpoints(pair):
     assert r[0] == m[0] == 200 and r[1]["content-type"].startswith("text/x-shellscript") == m[1]["content-type"].startswith("text/x-shellscript")
 
 
+def test_load_content_and_docs(pair):
+    saved = pair[0].call("GET", "/api/workflow/save?fmt=json")[2].decode()
+    both(pair, "POST", "/api/workflow/load", {"content": saved, "format": "json"})
+    both(pair, "POST", "/api/workflow/load", {"content": saved, "format": "json", "outdir": "/tmp/cs-shapes-other"})
+    both(pair, "POST", "/api/workflow/load", {"content": saved})                          # 422: no format
+    both(pair, "POST", "/api/workflow/load", {"content": "[1, 2]", "format": "json"})      # 422
+    both(pair, "POST", "/api/workflow/load", {"content": "{nope", "format": "json"})       # 422
+    both(pair, "POST", "/api/workflow/load", {"content": saved, "path": "/x.json", "format": "json"})   # 422: both
+    both(pair, "POST", "/api/workflow/load", {"format": "json"})                           # 422: neither
+    both(pair, "POST", "/api/workflow/load", {"content": "# " + "x" * 262144, "format": "yaml"})   # 413
+    for rel in ("cellstudio/guide.md", "README.md", "cellstudio/img/02-qc.png", "cellstudio/none.md",
+                "%2e%2e/pyproject.toml", "cellstudio/%2e%2e/%2e%2e/pyproject.toml", "setup.py"):
+        r, m = (c.call("GET", "/docs/" + rel) for c in pair)
+        assert r[0] == m[0], rel
+        assert r[1]["content-type"] == m[1]["content-type"] and r[2] == m[2] if r[0] == 200 else True
+        if r[0] == 404:
+            assert json.loads(m[2])["detail"]
+
+
 @pytest.mark.skipif(not CHAIN, reason="set CELLSTUDIO_TEST_H5 and CELLTOOLS_BIN_DIR to run the real tools")
 def test_real_chain(pair):
     real, mock = pair

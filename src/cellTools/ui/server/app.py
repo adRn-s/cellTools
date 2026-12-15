@@ -20,7 +20,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from cellTools.ui.server import core, data
+from cellTools.ui.server import core, data, docs
 from cellTools.ui.server.cache import DEFAULT_LIMIT_GB
 from cellTools.ui.server.jobs import JobRunner
 from cellTools.workflow import Workflow
@@ -28,7 +28,7 @@ from cellTools.workflow import Workflow
 DEFAULT_STATIC = Path(__file__).resolve().parent.parent / "static"
 PLACEHOLDER = """<!doctype html><meta charset="utf-8"><title>cellStudio</title>
 <h1>cellStudio</h1><p>The backend is running; the web interface is not installed
-(<code>cellTools/ui/static/</code> is missing). The API is at <a href="/docs">/docs</a>.</p>"""
+(<code>cellTools/ui/static/</code> is missing). The API is at <a href="/api/docs">/api/docs</a>.</p>"""
 
 
 DEV_SCRIPT = '<script src="js/dev-reload.js"></script>'
@@ -83,7 +83,10 @@ class ParamsBody(BaseModel):
 
 
 class LoadBody(BaseModel):
-    path: str
+    """A server-side ``path``, or the text of a file read in the browser (``content`` + ``format``)."""
+    path: str | None = None
+    content: str | None = None
+    format: str | None = None
     input: str | None = None
     outdir: str | None = None
 
@@ -97,7 +100,7 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise.
     Env ``CELLSTUDIO_PROXY_TOKEN`` set: every request needs the header ``X-Proxy-Token`` with that value."""
     session = core.Session(workflow, runner, autosave, cache_size_gb)
-    app = FastAPI(title="cellStudio", docs_url="/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(title="cellStudio", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.session = session
     token = os.environ.get(PROXY_TOKEN_ENV)
     if token:
@@ -121,7 +124,14 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
 
     @app.post("/api/workflow/load")
     def load(body: LoadBody):
-        return core.load_workflow(session, body.path, body.input, body.outdir)
+        return core.load_workflow(session, body.path, body.input, body.outdir, body.content, body.format)
+
+    @app.get("/docs/{rel:path}")
+    def get_doc(rel: str):
+        found = docs.read(rel)
+        if found is None:
+            raise core.ApiError(404, f"{rel}: no such document")
+        return Response(found[0], media_type=found[1])
 
     @app.get("/api/workflow/save")
     def save(fmt: str = "yaml"):

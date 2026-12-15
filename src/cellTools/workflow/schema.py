@@ -178,8 +178,8 @@ class Umap(_Model):
 
     engine: Literal["umap-learn"] = P("umap-learn", "--engine", "Implementation that computes the layout. "
                                       "Only umap-learn for now; a Rust engine will be added here. "
-                                      "umap-learn starts a new process on every Run (about 10 s of imports "
-                                      "plus numba compilation before the first fit).")
+                                      "umap-learn starts a new process on every Run, not only the first "
+                                      "(about 10 s of imports plus numba compilation before each fit).")
     n_neighbors: int = P(15, "--n-neighbors", "Neighbours used by UMAP's own graph (martzloff: 12).")
     min_dist: float = P(0.5, "--min-dist", "Minimum distance between points in the layout; lower = "
                         "tighter clumps (martzloff: 0.4).")
