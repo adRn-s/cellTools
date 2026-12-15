@@ -22,8 +22,8 @@ from cellTools.ui.mcp.client import DEFAULT_URL, TERMINAL, Studio, StudioError
 from cellTools.ui.mcp.guide import INSTRUCTIONS, PROMPT
 
 # Kept in step with cellTools.workflow.PHASES by a test (this package does not import the workflow models).
-PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster")
-Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster"]
+PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster", "markers")
+Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
 ParamTarget = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "explore", "settings"]
 Wait = Annotated[int, Field(ge=0, le=3600, description="seconds to wait for the job to finish")]
 

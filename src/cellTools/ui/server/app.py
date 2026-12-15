@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
+    FileResponse,
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
@@ -192,7 +193,7 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
 
     @app.get("/api/data/{phase}/{name}")
     def plot_data(phase: str, name: str, request: Request):
-        kind, payload = core.plot_data(session, phase, name)
+        kind, payload = core.plot_data(session, phase, name, dict(request.query_params))
         if kind == "json":
             return JSONResponse(payload)
         body = data.encode_columns(payload)
@@ -204,6 +205,14 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     @app.get("/api/export/script")
     def export():
         return PlainTextResponse(core.export_script(session), media_type="text/x-shellscript")
+
+    @app.get("/api/export/markers")
+    def export_markers(fmt: str = "tsv", contrast: str | None = None):
+        body, filename, media = core.export_markers(session, fmt, contrast)
+        headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+        if isinstance(body, Path):
+            return FileResponse(body, media_type=media, headers=headers)
+        return Response(body, media_type=media, headers=headers)
 
     static = Path(static_dir) if static_dir else DEFAULT_STATIC
     if dev:

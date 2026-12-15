@@ -7,12 +7,14 @@ JSON header (space-padded so the data starts on a 4-byte boundary of the body), 
 from __future__ import annotations
 
 import csv
+import functools
+import io
 import json
 import math
 import struct
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 
@@ -288,3 +290,274 @@ def qc_view(store: Path, qc_table: Path, thresholds: dict[str, float | None]) ->
     return [Column("x", np.ascontiguousarray(xy[keep, 0])), Column("y", np.ascontiguousarray(xy[keep, 1])),
             Column("removed_by", removed_by(metrics, thresholds), list(REMOVED_BY)),
             *(Column(m, metrics[m]) for m in ("total_counts", "n_genes", "pct_mt", "complexity"))]
+
+
+# ---- markers: the table cellMarkers wrote, and the cluster store for the groups and the dotplot ----------
+MARKER_STR = ("contrast", "group_a", "group_b", "gene", "gene_id", "p_adj_method")
+MARKER_INT = ("n_a", "n_b")
+MARKER_FLOAT = ("pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj")
+MARKER_SORTS = ("gene", "n_a", "n_b", "pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj")
+MARKER_CAP = 300.0  # -log10(p_adj) shown for p_adj = 0
+
+
+class BadQuery(ValueError):
+    """A query value the markers endpoints do not accept; the message names the parameter (422)."""
+
+
+@dataclass(frozen=True)
+class MarkerTable:
+    rows: tuple[dict[str, Any], ...]  # file order, typed
+    contrasts: tuple[str, ...]  # labels in file order
+
+
+def _sig(x: float | None) -> float | None:
+    """Floats leave the API with at most seven significant digits."""
+    return None if x is None else float(f"{x:.7g}")
+
+
+def _marker_row(columns: list[str], cells: list[str]) -> dict[str, Any]:
+    row: dict[str, Any] = {}
+    for name, raw in zip(columns, cells):
+        if name in MARKER_FLOAT:
+            row[name] = _sig(_num(raw))
+        elif name in MARKER_INT:
+            row[name] = int(raw) if raw else None
+        elif name == "tested":
+            row[name] = raw.strip().lower() == "true"
+        else:
+            row[name] = raw or None
+    return row
+
+
+@functools.lru_cache(maxsize=8)
+def _parse_markers(path: str, size: int, mtime_ns: int) -> MarkerTable:
+    columns, cells = _read_tsv(Path(path))
+    rows = tuple(_marker_row(columns, c) for c in cells)
+    return MarkerTable(rows, tuple(dict.fromkeys(r["contrast"] for r in rows)))
+
+
+def markers_table(path: Path) -> MarkerTable:
+    """The parsed markers table, parsed once per (path, size, mtime)."""
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        raise DataNotFound("no markers table yet: run markers first") from None
+    return _parse_markers(str(path), st.st_size, st.st_mtime_ns)
+
+
+def _query_num(query: Mapping[str, str], name: str, default: Any, *, kind: type = float,
+               lo: float | None = None, hi: float | None = None) -> Any:
+    raw = query.get(name)
+    if raw is None:
+        return default
+    try:
+        value = kind(raw)
+    except ValueError:
+        raise BadQuery(f"{name}: not a {kind.__name__}: {raw!r}") from None
+    if not math.isfinite(value) or (lo is not None and value < lo) or (hi is not None and value > hi):
+        raise BadQuery(f"{name}: out of range: {raw!r}")
+    return value
+
+
+def _query_choice(query: Mapping[str, str], name: str, choices: tuple[str, ...], default: str | None) -> str | None:
+    raw = query.get(name)
+    if raw is None:
+        return default
+    if raw not in choices:
+        raise BadQuery(f"{name}: must be one of {', '.join(choices)}")
+    return raw
+
+
+def contrast_names(table: MarkerTable, decisions: dict | None) -> list[str]:
+    """Every contrast of the run: the labels in the table, then those the decisions counted without rows."""
+    counted = (decisions or {}).get("counts", {}).get("genes_tested", {})
+    return list(dict.fromkeys([*table.contrasts, *counted]))
+
+
+def _resolve_contrast(query: Mapping[str, str], table: MarkerTable, decisions: dict | None) -> tuple[str | None, list[str]]:
+    names = contrast_names(table, decisions)
+    wanted = query.get("contrast")
+    if wanted is None:
+        return (names[0] if names else None), names
+    if wanted not in names:
+        raise DataNotFound(f"no contrast '{wanted}'; have: {', '.join(names)}")
+    return wanted, names
+
+
+def _rows_of(table: MarkerTable, contrast: str | None) -> list[dict[str, Any]]:
+    return [r for r in table.rows if r["contrast"] == contrast] if contrast is not None else []
+
+
+def markers_rows(table: MarkerTable, decisions: dict | None, query: Mapping[str, str]) -> dict[str, Any]:
+    """One page of the table of a contrast, filtered and sorted."""
+    contrast, names = _resolve_contrast(query, table, decisions)
+    offset = _query_num(query, "offset", 0, kind=int, lo=0)
+    limit = _query_num(query, "limit", 100, kind=int, lo=1, hi=1000)
+    sort = _query_choice(query, "sort", MARKER_SORTS, None)
+    order = _query_choice(query, "order", ("asc", "desc"), "asc")
+    direction = _query_choice(query, "direction", ("up", "down", "both"), "both")
+    tested = _query_choice(query, "tested", ("true", "false"), "false") == "true"
+    text = query.get("q", "").lower()
+    min_abs = _query_num(query, "min_abs_log2fc", 0.0, lo=0)
+    max_p = _query_num(query, "max_p_adj", None, lo=0)
+    min_pct = _query_num(query, "min_pct", None, lo=0)
+
+    def keep(r: dict[str, Any]) -> bool:
+        if text and text not in (r["gene"] or "").lower() and text not in (r["gene_id"] or "").lower():
+            return False
+        if tested and not r["tested"]:
+            return False
+        lfc = r["log2fc"]
+        if direction == "up" and (lfc is None or lfc <= 0):
+            return False
+        if direction == "down" and (lfc is None or lfc >= 0):
+            return False
+        if min_abs > 0 and (lfc is None or abs(lfc) < min_abs):
+            return False
+        if max_p is not None and (r["p_adj"] is None or r["p_adj"] > max_p):
+            return False
+        if min_pct is not None:
+            pcts = [p for p in (r["pct_a"], r["pct_b"]) if p is not None]
+            if not pcts or max(pcts) < min_pct:
+                return False
+        return True
+
+    rows = [r for r in _rows_of(table, contrast) if keep(r)]
+    if sort is not None:  # missing values last, whichever the order
+        present = [r for r in rows if r[sort] is not None]
+        present.sort(key=lambda r: r[sort], reverse=order == "desc")
+        rows = present + [r for r in rows if r[sort] is None]
+    diag = (decisions or {}).get("diagnostics", {})
+    return {"contrast": contrast, "contrasts": names, "p_adjust": diag.get("p_adjust"),
+            "p_caveat": diag.get("p_caveat"), "total": len(rows), "offset": offset, "limit": limit,
+            "rows": rows[offset:offset + limit]}
+
+
+def _neglog10(r: dict[str, Any]) -> float | None:
+    if not r["tested"]:
+        return 0.0
+    if r["p_adj"] is None:
+        return None
+    return MARKER_CAP if r["p_adj"] == 0 else _sig(min(MARKER_CAP, -math.log10(r["p_adj"])))
+
+
+def markers_volcano(table: MarkerTable, decisions: dict | None, query: Mapping[str, str]) -> dict[str, Any]:
+    """Parallel arrays over every row of a contrast (untested genes only when the run wrote them)."""
+    contrast, _ = _resolve_contrast(query, table, decisions)
+    rows = _rows_of(table, contrast)
+    diag = (decisions or {}).get("diagnostics", {})
+    return {"contrast": contrast, "p_adjust": diag.get("p_adjust"), "min_logfc": diag.get("min_logfc"),
+            "n": len(rows), "gene": [r["gene"] for r in rows], "gene_id": [r["gene_id"] for r in rows],
+            "log2fc": [r["log2fc"] for r in rows], "neglog10_p_adj": [_neglog10(r) for r in rows],
+            "z": [r["z"] for r in rows], "tested": [r["tested"] for r in rows]}
+
+
+def _open_zarr(store: Path) -> Any:
+    try:
+        import zarr
+    except ImportError as e:
+        raise DataNotFound("reading the store needs the zarr package") from e
+    try:
+        return zarr.open_group(str(store), mode="r")
+    except Exception as e:  # noqa: BLE001 - an unreadable store is "not there" for the UI
+        raise DataNotFound(f"{store.name} cannot be read: {e}") from e
+
+
+def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[str]]:
+    """Per-cell group codes and the group ids, in the store's category order."""
+    if not cluster_store.is_dir():
+        raise DataNotFound("no cluster store: run cluster first")
+    obs = _open_zarr(cluster_store)["obs"]
+    if groupby not in obs:
+        raise DataNotFound(f"no column '{groupby}' in the cluster store")
+    codes, cats = _category_codes(np.asarray(obs[groupby][:]))
+    return codes, cats
+
+
+def cluster_groups(cluster_store: Path, groupby: str) -> dict[str, Any]:
+    codes, cats = _cluster_codes(cluster_store, groupby)
+    counts = np.bincount(codes, minlength=len(cats))
+    return {"groupby": groupby, "n_cells": int(len(codes)),
+            "groups": [{"id": c, "n": int(n)} for c, n in zip(cats, counts)]}
+
+
+def _group_stats(store: Path, codes: np.ndarray, n_groups: int, cols: np.ndarray,
+                 n_genes: int) -> tuple[np.ndarray, np.ndarray]:
+    """Mean X and fraction of cells with X > 0, per group (rows) and picked gene (columns)."""
+    import zarr
+
+    X = _open_zarr(store)["X"]
+    sizes = np.bincount(codes, minlength=n_groups).astype(np.float64)
+    sums = np.zeros((n_groups, len(cols)))
+    hits = np.zeros((n_groups, len(cols)))
+    if isinstance(X, zarr.Group):  # CSR: only the stored entries of the picked genes are read
+        data, indices, indptr = (np.asarray(X[k][:]) for k in ("data", "indices", "indptr"))
+        lut = np.full(n_genes, -1, dtype=np.int64)
+        lut[cols] = np.arange(len(cols))
+        hit = np.flatnonzero(np.isin(indices, cols))
+        cells = np.searchsorted(indptr, hit, side="right") - 1
+        k, vals = lut[indices[hit]], data[hit].astype(np.float64)
+        np.add.at(sums, (codes[cells], k), vals)
+        np.add.at(hits, (codes[cells], k), (vals > 0).astype(np.float64))
+    else:  # dense
+        block = np.asarray(X.oindex[:, cols], dtype=np.float64)
+        np.add.at(sums, codes, block)
+        np.add.at(hits, codes, (block > 0).astype(np.float64))
+    return sums / sizes[:, None], hits / sizes[:, None]
+
+
+def dotplot_picks(table: MarkerTable, decisions: dict | None, query: Mapping[str, str]) -> list[dict[str, Any]]:
+    """The genes of the dotplot: ``genes`` (gene ids, wins) or the top positive markers of each contrast."""
+    if query.get("genes") is not None:
+        ids = [g.strip() for g in query["genes"].split(",") if g.strip()]
+        if not ids:
+            raise BadQuery("genes: no gene_id given")
+        return [{"gene": None, "gene_id": g, "contrast": None} for g in dict.fromkeys(ids)]
+    top = _query_num(query, "top", 5, kind=int, lo=1, hi=20)
+    picks: dict[str, dict[str, Any]] = {}
+    for name in contrast_names(table, decisions):
+        cand = sorted((r for r in _rows_of(table, name)
+                       if r["tested"] and r["z"] is not None and r["log2fc"] is not None and r["log2fc"] > 0),
+                      key=lambda r: r["z"], reverse=True)
+        for r in cand[:top]:
+            if r["gene_id"] not in picks:
+                picks[r["gene_id"]] = {"gene": r["gene"], "gene_id": r["gene_id"], "contrast": name}
+    return list(picks.values())
+
+
+def markers_dotplot(cluster_store: Path, groupby: str, picks: list[dict[str, Any]],
+                    p_adjust: str | None) -> dict[str, Any]:
+    """Mean and fraction of X per group for the picked genes, every cell of the store."""
+    if not cluster_store.is_dir():
+        raise DataNotFound("no cluster store: run cluster first")
+    var = _open_zarr(cluster_store)["var"]
+    symbols = np.asarray(var[var.attrs.get("_index", "_index")][:]).astype(str)
+    if "gene_ids" not in var:
+        raise DataNotFound("the cluster store has no var/gene_ids column")
+    ids = np.asarray(var["gene_ids"][:]).astype(str)
+    pos = {g: i for i, g in enumerate(ids)}
+    for p in picks:
+        if p["gene_id"] not in pos:
+            raise BadQuery(f"genes: unknown gene_id {p['gene_id']!r}")
+        i = pos[p["gene_id"]]
+        p["gene"] = str(symbols[i])
+    codes, cats = _cluster_codes(cluster_store, groupby)
+    cols = np.array([pos[p["gene_id"]] for p in picks], dtype=np.int64)
+    mean, pct = _group_stats(cluster_store, codes, len(cats), cols, len(ids))
+    return {"groupby": groupby, "groups": cats, "p_adjust": p_adjust, "genes": picks,
+            "mean": [[_sig(float(x)) for x in row] for row in mean],
+            "pct": [[_sig(float(x)) for x in row] for row in pct]}
+
+
+def markers_text(path: Path, delimiter: str, contrast: str | None) -> str | Path:
+    """The file as written (``path``), or its header and the rows of one contrast in the same order."""
+    if contrast is None:
+        return path
+    quoting = csv.QUOTE_NONE if delimiter == "\t" else csv.QUOTE_MINIMAL
+    out = io.StringIO()
+    with open(path, newline="") as f:
+        reader = csv.reader(f, delimiter=delimiter, quoting=quoting)
+        writer = csv.writer(out, delimiter=delimiter, quoting=quoting, lineterminator="\n")
+        writer.writerow(next(reader))
+        writer.writerows(r for r in reader if r and r[0] == contrast)
+    return out.getvalue()
