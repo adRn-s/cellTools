@@ -83,7 +83,7 @@ function LogPanel() {
   useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.lines.length]);
   if (!j) return null;
   return html`<section class="log" aria-label="job log">
-    <header><b>${j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? 'cluster sweep' : TITLES[j.phase] + ' run'}</b>
+    <header><b>${j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : TITLES[j.phase] + ' run'}</b>
       <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}></header>
     <pre ref=${ref} tabindex="0">${j.lines.join('\n')}</pre></section>`;
 }

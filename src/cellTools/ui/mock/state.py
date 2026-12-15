@@ -114,7 +114,7 @@ class MockWorkflow:
         return dict(enabled=True, limit_bytes=10 * 10**9, entries=len(self.cached), bytes=len(self.cached) * 40 * 10**6,
                     in_use_bytes=len(self.doc["runs"]) * 40 * 10**6, hit=dict(hit, explore=False))
 
-    def view(self, tool_decisions=None, running_job=None) -> dict:
+    def view(self, tool_decisions=None, running_job=None, qc_view=None) -> dict:
         """The shape of ``GET /api/workflow`` of the real server."""
         d = copy.deepcopy(self.doc)
         tool_decisions = tool_decisions or {}
@@ -128,7 +128,7 @@ class MockWorkflow:
             status=d["status"], runs=d["runs"], decisions=d["decisions"],
             is_current={p: self.is_current(p) for p in PHASES}, active={p: self.active(p) for p in PHASES},
             input_ok=True, tool_decisions=tool_decisions, warnings=warnings,
-            tool_versions=d["tool_versions"], running_job=running_job, cache=self.cache_view())
+            tool_versions=d["tool_versions"], running_job=running_job, cache=self.cache_view(), qc_view=qc_view)
 
     # -- actions -------------------------------------------------------------------------
     def log(self, phase: str, action: str, **detail) -> None:

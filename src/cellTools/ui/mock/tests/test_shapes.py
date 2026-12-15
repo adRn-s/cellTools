@@ -147,6 +147,8 @@ def test_state_independent_endpoints(pair):
     both(pair, "POST", "/api/phases/qc/lock")             # 409: run first
     both(pair, "POST", "/api/phases/features/run")        # 409: run qc before
     both(pair, "GET", "/api/data/qc/cells")               # 404
+    both(pair, "GET", "/api/data/qc/umap")                # 404: no layout yet
+    both(pair, "POST", "/api/phases/qc/explore")          # 409: run qc first
     both(pair, "GET", "/api/data/qc/decisions")           # 404
     both(pair, "GET", "/api/jobs/j999")                   # 404
     both(pair, "GET", "/api/phases/qc/log")               # 404 before any run
@@ -174,6 +176,8 @@ def test_real_chain(pair):
     run("/api/phases/qc/run")
     both(pair, "GET", "/api/data/qc/decisions")
     assert columns(real, "/api/data/qc/cells") == columns(mock, "/api/data/qc/cells")
+    run("/api/phases/qc/explore")
+    assert columns(real, "/api/data/qc/umap") == columns(mock, "/api/data/qc/umap")
     both(pair, "POST", "/api/phases/qc/lock")
     both(pair, "PUT", "/api/workflow/params", {"phase": "features", "values": {"select_pcs": "asymptote", "use_pcs": "auto-asymptote"}})
     run("/api/phases/features/run")

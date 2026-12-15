@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { decodeColumns } from '../../static/js/lib/columns.js';
-import { GATES, numericGates, applyGates, histogram, makeTransform, extent, niceTicks, logTicks, fmt, roundTo } from '../../static/js/lib/qcmath.js';
+import { GATES, REMOVED_BY, removedBy, numericGates, applyGates, histogram, makeTransform, extent, niceTicks, logTicks, fmt, roundTo } from '../../static/js/lib/qcmath.js';
 import { describeField, phaseFields, resolvedOf } from '../../static/js/lib/fields.js';
 
 const here = new URL('.', import.meta.url).pathname;
@@ -129,4 +129,18 @@ test('resolvedOf looks in the phase of the tool that resolved the field', () => 
   const wf = { runs: { graph: { resolved: { use_pcs: 18 } }, features: { resolved: {} } } };
   assert.equal(resolvedOf(wf, 'features', 'use_pcs', { tool_phase: 'graph' }), 18);
   assert.equal(resolvedOf(wf, 'features', 'n_hvg', {}), undefined);
+});
+
+test('removedBy: same rule and codes as the server (strict max_pct_mt, several, off gates, NaN)', () => {
+  const c = {
+    total_counts: Float32Array.of(100, 100, 100, 100, NaN),
+    n_genes: Float32Array.of(50, 50, 50, 5, 50),
+    pct_mt: Float32Array.of(1, 20, 5, 30, 1),
+    complexity: Float32Array.of(.5, .5, .5, .5, .5),
+  };
+  const off = Object.fromEntries(GATES.map((g) => [g.field, null]));
+  const out = removedBy(c, { ...off, min_genes: 10, max_pct_mt: 20, max_counts: 1000 });
+  assert.deepEqual([...out].map((i) => REMOVED_BY[i]), ['pass', 'max_pct_mt', 'pass', 'several', 'max_counts']);
+  assert.deepEqual([...removedBy(c, off)], [0, 0, 0, 0, 0]);   // every gate off
+  assert.equal(REMOVED_BY.length, 9);
 });

@@ -63,6 +63,7 @@ class App:
         self.jobs: dict[str, Job] = {}
         self.current: Job | None = None
         self.qc_pass: list | None = None
+        self.qc_view: str | None = None  # when the all-cells layout of the QC screen was "computed"
         self.decisions: dict[str, dict] = {}
         self.scree = data.make_scree()
         self.sweep = data.make_sweep()   # rows of an auto cluster run
@@ -215,7 +216,7 @@ class App:
         """The body of GET /api/workflow (and of every endpoint that returns the state)."""
         running = self.current.id if self.current and self.current.state in ("queued", "running") else None
         td = {p: d for p, d in self.decisions.items() if p in self.wf.doc["runs"]}
-        return self.wf.view(td, running)
+        return self.wf.view(td, running, qc_view=self.qc_view and dict(finished=self.qc_view, current=True))
 
     # -- jobs ----------------------------------------------------------------------------
     def start_job(self, phase: str, kind: str) -> Job:
@@ -247,6 +248,9 @@ class App:
         if job.kind == "fingerprint":
             return ["sha256 of %s" % wf["settings"]["input"], "read 64 MiB", "read 128 MiB", "read 192 MiB",
                     "done"]
+        if job.kind == "explore" and job.phase == "qc":
+            return ["cellQC-rna --min-genes 0 --max-pct-mt 101  (every gate off)", "cellRNA --n-pcs 30",
+                    "umap-learn layout of all cells"]
         if job.kind == "explore":
             return ["cellCluster --mode sweep --resolution-min %s --resolution-max %s --resolution-step %s --sweep-seeds %s"
                     % (ex["resolution_min"], ex["resolution_max"], ex["resolution_step"], ex["seeds"])] + [
@@ -275,6 +279,8 @@ class App:
                     self._fingerprint()
                 elif job.kind == "run":
                     self._finish(job.phase)
+                elif job.kind == "explore" and job.phase == "qc":
+                    self.qc_view = now()
                 elif job.kind == "explore":
                     self.decisions["cluster.explore"] = dict(diagnostics=dict(criterion=self.explore_rows()))
             job.exit = 0
@@ -315,6 +321,14 @@ class App:
             t = self.hist["threshold"]
             return COLUMNS_MIME, data.encode_columns(self.n, [
                 ("score", "float32", self.scores), ("predicted", "uint8", [int(s >= t) for s in self.scores])])
+        if (phase, name) == ("qc", "umap"):
+            if not self.qc_view:
+                raise KeyError("no layout of all cells yet")
+            u, c = self.umap, self.cells
+            codes = data.removed_by(c, self.decisions["qc"]["diagnostics"]["thresholds"])
+            return COLUMNS_MIME, data.encode_columns(self.n, [
+                ("x", "float32", u["x"]), ("y", "float32", u["y"]), ("removed_by", "uint8", codes, list(data.REMOVED_BY)),
+                *((m, "float32", c[m]) for m in ("total_counts", "n_genes", "pct_mt", "complexity"))])
         if (phase, name) == ("umap", "embedding"):
             u, c = self.umap, self.cells
             keep = [i for i in range(self.n) if not self.qc_pass or self.qc_pass[i]]   # QC-passed cells only
@@ -453,8 +467,10 @@ def make_handler(app: App):
                     if act == "run":
                         return self.json(app.start_job(phase, "run").view())
                     if act == "explore":
-                        if phase != "cluster":
-                            raise Invalid("only cluster has an explore sweep")
+                        if phase not in ("cluster", "qc"):
+                            raise Invalid("only cluster and qc have an explore")
+                        if phase == "qc" and "qc" not in app.wf.doc["runs"]:
+                            raise Conflict("run 'qc' first: the view colours the cells by its gates")
                         return self.json(app.start_job(phase, "explore").view())
                     if app.current and app.current.state == "running":
                         raise Conflict("a job is running")

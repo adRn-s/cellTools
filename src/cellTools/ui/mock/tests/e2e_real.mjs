@@ -88,6 +88,30 @@ try {
   await run('qc 2');
   w = await wfj();
   check(`the server's QC run agrees with the live counter (${draggedKept})`, w.tool_decisions.qc.counts.cells_pass === draggedKept && w.tool_decisions.qc.diagnostics.thresholds.min_genes === mg);
+  // QC view: all cells on a UMAP, coloured by the gates; a drag recolours it without a new layout
+  await b.click('Show removed cells on a UMAP');
+  assert.equal(await jobDone(900000), 'done', 'qc layout job: ' + (await b.eval(`document.querySelector('.log pre').textContent.slice(-400)`)));
+  const card = `[...document.querySelectorAll('.plotbox')].find((p) => p.textContent.includes('Removed cells on a UMAP'))`;
+  await b.waitFor(`(${card}) && (${card}).querySelector('canvas')`, 60000);
+  const removedNow = () => b.eval(`Number(/([0-9,.]+) are removed/.exec((${card}).textContent)[1].replace(/[^0-9]/g, ''))`);
+  const nCells = w.tool_decisions.qc.counts.cells_in;
+  const r1 = await removedNow();
+  check(`QC view removed count matches the server's QC run: ${r1}`, r1 === nCells - w.tool_decisions.qc.counts.cells_pass);
+  const finished1 = (await wfj()).qc_view.finished;
+  await sleep(500); await shot('03a-qc-view');
+  const [cx2, cy2] = await b.eval(`(() => { const c = document.querySelectorAll('.hist-grid canvas')[1]; c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return [r.x, r.y]; })()`);
+  await sleep(300);
+  const l2 = JSON.parse(await b.eval(`document.querySelectorAll('.hist-grid canvas')[1].dataset.lines`)).find((x) => x.field === 'min_genes');
+  await b.drag(cx2 + l2.px, cy2 + 60, cx2 + l2.px + 8, cy2 + 60);
+  await sleep(900);
+  const r2 = await removedNow();
+  check(`dragging a gate recolours the layout at once: ${r1} -> ${r2} removed`, r2 > r1 && r2 < nCells);
+  const w2 = await wfj();
+  check('no new layout job for a drag', w2.running_job === null && w2.qc_view.finished === finished1);
+  await sleep(500); await shot('03b-qc-view-dragged');
+  await run('qc 3');
+  w = await wfj();
+  check('after Run the server agrees with the recoloured layout', w.tool_decisions.qc.counts.cells_in - w.tool_decisions.qc.counts.cells_pass === await removedNow());
   // back to auto: resolved appears
   await b.eval(`document.getElementById('f-qc-min_genes').closest('.field').querySelector('.toggle input').click()`);
   await sleep(600);

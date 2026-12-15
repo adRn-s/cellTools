@@ -140,6 +140,30 @@ def build_explore(wf: Workflow, phase: str) -> Stage:
     return Stage("cluster", argv, target, copy_from=store["graph"])
 
 
+# The QC screen's "all cells on a UMAP" (never part of the analysis): QC with every gate off, a fixed PCA,
+# umap-learn. The layout depends on the input and the seed only, so editing a gate never invalidates it.
+QC_VIEW_QC, QC_VIEW_TABLE, QC_VIEW_STORE, QC_VIEW_PCS = "qc_all.zarr", "qc_all.tsv", "qc_view.zarr", 30
+
+
+def build_qc_view(wf: Workflow) -> list[Stage]:
+    """Three stages under ``<outdir>/explore/``: cellQC-rna with all gates off, cellRNA, umap-learn."""
+    s = wf.settings
+    if not s.input or not s.outdir:
+        raise ValueError("settings.input and settings.outdir must be set")
+    d = Path(s.outdir) / "explore"
+    qc, tsv, view = str(d / QC_VIEW_QC), str(d / QC_VIEW_TABLE), str(d / QC_VIEW_STORE)
+    threads, seed = str(s.threads), str(s.seed)
+    # the defaults min_genes=200 and max_pct_mt=20 are on; 0 and 101 cannot remove a cell
+    off = ["--min-genes", "0", "--max-pct-mt", "101"]
+    return [
+        Stage("qc", ["cellQC-rna", "-i", s.input, "-o", qc, "--table", tsv, "--mt-prefix", wf.qc.mt_prefix, *off],
+              qc, extra_outputs=[tsv]),
+        Stage("features", ["cellRNA", "-i", qc, "-o", view, "-p", threads, "--seed", seed,
+                           "--n-pcs", str(QC_VIEW_PCS)], view),
+        Stage("umap", [*UMAP_MODULE, view, "-p", threads, "--seed", seed], view),
+    ]
+
+
 def script(wf: Workflow) -> str:
     """A shell script with the commands, for the export button and for colleagues."""
     lines = ["#!/usr/bin/env bash", "set -euo pipefail", f"mkdir -p {shlex.quote(wf.settings.outdir)}"]

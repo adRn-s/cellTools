@@ -141,6 +141,10 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     def explore():
         return core.explore_cluster(session).info()
 
+    @app.post("/api/phases/qc/explore")
+    def explore_qc():
+        return core.explore_qc(session).info()
+
     @app.post("/api/phases/{phase}/run")
     def run(phase: str):
         return core.run_phase(session, phase).info()

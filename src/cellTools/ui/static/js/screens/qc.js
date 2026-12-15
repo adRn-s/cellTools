@@ -8,6 +8,7 @@ import { phaseFields, describeField } from '../lib/fields.js';
 import { useCanvas, useLineDrag, drawAxes, drawLine, lin, labelTicks } from '../lib/chart.js';
 import { GATES, METRICS, gatesOf, numericGates, applyGates, makeTransform, extent, histogram, quantile, roundTo, suggestedGates, mitoSummary, niceTicks, logTicks, fmt } from '../lib/qcmath.js';
 import { sequentialLut, viridisCss, packRgb, KEPT } from '../lib/palette.js';
+import { QcView } from '../components/qcview.js';
 
 const BOX = (w, h) => ({ l: 54, r: w - 10, t: 8, b: h - 36 });
 const nullable = (field) => describeField(phaseFields(state.schema, 'qc').find((f) => f.name === field).spec).nullable;
@@ -235,6 +236,7 @@ export function QcScreen() {
     <section class="plotbox"><header><b>UMIs vs genes</b><span class="muted"> coloured by % mito; dashed curve = complexity gate</span></header>
       <${ScatterPlot} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} logs=${logs} locked=${locked} />
     </section>
+    <${QcView} gates=${gates} hasRun=${hasRun} />
     <p class="muted hint">Dragging a line edits the form, not the data: press Run to apply the gates. ${locked ? 'The phase is locked: reopen it to move lines.' : ''}</p>
   </div>`;
 }

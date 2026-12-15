@@ -168,6 +168,14 @@ On the Cluster phase, **Explore resolutions** runs `cellCluster --mode sweep` ov
 store at `<outdir>/explore/cluster_sweep.zarr` and never changes the analysis or the stores of the phases.
 It needs the graph phase to have run.
 
+On the QC phase, **Show removed cells on a UMAP** lays out ALL cells (not only those that pass) and colours them by
+what the gates do: passes, the one gate that removes the cell, or several. It answers whether a threshold cuts a real
+population or only debris. It runs `cellQC-rna` with every gate off, `cellRNA` with 30 PCs and umap-learn under
+`<outdir>/explore/` and never changes the analysis. umap-learn starts a new process (about 10 s of import, numba
+compiling, then the fit: about a minute, longer on a busy machine); the job can be cancelled. The layout depends on
+the input and the seed only. Dragging a gate recolours the cells at once; after you press Run on QC the server
+colours the same layout by the new thresholds. The card warns when the input or seed changed since the layout was made.
+
 The criterion table lists clusters, modularity and, where the tool reports it, the mean pairwise ARI between
 seeded runs at each resolution. Stability is a diagnostic: it shows how reproducible a clustering is, not
 which resolution matches cell types. The "use" buttons next to the table rows put that resolution into the form; you still press Run.
@@ -220,6 +228,7 @@ Under `--outdir`:
 | `04_umap.zarr` | UMAP: copy of the graph store plus the layout |
 | `05_cluster.zarr` | Cluster: copy of the graph store plus labels |
 | `explore/cluster_sweep.zarr` | Explore sweep |
+| `explore/qc_all.zarr`, `qc_all.tsv`, `qc_view.zarr`, `qc_view.json` | Explore layout of all cells on the QC screen (the json marks it done) |
 | `<store stem>.<tool>.decisions.json` | per tool, e.g. `04_graph.cellNeighbors.decisions.json` |
 
 The `decisions.json` sidecars hold what the tool resolved (`resolved`, `rules`), counts, warnings

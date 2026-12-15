@@ -173,3 +173,22 @@ export function fmt(v) {
   if (a >= 100) return String(+v.toPrecision(4));
   return String(+v.toPrecision(3));
 }
+
+/** What a cell is removed by, in the order of the server's `removed_by` categories (GET /api/data/qc/umap). */
+export const REMOVED_BY = ['pass', 'min_genes', 'max_genes', 'min_counts', 'max_counts', 'min_complexity', 'min_pct_mt', 'max_pct_mt', 'several'];
+
+/** Per cell: 0 = passes every gate, 1..7 = the one gate that removes it (index in REMOVED_BY), 8 = several. Same rule as the server. */
+export function removedBy(cols, gates) {
+  const n = cols.total_counts.length, out = new Uint8Array(n), failed = new Uint8Array(n);
+  for (const g of GATES) {
+    const t = gates[g.field];
+    if (t === null || t === undefined) continue;
+    const a = cols[g.col], code = REMOVED_BY.indexOf(g.field);
+    for (let i = 0; i < n; i++) {
+      const pass = g.op === 'min' ? a[i] >= t : g.strict ? a[i] < t : a[i] <= t;
+      if (!pass) { failed[i]++; out[i] = code; }
+    }
+  }
+  for (let i = 0; i < n; i++) if (failed[i] > 1) out[i] = 8;
+  return out;
+}
