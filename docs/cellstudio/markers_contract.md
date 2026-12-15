@@ -266,6 +266,16 @@ of the mock state), its `schema` fixture is regenerated from `gen_schema.py` and
 against the real server. The screen shows the p-value caveat (`p_caveat`) above the table and next to the
 `p_adjust` choice, and names `p_adjust` in the volcano title and the table header (`p_adj (BH)`).
 
+## 7b. As built (integration)
+
+- The store is not changed, but `anndata` 0.7.0 `AnnData::open` rewrites `layers/zarr.json` (same bytes, new mtime).
+- Seed per contrast is `seed ^ (idx + 1) * phi`, so downsampling is deterministic per contrast and order.
+- `GET /api/data/markers/table`: `tested` defaults to false, which returns all rows. Contrast labels are `a+b vs c`.
+- `GET /api/data/markers/dotplot`: `mean` and `pct` are `[gene][group]`; `genes=` works without a table.
+- `GET /api/export/markers`: whole-file names are `markers.tsv` and `markers.csv`.
+- Every markers route answers 409 without a cluster store.
+- `src/cellTools/ui/mock/tests/test_shapes.py::test_real_markers` compares the mock with the real server on martzloff.
+
 ## 8. Open design questions (stages 4 to 6), recommendation and cost
 
 **Stage 4, groups beyond clusters.** The store has no sample or condition column.

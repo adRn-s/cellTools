@@ -126,6 +126,10 @@ Small tables are JSON. Per-cell arrays use `application/x-cellstudio-columns` (g
 | `doublets/scores` | columns `score`, `predicted` (uint8); `doublets/hist`: JSON bins |
 | `cluster/sweep` | JSON rows of the criterion table (also in decisions.json) |
 | `umap/embedding` | columns `x`, `y` (float32), `cluster` (uint16 + categories), optionally `total_counts`, `n_genes`, `pct_mt`, `pass_qc` |
+| `markers/groups` | JSON: cluster labels with cell counts (the contrast picker) |
+| `markers/table` | JSON rows of `06_markers.tsv`, filtered and paged by query (`contrast`, `sort`, `limit`, `offset`, `q`, thresholds, `tested`) |
+| `markers/volcano` | JSON parallel arrays (`gene`, `gene_id`, `log2fc`, `neglog10_p_adj`, `z`, `tested`) for one contrast |
+| `markers/dotplot` | JSON `genes`, `groups`, `mean` and `pct` as `[gene][group]` |
 
 ## 5. Work packages, branches and rules
 
