@@ -267,7 +267,7 @@ def test_volcano_groups_and_dotplot_shapes(ran):
     d = client.get("/api/data/markers/dotplot?genes=ENSG2,ENSG3").json()
     assert set(d) == {"groupby", "groups", "p_adjust", "genes", "mean", "pct"}
     assert [x["gene"] for x in d["genes"]] == ["GeneB", "GeneC"]
-    assert len(d["mean"]) == 3 and len(d["mean"][0]) == 2 and len(d["pct"][0]) == 2
+    assert len(d["mean"]) == 2 and len(d["mean"][0]) == 3 and len(d["pct"]) == 2 and len(d["pct"][0]) == 3
     assert client.get("/api/data/markers/dotplot?genes=NOPE").status_code == 422
 
 

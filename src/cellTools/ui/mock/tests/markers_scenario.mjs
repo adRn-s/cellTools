@@ -16,8 +16,8 @@ export async function markersScenario({ b, base, shot, check, sleep }) {
   await sleep(1500);
   await b.eval(`location.hash = 'markers'`);
   await b.waitFor(`document.querySelector('.phase-head h2') && document.querySelector('.phase-head h2').textContent === 'Markers'`);
-  await b.waitFor(`document.querySelector('canvas.plot')`, 15000);
-  await sleep(500);
+  await b.waitFor(`document.querySelectorAll('canvas.plot').length === 2 && document.querySelector('.contrast')`, 30000);   // the real dot plot takes about 1 s
+  await sleep(300);
 
   const t = await b.eval(`document.querySelector('.caveat') ? document.querySelector('.caveat').textContent : ''`);
   check('p-value caveat shown above the table', t.includes('p-value caveat'));

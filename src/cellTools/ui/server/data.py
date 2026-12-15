@@ -550,8 +550,8 @@ def markers_dotplot(cluster_store: Path, groupby: str, picks: list[dict[str, Any
     cols = np.array([pos[p["gene_id"]] for p in picks], dtype=np.int64)
     mean, pct = _group_stats(cluster_store, codes, len(cats), cols, len(ids))
     return {"groupby": groupby, "groups": cats, "p_adjust": p_adjust, "genes": picks,
-            "mean": [[_sig(float(x)) for x in row] for row in mean],
-            "pct": [[_sig(float(x)) for x in row] for row in pct]}
+            "mean": [[_sig(float(x)) for x in row] for row in mean.T],
+            "pct": [[_sig(float(x)) for x in row] for row in pct.T]}
 
 
 def markers_text(path: Path, delimiter: str, contrast: str | None) -> str | Path:

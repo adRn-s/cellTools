@@ -15,7 +15,7 @@ const wfj = () => b.eval(`fetch('/api/workflow').then((r) => r.json())`);
 const setField = (id, v) => b.eval(`(() => { const el = document.getElementById(${JSON.stringify(id)}); el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
 const go = async (h, title) => { await b.eval(`location.hash = ${JSON.stringify(h)}`); await b.waitFor(`document.querySelector('.phase-head h2') && document.querySelector('.phase-head h2').textContent === ${JSON.stringify(title)}`); await sleep(300); };
 const jobDone = async (ms = 180000) => { await sleep(300); await b.waitFor(`document.querySelector('.log header .chip') && document.querySelector('.log header .chip').textContent !== 'running'`, ms); await sleep(800); return b.eval(`document.querySelector('.log header .chip').textContent`); };
-const run = async (what) => { await b.click('Run'); const st = await jobDone(); assert.equal(st, 'done', what + ': job ' + st + ' ' + (await b.eval(`document.querySelector('.log pre').textContent.slice(-400)`))); await sleep(500); };
+const run = async (what) => { await b.eval(`document.querySelector('.phase-head button.primary').click()`); const st = await jobDone(); assert.equal(st, 'done', what + ': job ' + st + ' ' + (await b.eval(`document.querySelector('.log pre').textContent.slice(-400)`))); await sleep(500); };
 let ok = 0;
 const check = (name, cond) => { assert.ok(cond, name); ok++; console.log('ok  ' + name); };
 try {

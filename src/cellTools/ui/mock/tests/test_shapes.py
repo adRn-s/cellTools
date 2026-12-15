@@ -272,6 +272,9 @@ def test_real_markers(pair_markers):
     both(pair, "GET", "/api/data/markers/table?limit=0")         # 422
     both(pair, "GET", "/api/data/markers/volcano")
     both(pair, "GET", "/api/data/markers/dotplot?top=3")
+    for c in pair:   # [gene][group], as the contract says
+        _, d = c.json("GET", "/api/data/markers/dotplot?top=3")
+        assert len(d["mean"]) == len(d["pct"]) == len(d["genes"]) and len(d["mean"][0]) == len(d["groups"])
     both(pair, "GET", "/api/data/markers/dotplot?top=99")        # 422
     for fmt in ("tsv", "csv"):
         (rc, rh, rb), (mc, mh, mb) = (c.call("GET", f"/api/export/markers?fmt={fmt}") for c in pair)
