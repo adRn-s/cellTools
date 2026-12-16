@@ -1,11 +1,13 @@
 // The parameters form of a phase, generated from GET /api/schema.
 import { html, useState } from './vendor.js';
-import { Chip, NumberInput } from './ui.js';
+import { Chip, NumberInput, useData } from './ui.js';
 import { phaseFields, describeField, label, resolvedOf, show } from './lib/fields.js';
 import { setParam, applyToPhase } from './actions.js';
 import { autoRulesOf, OPT_IN_TEXT } from './lib/apply.js';
 import { DocLink } from './docs.js';
 import { state, update } from './store.js';
+import { api } from './api.js';
+import * as M from './lib/markers.js';
 
 function Guide({ spec, labels }) {
   const r = spec.recommend;
@@ -17,16 +19,44 @@ function Guide({ spec, labels }) {
   </div>`;
 }
 
-function Control({ phase, name, spec, d, value, locked, resolved, disabled }) {
+/** Sample column of pseudobulk: the usable columns of the groups route. */
+function SampleSelect({ id, value, disabled }) {
+  const groupby = state.wf.parameters.markers.groupby;
+  const cols = useData(() => api.markersGroups(groupby), [groupby, state.wf.parameters.markers.metadata]);
+  if (!cols.data) return html`<p class="muted">${cols.err || 'Loading columns…'}</p>`;
+  const usable = cols.data.columns.filter((c) => c.usable);
+  const cur = usable.some((c) => c.name === value) ? value : '';
+  return html`<select id=${id} disabled=${disabled} onChange=${(e) => setParam('markers', 'sample', e.target.value || null, { immediate: true })}>
+    <option value="" selected=${!cur}>(choose a column)</option>
+    ${usable.map((c) => html`<option value=${c.name} selected=${c.name === cur}>${c.name} (${c.n_distinct} values)</option>`)}</select>`;
+}
+
+/** Picking pseudobulk also sends a sample column in the same PUT: the tool refuses pseudobulk without one. */
+async function chooseTest(test) {
+  const p = state.wf.parameters.markers;
+  if (test === 'pseudobulk' && !p.sample) {
+    const g = await api.markersGroups(p.groupby).catch(() => null);
+    const usable = g ? g.columns.filter((c) => c.usable) : [];
+    const pick = usable.find((c) => c.name !== 'leiden') || usable[0];
+    if (pick) setParam('markers', 'sample', pick.name);
+  }
+  setParam('markers', 'test', test, { immediate: true });
+}
+
+function Control({ phase, name, spec, d, value, locked, resolved, disabled, unavailable }) {
   const set = (v, imm) => setParam(phase, name, v, { immediate: imm });
   const id = `f-${phase}-${name}`;
   const off = locked || disabled;
+  if (phase === 'markers' && name === 'sample') return html`<${SampleSelect} id=${id} value=${value} disabled=${off} />`;
   if (d.kind === 'bool') return html`<input id=${id} type="checkbox" checked=${!!value} disabled=${off} onChange=${(e) => set(e.target.checked, true)} />`;
   if (d.kind === 'text') return html`<input id=${id} type="text" value=${value ?? ''} disabled=${off} onChange=${(e) => set(e.target.value, true)} />`;
   if (d.kind === 'enum') {
     const opts = [...(d.nullable ? [null] : []), ...(d.auto ? ['auto'] : []), ...d.options];
-    return html`<select id=${id} disabled=${off} onChange=${(e) => set(e.target.value === '' ? null : e.target.value, true)}>
-      ${opts.map((o) => html`<option value=${o ?? ''} selected=${o === value}>${o ?? '(none)'}</option>`)}</select>`;
+    const hint = unavailable && Object.keys(unavailable).length > 0;
+    return html`<select id=${id} disabled=${off} aria-describedby=${hint ? `${id}-hint` : undefined}
+      onChange=${(e) => (phase === 'markers' && name === 'test' ? chooseTest(e.target.value) : set(e.target.value === '' ? null : e.target.value, true))}>
+      ${opts.map((o) => html`<option value=${o ?? ''} selected=${o === value} disabled=${!!(unavailable && unavailable[o])}
+        title=${(unavailable && unavailable[o]) || ''}>${o ?? '(none)'}</option>`)}</select>`;
   }
   if (d.kind === 'numenum') {   // e.g. use_pcs: none, auto-*, or a number
     const isNum = typeof value === 'number';
@@ -48,12 +78,12 @@ function Control({ phase, name, spec, d, value, locked, resolved, disabled }) {
   </span>`;
 }
 
-/** Caveats printed next to a choice, keyed `phase.field`. The same text is on the Markers table. */
+/** Caveats printed next to a choice, keyed `phase.field`. The markers p_adjust note follows the test. */
 const CAVEATS = {
-  'markers.p_adjust': 'Both methods run over every gene of the store, with the same p-value caveat: the p-values treat cells as independent samples. Rank by p_adj with the fold-change, do not read p_adj as proof.',
+  'markers.p_adjust': (wf) => `Both methods run over every gene of the store. ${M.pCaveat(wf.parameters.markers.test)}`,
 };
 
-function Field({ phase, name, spec, wf, locked, rules }) {
+function Field({ phase, name, spec, wf, locked, rules, unavailable }) {
   const [open, setOpen] = useState(false);
   const d = describeField(spec);
   const pending = !!spec.pending;
@@ -67,9 +97,10 @@ function Field({ phase, name, spec, wf, locked, rules }) {
       ${spec.recommend && html`<${Chip} kind="rec" title=${spec.recommend.rule}>${spec.recommend.label}</${Chip}>`}
     </div>
     <div class=${'field-body' + (value === 'auto' && stale ? ' stale-resolved' : '')}>
-      <${Control} phase=${phase} name=${name} spec=${spec} d=${d} value=${value} locked=${locked} disabled=${pending} resolved=${resolved} />
+      <${Control} phase=${phase} name=${name} spec=${spec} d=${d} value=${value} locked=${locked} disabled=${pending} resolved=${resolved} unavailable=${unavailable} />
     </div>
-    ${CAVEATS[`${phase}.${name}`] && html`<p class="caveat">${CAVEATS[`${phase}.${name}`]}</p>`}
+    ${CAVEATS[`${phase}.${name}`] && html`<p class="caveat">${CAVEATS[`${phase}.${name}`](wf)}</p>`}
+    ${name === 'test' && Object.keys(unavailable || {}).length > 0 && html`<p class="hint" id=${`f-${phase}-${name}-hint`}>Not available in this image: ${Object.values(unavailable).map((r) => r + '.').join(' ')}</p>`}
     ${pending && html`<div class="pending-note">not in the CLI yet</div>`}
     ${value === 'auto' && rules && rules[name] && html`<div class="muted rule">auto rule: ${rules[name]}</div>`}
     ${open && html`<${Guide} spec=${spec} />`}
@@ -96,11 +127,15 @@ function RulesBar({ phase, fields, locked }) {
 export function ParamsForm({ phase, rules }) {
   const wf = state.wf;
   const locked = wf.status[phase] === 'locked';
+  // Engines of this machine, fetched once per mount of the form. A failed request counts as all available.
+  const engines = useData(() => (phase === 'markers' ? api.markersEngines().catch(() => null) : Promise.resolve(null)), [phase]);
+  const why = phase === 'markers' ? M.unavailableTests(engines.data) : {};
+  const pbHidden = phase === 'markers' && wf.parameters.markers.test !== 'pseudobulk';
   // Lists (markers contrasts) and the markers groups fields have their own editor on the screen, not a text field here.
-  const fields = phaseFields(state.schema, phase).filter((f) => f.spec.type !== 'array' && !(phase === 'markers' && ['groupby', 'metadata'].includes(f.name)));
+  const fields = phaseFields(state.schema, phase).filter((f) => f.spec.type !== 'array' && !(phase === 'markers' && ['groupby', 'metadata'].includes(f.name)) && !(pbHidden && M.pbOnly(f.name)));
   const adv = fields.filter((f) => f.spec.advanced);
   const main = fields.filter((f) => !f.spec.advanced);
-  const render = (f) => html`<${Field} key=${f.name} phase=${phase} name=${f.name} spec=${f.spec} wf=${wf} locked=${locked} rules=${rules} />`;
+  const render = (f) => html`<${Field} key=${f.name} phase=${phase} name=${f.name} spec=${f.spec} wf=${wf} locked=${locked} rules=${rules} unavailable=${f.name === 'test' ? why : null} />`;
   return html`<form class="params" onSubmit=${(e) => e.preventDefault()}>
     <h3>Parameters</h3>
     <${RulesBar} phase=${phase} fields=${fields} locked=${locked} />

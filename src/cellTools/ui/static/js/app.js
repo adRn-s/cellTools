@@ -13,7 +13,7 @@ import { DoubletsScreen } from './screens/doublets.js';
 import { GraphScreen } from './screens/graph.js';
 import { UmapScreen } from './screens/umap.js';
 import { ClusterScreen } from './screens/cluster.js';
-import { MarkersScreen } from './screens/markers.js';
+import { MarkersScreen, RuntimeEstimate } from './screens/markers.js';
 
 const SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen, markers: MarkersScreen };
 const TITLES = { qc: 'QC', features: 'Features', doublets: 'Doublets', graph: 'Graph', umap: 'UMAP', cluster: 'Cluster', markers: 'Markers' };
@@ -70,6 +70,7 @@ function PhaseBar({ phase }) {
     <div class="buttons">
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
       <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase) || !!state.runBlock[phase]} title=${state.runBlock[phase] || ''} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
+      ${phase === 'markers' && html`<${RuntimeEstimate} />`}
       <button type="button" aria-expanded=${!!(state.job && state.job.phase === phase)} onClick=${() => showLog(phase)}>Log</button>
       ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
       ${st === 'locked'

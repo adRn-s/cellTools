@@ -47,6 +47,23 @@ export async function markersScenario({ b, base, shot, check, sleep, mock = fals
   await sleep(400);
   check('every cluster vs rest keeps the form on the default', (await wf()).parameters.markers.contrasts.length === 0);
 
+  // Test: pseudobulk shows sample, min_cells and design plus an estimate; wilcoxon hides them again.
+  // A server without the pseudobulk option (the stage-4 mock) skips these steps.
+  const setTest = (v) => b.eval(`(() => { const s = document.getElementById('f-markers-test'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const pbSteps = ['f-markers-sample', 'f-markers-min_cells', 'f-markers-design'];
+  if (!(await b.eval(`!!document.querySelector('#f-markers-test option[value=pseudobulk]')`))) {
+    console.log('skip: pseudobulk steps, the server has no pseudobulk option');
+  } else {
+    await setTest('pseudobulk');
+    await sleep(800);
+    check('pseudobulk shows sample, min_cells and design', await b.eval(`[${pbSteps.map((i) => `'${i}'`).join(',')}].every((i) => !!document.getElementById(i))`));
+    check('pseudobulk shows a runtime estimate', /~ \d+ (s|min|h)\b/.test(await b.eval(`document.querySelector('.estimate') ? document.querySelector('.estimate').textContent : ''`)));
+    await setTest('wilcoxon');
+    await sleep(800);
+    check('wilcoxon hides sample, min_cells and design', await b.eval(`![${pbSteps.map((i) => `'${i}'`).join(',')}].some((i) => document.getElementById(i))`));
+    check('wilcoxon shows no estimate', !(await b.eval(`!!document.querySelector('.estimate')`)));
+  }
+
   if (mock) {
     // Metadata: a missing file is refused (422) and the error is shown; a good path lists its columns and groups.
     const setMeta = (v) => b.eval(`(() => { const i = document.getElementById('mk-meta'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
