@@ -326,3 +326,75 @@ so it reuses the runner; (a) is the weak fallback only worth building if R can n
 3. *Runtime estimate in the UI.* (a) A static model, `seconds = c x genes_tested x cells`, calibrated on
    martzloff and shown as an estimate: about 0.5 day. (b) A live probe, MAST on 50 genes of the actual contrast,
    extrapolated: accurate, costs a few seconds and a button, about 1 day. **Recommend (a) first.**
+
+## 9. Stage 4 contract: metadata groups and `within` (decided 2026-12-16)
+
+The user chose a path field (no upload). This section wins over sections 1 to 8 where they differ. New keys and
+columns only; nothing from stages 1 to 3 is renamed.
+
+**Metadata file.** TSV, UTF-8, one header row, first column = barcode, every other column one metadata column;
+all values read as text. Barcodes match the store's `obs_names` exactly (including `-1`). Rules (tool exit 2
+unless stated; the backend repeats the checks and answers 422 on `PUT /api/workflow/params`, 409 on run):
+
+1. A store cell missing from the file: error naming the first 5 barcodes and the count.
+2. Rows of the file not in the store: ignored, one warning with the count.
+3. Empty value: the cell is `NA` for that column and is left out of any grouping or `within` selection by that
+   column; one warning per column with the count of such cells (only when the column is used).
+4. Duplicate barcode, duplicate header name, empty header name, a header equal to an obs column of the store
+   (e.g. `leiden`, `n_genes`): error naming it.
+5. A column with more than 100 distinct values (NA excluded) cannot be used as `groupby` or `within`: error when
+   asked for it; the groups route marks it `usable: false`.
+
+**Tool (`cellMarkers-rs`).**
+
+- `--metadata FILE` (path, default none). `--groupby COL` may now name an obs column or a metadata column
+  (metadata wins nothing: a clash is rule 4). Without `--metadata` behaviour is exactly stages 1 to 3.
+- `--contrast A:B@COL=ID1,ID2` (suffix optional): `COL` is an obs or metadata column, `ID...` are values of `COL`.
+  The contrast runs on the cells whose `COL` is in the ids; `rest` then means the other groups inside that
+  subset (sides and `rest` are labels of `--groupby`). Escaping: `,`, `:`, `\`, `@` and `=` inside a label or
+  column name take a backslash. `--help` states the rule with the example
+  `--contrast Ret1:Ret2@leiden=3,4` (groupby `condition`). Empty ids, an unknown column or id: exit 2 with the
+  contrast named. After the subset is taken, both sides must still be non-empty.
+- `06_markers.tsv`/`.csv` get one new LAST column `within` (str, empty without a subset), e.g. `leiden=3+4`
+  (ids joined by `+`). The `contrast` column becomes `<a> vs <b> in <column>=<ids joined by +>` with a subset,
+  e.g. `Ret1 vs Ret2 in leiden=3`; unchanged otherwise.
+- `decisions.json` `diagnostics.metadata` = `{"path": abs, "rows": n, "columns": [names], "na": {"col": n}}`
+  (absent without `--metadata`); `diagnostics.groupby` as before. `counts.cells_per_group` counts the labels of
+  `--groupby`; `contrast_cells` counts after subset and downsampling. Warnings as section 4 plus those above.
+- Wrapper `cellMarkers` passes the new flags through. Tests: the wrapper tests of `tests/test_cellmarkers_cli.py`
+  with a small synthetic store plus metadata file (sample, condition; one NA; one extra row), and a scanpy
+  cross-check of one `within` contrast (subset the store, run scanpy rank_genes_groups).
+
+**Model and workflow.**
+
+| change | detail |
+|---|---|
+| `Markers.metadata` | `str \| None`, default `None`, flag `--metadata`, `recommend` `none`. A path as given by the user; resolved to absolute in the command. Missing file or unreadable: 422 on PUT |
+| `Markers.groupby` | now `"leiden"` or a metadata column name |
+| `Contrast.within` | `{column: str, ids: list[str]} \| None`, default `None`; ids non-empty, no duplicates, ids converted to strings. YAML `within: {column: leiden, ids: ["3"]}` |
+| run hash | includes sha256 and size of the metadata file (like other file parameters such as `hvg_batch_file`: reuse that mechanism); changing the file marks the phase stale |
+| `_check_contrasts` | needs the group labels of the chosen `groupby`: from the cluster store `obs` for `leiden`, else from the metadata file (python `csv`, no pandas needed). Checks: ids exist, the rules above (missing store cells, 100 distinct), `within` column and ids exist |
+
+**HTTP.**
+
+- `GET /api/data/markers/groups?groupby=<col>` (default: the `groupby` of the stored params, else `leiden`). The
+  existing keys stay. New keys: `groupby`, `columns` = `[{"name": "leiden", "source": "store"|"metadata",
+  "n_distinct": 13, "na": 0, "usable": true, "reason": null}]` (the `leiden` entry always first; metadata entries
+  in file order; `reason` explains `usable: false`), `metadata` = `{"path", "rows", "extra_rows", "missing_cells"}`
+  or `null`, `warnings` = list of strings (extra rows, NA). Missing store cells in the file: 422 with the
+  rule 1 message. The groups of the chosen column are in the existing groups list (`id`, `n`).
+- `GET /api/data/markers/dotplot` and `volcano`: groups come from the stored `groupby` (metadata merged by
+  barcode); the existing shapes stay.
+- `GET /api/data/markers/table`: `contrast` filter by the new label string; unchanged otherwise.
+- Export: same files; the new `within` column is last.
+
+**Mock and UI.** The mock accepts any `metadata` path except one containing `missing` (422) and then offers
+columns `sample` (3 values: `S1`, `S2`, `S3`) and `condition` (2 values) next to `leiden`; contrast tables and
+volcano use the labels of the chosen column and the `in <col>=<ids>` label rule. The form gets a path field for
+`metadata` (plain text input plus a "Check" that reloads the groups), a `groupby` select (`usable` columns only,
+the others disabled with the reason as title), group chips from the chosen column, and per contrast an optional
+"Only inside" row: column select plus id multi-select. Contrast cards show the same label as the table.
+
+Tests per part: tool (above); backend `tests/test_cellstudio_markers_server.py` (validation errors, groups route
+with metadata, stale on file change, `within` through the real chain on a synthetic metadata file made from the
+store barcodes); frontend node unit tests for the label and form logic plus the mock scenario.
