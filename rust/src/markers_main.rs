@@ -1,4 +1,4 @@
-//! cellMarkers-rs: marker genes per group, Wilcoxon rank-sum test with Seurat's pre-filter.
+//! cellMarkers-rs: marker genes per group. Wilcoxon rank-sum (default, Seurat's pre-filter); --test mast and pseudobulk run an R subprocess (contract section 10).
 //!
 //! Contract: docs/cellstudio/markers_contract.md (sections 1 to 4). X (log1p normalised, CSR) of a
 //! cluster store is read read-only and transposed once into per-gene lists sorted by value. Every
@@ -6,9 +6,9 @@
 //! means, rank sums and tie term all come out of the same walk. Nothing is densified; the store is
 //! never written.
 
-use anndata::{AnnData, AnnDataOp, Backend};
+use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use celltools_graph::decisions::Decisions;
 use celltools_graph::doublet_io::read_csr;
 use clap::Parser;
@@ -20,14 +20,18 @@ use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::f64::consts::SQRT_2;
 use std::fmt;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const NONE: u32 = u32::MAX;
 const CAVEAT: &str = "p-values treat every cell as an independent sample, and the clusters were defined from the same data. Use them to rank genes, not as evidence for a population-level effect.";
+const MAST_R: &str = include_str!("r/mast.R");
+const PSEUDOBULK_R: &str = include_str!("r/pseudobulk.R");
+const PB_CAVEAT: &str = "p-values from sample-level pseudobulk counts";
 const HEADER: [&str; 18] = [
     "contrast",
     "group_a",
@@ -88,7 +92,12 @@ struct Args {
                 The two sides must not share a group and neither may be empty. Without --contrast: every group against rest, in group order"
     )]
     contrast: Vec<String>,
-    #[arg(long, default_value = "wilcoxon", value_parser = ["wilcoxon"], help = "Test (only wilcoxon in this version)")]
+    #[arg(
+        long,
+        default_value = "wilcoxon",
+        value_parser = ["wilcoxon", "mast", "pseudobulk"],
+        help = "wilcoxon: rank-sum per gene, no R. mast: MAST hurdle model per gene (cdr covariate), needs R with MAST. pseudobulk: edgeR QL F-test on the summed counts (layers/counts) of each sample and side, needs R with edgeR and --sample. mast and pseudobulk run Rscript (see --rscript) and exit 2 when it is missing. Statistic column: wilcoxon z; mast and pseudobulk: |z| equivalent of p, signed by log2fc"
+    )]
     test: String,
     #[arg(long, default_value = "true", value_parser = ["true", "false"], help = "true: tie-corrected variance and continuity correction (R wilcox.test, scipy mannwhitneyu asymptotic). false: scanpy's default, no tie term, no continuity correction")]
     tie_correct: String,
@@ -126,6 +135,29 @@ struct Args {
         help = "Seed of the downsampling (--max-cells-per-group)"
     )]
     seed: u64,
+    #[arg(
+        long,
+        help = "Rscript for --test mast and pseudobulk. Default: the CELLMARKERS_RSCRIPT env var, else Rscript on PATH"
+    )]
+    rscript: Option<PathBuf>,
+    #[arg(
+        long,
+        help = "pseudobulk only, required: obs or --metadata column with the sample (donor, lane) of each cell. Metadata: at most 100 distinct values"
+    )]
+    sample: Option<String>,
+    #[arg(
+        long,
+        default_value_t = 10,
+        help = "pseudobulk only: a (sample, side) profile with fewer cells is dropped; each side needs at least 3 samples"
+    )]
+    min_cells: usize,
+    #[arg(
+        long,
+        default_value = "auto",
+        value_parser = ["auto", "group", "sample+group"],
+        help = "pseudobulk only: auto = ~sample+group when every kept sample has a profile on both sides, else ~group"
+    )]
+    design: String,
     #[arg(short = 'p', long, default_value_t = 4, help = "Threads")]
     threads: usize,
 }
@@ -732,6 +764,270 @@ fn write_line(w: &mut impl Write, cells: &[String], csv: bool) -> std::io::Resul
     w.write_all(b"\n")
 }
 
+/// Pseudobulk profiles of one contrast: one per (sample, side) with at least `min_cells` cells.
+struct Profiles {
+    /// per cell: index into `kept`, NONE outside every kept profile
+    of_cell: Vec<u32>,
+    /// (sample, side: 1 = A, 2 = B) per kept profile
+    kept: Vec<(String, u8)>,
+    /// "group" or "sample+group" (the design after auto)
+    design: &'static str,
+    diag: Value,
+}
+
+fn pb_profiles(
+    name: &str,
+    side: &[u8],
+    samples: &[Option<String>],
+    min_cells: usize,
+    design_arg: &str,
+    warnings: &mut Vec<String>,
+) -> Result<Profiles> {
+    let mut count: HashMap<(&str, u8), usize> = HashMap::new();
+    let mut no_sample = 0usize;
+    for (c, &s) in side.iter().enumerate() {
+        if s == 0 {
+            continue;
+        }
+        match &samples[c] {
+            Some(v) => *count.entry((v.as_str(), s)).or_insert(0) += 1,
+            None => no_sample += 1,
+        }
+    }
+    if no_sample > 0 {
+        warnings.push(format!(
+            "contrast \"{name}\": {no_sample} cells have no sample value; they are left out of the pseudobulk profiles"
+        ));
+    }
+    let mut all: Vec<((&str, u8), usize)> = count.into_iter().collect();
+    all.sort();
+    let mut dropped = Vec::new();
+    let mut kept: Vec<(String, u8)> = Vec::new();
+    for ((s, w), cells) in all {
+        if cells >= min_cells {
+            kept.push((s.to_string(), w));
+        } else {
+            let side = if w == 1 { "a" } else { "b" };
+            dropped.push(json!({"sample": s, "side": side, "cells": cells}));
+        }
+    }
+    let n_a = kept.iter().filter(|k| k.1 == 1).count();
+    let n_b = kept.len() - n_a;
+    if n_a < 3 || n_b < 3 {
+        return Err(usage(format!(
+            "contrast \"{name}\": pseudobulk needs at least 3 samples per side (a: {n_a}, b: {n_b})"
+        )));
+    }
+    let has = |s: &str, w: u8| kept.iter().any(|(k, v)| k == s && *v == w);
+    let both_sides = kept.iter().all(|(s, _)| has(s, 1) && has(s, 2));
+    let design: &'static str = match design_arg {
+        "group" => "group",
+        "sample+group" => "sample+group",
+        _ if both_sides => "sample+group",
+        _ => "group",
+    };
+    let index: HashMap<(&str, u8), u32> = kept
+        .iter()
+        .enumerate()
+        .map(|(k, (s, w))| ((s.as_str(), *w), k as u32))
+        .collect();
+    let mut of_cell = vec![NONE; side.len()];
+    for (c, &s) in side.iter().enumerate() {
+        if let (true, Some(v)) = (s != 0, &samples[c]) {
+            if let Some(&k) = index.get(&(v.as_str(), s)) {
+                of_cell[c] = k;
+            }
+        }
+    }
+    let diag = json!({"samples_a": n_a, "samples_b": n_b, "design": format!("~{design}"), "dropped": dropped});
+    Ok(Profiles { of_cell, kept, design, diag })
+}
+
+/// Writes a MatrixMarket coordinate file with 1-based indices.
+fn write_mtx<T: fmt::Display>(path: &Path, nrow: usize, ncol: usize, entries: &[(u32, u32, T)]) -> Result<()> {
+    let mut w = BufWriter::new(
+        std::fs::File::create(path).with_context(|| format!("create {}", path.display()))?,
+    );
+    writeln!(w, "%%MatrixMarket matrix coordinate real general")?;
+    writeln!(w, "{nrow} {ncol} {}", entries.len())?;
+    for (i, j, v) in entries {
+        writeln!(w, "{i} {j} {v}")?;
+    }
+    w.flush()?;
+    Ok(())
+}
+
+/// Inputs of mast.R: expr.mtx (log values of the tested genes in the contrast cells) and cells.tsv.
+fn export_mast(
+    dir: &Path,
+    tested: &[usize],
+    ent: &[(f32, u32)],
+    ptr: &[usize],
+    side: &[u8],
+    detected: &[u32],
+) -> Result<()> {
+    let mut col = vec![NONE; side.len()];
+    let mut cells = BufWriter::new(std::fs::File::create(dir.join("cells.tsv"))?);
+    writeln!(cells, "group\tcdr")?;
+    let mut nc = 0u32;
+    for (c, &s) in side.iter().enumerate() {
+        if s != 0 {
+            col[c] = nc;
+            nc += 1;
+            writeln!(cells, "{}\t{}", if s == 1 { "A" } else { "B" }, detected[c])?;
+        }
+    }
+    cells.flush()?;
+    let mut trip = Vec::new();
+    for (i, &j) in tested.iter().enumerate() {
+        for &(v, c) in &ent[ptr[j]..ptr[j + 1]] {
+            let k = col[c as usize];
+            if k != NONE {
+                trip.push((i as u32 + 1, k + 1, f64::from(v)));
+            }
+        }
+    }
+    write_mtx(&dir.join("expr.mtx"), tested.len(), nc as usize, &trip)
+}
+
+/// Inputs of pseudobulk.R: counts.mtx (summed raw counts, all store genes x profiles), profiles.tsv,
+/// tested.txt (1-based rows of counts.mtx to test).
+fn export_pseudobulk(
+    dir: &Path,
+    tested: &[usize],
+    counts: &CsrMatrix<f32>,
+    prof: &Profiles,
+    g: usize,
+) -> Result<()> {
+    let np = prof.kept.len();
+    let mut sums = vec![0f64; np * g];
+    let (indptr, cols, vals) = counts.csr_data();
+    for (r, &k) in prof.of_cell.iter().enumerate() {
+        if k == NONE {
+            continue;
+        }
+        let base = k as usize * g;
+        for p in indptr[r]..indptr[r + 1] {
+            sums[base + cols[p]] += f64::from(vals[p]);
+        }
+    }
+    let mut trip = Vec::new();
+    for k in 0..np {
+        for j in 0..g {
+            let s = sums[k * g + j];
+            if s != 0.0 {
+                trip.push(((j + 1) as u32, (k + 1) as u32, s));
+            }
+        }
+    }
+    write_mtx(&dir.join("counts.mtx"), g, np, &trip)?;
+    let mut table = String::from("sample\tside\n");
+    for (s, w) in &prof.kept {
+        table += &format!("{s}\t{}\n", if *w == 1 { "A" } else { "B" });
+    }
+    std::fs::write(dir.join("profiles.tsv"), table)?;
+    let rows: String = tested.iter().map(|j| format!("{}\n", j + 1)).collect();
+    std::fs::write(dir.join("tested.txt"), rows)?;
+    Ok(())
+}
+
+/// An Rscript that loaded the packages of one external test (`mast` or `pseudobulk`).
+struct REngine {
+    rscript: PathBuf,
+    r: String,
+    version: String,
+    package: &'static str,
+}
+
+/// Checks that `rscript` runs and has the test's packages; missing R is a usage error (exit 2).
+fn probe_r(rscript: &Path, test: &str) -> Result<REngine> {
+    let (package, needs) = if test == "mast" {
+        ("MAST", r#""MAST", "SingleCellExperiment", "Matrix""#)
+    } else {
+        ("edgeR", r#""edgeR", "Matrix""#)
+    };
+    let code = format!(
+        "for (p in c({needs})) if (!requireNamespace(p, quietly = TRUE)) quit(status = 3); cat(as.character(getRversion()), as.character(packageVersion(\"{package}\")))"
+    );
+    let missing = || usage(format!("{test} needs R with {package}; not available in this image"));
+    let out = Command::new(rscript)
+        .args(["--vanilla", "-e", &code])
+        .output()
+        .map_err(|_| missing())?;
+    if !out.status.success() {
+        return Err(missing());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut words = text.split_whitespace();
+    match (words.next(), words.next()) {
+        (Some(r), Some(version)) => Ok(REngine {
+            rscript: rscript.to_path_buf(),
+            r: r.into(),
+            version: version.into(),
+            package,
+        }),
+        _ => Err(missing()),
+    }
+}
+
+/// Private scratch directory of one external run; removed on drop.
+struct TmpDir(PathBuf);
+
+impl TmpDir {
+    fn new() -> Result<Self> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("cellmarkers-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+        Ok(Self(dir))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TmpDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Writes `script` into `tmp`, runs it on the inputs already there, reads result.tsv: (p, |z|,
+/// failed) per exported gene, in order.
+fn run_r(
+    eng: &REngine,
+    name: &str,
+    script: &str,
+    tmp: &TmpDir,
+    extra: &[String],
+) -> Result<Vec<(f64, f64, bool)>> {
+    let path = tmp.path().join(name);
+    std::fs::write(&path, script)?;
+    let out = Command::new(&eng.rscript)
+        .arg("--vanilla")
+        .arg(&path)
+        .arg(tmp.path())
+        .args(extra)
+        .output()
+        .with_context(|| format!("run {}", eng.rscript.display()))?;
+    if !out.status.success() {
+        bail!("{name} failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    let text = std::fs::read_to_string(tmp.path().join("result.tsv")).context("read result.tsv")?;
+    text.lines()
+        .skip(1)
+        .map(|line| {
+            let f: Vec<&str> = line.split('\t').collect();
+            match f[..] {
+                [p, z, failed] => Ok((p.parse::<f64>()?, z.parse::<f64>()?, failed == "1")),
+                _ => bail!("{name}: bad result row {line:?}"),
+            }
+        })
+        .collect()
+}
+
 fn run(a: &Args) -> Result<()> {
     if a.output.extension().and_then(|e| e.to_str()) != Some("tsv") {
         return Err(usage(format!(
@@ -759,6 +1055,22 @@ fn run(a: &Args) -> Result<()> {
     let scanpy_lfc = a.logfc_method == "scanpy";
     let holm = a.p_adjust == "holm";
     let method = a.p_adjust.as_str();
+    if a.min_cells == 0 {
+        return Err(usage("--min-cells must be >= 1"));
+    }
+    if a.test == "pseudobulk" && a.sample.is_none() {
+        return Err(usage("pseudobulk needs --sample COL"));
+    }
+    let engine = if a.test == "wilcoxon" {
+        None
+    } else {
+        let rscript = a
+            .rscript
+            .clone()
+            .or_else(|| std::env::var_os("CELLMARKERS_RSCRIPT").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("Rscript"));
+        Some(probe_r(&rscript, &a.test)?)
+    };
 
     // ---- store (read only) ----------------------------------------------------------------------
     let store =
@@ -814,6 +1126,40 @@ fn run(a: &Args) -> Result<()> {
             a.groupby
         )));
     }
+    let counts = if a.test == "pseudobulk" {
+        let elem = ad
+            .layers()
+            .get("counts")
+            .ok_or_else(|| usage("pseudobulk needs layers/counts; the store has no raw counts"))?;
+        let data = elem
+            .lock()
+            .as_mut()
+            .context("layers/counts missing")?
+            .data()
+            .context("read layers/counts")?;
+        let c = read_csr(data, "layers/counts").map_err(|e| usage(format!("{e:#}")))?;
+        if c.nrows() != n || c.ncols() != g {
+            return Err(usage("layers/counts shape does not match n_obs x n_vars"));
+        }
+        Some(c)
+    } else {
+        None
+    };
+    let sample_col: Option<Cow<[Option<String>]>> = match &a.sample {
+        Some(name) if a.test == "pseudobulk" => {
+            let vals = column(name, &obs, meta.as_ref()).ok_or_else(|| {
+                usage(format!(
+                    "column '{name}' not found in obs or metadata of {}",
+                    a.input.display()
+                ))
+            })?;
+            if meta.as_ref().is_some_and(|m| m.get(name).is_some()) {
+                check_cardinality(name, &vals)?;
+            }
+            Some(vals)
+        }
+        _ => None,
+    };
     let x = {
         let mut guard = ad.get_x().lock();
         let data = guard
@@ -913,6 +1259,14 @@ fn run(a: &Args) -> Result<()> {
         .num_threads(a.threads.max(1))
         .build()?;
     let (ptr, mut ent) = to_csc(&x, g)?;
+    let detected: Vec<u32> = if a.test == "mast" {
+        let (xi, _, xv) = x.csr_data();
+        (0..n)
+            .map(|r| xv[xi[r]..xi[r + 1]].iter().filter(|&&v| v > 0.0).count() as u32)
+            .collect()
+    } else {
+        Vec::new()
+    };
     drop(x);
     let nnz = ent.len();
     pool.install(|| {
@@ -949,6 +1303,9 @@ fn run(a: &Args) -> Result<()> {
     let mut downsampled = Map::new();
     let mut rows_total = 0usize;
     let mut p_underflow = 0usize;
+    let mut failed_total = 0usize;
+    let mut pb_diag = Map::new();
+    let mut designs: BTreeSet<&'static str> = BTreeSet::new();
 
     for (ci, ct) in contrasts.iter().enumerate() {
         let mut in_a = vec![false; groups.len()];
@@ -1034,6 +1391,14 @@ fn run(a: &Args) -> Result<()> {
         }
         contrast_cells.insert(ct.name.clone(), json!({"a": na, "b": nb}));
 
+        let pb = match &sample_col {
+            Some(vals) => Some(pb_profiles(&ct.name, &side, vals, a.min_cells, &a.design, &mut warnings)?),
+            None => None,
+        };
+        if let Some(p) = &pb {
+            pb_diag.insert(ct.name.clone(), p.diag.clone());
+            designs.insert(p.design);
+        }
         let ctx = Ctx {
             side: &side,
             na,
@@ -1044,12 +1409,39 @@ fn run(a: &Args) -> Result<()> {
             min_logfc: a.min_logfc,
             only_pos,
         };
-        let stats: Vec<Stat> = pool.install(|| {
+        let mut stats: Vec<Stat> = pool.install(|| {
             (0..g)
                 .into_par_iter()
                 .map(|j| gene_stat(&ent[ptr[j]..ptr[j + 1]], &ctx))
                 .collect()
         });
+        if let Some(eng) = &engine {
+            let tested: Vec<usize> = (0..g).filter(|&j| stats[j].tested).collect();
+            if !tested.is_empty() {
+                let tmp = TmpDir::new()?;
+                let threads = a.threads.max(1).to_string();
+                let rows = match (&pb, &counts) {
+                    (Some(p), Some(c)) => {
+                        export_pseudobulk(tmp.path(), &tested, c, p, g)?;
+                        run_r(eng, "pseudobulk.R", PSEUDOBULK_R, &tmp, &[threads, p.design.to_string()])
+                    }
+                    _ => {
+                        export_mast(tmp.path(), &tested, &ent, &ptr, &side, &detected)?;
+                        run_r(eng, "mast.R", MAST_R, &tmp, &[threads])
+                    }
+                }
+                .with_context(|| format!("contrast \"{}\"", ct.name))?;
+                if rows.len() != tested.len() {
+                    bail!("contrast \"{}\": R returned {} rows for {} genes", ct.name, rows.len(), tested.len());
+                }
+                for (&j, &(p, absz, failed)) in tested.iter().zip(&rows) {
+                    let s = &mut stats[j];
+                    s.p = p;
+                    s.z = if s.lfc > 0.0 { absz } else if s.lfc < 0.0 { -absz } else { 0.0 };
+                    failed_total += failed as usize;
+                }
+            }
+        }
 
         let mut by_p: Vec<usize> = (0..g).filter(|&j| stats[j].tested).collect();
         by_p.sort_by(|&x, &y| {
@@ -1165,12 +1557,35 @@ fn run(a: &Args) -> Result<()> {
     } else {
         format!("Benjamini-Hochberg over all {g} genes of the store; untested genes count as p = 1")
     };
-    dec.diagnostic("test", a.test.as_str());
+    let test_diag = match &engine {
+        None => json!(a.test),
+        Some(eng) => {
+            let mut m = json!({"name": a.test, "r": eng.r, "package": eng.package, "version": eng.version, "failed_genes": failed_total});
+            if a.test == "mast" {
+                m["model"] = json!("~group+cdr");
+                m["rule"] = json!("MAST hurdle LRT on the group coefficient (2 d.f.); a gene whose fit did not converge gets p = 1");
+            } else {
+                let label = match designs.iter().collect::<Vec<_>>()[..] {
+                    [d] => format!("~{d}"),
+                    _ => "mixed".to_string(),
+                };
+                m["sample"] = json!(a.sample);
+                m["min_cells"] = json!(a.min_cells);
+                m["design"] = json!(label);
+                m["rule"] = json!("edgeR QL F-test on the group coefficient of sample sums (TMM over all store genes); a gene whose p is not finite gets p = 1");
+            }
+            m
+        }
+    };
+    dec.diagnostic("test", test_diag);
+    if !pb_diag.is_empty() {
+        dec.diagnostic("pseudobulk", Value::Object(pb_diag));
+    }
     dec.diagnostic("tie_correct", tie);
     dec.diagnostic("logfc_method", a.logfc_method.as_str());
     dec.diagnostic("p_adjust", method);
     dec.diagnostic("p_adjust_rule", rule);
-    dec.diagnostic("p_caveat", CAVEAT);
+    dec.diagnostic("p_caveat", if a.test == "pseudobulk" { PB_CAVEAT } else { CAVEAT });
     dec.diagnostic("genes_in_store", g);
     dec.diagnostic("groupby", a.groupby.as_str());
     if let Some(m) = &meta {
