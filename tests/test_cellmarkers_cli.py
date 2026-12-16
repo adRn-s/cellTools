@@ -96,7 +96,7 @@ ALL = ["--min-pct", "0", "--min-logfc", "0", "--only-pos", "false"]
 
 def test_help_states_flags_usage_and_backslash_rule():
     r = subprocess.run([find_binary("cellMarkers-rs"), "--help"], capture_output=True, text=True, check=True)
-    for flag in ["--input", "--output", "--groupby", "--contrast", "--test", "--tie-correct", "--logfc-method",
+    for flag in ["--input", "--output", "--groupby", "--metadata", "--contrast", "--test", "--tie-correct", "--logfc-method",
                  "--min-logfc", "--min-pct", "--only-pos", "--max-cells-per-group", "--p-adjust", "--write-all",
                  "--seed", "--threads"]:
         assert flag in r.stdout, flag
@@ -329,7 +329,7 @@ def test_tsv_and_csv_hold_the_same_rows(dense_store, tmp_path):
         csv_rows = list(csv.reader(f))
     assert tsv == csv_rows
     assert tsv[0] == ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a",
-                      "mean_b", "log2fc", "z", "p", "p_adj", "tested", "p_adj_method"]
+                      "mean_b", "log2fc", "z", "p", "p_adj", "tested", "p_adj_method", "within"]
 
 
 def test_decisions_json_keys_counts_and_caveat(dense_store, tmp_path):
@@ -395,3 +395,125 @@ def test_martzloff_chain_then_cellmarkers(tmp_path):
     contrasts = {r["contrast"] for r in rows}
     assert len(contrasts) == dec["counts"]["groups"] >= 2 and all(c.endswith(" vs rest") for c in contrasts)
     assert dec["counts"]["cells"] > 6000
+
+
+
+def _meta_rows(n=300, condition=None, sample=None):
+    """Metadata rows for the dense_store cells c0..c{n-1}: sample S{i%3}, condition trt (even) or ctrl (odd)."""
+    cond = condition or (lambda i: "trt" if i % 2 == 0 else "ctrl")
+    samp = sample or (lambda i: f"S{i % 3}")
+    return [[f"c{i}", samp(i), cond(i)] for i in range(n)]
+
+
+def _write_meta(path, rows, header=("barcode", "sample", "condition")):
+    path.write_text("\t".join(header) + "\n" + "".join("\t".join(r) + "\n" for r in rows))
+    return path
+
+
+def test_metadata_na_left_out_and_warned(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows(condition=lambda i: "" if i < 10 else ("trt" if i % 2 == 0 else "ctrl")))
+    out = tmp_path / "s.tsv"
+    _ok(store, out, "--groupby", "condition", "--metadata", meta, "--contrast", "trt:ctrl", *ALL)
+    r0 = next(iter(_contrast(_rows(out), "trt vs ctrl").values()))
+    assert (r0["n_a"], r0["n_b"]) == ("145", "145")
+    dec = _side(out)
+    assert dec["diagnostics"]["metadata"]["na"] == {"sample": 0, "condition": 10}
+    assert any('metadata column "condition": 10 cells' in w for w in dec["warnings"])
+    assert not any('"sample"' in w for w in dec["warnings"])
+
+
+def test_metadata_extra_rows_ignored_with_one_warning(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows() + [["x999", "S0", "trt"], ["x998", "S1", "ctrl"]])
+    out = tmp_path / "s.tsv"
+    _ok(store, out, "--groupby", "condition", "--metadata", meta, "--contrast", "trt:ctrl", *ALL)
+    dec = _side(out)
+    assert dec["diagnostics"]["metadata"]["rows"] == 302
+    assert [w for w in dec["warnings"] if "not cells of the store" in w] and any("2 rows are not cells" in w for w in dec["warnings"])
+
+
+def test_metadata_missing_store_cells_named_first_five(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows()[7:])
+    r = _run(store, tmp_path / "s.tsv", "--groupby", "condition", "--metadata", meta, "--contrast", "trt:ctrl", *ALL)
+    assert r.returncode == 2
+    assert "7 store cells are missing from the file, e.g. c0, c1, c2, c3, c4" in r.stderr
+
+
+def test_metadata_duplicate_header_exits_2(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows(), header=("barcode", "sample", "sample"))
+    r = _run(store, tmp_path / "s.tsv", "--groupby", "sample", "--metadata", meta, "--contrast", "S0:S1", *ALL)
+    assert r.returncode == 2
+    assert 'duplicate column "sample"' in r.stderr
+
+
+def test_metadata_header_equal_to_obs_column_exits_2(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows(), header=("barcode", "leiden", "condition"))
+    r = _run(store, tmp_path / "s.tsv", "--groupby", "condition", "--metadata", meta, "--contrast", "trt:ctrl", *ALL)
+    assert r.returncode == 2
+    assert 'column "leiden" has the name of an obs column' in r.stderr
+
+
+def test_metadata_groupby_over_100_distinct_values_exits_2(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows(condition=lambda i: f"v{i}"))
+    r = _run(store, tmp_path / "s.tsv", "--groupby", "condition", "--metadata", meta, "--contrast", "v0:v1", *ALL)
+    assert r.returncode == 2
+    assert '"condition" has 300 distinct values' in r.stderr
+
+
+def test_within_contrast_label_column_and_counts(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows())
+    out = tmp_path / "w.tsv"
+    _ok(store, out, "--contrast", "0:rest@sample=S0", "--metadata", meta, *ALL)
+    rows = _rows(out)
+    assert {r["contrast"] for r in rows} == {"0 vs rest in sample=S0"}
+    assert {r["within"] for r in rows} == {"sample=S0"}
+    r0 = rows[0]
+    # group 0 cells with S0 = 40; rest (groups 1 and 2) inside the S0 subset = 60
+    assert (r0["n_a"], r0["n_b"]) == ("40", "60")
+    plain = tmp_path / "p.tsv"
+    _ok(store, plain, "--contrast", "0:rest", *ALL)
+    assert {r["within"] for r in _rows(plain)} == {""}
+
+
+def test_within_contrast_matches_scanpy_on_subset(dense_store, tmp_path):
+    sc = pytest.importorskip("scanpy")
+    store, _X, _lab = dense_store
+    meta = _write_meta(tmp_path / "m.tsv", _meta_rows())
+    out = tmp_path / "w.tsv"
+    _ok(store, out, "--contrast", "0:rest@sample=S0,S1", "--metadata", meta, "--tie-correct", "false",
+        "--logfc-method", "scanpy", *ALL)
+    rows = _contrast(_rows(out), "0 vs rest in sample=S0+S1")
+    adata = ad.read_zarr(store)
+    adata = adata[[i % 3 != 2 for i in range(adata.n_obs)]].copy()
+    adata.obs["leiden"] = adata.obs["leiden"].cat.remove_unused_categories()
+    sc.tl.rank_genes_groups(adata, "leiden", groups=["0"], reference="rest", method="wilcoxon", tie_correct=False)
+    ref = sc.get.rank_genes_groups_df(adata, group="0").set_index("names")
+    checked = 0
+    for name, r in rows.items():
+        s, lfc = ref.loc[name, "scores"], ref.loc[name, "logfoldchanges"]
+        if np.isfinite(s) and np.isfinite(lfc) and _f(r["z"]) is not None:
+            assert _f(r["z"]) == pytest.approx(s, rel=1e-9, abs=1e-12), name
+            assert _f(r["log2fc"]) == pytest.approx(lfc, rel=1e-6, abs=1e-9), name
+            checked += 1
+    assert checked > 20
+
+
+def test_escaped_at_and_equals_round_trip(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    rows = [[f"c{i}", "t", "a@b" if i < 120 else ("c=d" if i < 220 else "e")] for i in range(300)]
+    meta = _write_meta(tmp_path / "m.tsv", rows, header=("barcode", "tag@2", "grp=1"))
+    out = tmp_path / "e.tsv"
+    _ok(store, out, "--groupby", "grp=1", "--metadata", meta, "--contrast", r"a\@b:c\=d@tag\@2=t", *ALL)
+    r0 = next(iter(_contrast(_rows(out), "a@b vs c=d in tag@2=t").values()))
+    assert (r0["n_a"], r0["n_b"], r0["within"]) == ("120", "100", "tag@2=t")
+
+
+def test_help_shows_within_example():
+    r = subprocess.run([find_binary("cellMarkers-rs"), "--help"], capture_output=True, text=True, check=True)
+    assert "--contrast Ret1:Ret2@leiden=3,4" in r.stdout

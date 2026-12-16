@@ -16,8 +16,13 @@ Host deep19. Load average before the runs: 22.5 / 19.2 / 15.4 (1, 5, 15 min). Sh
 |---|---|---|---|---|---|
 | default (15 groups vs rest, BH, tie-corrected) | 2.13 s | 6.55 s | 0.59 s | 395 MB | 17209 |
 | `--write-all` | 2.95 s | n/a | n/a | 393 MB | 304501 |
+| default, no `--metadata` (5 runs) | 2.16 to 2.56 s (median 2.19 s) | n/a | n/a | n/a | 17209 (incl. header) |
+| `--metadata` (synthetic `sample`, 3 values), `--groupby leiden` (5 runs) | 2.15 to 2.58 s (median 2.54 s) | n/a | n/a | n/a | 17209 (incl. header) |
+| `--metadata` (synthetic `sample`, 3 values), `--groupby sample` (5 runs) | 1.09 to 1.46 s (median 1.43 s) | n/a | n/a | n/a | 1 (header only): 0 genes pass default filters, not comparable |
 
-Times and memory from `/usr/bin/time -v`.
+Stage 4 timings: wall clock per run in ms, host 1-min load 10.2 before and 9.0 after (5-min 14.0 / 13.4). Load was noisy; the default run's minimum (2.16 s) is 1.4 percent above the 2.13 s stage 3 figure and its median 2.9 percent above, inside the 10 percent limit. The metadata run's spread overlaps the default's, so its cost is not resolved above the noise.
+
+Stage 3 row from `/usr/bin/time -v`; stage 4 rows are wall clock from `date`.
 
 ## Agreement with scanpy
 
@@ -30,4 +35,4 @@ Times and memory from `/usr/bin/time -v`.
 
 ## Tests
 
-`CELLTOOLS_BIN_DIR=<release dir> uv run --offline --extra test --extra ui --extra umap --extra mcp pytest -q tests/test_cellmarkers_cli.py`: 23 passed in about 17 s, including the martzloff chain.
+`CELLTOOLS_BIN_DIR=<release dir> uv run --offline --extra test --extra ui --extra umap --extra mcp pytest -q tests/test_cellmarkers_cli.py`: 33 passed (23 stage 1 to 3, 10 stage 4), including the martzloff chain.

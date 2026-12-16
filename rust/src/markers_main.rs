@@ -19,15 +19,16 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use rayon::prelude::*;
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::SQRT_2;
 use std::fmt;
 use std::io::{BufWriter, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const NONE: u32 = u32::MAX;
 const CAVEAT: &str = "p-values treat every cell as an independent sample, and the clusters were defined from the same data. Use them to rank genes, not as evidence for a population-level effect.";
-const HEADER: [&str; 17] = [
+const HEADER: [&str; 18] = [
     "contrast",
     "group_a",
     "group_b",
@@ -45,6 +46,7 @@ const HEADER: [&str; 17] = [
     "p_adj",
     "tested",
     "p_adj_method",
+    "within",
 ];
 
 #[derive(Parser, Debug)]
@@ -69,13 +71,20 @@ struct Args {
     #[arg(
         long,
         default_value = "leiden",
-        help = "obs column of the store holding the groups (categorical: strings, or integers read as labels)"
+        help = "Group column: an obs column of the store or a --metadata column (categorical: strings, or integers read as labels; a metadata column may have at most 100 distinct values)"
     )]
     groupby: String,
     #[arg(
+        long,
+        help = "TSV: header row; first column = barcode (matches the store's obs_names exactly); other columns = metadata, read as text; empty value = NA. Names must be unique and must not equal an obs column of the store"
+    )]
+    metadata: Option<PathBuf>,
+    #[arg(
         long = "contrast",
         help = "One contrast A:B, repeatable. A and B are comma-separated group labels; B may be 'rest' (all cells not in A, including groups named in no contrast). \
-                ',', ':' and '\\' inside a label are escaped with a backslash, e.g. 'a\\,b:rest'; shell quotes do not replace this, the shell strips them before the tool sees the text. \
+                Suffix @COL=ID1,ID2 runs the contrast only on the cells whose COL (obs or metadata column) is one of the ids; 'rest' then means the other groups inside that subset. \
+                ',', ':', '@', '=' and '\\' inside a label or column name are escaped with a backslash, e.g. 'a\\,b:rest'; shell quotes do not replace this, the shell strips them before the tool sees the text. \
+                Example: --contrast Ret1:Ret2@leiden=3,4 (with --groupby condition). \
                 The two sides must not share a group and neither may be empty. Without --contrast: every group against rest, in group order"
     )]
     contrast: Vec<String>,
@@ -149,17 +158,26 @@ fn main() {
     }
 }
 
-/// A contrast: groups (indices into the sorted group list) on side A and on side B (None = rest).
+/// A contrast: groups (indices into the sorted group list) on side A and on side B (None = rest), in
+/// the cells of `within` (column, ids) when given.
 struct Contrast {
     a: Vec<usize>,
     b: Option<Vec<usize>>,
+    within: Option<(String, Vec<String>)>,
+    /// `COL=id+id` of the subset; the `within` column of the table. Empty without a subset.
+    within_label: String,
     name: String,
     a_name: String,
     b_name: String,
 }
 
 impl Contrast {
-    fn new(a: Vec<usize>, b: Option<Vec<usize>>, groups: &[String]) -> Self {
+    fn new(
+        a: Vec<usize>,
+        b: Option<Vec<usize>>,
+        within: Option<(String, Vec<String>)>,
+        groups: &[String],
+    ) -> Self {
         let join = |ix: &[usize]| {
             ix.iter()
                 .map(|&i| groups[i].as_str())
@@ -168,10 +186,20 @@ impl Contrast {
         };
         let a_name = join(&a);
         let b_name = b.as_deref().map_or("rest".to_string(), join);
+        let within_label = within
+            .as_ref()
+            .map_or_else(String::new, |(col, ids)| format!("{col}={}", ids.join("+")));
+        let name = if within_label.is_empty() {
+            format!("{a_name} vs {b_name}")
+        } else {
+            format!("{a_name} vs {b_name} in {within_label}")
+        };
         Self {
-            name: format!("{a_name} vs {b_name}"),
             a,
             b,
+            within,
+            within_label,
+            name,
             a_name,
             b_name,
         }
@@ -234,21 +262,23 @@ fn parse_contrast(
     raw: &str,
     groups: &[String],
     gidx: &HashMap<String, usize>,
-    col: &str,
+    groupby: &str,
 ) -> Result<Contrast> {
-    let sides = split_raw(raw, ':');
-    if sides.len() != 2 {
+    let parts = split_raw(raw, '@');
+    let sides = split_raw(parts[0], ':');
+    if parts.len() > 2 || sides.len() != 2 {
         return Err(usage(format!(
-            "contrast \"{raw}\": expected A:B with one unescaped ':'"
+            "contrast \"{raw}\": expected A:B or A:B@COL=ID1,ID2, with one unescaped ':' and at most one '@'"
         )));
     }
+    let within = parts.get(1).map(|w| parse_within(w, raw)).transpose()?;
     let resolve = |labels: &[String]| -> Result<Vec<usize>> {
         labels
             .iter()
             .map(|l| {
                 gidx.get(l).copied().ok_or_else(|| {
                     usage(format!(
-                        "contrast \"{raw}\": group \"{l}\" not found in obs column \"{col}\""
+                        "contrast \"{raw}\": group \"{l}\" not found in column \"{groupby}\""
                     ))
                 })
             })
@@ -268,7 +298,36 @@ fn parse_contrast(
             )));
         }
     }
-    Ok(Contrast::new(a, b, groups))
+    Ok(Contrast::new(a, b, within, groups))
+}
+
+/// `COL=ID1,ID2` after '@': the cells whose COL is one of the ids. Escapes as in the sides.
+fn parse_within(text: &str, raw: &str) -> Result<(String, Vec<String>)> {
+    let kv = split_raw(text, '=');
+    if kv.len() != 2 {
+        return Err(usage(format!(
+            "contrast \"{raw}\": expected COL=ID1,ID2 after '@', with one unescaped '='"
+        )));
+    }
+    let col = unescape(kv[0]);
+    if col.is_empty() {
+        return Err(usage(format!(
+            "contrast \"{raw}\": empty column name after '@'"
+        )));
+    }
+    let mut ids: Vec<String> = Vec::new();
+    for seg in split_raw(kv[1], ',') {
+        let id = unescape(seg);
+        if id.is_empty() {
+            return Err(usage(format!(
+                "contrast \"{raw}\": empty id for column \"{col}\""
+            )));
+        }
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok((col, ids))
 }
 
 fn str_column(df: &DataFrame, name: &str) -> Option<Vec<Option<String>>> {
@@ -285,6 +344,151 @@ fn str_column(df: &DataFrame, name: &str) -> Option<Vec<Option<String>>> {
             })
             .collect(),
     )
+}
+
+/// A metadata table (contract section 9), aligned to the store cells: one value per cell and column;
+/// None = empty value (NA).
+struct Metadata {
+    path: PathBuf,
+    rows: usize,
+    names: Vec<String>,
+    cols: Vec<Vec<Option<String>>>,
+}
+
+impl Metadata {
+    fn get(&self, name: &str) -> Option<&[Option<String>]> {
+        let k = self.names.iter().position(|n| n == name)?;
+        Some(&self.cols[k])
+    }
+
+    fn na(&self, name: &str) -> usize {
+        self.get(name)
+            .map_or(0, |v| v.iter().filter(|x| x.is_none()).count())
+    }
+}
+
+/// Values of an obs column (as strings) or of a metadata column, one per store cell. Rule 4 keeps the
+/// two name spaces apart.
+fn column<'a>(
+    name: &str,
+    obs: &DataFrame,
+    meta: Option<&'a Metadata>,
+) -> Option<Cow<'a, [Option<String>]>> {
+    if let Some(v) = meta.and_then(|m| m.get(name)) {
+        return Some(Cow::Borrowed(v));
+    }
+    str_column(obs, name).map(Cow::Owned)
+}
+
+/// Rule 5: a metadata column with more than 100 distinct values cannot be a group or a within column.
+fn check_cardinality(name: &str, vals: &[Option<String>]) -> Result<()> {
+    let n = vals.iter().flatten().collect::<HashSet<_>>().len();
+    if n > 100 {
+        return Err(usage(format!(
+            "metadata column \"{name}\" has {n} distinct values; at most 100 can be used as groupby or within"
+        )));
+    }
+    Ok(())
+}
+
+/// Reads the `--metadata` TSV (contract section 9, rules 1 to 4). Rows that are not cells of the store
+/// are ignored, with one warning.
+fn load_metadata(
+    path: &Path,
+    barcodes: &[String],
+    obs_cols: &[String],
+    warnings: &mut Vec<String>,
+) -> Result<Metadata> {
+    let shown = path.display();
+    let text =
+        std::fs::read_to_string(path).map_err(|e| usage(format!("--metadata {shown}: {e}")))?;
+    let mut lines = text.lines();
+    let header = lines
+        .next()
+        .ok_or_else(|| usage(format!("--metadata {shown}: empty file")))?;
+    let head: Vec<&str> = header.split('\t').collect();
+    let names: Vec<String> = head[1..].iter().map(|s| s.to_string()).collect();
+    for (k, nm) in names.iter().enumerate() {
+        if nm.is_empty() {
+            return Err(usage(format!(
+                "--metadata {shown}: header field {} has an empty name",
+                k + 2
+            )));
+        }
+        if names[..k].contains(nm) {
+            return Err(usage(format!(
+                "--metadata {shown}: duplicate column \"{nm}\""
+            )));
+        }
+        if obs_cols.contains(nm) {
+            return Err(usage(format!(
+                "--metadata {shown}: column \"{nm}\" has the name of an obs column of the store"
+            )));
+        }
+    }
+    let mut row_of: HashMap<&str, usize> = HashMap::new();
+    let mut vals: Vec<Vec<Option<String>>> = vec![Vec::new(); names.len()];
+    for (i, line) in lines.enumerate() {
+        let f: Vec<&str> = line.split('\t').collect();
+        let lineno = i + 2;
+        if f.len() != head.len() {
+            return Err(usage(format!(
+                "--metadata {shown}: line {lineno} has {} fields, the header has {}",
+                f.len(),
+                head.len()
+            )));
+        }
+        if f[0].is_empty() {
+            return Err(usage(format!(
+                "--metadata {shown}: line {lineno} has an empty barcode"
+            )));
+        }
+        if row_of.insert(f[0], i).is_some() {
+            return Err(usage(format!(
+                "--metadata {shown}: duplicate barcode \"{}\"",
+                f[0]
+            )));
+        }
+        for (k, col) in vals.iter_mut().enumerate() {
+            let v = f[k + 1];
+            col.push((!v.is_empty()).then(|| v.to_string()));
+        }
+    }
+    let missing: Vec<&str> = barcodes
+        .iter()
+        .map(String::as_str)
+        .filter(|b| !row_of.contains_key(b))
+        .collect();
+    if !missing.is_empty() {
+        let first: Vec<&str> = missing.iter().take(5).copied().collect();
+        return Err(usage(format!(
+            "--metadata {shown}: {} store cells are missing from the file, e.g. {}",
+            missing.len(),
+            first.join(", ")
+        )));
+    }
+    let store: HashSet<&str> = barcodes.iter().map(String::as_str).collect();
+    let extra = row_of.keys().filter(|b| !store.contains(*b)).count();
+    if extra > 0 {
+        warnings.push(format!(
+            "--metadata {shown}: {extra} rows are not cells of the store and are ignored"
+        ));
+    }
+    let cols: Vec<Vec<Option<String>>> = vals
+        .iter()
+        .map(|v| {
+            barcodes
+                .iter()
+                .map(|b| v[row_of[b.as_str()]].clone())
+                .collect()
+        })
+        .collect();
+    Ok(Metadata {
+        path: std::path::absolute(path)?,
+        rows: row_of.len(),
+        names,
+        cols,
+    })
 }
 
 /// Per-gene offsets into the entry list, and the entries (value, cell).
@@ -577,20 +781,39 @@ fn run(a: &Args) -> Result<()> {
             .collect(),
         None => gene_names.clone(),
     };
-    let group_col = obs.column(&a.groupby).map_err(|_| {
+    let obs_cols: Vec<String> = obs
+        .get_column_names()
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let mut warnings: Vec<String> = Vec::new();
+    let meta = match &a.metadata {
+        Some(p) => Some(load_metadata(
+            p,
+            &ad.obs_names().into_vec(),
+            &obs_cols,
+            &mut warnings,
+        )?),
+        None => None,
+    };
+    let labels = column(&a.groupby, &obs, meta.as_ref()).ok_or_else(|| {
         usage(format!(
-            "obs column '{}' not found in {}",
+            "column '{}' not found in obs or metadata of {}",
             a.groupby,
             a.input.display()
         ))
     })?;
-    if matches!(group_col.dtype(), DataType::Float32 | DataType::Float64) {
+    if meta.as_ref().is_some_and(|m| m.get(&a.groupby).is_some()) {
+        check_cardinality(&a.groupby, &labels)?;
+    } else if matches!(
+        obs.column(&a.groupby)?.dtype(),
+        DataType::Float32 | DataType::Float64
+    ) {
         return Err(usage(format!(
             "obs column '{}' is numeric-continuous; --groupby must be categorical",
             a.groupby
         )));
     }
-    let labels = str_column(&obs, &a.groupby).context("read groupby column")?;
     let x = {
         let mut guard = ad.get_x().lock();
         let data = guard
@@ -628,7 +851,7 @@ fn run(a: &Args) -> Result<()> {
 
     let contrasts: Vec<Contrast> = if a.contrast.is_empty() {
         (0..groups.len())
-            .map(|i| Contrast::new(vec![i], None, &groups))
+            .map(|i| Contrast::new(vec![i], None, None, &groups))
             .collect()
     } else {
         a.contrast
@@ -636,6 +859,55 @@ fn run(a: &Args) -> Result<()> {
             .map(|raw| parse_contrast(raw, &groups, &gidx, &a.groupby))
             .collect::<Result<_>>()?
     };
+
+    // Within subsets: column present, rule 5 for metadata, ids present. Each column is read once.
+    let mut subset_vals: HashMap<&str, Cow<[Option<String>]>> = HashMap::new();
+    for ct in &contrasts {
+        let Some((col, ids)) = &ct.within else {
+            continue;
+        };
+        if !subset_vals.contains_key(col.as_str()) {
+            let vals = column(col, &obs, meta.as_ref()).ok_or_else(|| {
+                usage(format!(
+                    "contrast \"{}\": column \"{col}\" not found in obs or metadata",
+                    ct.name
+                ))
+            })?;
+            if meta.as_ref().is_some_and(|m| m.get(col).is_some()) {
+                check_cardinality(col, &vals)?;
+            }
+            subset_vals.insert(col.as_str(), vals);
+        }
+        let vals = &subset_vals[col.as_str()];
+        if let Some(id) = ids
+            .iter()
+            .find(|id| !vals.iter().any(|v| v.as_deref() == Some(id.as_str())))
+        {
+            return Err(usage(format!(
+                "contrast \"{}\": id \"{id}\" not found in column \"{col}\"",
+                ct.name
+            )));
+        }
+    }
+
+    // NA warnings, once per metadata column that the run uses (groupby or a within column).
+    if let Some(m) = &meta {
+        let mut used: Vec<&str> = Vec::new();
+        let within_cols = contrasts
+            .iter()
+            .filter_map(|c| c.within.as_ref().map(|(col, _)| col.as_str()));
+        for name in std::iter::once(a.groupby.as_str()).chain(within_cols) {
+            if m.get(name).is_some() && !used.contains(&name) {
+                used.push(name);
+                let na = m.na(name);
+                if na > 0 {
+                    warnings.push(format!(
+                        "metadata column \"{name}\": {na} cells have an empty value (NA); they are left out of the groups and subsets that use it"
+                    ));
+                }
+            }
+        }
+    }
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(a.threads.max(1))
@@ -675,7 +947,6 @@ fn run(a: &Args) -> Result<()> {
     let mut significant = Map::new();
     let mut contrast_cells = Map::new();
     let mut downsampled = Map::new();
-    let mut warnings: Vec<String> = Vec::new();
     let mut rows_total = 0usize;
     let mut p_underflow = 0usize;
 
@@ -705,6 +976,15 @@ fn run(a: &Args) -> Result<()> {
                 } else {
                     0
                 };
+            }
+        }
+        if let Some((col, ids)) = &ct.within {
+            let vals = &subset_vals[col.as_str()];
+            let keep: HashSet<&str> = ids.iter().map(String::as_str).collect();
+            for (s, v) in side.iter_mut().zip(vals.iter()) {
+                if !v.as_deref().is_some_and(|x| keep.contains(x)) {
+                    *s = 0;
+                }
             }
         }
         let count = |s: &[u8], w: u8| s.iter().filter(|&&v| v == w).count();
@@ -830,6 +1110,7 @@ fn run(a: &Args) -> Result<()> {
                 pa,
                 s.tested.to_string(),
                 method.to_string(),
+                ct.within_label.clone(),
             ];
             write_line(tsv, &cells, false)?;
             write_line(csv, &cells, true)?;
@@ -892,6 +1173,17 @@ fn run(a: &Args) -> Result<()> {
     dec.diagnostic("p_caveat", CAVEAT);
     dec.diagnostic("genes_in_store", g);
     dec.diagnostic("groupby", a.groupby.as_str());
+    if let Some(m) = &meta {
+        dec.diagnostic(
+            "metadata",
+            json!({
+                "path": m.path.to_string_lossy(),
+                "rows": m.rows,
+                "columns": m.names,
+                "na": Value::Object(m.names.iter().map(|c| (c.clone(), json!(m.na(c)))).collect::<Map<String, Value>>()),
+            }),
+        );
+    }
     dec.diagnostic("min_pct", a.min_pct);
     dec.diagnostic("min_logfc", a.min_logfc);
     dec.diagnostic("only_pos", only_pos);
