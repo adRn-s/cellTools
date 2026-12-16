@@ -25,6 +25,20 @@ export async function refresh() {
   }
 }
 
+// The server also changes under the browser (an agent over MCP sets parameters, runs and locks phases):
+// poll the workflow, and take it over when it differs. Parameters still being edited are left alone.
+let flushing = 0;
+export async function syncOnce() {
+  if (document.hidden || flushing || Object.keys(dirty).length) return;
+  const before = state.wf;
+  let wf;
+  try { wf = await api.workflow(); } catch { return; }   // server gone: the next tick tries again
+  if (flushing || Object.keys(dirty).length || JSON.stringify(wf) === JSON.stringify(before)) return;
+  await refresh();
+  if (JSON.stringify(wf.runs) !== JSON.stringify(before.runs)) update({ dataVersion: state.dataVersion + 1 });
+}
+export const startSync = (ms = 2000) => setInterval(syncOnce, ms);
+
 /** Change a parameter now in the UI; it goes to the server shortly after (a drag sends once). */
 export function setParam(phase, name, value, { immediate = false } = {}) {
   if (phase === 'explore') update({ wf: { ...state.wf, explore: { ...state.wf.explore, cluster: { ...state.wf.explore.cluster, [name]: value } } } });
@@ -39,8 +53,10 @@ export async function flush() {
   for (const phase of Object.keys(dirty)) {
     const values = phase === 'markers' ? M.sendable(dirty[phase], state.wf.parameters.markers.test) : dirty[phase];
     delete dirty[phase];
+    flushing++;
     try { if ((state.notes[phase] || {}).kind === 'error') note(phase, 'error', ''); update({ wf: await api.setParams(phase, values) }); }
     catch (e) { note(phase, 'error', e.message); await refresh(); }
+    finally { flushing--; }
   }
 }
 

@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import data, markers
-from .state import Conflict, Invalid, MockWorkflow, now, to_yaml
+from .state import PHASES, Conflict, Invalid, MockWorkflow, now, to_yaml
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 COLUMNS_MIME = "application/x-cellstudio-columns"
@@ -516,8 +516,12 @@ def make_handler(app: App):
                         if phase == "qc" and "qc" not in app.wf.doc["runs"]:
                             raise Conflict("run 'qc' first: the view colours the cells by its gates")
                         return self.json(app.start_job(phase, "explore").view())
-                    if app.current and app.current.state == "running":
-                        raise Conflict("a job is running")
+                    job = app.current
+                    if job and job.state in ("queued", "running"):   # as the real backend: only a job that uses the phase blocks it
+                        wf.check(phase)
+                        used = [job.phase] + (wf.ancestors(job.phase) if act == "reopen" and job.phase in PHASES else [])
+                        if job.phase not in PHASES or phase in used:
+                            raise Conflict("a %s job is running and uses phase %r; wait for it or cancel it" % (job.phase, phase))
                     wf.lock(phase) if act == "lock" else wf.reopen(phase)
                     return self.json(app.state())
                 m = re.fullmatch(r"jobs/(\w+)(?:/(events|cancel))?", p)

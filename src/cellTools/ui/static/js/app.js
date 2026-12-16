@@ -1,7 +1,7 @@
 import { html, render, useRef, useEffect, useState } from './vendor.js';
 import { state, update, useStore } from './store.js';
 import { api } from './api.js';
-import { refresh, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere, clearCache } from './actions.js';
+import { refresh, startSync, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere, clearCache } from './actions.js';
 import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
 import { splitWarnings } from './lib/markers.js';
@@ -74,8 +74,8 @@ function PhaseBar({ phase }) {
       <button type="button" aria-expanded=${!!(state.job && state.job.phase === phase)} onClick=${() => showLog(phase)}>Log</button>
       ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
       ${st === 'locked'
-        ? html`<button type="button" disabled=${busy} onClick=${() => reopenPhase(phase)}>Reopen</button>`
-        : html`<button type="button" disabled=${busy || !isActive(phase)} onClick=${() => lockPhase(phase)}>Lock</button>`}
+        ? html`<button type="button" disabled=${mine} onClick=${() => reopenPhase(phase)}>Reopen</button>`
+        : html`<button type="button" disabled=${mine || !isActive(phase)} onClick=${() => lockPhase(phase)}>Lock</button>`}
     </div>
     <${Note} n=${state.notes[phase]} />
     ${st === 'stale' && html`<div class="note note-info">An earlier phase was reopened, so this one is stale. Run it again, then lock.</div>`}
@@ -219,6 +219,7 @@ async function init() {
   update({ screen: state.wf.settings.input_sha256 ? 'qc' : 'input' });
   route();
   window.addEventListener('hashchange', route);
+  startSync();
 }
 
 render(html`<${App} />`, document.getElementById('app'));
