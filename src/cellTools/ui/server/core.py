@@ -92,6 +92,18 @@ def store_path(session: Session, phase: str) -> Path:
     return session.outdir / STORES[phase]
 
 
+def decision_lines(d: dict) -> list[str]:
+    """The log lines that say what a tool decided: resolved values with their rule, counts, warnings."""
+    def fmt(v: Any) -> str:
+        return json.dumps(v, separators=(",", ":")) if isinstance(v, (dict, list)) else str(v)
+    rules = d.get("rules") or {}
+    lines = [f"resolved {k} = {fmt(v)}" + (f"  ({rules[k]})" if rules.get(k) else "")
+             for k, v in (d.get("resolved") or {}).items()]
+    lines += [f"{k}: {fmt(v)}" for k, v in (d.get("counts") or {}).items()]
+    lines += [f"warning: {w}" for w in d.get("warnings") or []]
+    return lines
+
+
 def phase_decisions(session: Session, phase: str, since: float | None = None) -> dict | None:
     """decisions.json of the phase's tool; with ``since`` only if written after that time."""
     tool = TOOLS.get(phase)
@@ -507,6 +519,10 @@ def run_phase(session: Session, phase: str) -> Job:
                     d = phase_decisions(session, st.phase, since=None if entry else job.started_ts)
                     if d is None and TOOLS.get(st.phase):
                         job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
+                    elif d:
+                        job.log(f"-- {TOOLS[st.phase]}: what it decided --")
+                        for line in decision_lines(d):
+                            job.log(line)
                     resolved = (d or {}).get("resolved") or {}
                     wf.mark_run(st.phase, st.output, resolved)
                 if k and entry is None:

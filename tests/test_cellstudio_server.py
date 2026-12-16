@@ -223,6 +223,15 @@ def test_full_chain_with_copies_and_resolved(make_client, tmp_path):
     assert not (out / "05_cluster.zarr" / "05_cluster.zarr").exists()
 
 
+def test_log_says_what_the_tool_decided(make_client, tmp_path):
+    c, _ = make_client()
+    assert run(c, "qc")["state"] == "done"
+    lines = (tmp_path / "out" / "logs" / "qc.log").read_text().splitlines()
+    assert "-- cellQC-rna: what it decided --" in lines
+    assert "resolved min_genes = 851.6" in lines
+    assert "warning: stub warning" in lines
+
+
 def test_missing_decisions_is_a_warning(make_client):
     c, _ = make_client(STUB_MODE="nodecisions")
     r = c.post("/api/phases/qc/run")
