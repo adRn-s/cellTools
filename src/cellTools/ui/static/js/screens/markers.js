@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef } from '../vendor.js';
-import { state, blockRun } from '../store.js';
+import { state, blockRun, update } from '../store.js';
 import { api } from '../api.js';
 import { setParam } from '../actions.js';
 import { useData, Empty, Segmented, NumberInput, Chip } from '../ui.js';
@@ -22,7 +22,12 @@ export function MarkersScreen() {
   const [view, setView] = useState(VIEW0);
   const [sel, setSel] = useState(null);
 
-  const groups = useData(() => api.markersGroups(), [ran, state.dataVersion]);
+  const params = wf.parameters.markers || {};
+  const groupby = params.groupby || 'leiden';
+  const meta = params.metadata || null;
+  const locked = wf.status.markers === 'locked';
+  const [nonce, setNonce] = useState(0);
+  const groups = useData(() => api.markersGroups(groupby), [ran, state.dataVersion, groupby, meta, nonce]);
   const ids = groups.data ? groups.data.groups.map((g) => g.id) : null;
   const list = M.effectiveContrasts(contrasts, ids || []);
   const status = ids ? list.map((c) => M.contrastStatus(c, ids)) : [];
@@ -37,7 +42,8 @@ export function MarkersScreen() {
   const setContrasts = (next) => setParam('markers', 'contrasts', next, { immediate: true });
 
   return html`
-    <${ContrastsBox} list=${list} status=${status} ids=${ids} groupsErr=${groups.err}
+    <${ContrastsBox} list=${list} status=${status} groups=${groups} groupby=${groupby} meta=${meta}
+      stamp=${`${meta}|${nonce}`} locked=${locked} reload=${() => setNonce((n) => n + 1)}
       setContrasts=${setContrasts} explicit=${contrasts.length > 0} blockMsg=${blockMsg} />
     <${TableBox} ran=${ran} list=${list} diag=${diag} view=${view} setView=${setView} sel=${sel} />
     <${VolcanoBox} ran=${ran} diag=${diag} view=${view} setView=${setView} sel=${sel} setSel=${setSel} />
@@ -48,48 +54,126 @@ export function MarkersScreen() {
 
 // ---- contrasts ------------------------------------------------------------------------------
 
-function ContrastsBox({ list, status, ids, groupsErr, setContrasts, explicit, blockMsg }) {
+// Usable columns are the choices; the others stay listed, disabled, with the reason as title.
+const ColumnOptions = ({ columns }) => columns.map((c) => html`<option value=${c.name} disabled=${!c.usable}
+  title=${c.usable ? '' : c.reason}>${c.name} (${c.n_distinct} values)${c.usable ? '' : ': not usable'}</option>`);
+
+// Metadata path with its Check button, the groupby choice, and the groups of that column.
+function GroupsPart({ d, groupby, meta, locked, reload }) {
+  const [draft, setDraft] = useState(meta || '');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setDraft(meta || ''), [meta]);
+  const check = async () => {
+    setBusy(true);
+    try {
+      update({ wf: await api.setParams('markers', { metadata: draft.trim() || null }) });
+      setErr('');
+      reload();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy(false);
+  };
+  return html`
+    <div class="filters">
+      <label class="wide">metadata file (TSV, barcode first; one column per group)
+        <input type="text" id="mk-meta" value=${draft} disabled=${locked || busy} placeholder="none: store columns only"
+          onInput=${(e) => setDraft(e.currentTarget.value)} /></label>
+      <button type="button" disabled=${locked || busy} onClick=${check}>Check</button>
+    </div>
+    ${err ? html`<p class="note note-error" role="alert">${err}</p>` : null}
+    <label>groupby
+      <select id="mk-groupby" disabled=${locked} onChange=${(e) => setParam('markers', 'groupby', e.currentTarget.value, { immediate: true })}>
+        <${ColumnOptions} columns=${d.columns} />
+      </select></label>
+    ${d.metadata ? html`<p class="muted">${d.metadata.rows} rows in the file, ${d.metadata.extra_rows} not in the store (ignored)</p>` : null}
+    ${d.warnings.map((w) => html`<p class="note note-warn">${w}</p>`)}
+    <ul class="chips" aria-label=${`groups of ${groupby}`}>
+      ${d.groups.map((g) => html`<li><${Chip} kind="run">${g.id} · ${g.n} cells<//></li>`)}
+    </ul>`;
+}
+
+function ContrastsBox({ list, status, groups, groupby, meta, stamp, locked, reload, setContrasts, explicit, blockMsg }) {
   const replace = (i) => (next) => setContrasts(list.map((c, j) => (j === i ? next : c)));
+  const d = groups.data;
+  const ids = d ? d.groups.map((g) => g.id) : null;
   return html`
     <section class="plotbox contrasts" aria-labelledby="mk-contrasts-h">
-      <header><b id="mk-contrasts-h">Contrasts</b>
+      <header><b id="mk-contrasts-h">Groups and contrasts</b>
         <span class="muted"> a cluster cannot be on both sides; side b is rest or a set of clusters</span></header>
-      <div class="row-actions">
-        <button type="button" aria-pressed=${!explicit} onClick=${() => setContrasts([])}>every cluster vs rest</button>
-        <button type="button" disabled=${!ids} onClick=${() => setContrasts([...list, M.newContrast()])}>add contrast</button>
-      </div>
-      ${groupsErr
-        ? html`<${Empty}>No cluster store: run cluster first. (${groupsErr})<//>`
-        : !ids ? html`<p class="muted" role="status">Loading clusters…</p>` : null}
+      ${groups.err
+        ? html`<${Empty}>No cluster store: run cluster first. (${groups.err})<//>`
+        : !d ? html`<p class="muted" role="status">Loading clusters…</p>` : html`<${GroupsPart} d=${d} groupby=${groupby}
+            meta=${meta} locked=${locked} reload=${reload} />`}
+      ${ids ? html`
+        <div class="row-actions">
+          <button type="button" aria-pressed=${!explicit} disabled=${locked} onClick=${() => setContrasts([])}>every cluster vs rest</button>
+          <button type="button" disabled=${locked} onClick=${() => setContrasts([...list, M.newContrast()])}>add contrast</button>
+        </div>` : null}
       ${blockMsg ? html`<p class="note note-error" role="alert">${blockMsg}</p>` : null}
       ${ids && list.map((c, i) => html`<${ContrastRow} key=${i} i=${i} c=${c} st=${status[i]} ids=${ids}
+        columns=${d.columns} stamp=${stamp} compact=${!explicit} locked=${locked}
         onChange=${replace(i)} onRemove=${() => setContrasts(list.filter((_, j) => j !== i))} />`)}
     </section>`;
 }
 
-function ContrastRow({ i, c, st, ids, onChange, onRemove }) {
+// The values of the "Only inside" column as checkboxes. A stale id stays visible with a remove button.
+function WithinIds({ c, stamp, locked, onChange }) {
+  const w = c.within;
+  const groups = useData(() => api.markersGroups(w.column), [w.column, stamp, state.dataVersion]);
+  if (groups.err) return html`<${Empty}>${groups.err}<//>`;
+  if (!groups.data) return html`<p class="muted" role="status">Loading ${w.column} values…</p>`;
+  const have = groups.data.groups.map((g) => g.id);
+  return html`
+    <div class="cset-ids" role="group" aria-label=${`ids of ${w.column}`}>
+      ${groups.data.groups.map((g) => html`<label class="cbx"><input type="checkbox" checked=${w.ids.includes(g.id)}
+        disabled=${locked} onChange=${() => onChange(M.toggleWithinId(c, g.id))} /> ${g.id} <span class="muted">(${g.n})</span></label>`)}
+      ${w.ids.filter((id) => !have.includes(id)).map((id) => html`<span class="stale"><${Chip} kind="error">no such id: ${id}<//>
+        <button type="button" class="linkbtn" disabled=${locked} onClick=${() => onChange(M.toggleWithinId(c, id))}>remove ${id}</button></span>`)}
+    </div>`;
+}
+
+function ContrastRow({ i, c, st, ids, columns, stamp, compact, locked, onChange, onRemove }) {
+  const [open, setOpen] = useState(!compact);
   const rest = M.isRest(c.b);
+  const label = M.contrastLabel(c);
   const sideIds = (side) => (side === 'a' ? c.a : rest ? [] : c.b);
   const sideBox = (side, title) => html`
     <fieldset class="cset">
       <legend>${title}</legend>
       ${side === 'b' ? html`
-        <label class="cbx"><input type="checkbox" checked=${rest} onChange=${() => onChange(M.setBRest(c, !rest))} />
+        <label class="cbx"><input type="checkbox" checked=${rest} disabled=${locked} onChange=${() => onChange(M.setBRest(c, !rest))} />
           rest (every other cluster)</label>` : null}
       ${ids.map((id) => html`
-        <label class="cbx"><input type="checkbox" checked=${sideIds(side).includes(id)} disabled=${side === 'b' && rest}
+        <label class="cbx"><input type="checkbox" checked=${sideIds(side).includes(id)} disabled=${locked || (side === 'b' && rest)}
           onChange=${() => onChange(M.toggleMember(c, side, id))} /> ${id}</label>`)}
       ${st.missing.filter((id) => sideIds(side).includes(id)).map((id) => html`
         <span class="stale">
           <${Chip} kind="error">no such cluster: ${id}<//>
-          <button type="button" class="linkbtn" onClick=${() => onChange(M.toggleMember(c, side, id))}>remove ${id}</button>
+          <button type="button" class="linkbtn" disabled=${locked} onClick=${() => onChange(M.toggleMember(c, side, id))}>remove ${id}</button>
         </span>`)}
     </fieldset>`;
+  const within = html`
+    <fieldset class="cset within">
+      <legend>Only inside</legend>
+      <label>column
+        <select disabled=${locked} value=${c.within ? c.within.column : ''}
+          onChange=${(e) => onChange(M.setWithinColumn(c, e.currentTarget.value || null))}>
+          <option value="">(all cells)</option>
+          <${ColumnOptions} columns=${columns} />
+        </select></label>
+      ${c.within ? html`<${WithinIds} c=${c} stamp=${stamp} locked=${locked} onChange=${onChange} />` : null}
+    </fieldset>`;
   return html`
-    <div class=${'contrast' + (st.ok ? '' : ' bad')} role="group" aria-label=${`contrast ${i + 1}`}>
-      <div class="ctitle"><b>${i + 1}. ${M.contrastLabel(c)}</b>
-        <button type="button" class="linkbtn" onClick=${onRemove}>remove contrast ${i + 1}</button></div>
-      <div class="sets">${sideBox('a', 'side a')}${sideBox('b', 'side b')}</div>
+    <div class=${'contrast' + (st.ok ? '' : ' bad') + (compact ? ' compact' : '')} role="group" aria-label=${`contrast ${i + 1}`}>
+      <div class="ctitle">
+        ${compact
+          ? html`<button type="button" class="linkbtn" aria-expanded=${open} onClick=${() => setOpen(!open)}>${i + 1}. ${label}</button>`
+          : html`<b>${i + 1}. ${label}</b>`}
+        <button type="button" class="linkbtn" disabled=${locked} onClick=${onRemove}>remove contrast ${i + 1}</button>
+      </div>
+      ${open ? html`<div class="sets">${sideBox('a', 'side a')}${sideBox('b', 'side b')}${within}</div>` : null}
       ${st.error ? html`<p class="note note-error">${st.error}</p>` : null}
     </div>`;
 }
@@ -161,10 +245,11 @@ function TableBox({ ran, list, diag, view, setView, sel }) {
                     <button type="button" class="sortbtn" onClick=${() => sortTo(key)}>${label}${on ? (view.order === 'asc' ? ' ▲' : ' ▼') : ''}</button></th>`;
                 })}
                 <th scope="col">tested</th>
+                <th scope="col">within</th>
               </tr></thead>
               <tbody>
                 ${d.rows.length === 0
-                  ? html`<tr><td colspan="12" class="muted">No gene passes these filters.</td></tr>`
+                  ? html`<tr><td colspan="13" class="muted">No gene passes these filters.</td></tr>`
                   : d.rows.map((r) => html`
                     <tr id=${r.gene === sel ? 'mk-sel' : null} class=${r.gene === sel ? 'sel' : ''}>
                       <td>${r.gene}</td>
@@ -174,6 +259,7 @@ function TableBox({ ran, list, diag, view, setView, sel }) {
                       <td>${M.fmtNum(r.log2fc, 2)}</td><td>${M.fmtNum(r.z, 2)}</td>
                       <td>${M.fmtP(r.p)}</td><td>${M.fmtP(r.p_adj)}</td>
                       <td>${r.tested ? 'yes' : 'no'}</td>
+                      <td>${r.within || html`<span class="muted">all cells</span>`}</td>
                     </tr>`)}
               </tbody>
             </table>

@@ -40,8 +40,12 @@ export function effectiveContrasts(contrasts, groupIds) {
   return groupIds.map((g) => ({ a: [g], b: 'rest' }));
 }
 
+// `within` text of a contrast label and of the table column: `leiden=3+4` (contract section 9).
+export const withinText = (w) => `${w.column}=${w.ids.join('+') || '…'}`;
+
 export function contrastLabel(c) {
-  return `${c.a.join('+') || '…'} vs ${isRest(c.b) ? 'rest' : c.b.join('+') || '…'}`;
+  const base = `${c.a.join('+') || '…'} vs ${isRest(c.b) ? 'rest' : c.b.join('+') || '…'}`;
+  return c.within ? `${base} in ${withinText(c.within)}` : base;
 }
 
 // Why a contrast cannot run, or null. Ids that are not in the store are reported as `missing`
@@ -55,6 +59,7 @@ export function contrastStatus(c, groupIds) {
   if (!c.a.length) error = 'side a is empty';
   else if (!isRest(c.b) && !c.b.length) error = 'side b is empty';
   else if (both.length) error = `cluster ${both.join(', ')} is in both sides`;
+  else if (c.within && !c.within.ids.length) error = 'Only inside: pick at least one id, or set the column to all cells';
   return { missing, error, ok: !missing.length && !error };
 }
 
@@ -75,6 +80,27 @@ export function setBRest(c, rest) {
 }
 
 export const newContrast = () => ({ a: [], b: 'rest' });
+
+// Only inside: a column (null = all cells, the key is dropped) with no ids yet.
+export function setWithinColumn(c, column) {
+  const rest = { ...c };
+  delete rest.within;
+  return column ? { ...rest, within: { column, ids: [] } } : rest;
+}
+
+export function toggleWithinId(c, id) {
+  const ids = c.within.ids;
+  const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+  return { ...c, within: { ...c.within, ids: next } };
+}
+
+// Warnings of a small side (`side a has 12 cells`) are grouped into one notice; the rest stay as they are.
+const SMALL_SIDE = /^contrast ".*?": side [ab] has \d+ cells/;
+export function splitWarnings(list) {
+  const small = [], other = [];
+  for (const w of list || []) (SMALL_SIDE.test(w) ? small : other).push(w);
+  return { small, other };
+}
 
 // ---- table query ----------------------------------------------------------------------------
 

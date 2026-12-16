@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { refresh, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere, clearCache } from './actions.js';
 import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
+import { splitWarnings } from './lib/markers.js';
 import { ParamsForm } from './form.js';
 import { DocPanel } from './docs.js';
 import { QcScreen } from './screens/qc.js';
@@ -99,11 +100,13 @@ function PhaseScreen({ phase }) {
   // the tools' decisions.json come with the workflow state: rules of each auto, warnings of the run
   const td = state.wf.tool_decisions, rules = (td[phase] || {}).rules;
   const warnings = (state.wf.warnings[phase] || []).filter((w) => !(phase === 'umap' && w.includes('wrote no decisions.json')));  // the umap stage writes none by design
+  const { small, other } = splitWarnings(warnings);
   // use_pcs is resolved by the graph tool: its rule belongs to the features form
   const g = phase === 'features' && td.graph ? td.graph : null;
   return html`<div class="phase">
     <${PhaseBar} phase=${phase} />
-    ${warnings.map((w) => html`<div class="note note-warn">${w}</div>`)}
+    ${other.map((w) => html`<div class="note note-warn">${w}</div>`)}
+    ${small.length ? html`<details class="note note-warn"><summary>${small.length} contrasts have a small side</summary>${small.map((w) => html`<p>${w}</p>`)}</details>` : null}
     <div class="phase-body"><div class="viz"><${Screen} /></div>
       <aside><${ParamsForm} phase=${phase} rules=${{ ...(rules || {}), ...(g && g.rules.use_pcs ? { use_pcs: g.rules.use_pcs } : {}) }} /></aside></div>
   </div>`;

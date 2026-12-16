@@ -96,8 +96,8 @@ function RulesBar({ phase, fields, locked }) {
 export function ParamsForm({ phase, rules }) {
   const wf = state.wf;
   const locked = wf.status[phase] === 'locked';
-  // Lists (markers contrasts) have their own editor on the screen, not a text field here.
-  const fields = phaseFields(state.schema, phase).filter((f) => f.spec.type !== 'array');
+  // Lists (markers contrasts) and the markers groups fields have their own editor on the screen, not a text field here.
+  const fields = phaseFields(state.schema, phase).filter((f) => f.spec.type !== 'array' && !(phase === 'markers' && ['groupby', 'metadata'].includes(f.name)));
   const adv = fields.filter((f) => f.spec.advanced);
   const main = fields.filter((f) => !f.spec.advanced);
   const render = (f) => html`<${Field} key=${f.name} phase=${phase} name=${f.name} spec=${f.spec} wf=${wf} locked=${locked} rules=${rules} />`;
