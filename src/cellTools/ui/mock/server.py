@@ -322,6 +322,14 @@ class App:
             c = self.cells
             cols = [(k, "float32", c[k]) for k in data.QC_COLUMNS] + [("pass_qc", "uint8", self.qc_pass)]
             return COLUMNS_MIME, data.encode_columns(self.n, cols)
+        if (phase, name) == ("qc", "umap"):
+            if not self.qc_view:
+                raise KeyError("no layout of all cells yet")
+            u, c = self.umap, self.cells
+            codes = data.removed_by(c, self.decisions["qc"]["diagnostics"]["thresholds"])
+            return COLUMNS_MIME, data.encode_columns(self.n, [
+                ("x", "float32", u["x"]), ("y", "float32", u["y"]), ("removed_by", "uint8", codes, list(data.REMOVED_BY)),
+                *((m, "float32", c[m]) for m in ("total_counts", "n_genes", "pct_mt", "complexity"))])
         need = dict(features="features", doublets="doublets", cluster="cluster", umap="umap")
         if (phase, name) == ("cluster", "sweep"):
             rows = ((self.decisions.get("cluster.explore") or self.decisions.get("cluster") or {})
@@ -339,14 +347,6 @@ class App:
             t = self.hist["threshold"]
             return COLUMNS_MIME, data.encode_columns(self.n, [
                 ("score", "float32", self.scores), ("predicted", "uint8", [int(s >= t) for s in self.scores])])
-        if (phase, name) == ("qc", "umap"):
-            if not self.qc_view:
-                raise KeyError("no layout of all cells yet")
-            u, c = self.umap, self.cells
-            codes = data.removed_by(c, self.decisions["qc"]["diagnostics"]["thresholds"])
-            return COLUMNS_MIME, data.encode_columns(self.n, [
-                ("x", "float32", u["x"]), ("y", "float32", u["y"]), ("removed_by", "uint8", codes, list(data.REMOVED_BY)),
-                *((m, "float32", c[m]) for m in ("total_counts", "n_genes", "pct_mt", "complexity"))])
         if (phase, name) == ("umap", "embedding"):
             u, c = self.umap, self.cells
             keep = [i for i in range(self.n) if not self.qc_pass or self.qc_pass[i]]   # QC-passed cells only

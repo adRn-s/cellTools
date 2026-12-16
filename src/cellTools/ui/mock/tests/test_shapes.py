@@ -126,6 +126,7 @@ def both(pair, method, path, body=None):
 
 def columns(client, path):
     code, _, raw = client.call("GET", path)
+    assert code == 200, (path, raw[:200])
     import struct
     (hlen,) = struct.unpack_from("<I", raw)
     head = json.loads(raw[4:4 + hlen])
