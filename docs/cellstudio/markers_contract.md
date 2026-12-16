@@ -398,3 +398,83 @@ the others disabled with the reason as title), group chips from the chosen colum
 Tests per part: tool (above); backend `tests/test_cellstudio_markers_server.py` (validation errors, groups route
 with metadata, stale on file change, `within` through the real chain on a synthetic metadata file made from the
 store barcodes); frontend node unit tests for the label and form logic plus the mock scenario.
+
+## 10. Stages 5 and 6 contract: MAST and pseudobulk edgeR through R (decided 2026-12-16)
+
+Both tests run an R script in a subprocess of `cellMarkers-rs`. This section wins over sections 1 to 9 where they
+differ. Without R or the package nothing else changes; `wilcoxon` stays the default and its output stays
+byte-identical.
+
+**Tool flags (new).**
+
+| flag | detail |
+|---|---|
+| `--test` | `wilcoxon` (default), `mast`, `pseudobulk` |
+| `--rscript PATH` | env `CELLMARKERS_RSCRIPT`, else `Rscript` on `PATH`. Tests use `/scratch/local/nano/home/miniforge3/envs/cellmarkers-r/bin/Rscript` (R 4.5.3, MAST 1.36.0, edgeR 4.10.7, SingleCellExperiment, Matrix) |
+| `--sample COL` | pseudobulk only, required: obs or metadata column (at most 100 distinct values) that gives the sample of each cell |
+| `--min-cells N` | pseudobulk, default 10: a (sample, side) profile with fewer cells is dropped |
+| `--design` | pseudobulk: `auto` (default), `group`, `sample+group`. `auto` = `sample+group` when every kept sample has cells on both sides, else `group` |
+
+R scripts are in the repo (`rust/src/r/mast.R`, `rust/src/r/pseudobulk.R`), embedded with `include_str!` and written
+to a private temporary directory per run (deleted at exit). R is called as `Rscript --vanilla script.R <args>`; the
+tool exports MTX plus TSV files into that directory and reads one result TSV back. stderr of R is kept and shown
+in the error when R fails (exit 1). `--threads` is passed on (MAST: BiocParallel `MulticoreParam`).
+
+**Missing R.** `Rscript` not found, or the package not installed: tool exit 2, message exactly
+`mast needs R with MAST; not available in this image` or `pseudobulk needs R with edgeR; not available in this image`.
+Check before any heavy work (a 2 s `Rscript -e` probe).
+
+**Genes tested.** Same gene set as wilcoxon: `min_pct`, `min_logfc` and `only_pos` filter per contrast from the
+cell-level statistics, exactly as before. `log2fc`, `pct_a`, `pct_b` stay the cell-level values (Seurat
+`avg_log2FC` rule) for all tests, so tables are comparable. Only `p` (and so `p_adj`, `p_adjust`, `m` = all genes of
+the store, untested genes p = 1) and the statistic column change source. `--max-cells-per-group` applies before
+everything, as now. Rows and columns of the TSV are unchanged (`within` last); the statistic column keeps its
+name, its meaning per test is documented in section 2/10 by the tool agent (MAST: signed so that it follows
+`log2fc`).
+
+**MAST (`mast`).** Input: log-normalised `X` of the cells of the contrast and the tested genes. Model as the
+design doc section 9: hurdle, `~ group + cdr` (cellular detection rate, scaled), p from the hurdle likelihood-ratio
+test on the group coefficient (2 d.f.). Genes where the fit did not converge get p = 1 and are counted.
+`decisions.json` `diagnostics.test` = `{"name": "mast", "r": "4.5.3", "package": "MAST", "version": "1.36.0",
+"model": "~group+cdr", "failed_genes": n, "rule": "<one-line rule string>"}`.
+
+**Pseudobulk (`pseudobulk`).** Input: `layers/counts` (error exit 2 if absent: `pseudobulk needs layers/counts;
+the store has none`). Sum raw counts per (sample, side) over the cells of the contrast, all store genes of the
+tested set. Drop profiles under `min_cells`. Then edgeR: `calcNormFactors`, `estimateDisp`, `glmQLFit`,
+`glmQLFTest` on the group coefficient; design `~group` or `~sample+group`. p = QL F-test p. Refuse with exit 2
+when either side has fewer than 3 kept samples: `pseudobulk needs at least 3 samples per side (a: 2, b: 3)`
+(contrast name prefixed as for other contrast errors). `decisions.json` `diagnostics.test` as for MAST
+(`"name": "pseudobulk"`, `"package": "edgeR"`) plus `"sample": col`, `"design": "~sample+group"`, `"min_cells"`,
+and per contrast `{"samples_a": n, "samples_b": n, "dropped": [{"sample","side","cells"}]}` under
+`diagnostics.pseudobulk`. The standing p-value caveat (design doc section 6) is replaced by
+"p-values from sample-level pseudobulk counts" in the `rules` of decisions.json.
+
+**Model (`schema.py`).** `Markers.test: Literal["wilcoxon", "mast", "pseudobulk"]`; new fields `sample: str | None`
+(`--sample`), `min_cells: int = 10` (`--min-cells`, ge 1), `design: Literal["auto","group","sample+group"] = "auto"`.
+`sample`, `min_cells` and `design` are only relevant for pseudobulk; they are validated only then. `pseudobulk`
+with `sample` empty: 422 on PUT. `rscript` is not a model field: the env var `CELLMARKERS_RSCRIPT` of the server
+process is inherited by the tool. R versions are not in the run hash.
+
+**HTTP.** Run: 409 with the missing-R messages above when the probe fails (the backend repeats the probe before
+spawning, cached per Rscript path for 60 s), and with the tool's exit-2 text for data refusals (same path as the
+other contrast errors). New `GET /api/data/markers/engines` -> `{"rscript": "<abs path>"|null, "r": "4.5.3"|null,
+"mast": "1.36.0"|null, "edger": "4.10.7"|null}` (never 409). The groups route already lists metadata columns for
+the `sample` select.
+
+**Mock and UI.** The mock accepts all three tests; `engines` answers all available (a mock param
+`?missing=mast` is not needed: the mock engines route answers available, and a contrast set whose side has fewer
+than 3 samples with `pseudobulk` answers the same 409/422 text as the tool, so the UI path is testable). The
+`test` select offers the three tests; an option is disabled with the reason as title when `engines` says it is
+missing. `sample`, `min_cells`, `design` show only for `pseudobulk`, `sample` as a select of the usable columns.
+Next to the Run button a runtime estimate for `mast` and `pseudobulk`: `~ 4 min` style, from a static model in
+`lib/markers.js` (`RUNTIME_MODEL`: seconds = `fixed + per_gene_cell * tested_genes * cells / threads` for mast;
+pseudobulk `fixed + per_profile * genes`), calibrated on martzloff by the tool agent (table below). The p-value
+note above the table changes with the test (wilcoxon: existing text; mast: same independence caveat; pseudobulk:
+"samples are the replicates").
+
+**Calibration (filled by the tool agent, martzloff, 6980 cells, load stated).** <to be filled>
+
+**Validation.** Tool tests (skipped when `CELLMARKERS_RSCRIPT` or `Rscript` has no MAST/edgeR): MAST p-values of one
+small contrast against the same R code run by hand outside the tool (relative difference under 1e-6); pseudobulk
+against a hand-written edgeR script on the same sums; the refusal text; the missing-R message (point `--rscript`
+at a nonexistent path); `wilcoxon` output unchanged (existing tests).
