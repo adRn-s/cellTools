@@ -1,6 +1,7 @@
 """cellMarkers-rs: statistic against scipy/scanpy, filters, sets, multiple testing, outputs, martzloff chain."""
 import csv
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,13 +23,15 @@ CAVEAT = ("p-values treat every cell as an independent sample, and the clusters 
           "Use them to rank genes, not as evidence for a population-level effect.")
 
 
-def _store(path, X, labels):
+def _store(path, X, labels, counts=None):
     """Cluster-style store: X (cells x genes, log1p values), obs leiden (categorical), var gene_ids."""
     a = ad.AnnData(sp.csr_matrix(np.asarray(X, dtype=np.float32)))
     a.obs_names = [f"c{i}" for i in range(X.shape[0])]
     a.var_names = [f"g{j}" for j in range(X.shape[1])]
     a.var["gene_ids"] = [f"ENSM{j}" for j in range(X.shape[1])]
     a.obs["leiden"] = pd.Categorical([str(x) for x in labels])
+    if counts is not None:
+        a.layers["counts"] = sp.csr_matrix(np.asarray(counts, dtype=np.float32))
     a.write_zarr(path)
     return path
 
@@ -517,3 +520,171 @@ def test_escaped_at_and_equals_round_trip(dense_store, tmp_path):
 def test_help_shows_within_example():
     r = subprocess.run([find_binary("cellMarkers-rs"), "--help"], capture_output=True, text=True, check=True)
     assert "--contrast Ret1:Ret2@leiden=3,4" in r.stdout
+
+
+RSCRIPT = os.environ.get("CELLMARKERS_RSCRIPT") or shutil.which("Rscript")
+
+
+def _r_has(*pkgs):
+    if not RSCRIPT:
+        return False
+    names = ", ".join(f'"{p}"' for p in pkgs)
+    code = f"for (p in c({names})) if (!requireNamespace(p, quietly = TRUE)) quit(status = 3)"
+    return subprocess.run([RSCRIPT, "--vanilla", "-e", code], check=False, capture_output=True).returncode == 0
+
+
+needs_mast = pytest.mark.skipif(not _r_has("MAST", "SingleCellExperiment", "Matrix"), reason="R with MAST not available")
+needs_edger = pytest.mark.skipif(not _r_has("edgeR", "Matrix"), reason="R with edgeR not available")
+
+# Hand-written reference code, run outside the tool on the same inputs (CSV in, CSV out).
+HAND_MAST = """
+suppressPackageStartupMessages({library(MAST); library(Matrix)})
+args <- commandArgs(TRUE)
+d <- read.csv(args[1], check.names = FALSE)
+genes <- grep("^g[0-9]+$", names(d), value = TRUE)
+expr <- t(as.matrix(d[, genes]))
+colnames(expr) <- d$cell
+rownames(expr) <- genes
+cData <- data.frame(wellKey = d$cell, group = factor(d$group, levels = c("A", "B")),
+                    cdr = as.numeric(scale(d$cdr)), row.names = d$cell)
+sca <- FromMatrix(expr, cData, data.frame(primerid = genes, row.names = genes))
+dt <- summary(zlm(~ group + cdr, sca), doLRT = "groupB")$datatable
+h <- dt[dt$component == "H" & dt$contrast == "groupB", ]
+write.csv(data.frame(gene = h$primerid, p = h[["Pr(>Chisq)"]]), args[2], row.names = FALSE)
+"""
+
+HAND_EDGER = """
+suppressPackageStartupMessages(library(edgeR))
+args <- commandArgs(TRUE)
+d <- read.csv(args[1], check.names = FALSE)
+genes <- grep("^g[0-9]+$", names(d), value = TRUE)
+counts <- t(as.matrix(d[, genes]))
+colnames(counts) <- d$profile
+rownames(counts) <- genes
+y <- calcNormFactors(DGEList(counts = counts))
+design <- model.matrix(~ factor(d$sample) + factor(d$side, levels = c("A", "B")))
+y <- estimateDisp(y, design)
+p <- glmQLFTest(glmQLFit(y, design), coef = ncol(design))$table$PValue
+write.csv(data.frame(gene = genes, p = p), args[2], row.names = FALSE)
+"""
+
+
+def _hand_r(tmp_path, script, table):
+    """Runs a hand-written R script on `table`; returns its p-values indexed by gene."""
+    src, inp, out = tmp_path / "hand.R", tmp_path / "in.csv", tmp_path / "hand.csv"
+    src.write_text(script)
+    table.to_csv(inp, index=False)
+    r = subprocess.run([RSCRIPT, "--vanilla", str(src), str(inp), str(out)], check=False, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return pd.read_csv(out).set_index("gene")["p"]
+
+
+def _write_meta_tsv(path, samples, conds=None):
+    conds = conds or ["x"] * len(samples)
+    lines = ["barcode\tsample\tcondition"] + [f"c{i}\t{s}\t{c}" for i, (s, c) in enumerate(zip(samples, conds))]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+@pytest.fixture(scope="module")
+def counts_store(tmp_path_factory):
+    """Cluster store with a raw counts layer (expm1 of the log1p values, exact integers)."""
+    d = tmp_path_factory.mktemp("cm_counts")
+    X, lab = _dense(counts=True)
+    return _store(d / "counts.zarr", X, lab, counts=np.rint(np.expm1(X))), X, lab
+
+
+def test_help_documents_mast_pseudobulk_and_r(tmp_path):
+    r = subprocess.run([find_binary("cellMarkers-rs"), "--help"], capture_output=True, text=True, check=False)
+    assert r.returncode == 0
+    for needle in ("mast", "pseudobulk", "--rscript", "--sample", "--min-cells", "--design", "CELLMARKERS_RSCRIPT", "needs R with"):
+        assert needle in r.stdout, needle
+
+
+@pytest.mark.parametrize("test,pkg", [("mast", "MAST"), ("pseudobulk", "edgeR")])
+def test_missing_r_is_usage_error(counts_store, tmp_path, test, pkg):
+    store, _, _ = counts_store
+    r = _run(store, tmp_path / "o.tsv", "--contrast", "0:1", "--test", test, "--sample", "sample",
+             "--rscript", "/nonexistent/Rscript", *ALL)
+    assert r.returncode == 2
+    assert f"{test} needs R with {pkg}; not available in this image" in r.stderr
+
+
+def test_pseudobulk_usage_errors(counts_store, tmp_path):
+    store, _, _ = counts_store
+    r = _run(store, tmp_path / "o.tsv", "--contrast", "0:1", "--test", "pseudobulk",
+             "--rscript", "/nonexistent/Rscript", *ALL)
+    assert r.returncode == 2
+    assert "pseudobulk needs --sample COL" in r.stderr
+    r = _run(store, tmp_path / "o.tsv", "--contrast", "0:1", "--min-cells", "0", *ALL)
+    assert r.returncode == 2
+
+
+@needs_edger
+def test_pseudobulk_refuses_two_samples_on_one_side(counts_store, tmp_path):
+    store, _, lab = counts_store
+    samples = [f"S{i % 2}" if lab[i] == 0 else f"S{2 + i % 3}" for i in range(len(lab))]
+    meta = _write_meta_tsv(tmp_path / "m.tsv", samples)
+    r = _run(store, tmp_path / "o.tsv", "--contrast", "0:1", "--test", "pseudobulk", "--sample", "sample",
+             "--metadata", str(meta), "--rscript", RSCRIPT, *ALL)
+    assert r.returncode == 2
+    assert "pseudobulk needs at least 3 samples per side (a: 2, b: 3)" in r.stderr
+
+
+@needs_mast
+def test_mast_matches_hand_run_r(counts_store, tmp_path):
+    store, X, lab = counts_store
+    out = tmp_path / "mast.tsv"
+    _ok(store, out, "--contrast", "0:1", "--test", "mast", "--rscript", RSCRIPT, *ALL)
+    cells = np.where(np.isin(lab, [0, 1]))[0]
+    table = pd.DataFrame(X[cells], columns=[f"g{j}" for j in range(X.shape[1])])
+    table.insert(0, "cell", [f"c{i}" for i in cells])
+    table.insert(1, "group", np.where(lab[cells] == 0, "A", "B"))
+    table["cdr"] = (X > 0).sum(axis=1)[cells]
+    hand = _hand_r(tmp_path, HAND_MAST, table)
+    tool = pd.read_csv(out, sep="\t").set_index("gene")["p"].loc[hand.index]
+    assert np.isfinite(hand.to_numpy()).all()
+    np.testing.assert_allclose(tool.to_numpy(), hand.to_numpy(), rtol=1e-6)
+    dec = _side(out)
+    assert dec["diagnostics"]["test"]["package"] == "MAST"
+
+
+@needs_edger
+def test_pseudobulk_matches_hand_edger(counts_store, tmp_path):
+    store, X, lab = counts_store
+    counts = np.rint(np.expm1(X))
+    samples = np.array([f"S{i % 3}" for i in range(len(lab))])
+    meta = _write_meta_tsv(tmp_path / "m.tsv", list(samples))
+    out = tmp_path / "pb.tsv"
+    _ok(store, out, "--contrast", "0:1", "--test", "pseudobulk", "--sample", "sample",
+        "--metadata", str(meta), "--rscript", RSCRIPT, *ALL)
+    rows = []
+    for s in ("S0", "S1", "S2"):
+        for side, g in (("A", 0), ("B", 1)):
+            idx = np.where((lab == g) & (samples == s))[0]
+            sums = dict(zip([f"g{j}" for j in range(X.shape[1])], counts[idx].sum(axis=0)))
+            rows.append({"profile": f"p{len(rows)}", "sample": s, "side": side, **sums})
+    hand = _hand_r(tmp_path, HAND_EDGER, pd.DataFrame(rows))
+    tool = pd.read_csv(out, sep="\t").set_index("gene")["p"].loc[hand.index]
+    assert np.isfinite(hand.to_numpy()).all()
+    np.testing.assert_allclose(tool.to_numpy(), hand.to_numpy(), rtol=1e-6)
+    dec = _side(out)
+    assert dec["diagnostics"]["pseudobulk"]["0 vs 1"]["design"] == "~sample+group"
+    assert dec["diagnostics"]["test"]["package"] == "edgeR"
+
+
+@needs_edger
+def test_pseudobulk_within_metadata_run(counts_store, tmp_path):
+    store, _, lab = counts_store
+    samples = [f"S{i % 3}" for i in range(len(lab))]
+    conds = ["trt" if i % 2 == 0 else "ctrl" for i in range(len(lab))]
+    meta = _write_meta_tsv(tmp_path / "m.tsv", samples, conds)
+    out = tmp_path / "within.tsv"
+    _ok(store, out, "--contrast", "0:rest@condition=trt", "--test", "pseudobulk", "--sample", "sample",
+        "--metadata", str(meta), "--rscript", RSCRIPT, *ALL)
+    rows = pd.read_csv(out, sep="\t")
+    assert set(rows["within"]) == {"condition=trt"}
+    assert rows["p"].between(0, 1).all()
+    dec = _side(out)
+    assert dec["diagnostics"]["pseudobulk"]["0 vs rest in condition=trt"]["samples_a"] == 3
+
