@@ -172,3 +172,11 @@ def doublet_summary(header: dict[str, Any], cols: dict[str, np.ndarray], hist: d
     flagged = int(np.asarray(cols["predicted"]).sum())
     return dict(cells=int(header["n"]), flagged=flagged, flagged_fraction=_r(flagged / max(1, int(header["n"]))),
                 score=quantiles(cols["score"]), threshold=(hist or {}).get("threshold"))
+
+
+def markers_summary(per_contrast: list[dict[str, Any]], test: Any, p_adjust: str | None, p_caveat: str | None,
+                    warnings: list[str], thresholds: dict[str, Any]) -> dict[str, Any]:
+    """One entry per contrast (tested genes, significant up and down, the top genes of each direction),
+    plus the test, the p adjustment and the warnings the tool wrote."""
+    return dict(test=(test.get("name") if isinstance(test, dict) else test), p_adjust=p_adjust, p_caveat=p_caveat,
+                thresholds=thresholds, warnings=warnings, contrasts=per_contrast)

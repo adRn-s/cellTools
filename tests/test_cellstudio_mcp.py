@@ -32,7 +32,7 @@ from cellTools.workflow import Workflow  # noqa: E402
 
 TOOLS = {"get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
          "explore_cluster", "fingerprint_input", "cancel_job", "lock_phase", "reopen_phase", "qc_summary",
-         "scree_summary", "cluster_sweep", "umap_summary", "doublet_summary", "export_script",
+         "scree_summary", "cluster_sweep", "umap_summary", "doublet_summary", "markers_summary", "export_script",
          "save_workflow", "load_workflow"}
 
 
@@ -261,6 +261,14 @@ def test_scree_summary():
     out = summaries.scree_summary(rows, use_pcs=8)
     assert out["elbow_pc"] == 4 and out["pcs_to_reach_cumulative_variance"]["50%"] == 5
     assert out["pcs_to_reach_cumulative_variance"]["90%"] == 9 and not out["jackstraw"]["computed"]
+
+
+def test_markers_summary():
+    row = dict(contrast="3 vs rest", tested=9000, significant_up=40, significant_down=2, top_up=[], top_down=[])
+    out = summaries.markers_summary([row], dict(name="mast", version="1.36.0"), "bh", "caveat", ["w"],
+                                    dict(max_p_adj=0.05))
+    assert out["test"] == "mast" and out["contrasts"] == [row] and out["warnings"] == ["w"]
+    assert summaries.markers_summary([], "wilcoxon", None, None, [], {})["test"] == "wilcoxon"
 
 
 # ---- the real tools, only through MCP tools ---------------------------------------------------------
