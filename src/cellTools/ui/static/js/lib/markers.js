@@ -95,8 +95,8 @@ export function toggleWithinId(c, id) {
   return { ...c, within: { ...c.within, ids: next } };
 }
 
-// Warnings of a small side (`side a has 12 cells`) are grouped into one notice; the rest stay as they are.
-const SMALL_SIDE = /^contrast ".*?": side [ab] has \d+ cells/;
+// Warnings of a small side (`side a has 12 cells`, `side b holds 93 % of the cells`) are grouped into one notice; the rest stay as they are.
+const SMALL_SIDE = /^contrast ".*?": side [ab] (has \d+ cells|holds \d+ % of the cells)/;
 export function splitWarnings(list) {
   const small = [], other = [];
   for (const w of list || []) (SMALL_SIDE.test(w) ? small : other).push(w);

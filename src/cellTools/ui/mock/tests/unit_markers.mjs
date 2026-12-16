@@ -110,7 +110,8 @@ test('setWithinColumn: null drops the key; a column starts with no ids; toggleWi
 
 test('splitWarnings: small-side notices are grouped apart from the other warnings', () => {
   const small = 'contrast "0 vs rest": side a has 12 cells (fewer than 300); the test is weak';
-  const { small: s, other } = M.splitWarnings([small, 'mock note', small]);
+  const share = 'contrast "5 vs rest": side b holds 93 % of the cells of the contrast; the other side is too small to give a sharp test';
+  const { small: s, other } = M.splitWarnings([small, 'mock note', share]);
   assert.equal(s.length, 2);
   assert.deepEqual(other, ['mock note']);
   assert.deepEqual(M.splitWarnings(null), { small: [], other: [] });
