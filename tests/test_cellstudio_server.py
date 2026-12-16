@@ -919,7 +919,9 @@ def test_real_qc_view_all_cells_on_martzloff(tmp_path):
     info = wait_job(c, c.post("/api/phases/qc/explore").json(), timeout=900)
     assert info["state"] == "done", (info, c.get(f"/api/jobs/{info['id']}").json())
     header, cells = decode_columns(c.get("/api/data/qc/cells").content)
-    header, cols = decode_columns(c.get("/api/data/qc/umap").content)
+    umap = c.get("/api/data/qc/umap")
+    assert umap.status_code == 200, umap.json()  # a stale cellQC-rna without decisions.json lands here
+    header, cols = decode_columns(umap.content)
     assert header["n"] == 7022 and {"x", "y", "removed_by"} <= set(cols)
     # the server colours the layout by the applied thresholds: it agrees with pass_qc cell for cell
     assert int((cols["removed_by"] == 0).sum()) == int(cells["pass_qc"].sum())
