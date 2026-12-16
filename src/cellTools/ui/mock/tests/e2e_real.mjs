@@ -287,6 +287,7 @@ try {
 
   // cancel from any screen with Ctrl+.: start a UMAP-free long job (cluster sweep) and cancel it from another screen
   await go('cluster', 'Cluster');
+  await setNum(3, 4); await sleep(900);   // other settings than the cached sweep above
   await b.click('Explore resolutions');
   await b.waitFor(`document.querySelector('.log header .chip') && document.querySelector('.log header .chip').textContent === 'running'`);
   await go('qc', 'QC');
