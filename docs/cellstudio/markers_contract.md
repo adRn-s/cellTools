@@ -58,7 +58,7 @@ written `0`. Columns, in this order:
 | `pct_a`, `pct_b` | float in [0,1] | fraction of cells with `X > 0` |
 | `mean_a`, `mean_b` | float | mean of `X` (log1p normalised) |
 | `log2fc` | float | per `--logfc-method` |
-| `z` | float, may be empty | normal score of the rank-sum test; empty when untested |
+| `z` | float, may be empty | wilcoxon: normal score of the rank-sum test. mast and pseudobulk: \|z\| equivalent of the test p (`qnorm(p/2, lower=FALSE)`), signed by `log2fc`; empty when untested |
 | `p` | float, may be empty | two-sided p-value; empty when untested; `0` on underflow |
 | `p_adj` | float, may be empty | adjusted `p` (section 3); empty when untested |
 | `tested` | bool | passed `min_pct` and the fold-change filter |
@@ -418,7 +418,7 @@ byte-identical.
 R scripts are in the repo (`rust/src/r/mast.R`, `rust/src/r/pseudobulk.R`), embedded with `include_str!` and written
 to a private temporary directory per run (deleted at exit). R is called as `Rscript --vanilla script.R <args>`; the
 tool exports MTX plus TSV files into that directory and reads one result TSV back. stderr of R is kept and shown
-in the error when R fails (exit 1). `--threads` is passed on (MAST: BiocParallel `MulticoreParam`).
+in the error when R fails (exit 1). `--threads` is passed on: MAST sets `options(mc.cores)`, which `zlm` (`parallel = TRUE`) uses to fork; pseudobulk ignores it (edgeR runs single-process).
 
 **Missing R.** `Rscript` not found, or the package not installed: tool exit 2, message exactly
 `mast needs R with MAST; not available in this image` or `pseudobulk needs R with edgeR; not available in this image`.
@@ -429,8 +429,8 @@ cell-level statistics, exactly as before. `log2fc`, `pct_a`, `pct_b` stay the ce
 `avg_log2FC` rule) for all tests, so tables are comparable. Only `p` (and so `p_adj`, `p_adjust`, `m` = all genes of
 the store, untested genes p = 1) and the statistic column change source. `--max-cells-per-group` applies before
 everything, as now. Rows and columns of the TSV are unchanged (`within` last); the statistic column keeps its
-name, its meaning per test is documented in section 2/10 by the tool agent (MAST: signed so that it follows
-`log2fc`).
+name, its meaning per test: wilcoxon the rank-sum z; mast and pseudobulk the \|z\| equivalent of p, signed so that it follows
+`log2fc` (section 2).
 
 **MAST (`mast`).** Input: log-normalised `X` of the cells of the contrast and the tested genes. Model as the
 design doc section 9: hurdle, `~ group + cdr` (cellular detection rate, scaled), p from the hurdle likelihood-ratio
@@ -447,7 +447,7 @@ when either side has fewer than 3 kept samples: `pseudobulk needs at least 3 sam
 (`"name": "pseudobulk"`, `"package": "edgeR"`) plus `"sample": col`, `"design": "~sample+group"`, `"min_cells"`,
 and per contrast `{"samples_a": n, "samples_b": n, "dropped": [{"sample","side","cells"}]}` under
 `diagnostics.pseudobulk`. The standing p-value caveat (design doc section 6) is replaced by
-"p-values from sample-level pseudobulk counts" in the `rules` of decisions.json.
+`diagnostics.p_caveat` = "p-values from sample-level pseudobulk counts" (`rules` stays `{}`, section 4).
 
 **Model (`schema.py`).** `Markers.test: Literal["wilcoxon", "mast", "pseudobulk"]`; new fields `sample: str | None`
 (`--sample`), `min_cells: int = 10` (`--min-cells`, ge 1), `design: Literal["auto","group","sample+group"] = "auto"`.
@@ -472,7 +472,25 @@ pseudobulk `fixed + per_profile * genes`), calibrated on martzloff by the tool a
 note above the table changes with the test (wilcoxon: existing text; mast: same independence caveat; pseudobulk:
 "samples are the replicates").
 
-**Calibration (filled by the tool agent, martzloff, 6980 cells, load stated).** <to be filled>
+**Calibration (martzloff, 6980 cells, 15 leiden clusters at resolution 0.4, `--threads 4`, `--groupby leiden`, run on
+deep19 with load 1-min/5-min before and after each run; the store from cellQC-rna, cellRNA, cellNeighbors k=14,
+cellCluster; the first batch of the same six runs differed by up to 1.5 s, 23.3 s vs 21.8 s for mast `1 vs rest`).**
+
+| test | run | cells | tested genes | profiles | wall s | max RSS MB | load before/after |
+|---|---|---|---|---|---|---|---|
+| mast | 0 vs rest, downsample 200/side | 400 | 563 | | 20.8 | 815 | 7.9/10.2 to 6.6/9.8 |
+| mast | 0 vs rest, downsample 1000/side | 2000 | 494 | | 28.1 | 815 | 6.6/9.8 to 6.1/9.4 |
+| mast | 1 vs rest, downsample 300/side | 600 | 529 | | 21.8 | 816 | 6.1/9.4 to 5.7/9.0 |
+| pseudobulk | 0 vs rest | 6980 | 485 | 8 | 4.9 | 610 | 5.7/9.0 to 5.5/9.0 |
+| pseudobulk | 5 vs rest | 6980 | 1516 | 8 | 5.7 | 609 | 5.5/9.0 to 7.9/9.4 |
+| pseudobulk | 0 vs rest, min_pct 0, min_logfc 0 | 6980 | 5619 | 8 | 7.0 | 611 | 7.9/9.4 to 13.7/10.6 |
+
+Fits (least squares, these six points): mast `seconds = 18.66 + 3.823e-5 * tested * cells / threads` (residuals under 0.1 s);
+pseudobulk `seconds = 4.89 + 4.846e-5 * tested * profiles` with 8 profiles (residuals under 0.3 s). `RUNTIME_MODEL`
+uses these; re-calibrate on a quieter box if the coefficients drive a visible estimate.
+
+Validation on martzloff (`0 vs rest`, `--max-cells-per-group 400`): MAST and Wilcoxon top 50 by z share 46 genes;
+MAST against full-cell Wilcoxon shares 45.
 
 **Validation.** Tool tests (skipped when `CELLMARKERS_RSCRIPT` or `Rscript` has no MAST/edgeR): MAST p-values of one
 small contrast against the same R code run by hand outside the tool (relative difference under 1e-6); pseudobulk
