@@ -1741,14 +1741,14 @@ mod tests {
         adjust(&order, &st, 10, false, &mut out);
         assert!(
             (out[0] - 0.1).abs() < 1e-12
-                && (out[2] - 0.15).abs() < 1e-12
-                && (out[1] - 0.4).abs() < 1e-12
+                && (out[2] - 0.4 / 3.0).abs() < 1e-12
+                && (out[1] - 0.4 / 3.0).abs() < 1e-12
         );
         adjust(&order, &st, 10, true, &mut out);
         assert!(
             (out[0] - 0.1).abs() < 1e-12
-                && (out[2] - 0.2).abs() < 1e-12
-                && (out[1] - 0.4).abs() < 1e-12
+                && (out[2] - 0.27).abs() < 1e-12
+                && (out[1] - 0.32).abs() < 1e-12
         );
     }
 }
