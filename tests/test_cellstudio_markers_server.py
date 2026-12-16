@@ -99,14 +99,22 @@ def make_client(tmp_path, stub_bin, monkeypatch):
     return make
 
 
-def write_cluster(out: Path, leiden=("0", "0", "1", "1", "2", "2"), genes=GENES) -> Path:
-    """A cluster store in AnnData zarr layout (what cellCluster writes): obs/leiden, var/_index, var/gene_ids, X."""
+def write_cluster(out: Path, leiden=("0", "0", "1", "1", "2", "2"), genes=GENES, realistic=False) -> Path:
+    """A cluster store in AnnData zarr layout (what cellCluster writes): obs/leiden, var/_index, var/gene_ids, X.
+    `realistic`: Poisson counts in layers/counts and log1p(counts) in X, for the R tests."""
     store = out / STORES["cluster"]
     store.parent.mkdir(parents=True, exist_ok=True)
-    x = sparse.csr_matrix(np.arange(len(leiden) * len(genes), dtype=np.float32).reshape(len(leiden), len(genes)) % 3)
-    obs = pd.DataFrame({"leiden": pd.Categorical(list(leiden))}, index=[f"c{i}" for i in range(len(leiden))])
+    n = len(leiden)
+    layers = {}
+    if realistic:
+        counts = np.random.default_rng(1).poisson(2.0, (n, len(genes))).astype(np.float32)
+        layers["counts"] = sparse.csr_matrix(counts)
+        x = sparse.csr_matrix(np.log1p(counts * 1e4 / counts.sum(1, keepdims=True).clip(1)).astype(np.float32))
+    else:
+        x = sparse.csr_matrix(np.arange(n * len(genes), dtype=np.float32).reshape(n, len(genes)) % 3)
+    obs = pd.DataFrame({"leiden": pd.Categorical(list(leiden))}, index=[f"c{i}" for i in range(n)])
     var = pd.DataFrame({"gene_ids": [i for _, i in genes]}, index=[s for s, _ in genes])
-    anndata.AnnData(X=x, obs=obs, var=var).write_zarr(store)
+    anndata.AnnData(X=x, obs=obs, var=var, layers=layers).write_zarr(store)
     return store
 
 
@@ -535,7 +543,7 @@ def test_real_cellmarkers_mast_and_pseudobulk(real_bin_dir, tmp_path, test):
     wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
     out = tmp_path / "out"
     out.mkdir()
-    write_cluster(out, leiden=("0",) * 30 + ("1",) * 30 + ("2",) * 30)
+    write_cluster(out, leiden=("0",) * 30 + ("1",) * 30 + ("2",) * 30, realistic=True)
     meta = _meta_file(tmp_path / "meta.tsv", [(f"c{i}", f"S{i % 3 + 1}", "x") for i in range(90)])
     wf.set("markers", groupby="leiden", metadata=str(meta), sample="sample", test=test,
            min_pct=0.0, min_logfc=0.0, contrasts=[Contrast(a=["0"], b=["1"])])

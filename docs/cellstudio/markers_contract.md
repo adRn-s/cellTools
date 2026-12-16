@@ -20,7 +20,7 @@ cellMarkers-rs -i <cluster store .zarr> -o <out .tsv> [options]
 | `-o`, `--output` | path | required | the TSV to write; must end in `.tsv`. Siblings written next to it: `<stem>.csv` (same table) and `<stem>.cellMarkers.decisions.json` (`stem` = path without `.tsv`) |
 | `--groupby` | str | `leiden` | obs column of the store holding the groups; must be categorical (strings, or integers read as labels) |
 | `--contrast` | `A:B`, repeatable | none | one contrast. `A` and `B` are comma-separated group labels; `B` may be the word `rest` (all cells not in `A`, including groups named in no contrast). No `--contrast` at all means every group against `rest`, in group order. `,`, `:`, `\`, `@` and `=` inside a label or column name are escaped with a backslash (`'a\,b:rest'`); shell quotes do not replace this, the shell strips them before the tool sees the text. The two sides must not share a group and neither may be empty: exit 2. The `--help` text must state the backslash rule with this example, and `Usage: --contrast 0,1:2 --contrast 3:rest` |
-| `--test` | `wilcoxon` | `wilcoxon` | only value in stages 1 to 3 (later: `pseudobulk`, `mast`) |
+| `--test` | `wilcoxon` | `wilcoxon` | `wilcoxon`, `mast` or `pseudobulk` (the last two run R, section 10) |
 | `--tie-correct` | `true`\|`false` | `true` | `true`: tie-corrected variance and continuity correction (R `wilcox.test`, scipy `mannwhitneyu(use_continuity=True, method="asymptotic")`). `false`: scanpy's default, no tie term and no continuity correction |
 | `--logfc-method` | `seurat`\|`scanpy` | `seurat` | `seurat`: `log2(mean(expm1 x)+1)` in A minus the same in B. `scanpy`: `log2((expm1(mean x_A)+1e-9)/(expm1(mean x_B)+1e-9))` |
 | `--min-logfc` | float >= 0 | `0.25` | fold-change filter, on `log2fc` |
@@ -254,6 +254,13 @@ skipped. Values are computed from `X` of the cluster store for the picked genes,
 
 The generic route: the decisions.json of the last run (section 4).
 
+
+### `GET /api/data/markers/engines`
+
+`{"rscript": "<abs path>"|null, "r": "4.5.3"|null, "mast": "1.36.0"|null, "edger": "4.10.7"|null}`; all null when no
+usable `Rscript` is found (never 409). The UI disables `mast` and `pseudobulk` from it. A run with a missing engine
+answers 409 with the texts of section 10.
+
 ### `GET /api/export/markers`
 
 Query: `fmt` (`tsv`|`csv`, `tsv`); `contrast` (omitted = the whole table). Streams the file as written, or only the
@@ -278,6 +285,9 @@ against the real server. The screen shows the p-value caveat (`p_caveat`) above 
 - `GET /api/export/markers`: whole-file names are `markers.tsv` and `markers.csv`.
 - Every markers route answers 409 without a cluster store.
 - `src/cellTools/ui/mock/tests/test_shapes.py::test_real_markers` compares the mock with the real server on martzloff.
+- Stages 5 and 6: R comes from `CELLMARKERS_RSCRIPT` of the server process, else `Rscript` on `PATH`; the probe
+  (`R.version.string`, MAST, edgeR versions) is cached per path for 60 s. The runtime estimate of the UI is
+  `RUNTIME_MODEL` in `lib/markers.js`, with the coefficients of the Calibration paragraph of section 10.
 
 ## 8. Open design questions (stages 4 to 6), recommendation and cost
 

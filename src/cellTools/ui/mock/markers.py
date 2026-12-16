@@ -360,7 +360,10 @@ class Run:
                                 "write_all": p["write_all"], "max_cells_per_group": p["max_cells_per_group"],
                                 "zero_fraction": 0.87,
                                 "p_underflow": sum(1 for r in self.rows[self.labels[0]] if r["p"] == 0),
-                                "downsampled": {}, "table_tsv": "mock/06_markers.tsv", "table_csv": "mock/06_markers.csv",
+                                "downsampled": {n: {s: [c, cap] for s, c in zip("ab", ab) if c > cap}
+                                                for n, ab in self.sides.items()
+                                                if (cap := p["max_cells_per_group"]) and any(c > cap for c in ab)},
+                                "table_tsv": "mock/06_markers.tsv", "table_csv": "mock/06_markers.csv",
                                 **({"metadata": {"path": p["metadata"], "rows": cells + 20, "columns": ["sample", "condition"],
                                                  "na": {"sample": 0, "condition": 0}}} if p.get("metadata") else {})}}
 

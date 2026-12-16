@@ -130,6 +130,7 @@ Small tables are JSON. Per-cell arrays use `application/x-cellstudio-columns` (g
 | `markers/table` | JSON rows of `06_markers.tsv`, filtered and paged by query (`contrast`, `sort`, `limit`, `offset`, `q`, thresholds, `tested`) |
 | `markers/volcano` | JSON parallel arrays (`gene`, `gene_id`, `log2fc`, `neglog10_p_adj`, `z`, `tested`) for one contrast |
 | `markers/dotplot` | JSON `genes`, `groups`, `mean` and `pct` as `[gene][group]` |
+| `markers/engines` | JSON `{rscript, r, mast, edger}`, null when R or the package is missing (never 409) |
 
 ## 5. Work packages, branches and rules
 
@@ -224,3 +225,7 @@ the markers phase stale, a touch does not. `GET /api/data/markers/groups?groupby
 `groups`, `columns`, `metadata` (null or `{path, rows, extra_rows, missing_cells}`, `missing_cells` always 0 in a
 reply) and `warnings`. PUT answers 422 for metadata rules 1, 4 and 5, run answers 409. `_Model` validates defaults,
 so a YAML round trip keeps the hash.
+
+**Markers tests.** `Markers.test` is `wilcoxon`, `mast` or `pseudobulk`; `sample`, `min_cells` and `design` apply to
+`pseudobulk` only (422 when `sample` is empty). `mast` and `pseudobulk` run R through `cellMarkers-rs`; a missing R or
+package answers 409 (`mast needs R with MAST; not available in this image`). See `markers_contract.md` section 10.

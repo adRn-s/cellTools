@@ -215,12 +215,12 @@ export function unavailableTests(engines) {
   return out;
 }
 
-// Runtime model in seconds. Provisional coefficients: the calibration on martzloff replaces these numbers.
-//   mast:       fixed + per_gene_cell * genes * cells / threads
-//   pseudobulk: fixed + per_profile * profiles
+// Runtime model in seconds, calibrated on martzloff (docs/cellstudio/markers_contract.md section 10, Calibration).
+//   mast:       fixed + per_gene_cell * tested_genes * cells / threads
+//   pseudobulk: fixed + per_gene_profile * tested_genes * profiles
 export const RUNTIME_MODEL = {
-  mast: { fixed: 20, per_gene_cell: 2e-5 },
-  pseudobulk: { fixed: 10, per_profile: 0.002 },
+  mast: { fixed: 18.66, per_gene_cell: 3.823e-5 },
+  pseudobulk: { fixed: 4.89, per_gene_profile: 4.846e-5 },
 };
 // Tested genes are taken as half the store genes (min_pct and min_logfc drop the rest). A guess until the tool
 // reports genes_tested.
@@ -234,7 +234,7 @@ export function estimateRuntime(test, { genes = 0, cellsA = 0, cellsB = 0, profi
   }
   if (test === 'pseudobulk') {
     const m = RUNTIME_MODEL.pseudobulk;
-    return m.fixed + m.per_profile * profiles;
+    return m.fixed + m.per_gene_profile * genes * profiles;
   }
   return 0;
 }

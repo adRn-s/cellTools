@@ -311,7 +311,7 @@ def test_real_markers(pair_markers, tmp_path):
     both(pair, "GET", "/api/data/markers/volcano")
     if not _markers_help_has("--test mast"):
         pytest.skip("cellMarkers-rs --help lacks --test mast: mast/pseudobulk real run not checked (rebuild the binary)")
-    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"test": "mast"}})
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"test": "mast", "max_cells_per_group": 150}})
     run("/api/phases/markers/run")
     both(pair, "GET", "/api/data/markers/decisions")
     both(pair, "POST", "/api/phases/cluster/reopen")
