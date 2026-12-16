@@ -109,7 +109,7 @@ function ContrastsBox({ list, status, groups, groupby, meta, stamp, locked, relo
       ${ids ? html`
         <div class="row-actions">
           <button type="button" aria-pressed=${!explicit} disabled=${locked} onClick=${() => setContrasts([])}>every cluster vs rest</button>
-          <button type="button" disabled=${locked} onClick=${() => setContrasts([...list, M.newContrast()])}>add contrast</button>
+          <button type="button" disabled=${locked} onClick=${() => setContrasts([...list, M.newContrast(ids)])}>add contrast</button>
         </div>` : null}
       ${blockMsg ? html`<p class="note note-error" role="alert">${blockMsg}</p>` : null}
       ${ids && list.map((c, i) => html`<${ContrastRow} key=${i} i=${i} c=${c} st=${status[i]} ids=${ids}
@@ -135,7 +135,7 @@ function WithinIds({ c, stamp, locked, onChange }) {
 }
 
 function ContrastRow({ i, c, st, ids, columns, stamp, compact, locked, onChange, onRemove }) {
-  const [open, setOpen] = useState(!compact);
+  const [open, setOpen] = useState(!compact || (!c.a.length && !c.within));
   const rest = M.isRest(c.b);
   const label = M.contrastLabel(c);
   const sideIds = (side) => (side === 'a' ? c.a : rest ? [] : c.b);

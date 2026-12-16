@@ -79,7 +79,8 @@ export function setBRest(c, rest) {
   return { ...c, b: rest ? 'rest' : [] };
 }
 
-export const newContrast = () => ({ a: [], b: 'rest' });
+// A new contrast starts valid (side a = the first cluster, side b = rest); the user edits it from there.
+export const newContrast = (ids) => ({ a: [ids[0]], b: 'rest' });
 
 // Only inside: a column (null = all cells, the key is dropped) with no ids yet.
 export function setWithinColumn(c, column) {
