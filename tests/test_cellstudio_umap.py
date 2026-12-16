@@ -144,3 +144,24 @@ def test_martzloff_timings_and_knn_equivalence(martzloff, capsys):
         print(f"\nUMAP martzloff, {n} cells, 30 PCs, {os.cpu_count()} cpus")
         for r in rows:
             print("  ", *r)
+
+
+def test_umapx_engine_deterministic_and_thread_independent(tmp_path, monkeypatch):
+    import shutil
+
+    if not (os.environ.get("CELLTOOLS_BIN_DIR") and (Path(os.environ["CELLTOOLS_BIN_DIR"]) / "umapx").is_file()) \
+            and not shutil.which("umapx"):
+        pytest.skip("umapx binary not found (CELLTOOLS_BIN_DIR or PATH)")
+    x = _synthetic_store(tmp_path / "a.zarr")
+    outs = []
+    for t in (1, 3):
+        res = compute_umap(tmp_path / "a.zarr", tmp_path / f"b{t}.zarr", n_neighbors=10, seed=7, threads=t,
+                           engine="umapx")
+        assert res["engine"] == "umapx" and res["params"]["precomputed_knn"] is True
+        outs.append(anndata.read_zarr(tmp_path / f"b{t}.zarr").obsm["X_umap"])
+    assert outs[0].shape == (x.shape[0], 2) and np.isfinite(outs[0]).all()
+    assert np.array_equal(outs[0], outs[1])
+    blob = np.repeat(np.arange(3), x.shape[0] // 3)  # blobs stay apart in the layout
+    cen = np.array([outs[0][blob == c].mean(0) for c in range(3)])
+    within = np.mean([np.linalg.norm(outs[0][blob == c] - cen[c], axis=1).mean() for c in range(3)])
+    assert min(np.linalg.norm(cen[i] - cen[j]) for i in range(3) for j in range(i)) > 2 * within

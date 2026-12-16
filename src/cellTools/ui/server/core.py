@@ -330,7 +330,7 @@ def _record_versions(wf: Workflow, phases: list[str]) -> None:
             return None
 
     wf.tool_versions["cellTools"] = version("cellTools") or "unknown"
-    if "umap" in phases and (v := version("umap-learn")):
+    if "umap" in phases and wf.umap.engine == "umap-learn" and (v := version("umap-learn")):
         wf.tool_versions["umap-learn"] = v
 
 

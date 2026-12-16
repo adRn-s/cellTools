@@ -67,6 +67,22 @@ def test_key_changes_with_the_rust_binary(tmp_path):
     assert cache.key(wf, "qc", env) != k
 
 
+def test_umap_key_follows_the_engine_binary(tmp_path):
+    wf = _wf(tmp_path)
+    exe = tmp_path / "bin" / "umapx"
+    exe.parent.mkdir()
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    env = {"PATH": str(exe.parent)}
+    learn = cache.key(wf, "umap", env)
+    assert cache.key(wf, "umap", {}) == learn  # umap-learn: the umapx binary is not part of the key
+    wf.umap.engine = "umapx"
+    k = cache.key(wf, "umap", env)
+    assert k != cache.key(wf, "umap", {})
+    exe.write_text("#!/bin/sh\necho rebuilt\n")
+    assert cache.key(wf, "umap", env) != k
+
+
 def test_store_moves_outputs_into_the_entry_and_links_them_back(tmp_path):
     out = tmp_path / "out"
     store = _result(out)

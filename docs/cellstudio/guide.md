@@ -94,8 +94,10 @@ numba functions before the fit. A layout of a few thousand cells takes from half
 (off by default) feeds umap-learn the graph of the graph phase instead of its own neighbour search; that
 saves about 15 s of each Run and changes the layout no more than a different seed does
 ([measurements](../benchmarks/umap_precomputed_knn.md)). It needs the graph phase's `n_neighbors` to be at
-least UMAP's minus one. The layout engine is the `umap.engine` field, so a faster implementation can
-replace it later.
+least UMAP's minus one. The layout engine is the `umap.engine` field: `umap-learn` (default) or `umapx`, a Rust
+implementation that needs the `umapx` binary next to the other tools (`CELLTOOLS_BIN_DIR` or `PATH`; the container
+image has it). `umapx` always lays out the graph of the graph phase (`precomputed_knn` is implied), starts without
+import or compile time, and gives the same layout for the same seed whatever the thread count.
 
 ![Cluster phase](img/07-cluster.png)
 
@@ -286,7 +288,7 @@ that turns the links back into plain files. See [cache.md](cache.md).
 ## Limits
 
 - RNA only (10x `.h5`, Gene Expression).
-- UMAP uses umap-learn (`engine` is a field so another engine can be added).
+- UMAP engines: umap-learn and umapx (`umap.engine`).
 - Local only. No authentication. It binds to loopback by default. Do not expose it beyond loopback: anyone
   who can reach the port can run commands and read files as you. Another `--host` prints a warning.
 - One job at a time (also for an agent working through the MCP server: it has the same rights as the UI).

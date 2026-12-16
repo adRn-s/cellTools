@@ -20,15 +20,18 @@ on a command line (see "Site setup").
 ## Build
 
 ```sh
-podman build -t cellstudio .          # docker build -f Containerfile -t cellstudio . works too
+podman build --build-context umapx=../umapx -t cellstudio .   # docker buildx build works too
 ```
+
+`umapx` is the checkout of the umapx crate (private repo, expected at `../umapx`; compose passes it
+as `additional_contexts`). Its binary lands in `/usr/local/bin/umapx`, where the umap stage finds it.
 
 The first build compiles all Rust binaries (several minutes); manifests are copied first, so a
 change to `rust/src` or to Python code reuses the dependency layer. Targets: `runtime` (default) and
 `dev` (editable install). The documentation is baked into the image (`/docs/` serves it; the
 interactive OpenAPI UI is at `/api/docs`): the `Containerfile` copies `README.md` and `docs/`, and
 `.containerignore` must let `docs/doublet_tools.md`, `docs/cellstudio` and `docs/benchmarks` through.
-Measured on deep19 (2026-12-15, Rust layers cached, `--target dev`): 1 min 27 s, image 1.65 GB.
+Measured on deep19 (2026-12-15, Rust layers cached, `--target dev`): 1 min 27 s, image 1.65 GB (before umapx).
 
 ## Run
 
@@ -91,7 +94,7 @@ host. Frontend requests use root-relative `/api/...`, so serve cellStudio at the
 Chain: browser, Fly gateway `gwy` (Caddy plus tinyauth forward-auth), tailnet, rootless quadlet on
 deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstudio.container`).
 
-1. **Image.** `podman build --target dev -t cellstudio:dev .` in this repo (master). Measured 2026-12-15:
+1. **Image.** `podman build --build-context umapx=../umapx --target dev -t cellstudio:dev .` in this repo (master). Measured 2026-12-15:
    1 min 27 s with the Rust layers cached, image 1.65 GB. The service keeps running on the old image until
    `systemctl --user restart cellstudio`, which took 2 min 15 s here (rootless uid remap) and drops a running job.
 2. **Quadlet.** Copy `flights/cellstudio/quadlet/cellstudio.container` (a copy, not a symlink) to
@@ -139,7 +142,7 @@ systemctl --user stop cellstudio        # stop
 systemctl --user restart cellstudio     # restart, e.g. after a rebuild
 # update after a git pull on master (dev mode reads src live; rebuild for dependency, Containerfile or
 # documentation changes: the docs are baked into the image)
-cd ~/bioinfo/scdeeptools && git pull && podman build --target dev -t cellstudio:dev . \
+cd ~/bioinfo/scdeeptools && git pull && podman build --build-context umapx=../umapx --target dev -t cellstudio:dev . \
   && systemctl --user restart cellstudio
 ```
 
@@ -157,7 +160,7 @@ address needs it.
 ## Updating
 
 ```sh
-git pull && podman build -t cellstudio .
+git pull && podman build --build-context umapx=../umapx -t cellstudio .
 podman compose up -d --force-recreate studio
 ```
 
