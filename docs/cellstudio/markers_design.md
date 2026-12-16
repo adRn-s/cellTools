@@ -81,9 +81,8 @@ ranks it. With `write_all = false` only tested rows are written (those passing `
 `only_pos`); with `write_all = true` every gene detected in at least one cell of the contrast is written, the
 untested ones with `tested = false` and empty `z`, `p`, `p_adj` (up to clusters x genes rows, about 30 MB).
 
-**xlsx is not built.** The only candidate, `rust_xlsxwriter` (MIT or Apache-2.0, maintained, write only), is not in
-the offline crate registry of this host, and it pulls `zip` with it. The build must work offline, and CSV opens in
-Excel. Revisit if a user needs formatted workbooks.
+**xlsx is dropped, by decision.** The only candidate, `rust_xlsxwriter`, would add a dependency (and `zip` with it) for
+little gain: CSV opens in Excel, and the build stays offline-clean. Reopen only if a user needs formatted workbooks.
 
 `decisions.json` follows `contract.md` section 1. Nothing is `auto`, so `resolved` and `rules` are empty. Counts,
 warnings and diagnostics (including the `p_adjust` method, its rule and the p-value caveat) are listed in
