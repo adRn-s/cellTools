@@ -3,6 +3,7 @@ import { api } from './api.js';
 import { state, update, note } from './store.js';
 import { phaseFields } from './lib/fields.js';
 import { computeChanges, describeChanges, autoRulesOf } from './lib/apply.js';
+import * as M from './lib/markers.js';
 
 const dirty = {};   // phase -> {name: value} not yet sent
 let timer = 0;
@@ -36,7 +37,7 @@ export function setParam(phase, name, value, { immediate = false } = {}) {
 export async function flush() {
   clearTimeout(timer);
   for (const phase of Object.keys(dirty)) {
-    const values = dirty[phase];
+    const values = phase === 'markers' ? M.sendable(dirty[phase], state.wf.parameters.markers.test) : dirty[phase];
     delete dirty[phase];
     try { if ((state.notes[phase] || {}).kind === 'error') note(phase, 'error', ''); update({ wf: await api.setParams(phase, values) }); }
     catch (e) { note(phase, 'error', e.message); await refresh(); }

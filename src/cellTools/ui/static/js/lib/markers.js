@@ -184,3 +184,78 @@ export function dotFill(t) {
   const [r, g, b] = DOT_LO.map((v, i) => Math.round(v + (DOT_HI[i] - v) * k));
   return `rgb(${r}, ${g}, ${b})`;
 }
+
+// ---- test choice, p-value note, runtime estimate (contract section 10) -----------------------
+
+// Parameters only pseudobulk reads: hidden for the other tests and left out of the request.
+export const PB_ONLY = ['sample', 'min_cells', 'design'];
+export const pbOnly = (name) => PB_ONLY.includes(name);
+export function sendable(values, test) {
+  if (test === 'pseudobulk') return values;
+  return Object.fromEntries(Object.entries(values).filter(([k]) => !pbOnly(k)));
+}
+
+// The p-value note of the table and of p_adjust, by test. wilcoxon keeps the stage 1 to 3 wording.
+const P_CAVEAT = {
+  wilcoxon: 'p-values treat every cell as an independent sample, and the clusters were defined from the same data. Use them to rank genes, not as evidence for a population-level effect.',
+  mast: 'p-values from the MAST hurdle model still treat every cell as an independent sample, and the clusters were defined from the same data. Use them to rank genes, not as evidence for a population-level effect.',
+  pseudobulk: 'p-values from sample-level pseudobulk counts: the samples are the replicates. The clusters were defined from the same data, so use them to rank genes, not as evidence for a population-level effect.',
+};
+export const pCaveat = (test) => P_CAVEAT[test] || P_CAVEAT.wilcoxon;
+
+// Engines missing on this machine. `engines` is GET /api/data/markers/engines (null = missing). A failed
+// request is passed as null by the caller: then nothing is reported missing (the route may be absent).
+const ENGINE_OF = {
+  mast: ['mast', 'mast needs R with MAST; not available in this image'],
+  pseudobulk: ['edger', 'pseudobulk needs R with edgeR; not available in this image'],
+};
+export function unavailableTests(engines) {
+  const out = {};
+  if (engines) for (const [test, [pkg, why]] of Object.entries(ENGINE_OF)) if (engines[pkg] === null) out[test] = why;
+  return out;
+}
+
+// Runtime model in seconds. Provisional coefficients: the calibration on martzloff replaces these numbers.
+//   mast:       fixed + per_gene_cell * genes * cells / threads
+//   pseudobulk: fixed + per_profile * profiles
+export const RUNTIME_MODEL = {
+  mast: { fixed: 20, per_gene_cell: 2e-5 },
+  pseudobulk: { fixed: 10, per_profile: 0.002 },
+};
+// Tested genes are taken as half the store genes (min_pct and min_logfc drop the rest). A guess until the tool
+// reports genes_tested.
+export const TESTED_SHARE = 0.5;
+
+// Seconds of a run with these totals (cells summed over the contrasts). 0 for a test without a model.
+export function estimateRuntime(test, { genes = 0, cellsA = 0, cellsB = 0, profiles = 0, threads = 1 } = {}) {
+  if (test === 'mast') {
+    const m = RUNTIME_MODEL.mast;
+    return m.fixed + (m.per_gene_cell * genes * (cellsA + cellsB)) / Math.max(1, threads);
+  }
+  if (test === 'pseudobulk') {
+    const m = RUNTIME_MODEL.pseudobulk;
+    return m.fixed + m.per_profile * profiles;
+  }
+  return 0;
+}
+
+// Estimate text, `~ 4 min` style.
+export function fmtEstimate(sec) {
+  if (sec < 90) return `~ ${Math.max(1, Math.round(sec))} s`;
+  if (sec < 5400) return `~ ${Math.round(sec / 60)} min`;
+  return `~ ${(sec / 3600).toFixed(1)} h`;
+}
+
+// Cells of side a and side b summed over the contrasts. An upper bound: a `within` subset is smaller.
+export function contrastCells(list, groups) {
+  const n = new Map(groups.map((g) => [g.id, g.n]));
+  const total = groups.reduce((s, g) => s + g.n, 0);
+  const sum = (ids) => ids.reduce((s, id) => s + (n.get(id) || 0), 0);
+  let cellsA = 0, cellsB = 0;
+  for (const c of list) {
+    const a = sum(c.a);
+    cellsA += a;
+    cellsB += isRest(c.b) ? total - a : sum(c.b);
+  }
+  return { cellsA, cellsB };
+}

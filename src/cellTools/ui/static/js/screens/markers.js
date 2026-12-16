@@ -200,7 +200,7 @@ function TableBox({ ran, list, diag, view, setView, sel }) {
     <section class="plotbox" aria-labelledby="mk-table-h">
       <header><b id="mk-table-h">Markers table</b>
         ${d ? html`<span class="muted"> ${d.total} rows · p_adj method: ${method}</span>` : null}</header>
-      ${d ? html`<p class="caveat" role="note"><b>p-value caveat:</b> ${d.p_caveat}</p>` : null}
+      ${d ? html`<p class="caveat" role="note"><b>p-value caveat:</b> ${M.pCaveat(runTest(diag))}</p>` : null}
       <div class="filters">
         <label>contrast
           <select value=${cur} disabled=${!d} onChange=${(e) => set({ contrast: e.currentTarget.value })}>
@@ -400,10 +400,37 @@ function DecisionsBox({ ran, tool, diag }) {
       <dl class="facts">
         <dt>p-value adjustment</dt>
         <dd>${diag.p_adjust === 'holm' ? 'Holm' : 'Benjamini-Hochberg'}: ${diag.p_adjust_rule}</dd>
-        <dt>Caveat</dt><dd>${diag.p_caveat}</dd>
+        <dt>Caveat</dt><dd>${M.pCaveat(runTest(diag))}</dd>
         <dt>Significant (p_adj below 0.05)</dt>
         <dd>${Object.keys(sig).length ? Object.entries(sig).map(([k, v]) => `${k}: ${v}`).join('; ') : 'none'}</dd>
         <dt>Warnings</dt><dd>${warnings.length ? warnings.join('; ') : 'none'}</dd>
       </dl>
     </section>`;
+}
+
+/** The test of the last run, for the p-value note. */
+function runTest(diag) {
+  return (diag.test && diag.test.name) || 'wilcoxon';
+}
+
+/** Runtime estimate next to Run (mast and pseudobulk). A rough model, not a measurement: see RUNTIME_MODEL. */
+export function RuntimeEstimate() {
+  const p = state.wf.parameters.markers || {};
+  const test = p.test || 'wilcoxon';
+  const modelled = test === 'mast' || test === 'pseudobulk';
+  const groupby = p.groupby || 'leiden';
+  const groups = useData(() => (modelled ? api.markersGroups(groupby) : Promise.resolve(null)), [test, groupby, p.metadata]);
+  const features = (state.wf.tool_decisions && state.wf.tool_decisions.features) || {};
+  const storeGenes = (features.counts && features.counts.genes_kept) || 0;
+  if (!modelled || !groups.data || !storeGenes) return null;
+  const list = M.effectiveContrasts(p.contrasts || [], groups.data.groups.map((g) => g.id));
+  const { cellsA, cellsB } = M.contrastCells(list, groups.data.groups);
+  const col = groups.data.columns.find((c) => c.name === p.sample);
+  if (test === 'pseudobulk' && !col) return html`<span class="muted">Choose a sample column for an estimate.</span>`;
+  const sec = M.estimateRuntime(test, {
+    genes: storeGenes * M.TESTED_SHARE, cellsA, cellsB,
+    profiles: 2 * list.length * (col ? col.n_distinct : 0),
+    threads: state.wf.settings.threads,
+  });
+  return html`<span class="estimate">${M.fmtEstimate(sec)} <span class="muted">estimate from a rough model, not measured</span></span>`;
 }

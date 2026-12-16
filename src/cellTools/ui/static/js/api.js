@@ -44,6 +44,7 @@ export const api = {
   script: async () => (await call('GET', '/api/export/script')).text(),
   /** Markers routes (contract section 6). ``query``: a URLSearchParams string, '' for none. */
   markersGroups: (groupby) => json('GET', `/api/data/markers/groups${groupby ? `?groupby=${encodeURIComponent(groupby)}` : ''}`),
+  markersEngines: () => json('GET', '/api/data/markers/engines'),
   markersTable: (query) => json('GET', `/api/data/markers/table${query ? `?${query}` : ''}`),
   markersVolcano: (contrast) => json('GET', `/api/data/markers/volcano${contrast ? `?contrast=${encodeURIComponent(contrast)}` : ''}`),
   markersDotplot: (top) => json('GET', `/api/data/markers/dotplot?top=${top}`),
