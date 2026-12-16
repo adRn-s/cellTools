@@ -8,6 +8,8 @@ Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC c
 
 Threads: most commands take `-p/--threads` (default 4); `cellFragCoverage-atac` is single-threaded and takes no `-p`. The tutorial and the benchmarks pass 16, the same as the sc10k (scverse) and r10k (Seurat/Signac) reference runs.
 
+Verbosity: the Rust tools `cellQC-rna`, `cellRNA`, `cellNeighbors` and `cellCluster` print a one-line summary on stderr by default. `-v` adds detailed checkpoints (counts kept and removed, thresholds, PCs chosen) and the time of each stage; `-vv` adds all progress details. Stdout and the output files are the same at every level.
+
 Tutorial: [`docs/tutorials/brain10k_multiome.ipynb`](docs/tutorials/brain10k_multiome.ipynb) (10x GEM-X brain 10k, whole genome, about 3.6 GB download from 10x Genomics by `docs/tutorials/make_brain10k_data.py`: RNA, ATAC and WNN multiome with `cellRNA`, `cellSpectral-atac`, `cellNeighbors`, `cellWNN`, `cellCluster`, `cellEval`; reference numbers in `docs/tutorials/brain10k_reference.tsv`).
 
 Benchmark: [`docs/benchmarks/brain10k_vs_scverse.ipynb`](docs/benchmarks/brain10k_vs_scverse.ipynb) (10x GEM-X brain 10k, whole genome, vs SnapATAC2, both at 16 threads: same FRiP/TSS values, about 10x faster (61.78 s vs 591.39 s, re-run on the `cell*` build); re-run with `docs/benchmarks/bench.py`). Peak memory is not compared: the SnapATAC2 run reports one process-wide RSS value, so the memory ratio is not valid.

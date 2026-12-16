@@ -7,6 +7,7 @@ use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, ElemCollectionOp};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
+use celltools_graph::verbosity::{Verbosity, VerbosityArg};
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
@@ -75,6 +76,8 @@ struct Args {
     /// No normalization, HVG or PCA (fitted on the kept cells only).
     #[arg(long)]
     write_removed: bool,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -86,6 +89,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellRNA", a.verbose.count);
     let hvg_spec = a.hvg.resolve()?;
     faer::set_global_parallelism(faer::Par::rayon(a.threads));
     if a.output == a.input {
@@ -103,6 +107,8 @@ fn run() -> Result<()> {
         }
         read_qc_store(&a.input)?
     };
+    v.high(format_args!("input: {} cells x {} genes", m.counts.nrows(), m.gene_names.len()));
+    v.lap("read input and QC table");
     let (counts, gene_ids, gene_names) = (m.counts, m.gene_ids, m.gene_names);
     let n_cells_in = counts.nrows();
 
@@ -121,6 +127,7 @@ fn run() -> Result<()> {
         eprintln!("cellRNA: no cells pass QC (pass_qc is false for every cell of {})", a.input.display());
         std::process::exit(2);
     }
+    v.medium(format_args!("cells: {} in, {} pass QC", counts.nrows(), kept_cells.len()));
 
     // Gene filter: cells expressing the gene among passing cells.
     let mut gene_ncells = vec![0usize; gene_ids.len()];
@@ -135,6 +142,8 @@ fn run() -> Result<()> {
     for (new, &old) in kept_genes.iter().enumerate() {
         gene_new[old] = new;
     }
+    v.medium(format_args!("genes: {} in, {} kept (in at least {} passing cells)", gene_ids.len(), kept_genes.len(), a.min_cells));
+    v.lap("gene filter");
 
     // Dense-ish working set: raw counts restricted to kept cells × kept genes.
     let (n, g) = (kept_cells.len(), kept_genes.len());
@@ -163,6 +172,7 @@ fn run() -> Result<()> {
                 .collect()
         })
         .collect();
+    v.lap("normalize");
 
     // 4. HVG selection (default: loess_variance = seurat_v3 on counts; see --hvg-preset).
     let stats = hvg::gene_stats(&raw_rows, g);
@@ -184,6 +194,8 @@ fn run() -> Result<()> {
     if n_hvg < 2 || a.n_pcs >= n.min(n_hvg) {
         bail!("n_pcs ({}) must be < min(n_cells, n_hvg) = {}", a.n_pcs, n.min(n_hvg));
     }
+    v.medium(format_args!("HVG: {n_hvg} genes selected"));
+    v.lap("HVG selection");
 
     // 5. Scale HVG columns: zero mean, unit variance (ddof=1), clip at scale_max.
     let mut hv_col = vec![0usize; g];
@@ -203,9 +215,13 @@ fn run() -> Result<()> {
     } else {
         scale_columns(&mut dense, a.scale_max as f32);
     }
+    v.high(format_args!("dense matrix: {n} cells x {n_hvg} HVGs"));
+    v.lap("scale");
 
     // 6. PCA via thin SVD, svd_flip sign convention (largest-|value| entry positive per component).
     let (scores, var_ratio) = pca(&dense, a.n_pcs);
+    v.medium(format_args!("PCA: {} PCs, cumulative variance ratio {:.3}", a.n_pcs, var_ratio.iter().sum::<f64>()));
+    v.lap("PCA");
 
     // 6b. Optional choice of the number of PCs (npcs.rs). Off by default: nothing below changes.
     let pc_sel = if a.select_pcs == "none" {
@@ -213,6 +229,10 @@ fn run() -> Result<()> {
     } else {
         Some(select_pcs(&a, &dense, &var_ratio)?)
     };
+    if let Some(s) = &pc_sel {
+        v.medium(format_args!("PC choice (--select-pcs {}): elbow {:?}, asymptote {:?}, jackstraw {:?}", a.select_pcs, s.elbow, s.asymptote, s.jackstraw));
+        v.lap("select PCs");
+    }
     drop(dense);
 
     // 7. Write AnnData zarr.
@@ -308,6 +328,7 @@ fn run() -> Result<()> {
             ad.uns().add("pca_n_pcs_jackstraw", j as u32)?;
         }
     }
+    v.lap("write store");
     if a.write_removed {
         let removed: Vec<usize> = (0..n_cells_in).filter(|&c| !pass_cell[c]).collect();
         let path = a.output.with_extension("removed.zarr");

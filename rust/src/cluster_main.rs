@@ -7,6 +7,7 @@ use clap::Parser;
 use polars::prelude::{IntoColumn, NamedFrom, Series};
 use celltools_graph::cluster::{auto_resolution, leiden, leiden_hierarchical, resolution_grid, resolution_sweep, parse_quality_type, dyn_csr_to_csr, LeidenParams};
 use celltools_graph::decisions::Decisions;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -47,6 +48,8 @@ struct Args {
     unweighted: bool,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -58,6 +61,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellCluster", a.verbose.count);
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     if a.restarts == 0 {
         bail!("--restarts must be >= 1");
@@ -130,6 +134,7 @@ fn run() -> Result<()> {
             }
         }
         dec.diagnostic("mode", "sweep");
+        v.lap("sweep");
         dec.diagnostic("criterion", criterion);
         dec.write(&a.input)?;
         return Ok(());
@@ -146,6 +151,8 @@ fn run() -> Result<()> {
     if a.unweighted {
         csr.values_mut().iter_mut().for_each(|v| *v = 1.0);
     }
+    v.medium(format_args!("graph '{graph_key}': {} cells, {} edges, mode {}, quality {}, resolution {}, restarts {}, min cluster size {}", csr.nrows(), csr.nnz(), a.mode, a.quality, a.resolution, a.restarts, a.min_cluster_size));
+    v.lap("load graph");
 
     let mut dec = Decisions::new("cellCluster", "cluster");
     if auto {
@@ -165,6 +172,7 @@ fn run() -> Result<()> {
             eprintln!("cellCluster: NOTE --resolution auto: the whole grid is stable; the choice sits on the upper edge, raise --resolution-max");
         }
         eprintln!("cellCluster: --resolution auto chose {} ({:.1} s)", resolution, t0.elapsed().as_secs_f64());
+        v.lap("resolution auto");
         dec.resolve(
             "resolution",
             resolution,
@@ -195,6 +203,7 @@ fn run() -> Result<()> {
         }
         other => bail!("unsupported mode '{other}' (use flat, hierarchical, or sweep)"),
     };
+    v.lap("clustering");
 
     let obs_df = {
         let mut guard = ad.get_obs().lock();
@@ -216,6 +225,14 @@ fn run() -> Result<()> {
 
     let n_clusters = labels.iter().filter(|&&l| l != u32::MAX).max().copied().map(|v| v + 1).unwrap_or(0);
     eprintln!("cellCluster: computed {} Leiden clusters ({}) at resolution {} for {} cells", n_clusters, a.mode, resolution, n);
+    v.medium(format_args!("{} cells unlabelled (below min cluster size {})", labels.iter().filter(|&&l| l == u32::MAX).count(), a.min_cluster_size));
+    if v.enabled(Level::High) {
+        let mut sizes = vec![0usize; n_clusters as usize];
+        for &l in labels.iter().filter(|&&l| l != u32::MAX) {
+            sizes[l as usize] += 1;
+        }
+        v.high(format_args!("cluster sizes: min {}, max {}", sizes.iter().min().copied().unwrap_or(0), sizes.iter().max().copied().unwrap_or(0)));
+    }
     dec.count("cells", n);
     dec.count("clusters", n_clusters);
     dec.diagnostic("modularity", celltools_graph::metrics::modularity(&csr, &labels));

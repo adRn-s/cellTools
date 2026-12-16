@@ -7,8 +7,9 @@
 
 use anyhow::{Context, Result};
 use celltools_graph::decisions::Decisions;
-use celltools_graph::metrics::{gate_log_threshold, gate_log_upper_threshold};
+use celltools_graph::metrics::{gate_log_threshold, gate_log_upper_threshold, median};
 use celltools_graph::rna_core::{read_gex, write_qc_store, RnaQc};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use clap::Parser;
 use std::io::Write;
 use std::path::PathBuf;
@@ -49,6 +50,8 @@ struct Args {
     max_pct_mt: f64,
     #[arg(long, default_value = "MT-")]
     mt_prefix: String,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -134,7 +137,10 @@ fn complexity(n_genes: usize, total: f64) -> f64 {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellQC-rna", a.verbose.count);
     let m = read_gex(&a.input)?;
+    v.high(format_args!("input: {} cells x {} genes, {} nonzero", m.counts.nrows(), m.gene_names.len(), m.counts.nnz()));
+    v.lap("read h5");
     let mut dec = Decisions::new("cellQC-rna", "qc");
     let is_mt: Vec<bool> = m.gene_names.iter().map(|g| g.starts_with(&a.mt_prefix)).collect();
     let mt_genes = is_mt.iter().filter(|&&x| x).count();
@@ -142,6 +148,7 @@ fn run() -> Result<()> {
         eprintln!("cellQC-rna: warning: --mt-prefix '{}' matches no genes (match is case-sensitive; mouse uses 'mt-')", a.mt_prefix);
         dec.warn(format!("no gene matches --mt-prefix '{}' (the match is case-sensitive; mouse uses 'mt-'), so pct_mt is 0 for every cell", a.mt_prefix));
     }
+    v.medium(format_args!("--mt-prefix '{}' matches {mt_genes} genes", a.mt_prefix));
     let n = m.counts.nrows();
     let mut total = vec![0f64; n];
     let mut n_genes = vec![0usize; n];
@@ -157,6 +164,7 @@ fn run() -> Result<()> {
     }
     let pct_mt: Vec<f64> = (0..n).map(|c| if total[c] > 0.0 { 100.0 * mt_sum[c] / total[c] } else { 0.0 }).collect();
     let cplx: Vec<f64> = (0..n).map(|c| complexity(n_genes[c], total[c])).collect();
+    v.lap("per-cell metrics");
 
     let log_ng: Vec<f64> = n_genes.iter().map(|&g| (g as f64).ln_1p()).collect();
     let log_total: Vec<f64> = total.iter().map(|&t| t.ln_1p()).collect();
@@ -214,9 +222,19 @@ fn run() -> Result<()> {
         "min_pct_mt": a.min_pct_mt,
         "max_pct_mt": a.max_pct_mt,
     });
+    v.medium(format_args!("thresholds {thresholds}"));
+    for (name, k) in &failed_by {
+        v.medium(format_args!("gate {name}: {k} of {n} cells fail"));
+    }
+    if v.enabled(Level::High) {
+        let ng: Vec<f64> = n_genes.iter().map(|&g| g as f64).collect();
+        v.high(format_args!("median n_genes {:.0}, median pct_mt {:.2}", median(&ng), median(&pct_mt)));
+    }
+    v.lap("gates");
 
     let qc = RnaQc { total: &total, n_genes: &n_genes, pct_mt: &pct_mt, complexity: &cplx, pass: &pass, min_genes, max_pct_mt: a.max_pct_mt, mt_prefix: &a.mt_prefix, extra };
     write_qc_store(&a.output, &m, &qc)?;
+    v.lap("write store");
     if let Some(t) = &a.table {
         let mut f = std::io::BufWriter::new(std::fs::File::create(t).with_context(|| t.display().to_string())?);
         writeln!(f, "barcode\ttotal_counts\tn_genes_by_counts\tpct_counts_mt\tcomplexity\tpass_qc")?;
@@ -224,6 +242,7 @@ fn run() -> Result<()> {
             writeln!(f, "{}\t{}\t{}\t{}\t{}\t{}", m.barcodes[i], total[i], n_genes[i], pct_mt[i], cplx[i], pass[i])?;
         }
         f.flush()?;
+        v.lap("write TSV");
     }
     let n_pass = pass.iter().filter(|&&p| p).count();
 

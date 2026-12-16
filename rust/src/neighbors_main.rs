@@ -10,6 +10,7 @@ use anndata::{AnnData, AnnDataOp, ArrayData, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::Parser;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use celltools_graph::graph::{auto_k, parse_k, KSpec, knn_distances, knn_exact, knn_graph_unweighted, knn_hnsw, knn_recall, umap_connectivities};
@@ -44,6 +45,8 @@ struct Args {
     threads: usize,
     #[arg(long, help = "Also run exact kNN and report hnsw recall (hnsw only)")]
     compare_exact: bool,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -96,6 +99,7 @@ fn expand_dist(sub: (Vec<usize>, Vec<usize>, Vec<f32>), pass: &[usize], n: usize
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellNeighbors", a.verbose.count);
     let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
     let ad: AnnData<Zarr> = AnnData::open(store).context("open AnnData")?;
     let n = ad.n_obs();
@@ -115,6 +119,8 @@ fn run() -> Result<()> {
     if pass.is_empty() {
         bail!("no cells with a finite embedding in '{}'", a.use_rep);
     }
+    v.medium(format_args!("embedding '{}': {n} cells, {} with finite values, {d} dims", a.use_rep, pass.len()));
+    v.lap("load embedding");
     let k = match parse_k(&a.n_neighbors)? {
         KSpec::Fixed(k) => k,
         KSpec::Auto => {
@@ -126,6 +132,10 @@ fn run() -> Result<()> {
     };
     if k >= pass.len() {
         bail!("-k ({k}) must be < number of cells with a finite embedding ({})", pass.len());
+    }
+    v.medium(format_args!("k={k}, method {}, weights {}, {} threads", a.method, a.weights, a.threads));
+    if v.enabled(Level::High) && a.method == "hnsw" {
+        v.high(format_args!("hnsw: m={} ef_construction={} ef_search={}", a.hnsw_m, a.hnsw_ef_construction, a.hnsw_ef_search));
     }
     let mut mat = Mat::<f32>::zeros(pass.len(), d);
     for (r, &i) in pass.iter().enumerate() {
@@ -142,6 +152,7 @@ fn run() -> Result<()> {
         m => bail!("--method must be exact or hnsw, got '{m}'"),
     };
     let build_s = t0.elapsed().as_secs_f64();
+    v.lap("kNN build");
     if a.method == "hnsw" && a.compare_exact {
         let (mean, _) = knn_recall(&knn, &knn_exact(&mat, k, a.threads));
         eprintln!("cellNeighbors: hnsw recall@{} = {:.4}", k, mean);
@@ -153,10 +164,12 @@ fn run() -> Result<()> {
         w => bail!("--weights must be umap or binary, got '{w}'"),
     };
     let dist = knn_distances(&knn);
+    v.lap("connectivities");
 
     let as_dyn = |m: CsrMatrix<f32>| DynCsrMatrix::F32(m);
     ad.obsp().add(&format!("{}_connectivities", a.key), ArrayData::from(as_dyn(expand(&conn, &pass, n)?)))?;
     ad.obsp().add(&format!("{}_distances", a.key), ArrayData::from(DynCsrNonCanonical::F32(expand_dist(dist, &pass, n))))?;
+    v.lap("write obsp");
 
     eprintln!("cellNeighbors: {} graph, {} cells, k={}, d={}, {:.2}s", a.method, pass.len(), k, d, build_s);
     dec.count("cells", pass.len());
