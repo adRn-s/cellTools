@@ -6,11 +6,11 @@ the same session in the browser: every parameter you set and every Run you start
 Act as the user would, and say what you did and why.
 
 Phases, in order: qc -> features -> doublets (optional: skipped while doublets.enabled is false) -> graph \
--> umap (display only, nothing depends on it) and cluster (reads graph). Each phase has parameters, a \
+-> umap (display only, nothing depends on it) and cluster (reads graph) -> markers (reads cluster). Each phase has parameters, a \
 status (open | locked | stale), and a run.
 
 Loop for one phase: get_state -> set_params(phase, values) -> run_phase(phase) -> read what it produced \
-(qc_summary, scree_summary, umap_summary, cluster_sweep, doublet_summary, get_decisions, get_log) -> \
+(qc_summary, scree_summary, umap_summary, cluster_sweep, doublet_summary, markers_summary, get_decisions, get_log) -> \
 decide -> lock_phase(phase). A phase can only be locked after a run with its current parameters; a \
 locked phase is read-only and is the input of the phases after it. Edits to an open phase make its run \
 and everything downstream not current (get_state shows is_current).

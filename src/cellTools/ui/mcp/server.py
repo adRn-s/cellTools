@@ -324,6 +324,35 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
         hist = await studio.json("GET", "/api/data/doublets/hist")
         return summaries.doublet_summary(header, cols, hist)
 
+    @mcp.tool(annotations=READ)
+    async def markers_summary(top: Annotated[int, Field(ge=1, le=50)] = 5,
+                              max_p_adj: Annotated[float, Field(gt=0, le=1)] = 0.05,
+                              min_abs_log2fc: Annotated[float, Field(ge=0)] = 0.25,
+                              contrast: str | None = None) -> dict[str, Any]:
+        """Markers at a glance, from the last markers run: per contrast the tested genes, how many pass
+        max_p_adj and min_abs_log2fc (up and down), and the top genes of each direction by log2fc
+        (gene, log2fc, pct_a, pct_b, p_adj). Also the test, the p adjustment, the p-value caveat and the
+        tool's warnings. `contrast` limits it to one label from the table (e.g. '3 vs rest')."""
+        path = "/api/data/markers/table"
+        first = await studio.json("GET", path, params={"limit": 1, **({"contrast": contrast} if contrast else {})})
+        sig = {"max_p_adj": max_p_adj, "min_abs_log2fc": min_abs_log2fc, "tested": "true"}
+        out = []
+        for label in [contrast] if contrast else first["contrasts"]:
+            base = {"contrast": label, **sig}
+            tested = await studio.json("GET", path, params={"contrast": label, "tested": "true", "limit": 1})
+            row: dict[str, Any] = dict(contrast=label, tested=tested["total"])
+            for direction, order in (("up", "desc"), ("down", "asc")):
+                r = await studio.json("GET", path, params={**base, "direction": direction, "sort": "log2fc",
+                                                           "order": order, "limit": top})
+                row[f"significant_{direction}"] = r["total"]
+                row[f"top_{direction}"] = [{k: x[k] for k in ("gene", "log2fc", "pct_a", "pct_b", "p_adj")}
+                                           for x in r["rows"]]
+            out.append(row)
+        dec = await studio.json("GET", "/api/data/markers/decisions")
+        return summaries.markers_summary(out, (dec.get("diagnostics") or {}).get("test"), first.get("p_adjust"),
+                                         first.get("p_caveat"), dec.get("warnings") or [],
+                                         dict(max_p_adj=max_p_adj, min_abs_log2fc=min_abs_log2fc, top=top))
+
     # ---- the workflow file and the script ----
     @mcp.tool(annotations=READ)
     async def export_script() -> str:
