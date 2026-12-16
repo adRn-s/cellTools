@@ -110,11 +110,11 @@ def _fit_umapx(x, *, n_neighbors, min_dist, spread, metric, seed, threads, knn):
                "--output", str(tmp / "out.npy"), "--min-dist", repr(float(min_dist)),
                "--spread", repr(float(spread)), "--seed", str(seed or 0), "--mode", mode,
                "--threads", str(max(1, int(threads)))]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode:
             raise RuntimeError(f"umapx failed ({proc.returncode}): {proc.stderr.strip()}")
         emb = np.load(tmp / "out.npy")
-    version = subprocess.run([exe, "--version"], capture_output=True, text=True).stdout.strip()
+    version = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False).stdout.strip()
     return np.asarray(emb, dtype=np.float32), int(threads), version
 
 
