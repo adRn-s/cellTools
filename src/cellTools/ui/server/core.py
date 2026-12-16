@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import sys
 import threading
 from pathlib import Path
 from typing import Any, Mapping
 
+import numpy as np
 from pydantic import ValidationError
 
 from cellTools.ui.server import cache, data
@@ -179,6 +181,8 @@ def set_params(session: Session, phase: str, values: dict[str, Any]) -> dict[str
                 setattr(wf.explore.cluster, k, v)
         elif phase in PHASES:
             _validate(getattr(wf, phase), values)
+            if phase == "markers":
+                _check_markers_put(session, type(wf.markers).model_validate({**wf.markers.model_dump(), **values}))
             try:
                 wf.set(phase, **values)
             except PhaseLockedError as e:
@@ -355,21 +359,84 @@ def _store(session: Session, job: Job, name: str, k: str | None, out: Path) -> N
     except OSError as e:
         job.log(f"warning: cache store failed: {e}")
 
-def _check_contrasts(session: Session, wf: Workflow) -> None:
-    """A run names only groups the cluster store has: checked before the tool starts (422)."""
-    groupby = wf.markers.groupby
-    try:
-        groups = [g["id"] for g in data.cluster_groups(store_path(session, "cluster"), groupby)["groups"]]
-    except data.DataNotFound as e:
-        raise ApiError(409, str(e)) from e
-    have = f"{groups[0]} to {groups[-1]}" if groups else "none"
-    for i, c in enumerate(wf.markers.contrasts, 1):
-        label = f"{'+'.join(c.a)} vs {'rest' if c.b == 'rest' else '+'.join(c.b)}"
-        for g in [*c.a, *([] if c.b == "rest" else c.b)]:
-            if g not in groups:
-                raise ApiError(422, f"contrast {i} ({label}): group '{g}' does not exist in '{groupby}' "
-                                    f"(have: {have})")
 
+def _metadata(session: Session, wf: Workflow) -> data.Metadata | None:
+    """The markers metadata file, parsed and checked against the cluster store (rules 1 and 4); None when
+    unset. MetadataError when unusable."""
+    if wf.markers.metadata is None:
+        return None
+    meta = data.read_metadata(os.path.abspath(wf.markers.metadata))
+    store = store_path(session, "cluster")
+    if store.is_dir():
+        data.check_clash(store, meta)
+        data.check_coverage(store, meta)
+    return meta
+
+
+def _check_markers_put(session: Session, m: Any) -> None:
+    """PUT checks on the metadata file (422): readable and well formed, a groupby or within column that
+    it names is usable, and no header repeats a store column."""
+    if m.metadata is None:
+        return
+    try:
+        meta = data.read_metadata(os.path.abspath(m.metadata))
+        for name in {m.groupby, *(c.within.column for c in m.contrasts if c.within is not None)}:
+            if name in meta.values and meta.distinct[name] > data.META_MAX_DISTINCT:
+                raise data.MetadataError(f"{name!r} has {meta.distinct[name]} distinct values "
+                                         f"(more than {data.META_MAX_DISTINCT}): it cannot be used")
+        store = store_path(session, "cluster")
+        if store.is_dir():
+            data.check_clash(store, meta)
+            data.check_coverage(store, meta)
+    except data.MetadataError as e:
+        raise ApiError(422, str(e)) from e
+
+
+def _column_codes(store: Path, name: str, meta: data.Metadata | None) -> tuple[np.ndarray, list[str]]:
+    codes, cats = data.group_codes(store, name, meta)
+    if len(cats) > data.META_MAX_DISTINCT:
+        raise data.MetadataError(f"{name!r} has {len(cats)} distinct values "
+                                 f"(more than {data.META_MAX_DISTINCT}): it cannot be used")
+    return codes, cats
+
+
+def _check_contrasts(session: Session, wf: Workflow) -> None:
+    """Run-time check (409 for metadata against the store, 422 for a contrast naming a group or
+    within id the data lacks, or a within subset that leaves a side empty)."""
+    m = wf.markers
+    store = store_path(session, "cluster")
+    try:
+        meta = _metadata(session, wf)
+        codes, cats = _column_codes(store, m.groupby, meta)
+        within: dict[str, tuple[np.ndarray, list[str]]] = {}
+        for c in m.contrasts:
+            if c.within is not None and c.within.column not in within:
+                within[c.within.column] = _column_codes(store, c.within.column, meta)
+    except (data.DataNotFound, data.MetadataError) as e:
+        raise ApiError(409, str(e)) from e
+    have = f"{cats[0]} to {cats[-1]}" if cats else "none"
+    for i, c in enumerate(m.contrasts, 1):
+        names = ("+".join(c.a), "rest" if c.b == "rest" else "+".join(c.b))
+        label = f"{names[0]} vs {names[1]}"
+        for g in [*c.a, *([] if c.b == "rest" else c.b)]:
+            if g not in cats:
+                raise ApiError(422, f"contrast {i} ({label}): group '{g}' does not exist in '{m.groupby}' "
+                                    f"(have: {have})")
+        if c.within is None:
+            continue
+        col, ids = c.within.column, c.within.ids
+        wcodes, wcats = within[col]
+        label = f"{label} in {col}={'+'.join(ids)}"
+        for x in ids:
+            if x not in wcats:
+                raise ApiError(422, f"contrast {i} ({label}): id '{x}' does not exist in '{col}' "
+                                    f"(have: {wcats[0]} to {wcats[-1]})")
+        keep = np.isin(wcodes, [wcats.index(x) for x in ids])
+        a_idx = [cats.index(g) for g in c.a]
+        b_idx = [k for k in range(len(cats)) if k not in a_idx] if c.b == "rest" else [cats.index(g) for g in c.b]
+        for side, idx in ((names[0], a_idx), (names[1], b_idx)):
+            if not np.any(keep & np.isin(codes, idx)):
+                raise ApiError(422, f"contrast {i} ({label}): no cells of {side} inside {col}={'+'.join(ids)}")
 
 
 def run_phase(session: Session, phase: str) -> Job:
@@ -554,7 +621,8 @@ def _markers_view(session: Session, name: str, query: Mapping[str, str]) -> Any:
     d = phase_decisions(session, "markers")
     groupby = session.workflow.markers.groupby
     if name == "groups":
-        return data.cluster_groups(store_path(session, "cluster"), groupby)
+        return data.markers_groups(store_path(session, "cluster"), query.get("groupby") or groupby,
+                                   _metadata(session, session.workflow))
     table = data.markers_table(store_path(session, "markers"))
     if name == "table":
         return data.markers_rows(table, d, query)
@@ -562,7 +630,8 @@ def _markers_view(session: Session, name: str, query: Mapping[str, str]) -> Any:
         return data.markers_volcano(table, d, query)
     picks = data.dotplot_picks(table, d, query)
     p_adjust = ((d or {}).get("diagnostics") or {}).get("p_adjust")
-    return data.markers_dotplot(store_path(session, "cluster"), groupby, picks, p_adjust)
+    return data.markers_dotplot(store_path(session, "cluster"), groupby, picks, p_adjust,
+                                _metadata(session, session.workflow))
 
 
 def export_markers(session: Session, fmt: str, contrast: str | None) -> tuple[Any, str, str]:
@@ -623,7 +692,7 @@ def plot_data(session: Session, phase: str, name: str,
                 return "json", _sweep_rows(session)
             if (phase, name) == ("umap", "embedding"):
                 return "columns", data.embedding(store_path(session, "umap"), store_path(session, "cluster"))
-    except data.BadQuery as e:
+    except (data.BadQuery, data.MetadataError) as e:
         raise ApiError(422, str(e)) from e
     except data.DataNotFound as e:
         raise ApiError(404, str(e)) from e

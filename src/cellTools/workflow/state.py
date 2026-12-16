@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Literal
 
@@ -77,6 +78,18 @@ class RunRecord(BaseModel):
     output: str
     finished: str
     resolved: dict[str, Any] = Field(default_factory=dict)
+
+
+def _file_state(path: str | None) -> dict[str, Any] | None:
+    """A file parameter in the run hash: its absolute path, and the sha256 and size of its content as read
+    now. A content change moves the hash; a touch does not. A missing file hashes as missing."""
+    if path is None:
+        return None
+    p = os.path.abspath(path)
+    if not os.path.isfile(p):
+        return {"path": p, "missing": True}
+    sha, size = file_fingerprint(p)
+    return {"path": p, "sha256": sha, "bytes": size}
 
 
 def _now() -> str:
@@ -145,7 +158,8 @@ class Workflow(BaseModel):
         self._check(phase)
         st = self.settings
         payload = {"phase": phase, "input": st.input_sha256 or st.input, "seed": st.seed,
-                   "params": {n: v for _, n, v in self.tool_fields(phase)},
+                   "params": {n: _file_state(v) if field_meta(m, n).get("file") else v
+                              for m, n, v in self.tool_fields(phase)},
                    "upstream": [self.params_hash(p) for p in self.upstream(phase)]}
         blob = json.dumps(payload, sort_keys=True, default=_plain)
         return hashlib.sha256(blob.encode()).hexdigest()[:16]
