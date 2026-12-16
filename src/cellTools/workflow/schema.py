@@ -40,14 +40,21 @@ STATUS_LABELS = {
 
 def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = None,
       pending: bool = False, advanced: bool = False, tool_phase: str | None = None,
-      cli_default: Any = None, onoff: bool = False, **kw: Any) -> Any:
+      cli_default: Any = None, onoff: bool = False, file: bool = False, always: bool = False,
+      **kw: Any) -> Any:
     """A schema field with its UI/CLI metadata. ``cli_default``: the tool's own default, when the
-    schema default differs (the builder then always passes the flag)."""
+    schema default differs (the builder then always passes the flag). ``file``: the value is a path
+    whose content the run hash fingerprints (sha256 and size) and the command makes absolute.
+    ``always``: the flag is passed even at its default (the contract names it on every run)."""
     extra: dict[str, Any] = {"flag": flag, "guide": guide, "pending": pending, "advanced": advanced}
     if cli_default is not None:
         extra["cli_default"] = cli_default
+    if always:
+        extra["always"] = True
     if onoff:
         extra["onoff"] = True
+    if file:
+        extra["file"] = True
     if tool_phase:
         extra["tool_phase"] = tool_phase
     if recommend:
@@ -57,7 +64,7 @@ def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = No
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_default=True)
 
 
 class QC(_Model):
@@ -217,11 +224,26 @@ def _label(v: Any) -> Any:
 Label = Annotated[str, BeforeValidator(_label)]
 
 
+class Within(_Model):
+    """Restrict a contrast to the cells whose ``column`` value is in ``ids`` (``within``)."""
+
+    column: str = Field(min_length=1, description="Cluster column of the store, or a metadata column.")
+    ids: list[Label] = Field(min_length=1, description="Kept values of the column (non-empty, no repeats).")
+
+    @model_validator(mode="after")
+    def _ids(self) -> Within:
+        if len(set(self.ids)) != len(self.ids):
+            raise ValueError("an id is listed twice in within")
+        return self
+
+
 class Contrast(_Model):
     """One contrast: the groups of side ``a`` against side ``b`` (groups, or ``rest``: every other cell)."""
 
     a: list[Label] = Field(description="Groups of side A (non-empty).")
     b: Union[list[Label], Literal["rest"]] = Field(description="Groups of side B (non-empty), or 'rest'.")
+    within: Within | None = Field(
+        default=None, description="Keep only the cells whose column is in ids, on both sides of the contrast.")
 
     @model_validator(mode="after")
     def _sides(self) -> Contrast:
@@ -244,9 +266,16 @@ class Markers(_Model):
     """Marker genes per group (``cellMarkers``): a rank-sum test per gene and contrast. Leaf phase:
     ``umap`` is display only and is not an input."""
 
-    groupby: str = P("leiden", "--groupby", "Cluster column of the cluster store: the groups of every contrast.",
-                     recommend={"rule": "the cluster ids", "status": "default",
-                                "doc": "docs/cellstudio/markers_contract.md"})
+    groupby: str = P("leiden", "--groupby",
+                     "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
+                     always=True, recommend={"rule": "the cluster ids", "status": "default",
+                                             "doc": "docs/cellstudio/markers_contract.md"})
+    metadata: str | None = P(
+        None, "--metadata",
+        "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run "
+        "starts; its content is part of the run hash. Empty: none.",
+        file=True, recommend={"rule": "none: group by the cluster store", "status": "none",
+                              "doc": "docs/cellstudio/markers_contract.md"})
     contrasts: list[Contrast] = P(
         [], "--contrast",
         "Each contrast compares a set of clusters with another set or with all other cells. Empty: every "

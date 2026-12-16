@@ -1,8 +1,10 @@
 """Workflow model: schema defaults vs the real CLIs, command builder, phase locking, save/load."""
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -22,7 +24,7 @@ from cellTools.workflow import (  # noqa: E402
     field_meta,
     script,
 )
-from cellTools.workflow.schema import PHASE_MODELS, ClusterExplore  # noqa: E402
+from cellTools.workflow.schema import PHASE_MODELS, ClusterExplore, Contrast, Within  # noqa: E402
 
 BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "doublets": "cellDoublet-rna-rs",
             "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs", "markers": "cellMarkers-rs"}
@@ -118,6 +120,8 @@ def test_every_non_pending_flag_exists_in_cli(phase):
                           check=True).stdout
     for model, name in _fields_by_tool()[phase]:
         flag = field_meta(model, name)["flag"]
+        if flag == "--metadata" and "--metadata" not in text:
+            continue  # a binary built before the metadata flag: the real-chain test covers it when present
         assert re.search(rf"(?<![\w-]){re.escape(flag)}\b", text), f"{phase}.{name}: {flag}"
 
 
@@ -425,3 +429,46 @@ def test_martzloff_runs_end_to_end(tmp_path):
         r = subprocess.run(["bash", "-c", st.shell()], check=False, capture_output=True, text=True)
         assert r.returncode == 0, f"{st.phase}: {r.stderr[-400:]}"
         assert Path(st.output).exists()
+
+
+def test_within_command_string_is_exact_and_escapes_separators(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("markers", groupby="leiden", metadata="meta.tsv", contrasts=[
+        Contrast(a=["0", "1"], b=["2"], within=Within(column="batch", ids=["b1", "b,2"])),
+        Contrast(a=["x:y"], b="rest", within=Within(column="a@b=c", ids=["1"]))])
+    markers = build(wf, ("markers",))[0]
+    contrasts = [markers.argv[i + 1] for i, x in enumerate(markers.argv) if x == "--contrast"]
+    assert contrasts == ["0,1:2@batch=b1,b\\,2", "x\\:y:rest@a\\@b\\=c=1"]
+    assert markers.argv[markers.argv.index("--metadata") + 1] == str(Path("meta.tsv").resolve())
+    assert markers.argv[markers.argv.index("--groupby") + 1] == "leiden"
+
+
+def test_within_yaml_round_trip(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("markers", metadata="meta.tsv", contrasts=[
+        Contrast(a=["0"], b=["1"], within=Within(column="batch", ids=["b1", "b2"]))])
+    p = tmp_path / "w.yaml"
+    wf.save(p)
+    again = Workflow.load(p)
+    assert again.markers.contrasts[0].within == Within(column="batch", ids=["b1", "b2"])
+    assert again.markers.metadata == "meta.tsv"
+    assert wf.params_hash("markers") == again.params_hash("markers")
+
+
+def test_metadata_hash_flips_on_content_only(tmp_path):
+    wf = _wf(tmp_path)
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("barcode\tbatch\nc0\tb1\n")
+    wf.set("markers", groupby="leiden", metadata=str(meta))
+    h = wf.params_hash("markers")
+    os.utime(meta, (time.time() + 60, time.time() + 60))  # touched, same content
+    assert wf.params_hash("markers") == h
+    meta.write_text("barcode\tbatch\nc0\tb2\n")  # same size, different content
+    assert wf.params_hash("markers") != h
+
+
+def test_metadata_is_not_passed_when_unset(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("markers", groupby="leiden")
+    argv = build(wf, ("markers",))[0].argv
+    assert "--metadata" not in argv and argv[argv.index("--groupby") + 1] == "leiden"

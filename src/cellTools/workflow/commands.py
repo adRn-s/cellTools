@@ -11,6 +11,7 @@ touch the stores of the analysis.
 """
 from __future__ import annotations
 
+import os
 import re
 import shlex
 from dataclasses import dataclass, field
@@ -52,20 +53,23 @@ class Stage:
 
 
 def _escape(label: str) -> str:
-    """A group label as ``--contrast`` takes it: ``,`` ``:`` and ``\\`` are backslash-escaped."""
-    return re.sub(r"([\\,:])", r"\\\1", label)
+    """A label or column name as ``--contrast`` takes it: ``,`` ``:`` ``\\`` ``@`` and ``=`` are backslash-escaped."""
+    return re.sub(r"([\\,:@=])", r"\\\1", label)
 
 
 def _contrast_arg(c: Contrast) -> str:
     b = "rest" if c.b == "rest" else ",".join(_escape(x) for x in c.b)
-    return f"{','.join(_escape(x) for x in c.a)}:{b}"
+    arg = f"{','.join(_escape(x) for x in c.a)}:{b}"
+    if c.within is not None:
+        arg += f"@{_escape(c.within.column)}={','.join(_escape(x) for x in c.within.ids)}"
+    return arg
 
 
 def _flags(wf: Workflow, phase: str) -> list[str]:
     out: list[str] = []
     for model_cls, name, value in wf.tool_fields(phase):
         meta = field_meta(model_cls, name)
-        if value == meta.get("cli_default", model_cls.model_fields[name].default):
+        if not meta.get("always") and value == meta.get("cli_default", model_cls.model_fields[name].default):
             continue
         if meta.get("pending"):
             raise PendingFlagError(
@@ -81,7 +85,7 @@ def _flags(wf: Workflow, phase: str) -> list[str]:
             elif value:
                 out.append(flag)
         elif value is not None:
-            out += [flag, str(value)]
+            out += [flag, os.path.abspath(str(value)) if meta.get("file") else str(value)]
     return out
 
 
