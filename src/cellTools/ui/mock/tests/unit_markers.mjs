@@ -81,6 +81,41 @@ test('nextSort: a new column starts ascending, the same column flips', () => {
   assert.deepEqual(M.nextSort({ sort: 'z', order: 'desc' }, 'p'), { sort: 'p', order: 'asc' });
 });
 
+test('contrastLabel: a+b vs rest, a+b vs c in col=ids; empty side reads as an ellipsis', () => {
+  assert.equal(M.contrastLabel({ a: ['0'], b: 'rest' }), '0 vs rest');
+  assert.equal(M.contrastLabel({ a: ['0', '2'], b: ['3'] }), '0+2 vs 3');
+  const within = { column: 'condition', ids: ['ctrl', 'treated'] };
+  assert.equal(M.contrastLabel({ a: ['0'], b: ['3'], within }), '0 vs 3 in condition=ctrl+treated');
+  assert.equal(M.contrastLabel({ a: [], b: ['3'] }), '… vs 3');
+});
+
+test('contrastStatus: missing ids are reported, not dropped; overlap and empty sides are errors', () => {
+  const have = ['0', '1', '2'];
+  assert.deepEqual(M.contrastStatus({ a: ['0', '9'], b: 'rest' }, have).missing, ['9']);
+  assert.equal(M.contrastStatus({ a: ['0'], b: 'rest' }, have).ok, true);
+  assert.match(M.contrastStatus({ a: ['0', '1'], b: ['1'] }, have).error, /cluster 1 is in both sides/);
+  assert.match(M.contrastStatus({ a: ['0'], b: [] }, have).error, /side b is empty/);
+  const empty = { a: ['0'], b: ['2'], within: { column: 'sample', ids: [] } };
+  assert.match(M.contrastStatus(empty, have).error, /pick at least one id/);
+});
+
+test('setWithinColumn: null drops the key; a column starts with no ids; toggleWithinId flips membership', () => {
+  const w = M.setWithinColumn({ a: ['0'], b: 'rest' }, 'sample');
+  assert.deepEqual(w.within, { column: 'sample', ids: [] });
+  assert.equal('within' in M.setWithinColumn(w, null), false);
+  const on = M.toggleWithinId(w, 'S1');
+  assert.deepEqual(on.within.ids, ['S1']);
+  assert.deepEqual(M.toggleWithinId(on, 'S1').within.ids, []);
+});
+
+test('splitWarnings: small-side notices are grouped apart from the other warnings', () => {
+  const small = 'contrast "0 vs rest": side a has 12 cells (fewer than 300); the test is weak';
+  const { small: s, other } = M.splitWarnings([small, 'mock note', small]);
+  assert.equal(s.length, 2);
+  assert.deepEqual(other, ['mock note']);
+  assert.deepEqual(M.splitWarnings(null), { small: [], other: [] });
+});
+
 test('volcanoDomain: symmetric, covers the threshold and the largest -log10 p_adj', () => {
   const d = M.volcanoDomain([-1, 0.5, 3], [1, 300, 0], 0.25);
   assert.equal(d.x0, -3 * 1.05);

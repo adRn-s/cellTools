@@ -459,8 +459,8 @@ def make_handler(app: App):
                     return self.json(app.state())
                 if (method, p) == ("PUT", "workflow/params"):
                     b = self.body()
-                    if b.get("phase") == "markers" and "contrasts" in (b.get("values") or {}):
-                        markers.check_contrasts(b["values"]["contrasts"])
+                    if b.get("phase") == "markers":
+                        markers.check_params(b.get("values") or {}, wf.doc["markers"])
                     wf.set(b.get("phase", ""), b.get("values") or {})
                     return self.json(app.state())
                 if (method, p) == ("POST", "workflow/load"):
@@ -505,7 +505,7 @@ def make_handler(app: App):
                 if method == "POST" and m:
                     phase, act = m.groups()
                     if act == "run" and phase == "markers":
-                        markers.check_groups(markers.normalise(wf.doc["markers"]["contrasts"]))
+                        markers.check_groups(wf.doc["markers"])
                     if act == "run":
                         return self.json(app.start_job(phase, "run").view())
                     if act == "explore":
@@ -536,7 +536,8 @@ def make_handler(app: App):
                     job = None
                 mk = markers.Api(app.markers)
                 if method == "GET" and p == "data/markers/groups":
-                    return self.json(mk.groups("cluster" in wf.doc["runs"]))
+                    return self.json(mk.groups("cluster" in wf.doc["runs"], (q.get("groupby") or [None])[0] or wf.doc["markers"]["groupby"],
+                                               wf.doc["markers"].get("metadata")))
                 if method == "GET" and p == "data/markers/table":
                     return self.json(mk.table(q))
                 if method == "GET" and p == "data/markers/volcano":

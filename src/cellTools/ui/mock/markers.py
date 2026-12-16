@@ -11,6 +11,7 @@ import math
 import random
 import re
 import zlib
+from collections import Counter
 from functools import lru_cache
 
 from .state import Invalid
@@ -24,7 +25,7 @@ MARKER_NAMES = ["Cd3e", "Cd4", "Cd8a", "Cd19", "Ms4a1", "Cd79a", "Lyz2", "Csf1r"
 CAVEAT = ("p-values treat every cell as an independent sample, and the clusters were defined from the same data. "
           "Use them to rank genes, not as evidence for a population-level effect.")
 ROW_KEYS = ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a", "mean_b",
-            "log2fc", "z", "p", "p_adj", "tested", "p_adj_method"]
+            "log2fc", "z", "p", "p_adj", "tested", "p_adj_method", "within"]
 NULLABLE = ("z", "p", "p_adj")
 
 
@@ -73,10 +74,64 @@ def holm(p):
     return out
 
 
+def _avg(counts, vals, n):
+    """Mean of `vals` (per store group) over the cells in `counts` (store group index -> cell count)."""
+    return sum(m * vals[k] for k, m in counts.items()) / n
+
+
+def column_info(name):
+    """Cell counts per value (empty excluded) and the number of empty cells of a column."""
+    vals = CELLS[name]
+    return Counter(v for v in vals if v is not None), sum(v is None for v in vals)
+
+
+def values_of(col):
+    """The groups of a column in order: (id, cells)."""
+    counts, _ = column_info(col)
+    return [(g, counts[g]) for g in (GROUPS if col == "leiden" else sorted(counts))]
+
+
+def columns(meta):
+    """What groupby and 'Only inside' can use: the store's leiden, plus the metadata columns when a file is set."""
+    out = []
+    for name in ["leiden"] + (META_COLUMNS if meta else []):
+        counts, na = column_info(name)
+        usable = len(counts) <= MAX_GROUPS
+        out.append({"name": name, "source": "store" if name == "leiden" else "metadata", "n_distinct": len(counts),
+                    "na": na, "usable": usable,
+                    "reason": None if usable else "%d distinct values; at most %d can be groups" % (len(counts), MAX_GROUPS)})
+    return out
+
+
+def within_text(c):
+    w = c.get("within")
+    return "%s=%s" % (w["column"], "+".join(w["ids"])) if w else ""
+
+
 def label(c):
     a = "+".join(c["a"])
     b = "rest" if c["b"] == "rest" else "+".join(c["b"])
-    return "%s vs %s" % (a, b)
+    w = within_text(c)
+    return "%s vs %s" % (a, b) + (" in " + w if w else "")
+
+
+def side_counts(groupby, c):
+    """Cells of side a and side b per store group index, after 'Only inside'. Empty cells are in neither side."""
+    vals = CELLS[groupby]
+    w = c.get("within")
+    wv = CELLS[w["column"]] if w else None
+    wset = set(w["ids"]) if w else None
+    a, rest = set(c["a"]), c["b"] == "rest"
+    b = set() if rest else set(c["b"])
+    ca, cb = Counter(), Counter()
+    for i, v in enumerate(vals):
+        if v is None or (wv is not None and wv[i] not in wset):
+            continue
+        if v in a:
+            ca[LEIDEN[i]] += 1
+        elif rest or v in b:
+            cb[LEIDEN[i]] += 1
+    return ca, cb
 
 
 def check_contrasts(contrasts):
@@ -84,8 +139,8 @@ def check_contrasts(contrasts):
     if not isinstance(contrasts, list):
         raise Invalid("contrasts: a list of {a, b} is expected")
     for k, c in enumerate(contrasts, start=1):
-        if not isinstance(c, dict) or set(c) != {"a", "b"}:
-            raise Invalid("contrast %d: expected {a, b}" % k)
+        if not isinstance(c, dict) or not {"a", "b"} <= set(c) <= {"a", "b", "within"}:
+            raise Invalid("contrast %d: expected {a, b} with an optional within" % k)
         a = [str(x) for x in c["a"]] if isinstance(c["a"], list) else None
         if not a:
             raise Invalid("contrast %d: side a must be a non-empty list" % k)
@@ -99,20 +154,77 @@ def check_contrasts(contrasts):
             raise Invalid("contrast %d: duplicate group" % k)
         if b != "rest" and set(a) & set(b):
             raise Invalid("contrast %d: a group on both sides" % k)
+        w = c.get("within")
+        if w is not None:
+            if not isinstance(w, dict) or set(w) != {"column", "ids"} or not isinstance(w["column"], str) \
+                    or not isinstance(w["ids"], list):
+                raise Invalid("contrast %d: within expects {column, ids}" % k)
+            if len({str(x) for x in w["ids"]}) != len(w["ids"]):
+                raise Invalid("contrast %d: duplicate id in within" % k)
+
+
+def check_params(values, current):
+    """PUT-time rules: the metadata path, groupby (a usable column), and the contrasts (contract sections 5 and 9)."""
+    if values.get("metadata") and "missing" in values["metadata"]:
+        raise Invalid("metadata: file not found: %s" % values["metadata"])
+    if "metadata" in values or "groupby" in values:
+        meta = values.get("metadata", current.get("metadata"))
+        groupby = values.get("groupby", current.get("groupby")) or "leiden"
+        known = {c["name"]: c for c in columns(meta)}
+        if groupby not in known:
+            raise Invalid("groupby: no column '%s'%s" % (groupby, "" if meta else " (no metadata file is set)"))
+        if not known[groupby]["usable"]:
+            raise Invalid("groupby: '%s' cannot group: %s" % (groupby, known[groupby]["reason"]))
+    if "contrasts" in values:
+        check_contrasts(values["contrasts"])
 
 
 def normalise(contrasts):
-    return [dict(a=[str(x) for x in c["a"]], b="rest" if c["b"] == "rest" else [str(x) for x in c["b"]])
+    return [dict(a=[str(x) for x in c["a"]], b="rest" if c["b"] == "rest" else [str(x) for x in c["b"]],
+                 within=({"column": c["within"]["column"], "ids": [str(x) for x in c["within"]["ids"]]}
+                         if c.get("within") else None))
             for c in contrasts]
 
 
-def check_groups(contrasts):
-    """The run-time rule: every group must exist (contract section 5, POST run is 422)."""
-    for k, c in enumerate(contrasts, start=1):
+def check_groups(params):
+    """The run-time rule: every group and 'Only inside' id must exist, and each side keeps cells (contract section 5)."""
+    groupby = params.get("groupby") or "leiden"
+    ids = {g for g, _ in values_of(groupby)}
+    known = {x["name"]: x for x in columns(params.get("metadata"))}
+    for k, c in enumerate(normalise(params["contrasts"]), start=1):
+        name = label(c)
         for g in c["a"] + ([] if c["b"] == "rest" else c["b"]):
-            if g not in GROUPS:
-                raise Invalid("contrast %d (%s): group '%s' does not exist in 'leiden' (have: %s to %s)"
-                              % (k, label(c), g, GROUPS[0], GROUPS[-1]))
+            if g not in ids:
+                raise Invalid("contrast %d (%s): group '%s' does not exist in '%s' (have: %s)"
+                              % (k, name, g, groupby, ", ".join(sorted(ids))))
+        w = c["within"]
+        if w:
+            if not w["ids"]:
+                raise Invalid("contrast %d (%s): 'Only inside' needs at least one id, or remove it" % (k, name))
+            if w["column"] not in known or not known[w["column"]]["usable"]:
+                raise Invalid("contrast %d (%s): 'Only inside' column '%s' is not usable" % (k, name, w["column"]))
+            have = {g for g, _ in values_of(w["column"])}
+            for i in w["ids"]:
+                if i not in have:
+                    raise Invalid("contrast %d (%s): 'Only inside' id '%s' does not exist in '%s'"
+                                  % (k, name, i, w["column"]))
+        ca, cb = side_counts(groupby, c)
+        if not sum(ca.values()) or not sum(cb.values()):
+            raise Invalid("contrast %d (%s): a side has no cells after 'Only inside'" % (k, name))
+
+MAX_GROUPS = 100  # a column with more distinct values cannot be a groupby (contract section 9)
+SMALL_SIDE = 300  # a side with fewer cells gets a warning
+META_COLUMNS = ["sample", "condition", "well"]
+
+# Cell-level data of the mock store. LEIDEN is the store group index of each cell. The metadata columns
+# are made up here; `None` is an empty value (NA). `well` has 120 values, so it is listed but not usable.
+LEIDEN = [k for k, n in enumerate(SIZES) for _ in range(n)]
+_rng = random.Random(3)
+SAMPLE = [_rng.choice(["S1", "S2", "S3"]) for _ in LEIDEN]
+_rng = random.Random(5)
+CONDITION = [None if i % 775 == 0 else _rng.choice(["ctrl", "treated"]) for i in range(len(LEIDEN))]
+WELL = ["W%03d" % (i % 120) for i in range(len(LEIDEN))]
+CELLS = {"leiden": [str(k) for k in LEIDEN], "sample": SAMPLE, "condition": CONDITION, "well": WELL}
 
 
 class Run:
@@ -120,26 +232,28 @@ class Run:
 
     def __init__(self, params: dict):
         self.p = dict(params)
-        self.contrasts = normalise(params["contrasts"]) or [dict(a=[g], b="rest") for g in GROUPS]
+        self.groupby = params.get("groupby") or "leiden"
+        self.contrasts = normalise(params["contrasts"]) or [dict(a=[g], b="rest", within=None) for g, _ in values_of(self.groupby)]
         self.labels = [label(c) for c in self.contrasts]
         self.rows = {}
+        self.sides = {}
         for c, name in zip(self.contrasts, self.labels):
-            self.rows[name] = self._rows(c)
+            ca, cb = side_counts(self.groupby, c)
+            self.sides[name] = (sum(ca.values()), sum(cb.values()))
+            self.rows[name] = self._rows(c, ca, cb)
         self.n_tested = {n: sum(r["tested"] for r in self.rows[n]) for n in self.labels}
+        self.warnings = [f'contrast "{n}": side {side} has {k} cells (fewer than {SMALL_SIDE}); the test is weak'
+                         for n, sides in self.sides.items() for side, k in zip("ab", sides) if k < SMALL_SIDE]
 
-    def _rows(self, c):
+    def _rows(self, c, ca, cb):
         p = self.p
         prof = profiles()
-        a_idx = [GROUPS.index(g) for g in c["a"]]
-        b_idx = [k for k in range(len(GROUPS)) if k not in a_idx] if c["b"] == "rest" else [GROUPS.index(g) for g in c["b"]]
-        na, nb = sum(SIZES[k] for k in a_idx), sum(SIZES[k] for k in b_idx)
+        na, nb = sum(ca.values()), sum(cb.values())
         rng = random.Random(zlib.crc32(label(c).encode()))
         stats = []
         for name, gid, mean, pct in prof:
-            ma = sum(SIZES[k] * mean[k] for k in a_idx) / na
-            mb = sum(SIZES[k] * mean[k] for k in b_idx) / nb
-            pa = sum(SIZES[k] * pct[k] for k in a_idx) / na
-            pb = sum(SIZES[k] * pct[k] for k in b_idx) / nb
+            ma, mb = _avg(ca, mean, na), _avg(cb, mean, nb)
+            pa, pb = _avg(ca, pct, na), _avg(cb, pct, nb)
             l2 = math.log2(ma + 1) - math.log2(mb + 1)
             tested = max(pa, pb) >= p["min_pct"] and (l2 >= p["min_logfc"] if p["only_pos"] else abs(l2) >= p["min_logfc"])
             # the strongest marker of the store gets a z large enough for p to underflow to 0 (erfc)
@@ -157,7 +271,8 @@ class Run:
                          "gene": name, "gene_id": gid, "n_a": na, "n_b": nb,
                          "pct_a": _r(pa), "pct_b": _r(pb), "mean_a": _r(ma), "mean_b": _r(mb),
                          "log2fc": _r(l2), "z": _r(z), "p": _r(pv) if tested else None,
-                         "p_adj": _r(pa_j) if tested else None, "tested": tested, "p_adj_method": p["p_adjust"]})
+                         "p_adj": _r(pa_j) if tested else None, "tested": tested, "p_adj_method": p["p_adjust"],
+                         "within": within_text(c)})
         return rows
 
     def contrast_rows(self, name):
@@ -165,19 +280,16 @@ class Run:
 
     def decisions(self):
         p = self.p
-        cells = sum(SIZES)
+        cells = sum(n for _, n in values_of(self.groupby))
         rows = sum(len(r) for r in self.rows.values())
         return {"schema": 1, "tool": "cellMarkers", "version": "0.0.0", "phase": "markers", "resolved": {}, "rules": {},
-                "counts": {"cells": cells, "groups": len(GROUPS), "contrasts": len(self.labels), "rows": rows,
+                "counts": {"cells": cells, "groups": len(values_of(self.groupby)), "contrasts": len(self.labels), "rows": rows,
                            "genes_tested": dict(self.n_tested),
                            "significant": {n: sum(1 for r in self.rows[n] if r["p_adj"] is not None and r["p_adj"] < 0.05)
                                            for n in self.labels},
-                           "cells_per_group": dict(zip(GROUPS, SIZES)),
-                           "contrast_cells": {n: {"a": sum(SIZES[GROUPS.index(g)] for g in c["a"]),
-                                                  "b": sum(SIZES[GROUPS.index(g)] for g in c["b"])
-                                                  if c["b"] != "rest" else cells - sum(SIZES[GROUPS.index(g)] for g in c["a"])}
-                                              for n, c in zip(self.labels, self.contrasts)}},
-                "warnings": [],
+                           "cells_per_group": dict(values_of(self.groupby)),
+                           "contrast_cells": {n: {"a": na, "b": nb} for n, (na, nb) in self.sides.items()}},
+                "warnings": self.warnings,
                 "diagnostics": {"test": "wilcoxon", "tie_correct": p["tie_correct"], "logfc_method": p["logfc_method"],
                                 "p_adjust": p["p_adjust"],
                                 "p_adjust_rule": "%s over all %d genes of the store; untested genes count as p = 1"
@@ -210,11 +322,22 @@ class Api:
             raise KeyError("no contrast '%s'; have: %s" % (name, ", ".join(run.labels)))
         return name
 
-    def groups(self, cluster_done: bool):
+    def groups(self, cluster_done: bool, groupby: str, meta: str | None):
+        """Groups of a column (contract section 9). Without a metadata file only the store's leiden is a column."""
         if not cluster_done:
             raise KeyError("no cluster store: run cluster first")
-        return {"groupby": "leiden", "n_cells": sum(SIZES),
-                "groups": [{"id": g, "n": n} for g, n in zip(GROUPS, SIZES)]}
+        known = {c["name"]: c for c in columns(meta)}
+        if groupby not in known:
+            raise Invalid("groupby: no column '%s'" % groupby)
+        out = {"groupby": groupby, "n_cells": sum(SIZES), "columns": columns(meta),
+               "groups": [{"id": g, "n": n} for g, n in values_of(groupby)],
+               "metadata": None, "warnings": []}
+        if meta:
+            out["metadata"] = {"path": meta, "rows": sum(SIZES) + 20, "extra_rows": 20}
+            na = known[groupby]["na"]
+            if na:
+                out["warnings"].append("%d cells have no value in '%s' and are in no group" % (na, groupby))
+        return out
 
     def table(self, q):
         run = self.need()

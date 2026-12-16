@@ -192,6 +192,12 @@ comparisons: by default every cluster against the rest. A contrast takes side a 
 "rest" or a set of clusters; a cluster cannot be on both sides. A contrast that names a cluster that no longer
 exists is kept, marked, and blocks Run until you remove it.
 
+Metadata: a TSV file with the barcode in the first column and one column per grouping (sample, condition). Type its
+path and press Check; the file is read and its columns appear in groupby. Groupby picks the column that defines the
+groups; a column with more than 100 values cannot group, and the menu says why. "Only inside" on a contrast limits
+both sides to the cells that have one of the chosen values in another column, and the label shows it as
+`a vs b in column=value`. Contrasts whose side is small get one notice, not one warning each.
+
 The table shows one row per gene per contrast, with the fraction of cells that detect the gene on each side,
 mean expression, log2 fold-change, z, p and p_adj. The p_adj column names its method (Benjamini-Hochberg or Holm).
 Read the caveat above the table: the p-values treat every cell as an independent sample, and the clusters came
