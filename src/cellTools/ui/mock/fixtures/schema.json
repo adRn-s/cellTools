@@ -153,6 +153,18 @@
        ],
        "description": "Groups of side B (non-empty), or 'rest'.",
        "title": "B"
+      },
+      "within": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/Within"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep only the cells whose column is in ids, on both sides of the contrast."
       }
      },
      "required": [
@@ -616,10 +628,11 @@
      "properties": {
       "groupby": {
        "advanced": false,
+       "always": true,
        "default": "leiden",
-       "description": "Cluster column of the cluster store: the groups of every contrast.",
+       "description": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
        "flag": "--groupby",
-       "guide": "Cluster column of the cluster store: the groups of every contrast.",
+       "guide": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
        "pending": false,
        "recommend": {
         "doc": "docs/cellstudio/markers_contract.md",
@@ -629,6 +642,30 @@
        },
        "title": "Groupby",
        "type": "string"
+      },
+      "metadata": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
+       "file": true,
+       "flag": "--metadata",
+       "guide": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "no data-derived rule",
+        "rule": "none: group by the cluster store",
+        "status": "none"
+       },
+       "title": "Metadata"
       },
       "contrasts": {
        "advanced": false,
@@ -1174,6 +1211,33 @@
      },
      "title": "Umap",
      "type": "object"
+    },
+    "Within": {
+     "additionalProperties": false,
+     "description": "Restrict a contrast to the cells whose ``column`` value is in ``ids`` (``within``).",
+     "properties": {
+      "column": {
+       "description": "Cluster column of the store, or a metadata column.",
+       "minLength": 1,
+       "title": "Column",
+       "type": "string"
+      },
+      "ids": {
+       "description": "Kept values of the column (non-empty, no repeats).",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "title": "Ids",
+       "type": "array"
+      }
+     },
+     "required": [
+      "column",
+      "ids"
+     ],
+     "title": "Within",
+     "type": "object"
     }
    },
    "additionalProperties": false,
@@ -1696,14 +1760,30 @@
      "name": "groupby",
      "default": "leiden",
      "flag": "--groupby",
-     "guide": "Cluster column of the cluster store: the groups of every contrast.",
+     "guide": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
      "pending": false,
      "advanced": false,
+     "always": true,
      "recommend": {
       "rule": "the cluster ids",
       "status": "default",
       "doc": "docs/cellstudio/markers_contract.md",
       "label": "tool default"
+     }
+    },
+    {
+     "name": "metadata",
+     "default": null,
+     "flag": "--metadata",
+     "guide": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
+     "pending": false,
+     "advanced": false,
+     "file": true,
+     "recommend": {
+      "rule": "none: group by the cluster store",
+      "status": "none",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "no data-derived rule"
      }
     },
     {
@@ -2016,6 +2096,7 @@
   },
   "markers": {
    "groupby": "leiden",
+   "metadata": null,
    "contrasts": [],
    "test": "wilcoxon",
    "tie_correct": true,

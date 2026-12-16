@@ -236,7 +236,7 @@ def test_real_chain(pair):
 
 
 @pytest.mark.skipif(not CHAIN, reason="set CELLSTUDIO_TEST_H5 and CELLTOOLS_BIN_DIR to run the real tools")
-def test_real_markers(pair_markers):
+def test_real_markers(pair_markers, tmp_path):
     """Markers routes of the real server against the mock, after a real qc -> cluster chain."""
     pair = pair_markers
     real, mock = pair
@@ -280,6 +280,22 @@ def test_real_markers(pair_markers):
         (rc, rh, rb), (mc, mh, mb) = (c.call("GET", f"/api/export/markers?fmt={fmt}") for c in pair)
         assert rc == mc == 200 and rh.get("content-type") == mh.get("content-type"), (rh, mh)
         assert rb.split(b"\n", 1)[0] == mb.split(b"\n", 1)[0], (rb[:200], mb[:200])   # same header row
+    import h5py
+    meta = tmp_path / "meta.tsv"
+    with h5py.File(H5, "r") as f:
+        barcodes = [b.decode() for b in f["matrix/barcodes"][:]]
+    meta.write_text("barcode\tsample\tcondition\n" + "".join(
+        f"{b}\tS{i % 3 + 1}\t{'ctrl' if i % 2 else 'treated'}\n" for i, b in enumerate(barcodes)))
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"metadata": str(tmp_path / "missing.tsv")}})   # 422 (the mock rejects paths containing 'missing')
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"metadata": str(meta)}})
+    both(pair, "GET", "/api/data/markers/groups?groupby=sample")
+    both(pair, "GET", "/api/data/markers/groups?groupby=nope")   # 422
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"groupby": "sample", "contrasts": [
+        {"a": ["S1"], "b": ["S2"]}, {"a": ["S1"], "b": "rest", "within": {"column": "condition", "ids": ["ctrl"]}}]}})
+    run("/api/phases/markers/run")
+    both(pair, "GET", "/api/data/markers/table")
+    both(pair, "GET", "/api/data/markers/volcano")
+    both(pair, "GET", "/api/data/markers/dotplot?top=3")
     both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"p_adjust": "holm"}})
     both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"p_adjust": "bonferroni"}})   # 422
     run("/api/phases/markers/run")

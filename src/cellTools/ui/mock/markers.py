@@ -299,7 +299,9 @@ class Run:
                                 "write_all": p["write_all"], "max_cells_per_group": p["max_cells_per_group"],
                                 "zero_fraction": 0.87,
                                 "p_underflow": sum(1 for r in self.rows[self.labels[0]] if r["p"] == 0),
-                                "downsampled": {}, "table_tsv": "mock/06_markers.tsv", "table_csv": "mock/06_markers.csv"}}
+                                "downsampled": {}, "table_tsv": "mock/06_markers.tsv", "table_csv": "mock/06_markers.csv",
+                                **({"metadata": {"path": p["metadata"], "rows": cells + 20, "columns": ["sample", "condition"],
+                                                 "na": {"sample": 0, "condition": 0}}} if p.get("metadata") else {})}}
 
 
 class Api:
@@ -333,7 +335,7 @@ class Api:
                "groups": [{"id": g, "n": n} for g, n in values_of(groupby)],
                "metadata": None, "warnings": []}
         if meta:
-            out["metadata"] = {"path": meta, "rows": sum(SIZES) + 20, "extra_rows": 20}
+            out["metadata"] = {"path": meta, "rows": sum(SIZES) + 20, "extra_rows": 20, "missing_cells": 0}
             na = known[groupby]["na"]
             if na:
                 out["warnings"].append("%d cells have no value in '%s' and are in no group" % (na, groupby))

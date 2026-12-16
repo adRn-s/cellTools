@@ -29,12 +29,8 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
-# Fields a newer schema adds; the checked-in fixture predates them until it is regenerated.
-FALLBACK_PROPS = {"markers": {"metadata": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}
-
-
 def field_props(phase: str) -> dict:
-    return {**FALLBACK_PROPS.get(phase, {}), **SCHEMA_JSON["$defs"][MODELS[phase]]["properties"]}
+    return SCHEMA_JSON["$defs"][MODELS[phase]]["properties"]
 
 
 def _check_type(name: str, spec: dict, v) -> None:
@@ -64,7 +60,6 @@ class MockWorkflow:
     def __init__(self, input_path: str, outdir: str):
         defaults = copy.deepcopy(SCHEMA["defaults"])
         self.doc = defaults
-        self.doc["markers"].setdefault("metadata", None)  # the stage-3 fixture predates the field (see FALLBACK_PROPS)
         self.doc["settings"]["input"] = input_path
         self.doc["settings"]["outdir"] = outdir
         self.doc["settings"]["threads"] = 4

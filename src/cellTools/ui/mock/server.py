@@ -461,6 +461,8 @@ def make_handler(app: App):
                     b = self.body()
                     if b.get("phase") == "markers":
                         markers.check_params(b.get("values") or {}, wf.doc["markers"])
+                        if "contrasts" in b["values"]:
+                            b["values"]["contrasts"] = markers.normalise(b["values"]["contrasts"])
                     wf.set(b.get("phase", ""), b.get("values") or {})
                     return self.json(app.state())
                 if (method, p) == ("POST", "workflow/load"):
