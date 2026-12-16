@@ -16,7 +16,7 @@ from typing import Any, Mapping
 import numpy as np
 from pydantic import ValidationError
 
-from cellTools.ui.server import cache, data
+from cellTools.ui.server import cache, data, rengine
 from cellTools.ui.server.jobs import BusyError, Job, JobRunner, Step
 from cellTools.workflow import (
     PHASES,
@@ -374,21 +374,23 @@ def _metadata(session: Session, wf: Workflow) -> data.Metadata | None:
 
 
 def _check_markers_put(session: Session, m: Any) -> None:
-    """PUT checks on the metadata file (422): readable and well formed, a groupby or within column that
-    it names is usable, and no header repeats a store column."""
-    if m.metadata is None:
-        return
+    """PUT checks (422): the metadata file is readable and well formed; the groupby, within and sample columns
+    it names are usable (at most META_MAX_DISTINCT values); no header repeats a store column."""
     try:
-        meta = data.read_metadata(os.path.abspath(m.metadata))
-        for name in {m.groupby, *(c.within.column for c in m.contrasts if c.within is not None)}:
-            if name in meta.values and meta.distinct[name] > data.META_MAX_DISTINCT:
-                raise data.MetadataError(f"{name!r} has {meta.distinct[name]} distinct values "
-                                         f"(more than {data.META_MAX_DISTINCT}): it cannot be used")
+        meta = data.read_metadata(os.path.abspath(m.metadata)) if m.metadata is not None else None
+        if meta is not None:
+            for name in {m.groupby, *(c.within.column for c in m.contrasts if c.within is not None)}:
+                if name in meta.values and meta.distinct[name] > data.META_MAX_DISTINCT:
+                    raise data.MetadataError(f"{name!r} has {meta.distinct[name]} distinct values "
+                                             f"(more than {data.META_MAX_DISTINCT}): it cannot be used")
         store = store_path(session, "cluster")
         if store.is_dir():
-            data.check_clash(store, meta)
-            data.check_coverage(store, meta)
-    except data.MetadataError as e:
+            if meta is not None:
+                data.check_clash(store, meta)
+                data.check_coverage(store, meta)
+            if m.test == "pseudobulk":
+                _column_codes(store, m.sample, meta)
+    except (data.MetadataError, data.DataNotFound) as e:
         raise ApiError(422, str(e)) from e
 
 
@@ -401,8 +403,9 @@ def _column_codes(store: Path, name: str, meta: data.Metadata | None) -> tuple[n
 
 
 def _check_contrasts(session: Session, wf: Workflow) -> None:
-    """Run-time check (409 for metadata against the store, 422 for a contrast naming a group or
-    within id the data lacks, or a within subset that leaves a side empty)."""
+    """Run-time check (409 for metadata or sample against the store, 422 for a contrast naming a group or
+    within id the data lacks, a within subset that leaves a side empty, or a pseudobulk side with fewer than
+    3 samples of at least ``min_cells`` cells: the tool's own refusal, checked first)."""
     m = wf.markers
     store = store_path(session, "cluster")
     try:
@@ -412,6 +415,7 @@ def _check_contrasts(session: Session, wf: Workflow) -> None:
         for c in m.contrasts:
             if c.within is not None and c.within.column not in within:
                 within[c.within.column] = _column_codes(store, c.within.column, meta)
+        samples = _column_codes(store, m.sample, meta) if m.test == "pseudobulk" else None
     except (data.DataNotFound, data.MetadataError) as e:
         raise ApiError(409, str(e)) from e
     have = f"{cats[0]} to {cats[-1]}" if cats else "none"
@@ -422,21 +426,31 @@ def _check_contrasts(session: Session, wf: Workflow) -> None:
             if g not in cats:
                 raise ApiError(422, f"contrast {i} ({label}): group '{g}' does not exist in '{m.groupby}' "
                                     f"(have: {have})")
-        if c.within is None:
-            continue
-        col, ids = c.within.column, c.within.ids
-        wcodes, wcats = within[col]
-        label = f"{label} in {col}={'+'.join(ids)}"
-        for x in ids:
-            if x not in wcats:
-                raise ApiError(422, f"contrast {i} ({label}): id '{x}' does not exist in '{col}' "
-                                    f"(have: {wcats[0]} to {wcats[-1]})")
-        keep = np.isin(wcodes, [wcats.index(x) for x in ids])
         a_idx = [cats.index(g) for g in c.a]
         b_idx = [k for k in range(len(cats)) if k not in a_idx] if c.b == "rest" else [cats.index(g) for g in c.b]
-        for side, idx in ((names[0], a_idx), (names[1], b_idx)):
-            if not np.any(keep & np.isin(codes, idx)):
-                raise ApiError(422, f"contrast {i} ({label}): no cells of {side} inside {col}={'+'.join(ids)}")
+        keep = None  # None: every cell of the store
+        if c.within is not None:
+            col, ids = c.within.column, c.within.ids
+            wcodes, wcats = within[col]
+            label = f"{label} in {col}={'+'.join(ids)}"
+            for x in ids:
+                if x not in wcats:
+                    raise ApiError(422, f"contrast {i} ({label}): id '{x}' does not exist in '{col}' "
+                                        f"(have: {wcats[0]} to {wcats[-1]})")
+            keep = np.isin(wcodes, [wcats.index(x) for x in ids])
+            for side, idx in ((names[0], a_idx), (names[1], b_idx)):
+                if not np.any(keep & np.isin(codes, idx)):
+                    raise ApiError(422, f"contrast {i} ({label}): no cells of {side} inside {col}={'+'.join(ids)}")
+        if samples is not None:
+            scodes, scats = samples
+            kept = []
+            for idx in (a_idx, b_idx):
+                sel = np.isin(codes, idx) if keep is None else keep & np.isin(codes, idx)
+                per_sample = np.bincount(scodes[sel], minlength=len(scats) + 1)[:len(scats)]
+                kept.append(int(np.count_nonzero(per_sample >= m.min_cells)))
+            if min(kept) < 3:
+                raise ApiError(422, f"contrast {i} ({label}): pseudobulk needs at least 3 samples per side "
+                                    f"(a: {kept[0]}, b: {kept[1]})")
 
 
 def run_phase(session: Session, phase: str) -> Job:
@@ -454,6 +468,8 @@ def run_phase(session: Session, phase: str) -> Job:
         if not session.input_ok():
             raise ApiError(409, f"input {wf.settings.input!r} is missing or differs from its fingerprint")
         if phase == "markers":
+            if (text := rengine.missing(wf.markers.test)) is not None:
+                raise ApiError(409, text)
             _check_contrasts(session, wf)
         try:
             stages = build(wf, (phase,))
@@ -613,11 +629,13 @@ def _first_file(*cands: Any) -> Path:
     raise data.DataNotFound("table not found; run the phase first")
 
 
-MARKER_VIEWS = ("groups", "table", "volcano", "dotplot")
+MARKER_VIEWS = ("groups", "table", "volcano", "dotplot", "engines")
 
 
 def _markers_view(session: Session, name: str, query: Mapping[str, str]) -> Any:
-    """One markers JSON view: groups, table, volcano or dotplot (contract section 6)."""
+    """One markers JSON view: groups, table, volcano, dotplot or engines (contract section 6)."""
+    if name == "engines":
+        return rengine.engines()
     d = phase_decisions(session, "markers")
     groupby = session.workflow.markers.groupby
     if name == "groups":

@@ -688,11 +688,15 @@
       },
       "test": {
        "advanced": false,
-       "const": "wilcoxon",
        "default": "wilcoxon",
-       "description": "Rank-sum test (the only one for now).",
+       "description": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
+       "enum": [
+        "wilcoxon",
+        "mast",
+        "pseudobulk"
+       ],
        "flag": "--test",
-       "guide": "Rank-sum test (the only one for now).",
+       "guide": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
        "pending": false,
        "recommend": {
         "doc": "docs/cellstudio/markers_contract.md",
@@ -702,6 +706,79 @@
        },
        "title": "Test",
        "type": "string"
+      },
+      "sample": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
+       "flag": "--sample",
+       "guide": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "no data-derived rule",
+        "rule": "none: required for pseudobulk",
+        "status": "none"
+       },
+       "title": "Sample",
+       "when": [
+        "test",
+        "pseudobulk"
+       ]
+      },
+      "min_cells": {
+       "advanced": false,
+       "default": 10,
+       "description": "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on a side refuses the run.",
+       "flag": "--min-cells",
+       "guide": "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on a side refuses the run.",
+       "minimum": 1,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "tool default",
+        "rule": "10 cells per profile",
+        "status": "default"
+       },
+       "title": "Min Cells",
+       "type": "integer",
+       "when": [
+        "test",
+        "pseudobulk"
+       ]
+      },
+      "design": {
+       "advanced": false,
+       "default": "auto",
+       "description": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
+       "enum": [
+        "auto",
+        "group",
+        "sample+group"
+       ],
+       "flag": "--design",
+       "guide": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers_contract.md",
+        "label": "tool default",
+        "rule": "sample+group when every sample has both sides",
+        "status": "default"
+       },
+       "title": "Design",
+       "type": "string",
+       "when": [
+        "test",
+        "pseudobulk"
+       ]
       },
       "tie_correct": {
        "advanced": false,
@@ -1804,11 +1881,65 @@
      "name": "test",
      "default": "wilcoxon",
      "flag": "--test",
-     "guide": "Rank-sum test (the only one for now).",
+     "guide": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
      "pending": false,
      "advanced": false,
      "recommend": {
       "rule": "rank-sum, tie-corrected",
+      "status": "default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "sample",
+     "default": null,
+     "flag": "--sample",
+     "guide": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
+     "pending": false,
+     "advanced": false,
+     "when": [
+      "test",
+      "pseudobulk"
+     ],
+     "recommend": {
+      "rule": "none: required for pseudobulk",
+      "status": "none",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "min_cells",
+     "default": 10,
+     "flag": "--min-cells",
+     "guide": "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on a side refuses the run.",
+     "pending": false,
+     "advanced": false,
+     "when": [
+      "test",
+      "pseudobulk"
+     ],
+     "recommend": {
+      "rule": "10 cells per profile",
+      "status": "default",
+      "doc": "docs/cellstudio/markers_contract.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "design",
+     "default": "auto",
+     "flag": "--design",
+     "guide": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
+     "pending": false,
+     "advanced": false,
+     "when": [
+      "test",
+      "pseudobulk"
+     ],
+     "recommend": {
+      "rule": "sample+group when every sample has both sides",
       "status": "default",
       "doc": "docs/cellstudio/markers_contract.md",
       "label": "tool default"
@@ -2099,6 +2230,9 @@
    "metadata": null,
    "contrasts": [],
    "test": "wilcoxon",
+   "sample": null,
+   "min_cells": 10,
+   "design": "auto",
    "tie_correct": true,
    "logfc_method": "seurat",
    "min_logfc": 0.25,

@@ -319,7 +319,62 @@ def test_second_identical_run_is_a_cache_hit(make_client, tmp_path, monkeypatch)
     assert count.read_text().count("cellMarkers") == 1
 
 
-# --- real chain: the Rust cellMarkers on a cluster store made by the test ---------------------------
+def test_pseudobulk_rules_and_engine_refusals(make_client, tmp_path, monkeypatch):
+    """pseudobulk needs a sample column (422 on PUT); a missing R refuses the run before the tool starts (409)."""
+    monkeypatch.setenv("CELLMARKERS_RSCRIPT", str(tmp_path / "no-Rscript"))
+    client, wf = make_client()
+    write_cluster(tmp_path / "out")
+    put = lambda **v: client.put("/api/workflow/params", json=dict(phase="markers", values=v))  # noqa: E731
+    r = put(test="pseudobulk")
+    assert r.status_code == 422 and "pseudobulk needs sample" in r.json()["detail"]
+    r = put(test="mast")
+    assert r.status_code == 200
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1"])])
+    mark_upstream(wf, tmp_path / "out")
+    r = client.post("/api/phases/markers/run")
+    assert r.status_code == 409
+    assert r.json()["detail"] == "mast needs R with MAST; not available in this image"
+
+
+def test_engines_route_reports_missing_and_fake_r(make_client, tmp_path, monkeypatch):
+    from cellTools.ui.server import rengine
+
+    monkeypatch.setenv("CELLMARKERS_RSCRIPT", str(tmp_path / "no-Rscript"))
+    client, _wf = make_client()
+    assert client.get("/api/data/markers/engines").json() == {
+        "rscript": None, "r": None, "mast": None, "edger": None}
+    fake = tmp_path / "Rscript"
+    fake.write_text("#!/bin/sh\nprintf 'R version 4.5.3 (2026-01-01)\\nMAST 1.36.0\\nedgeR \\n'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("CELLMARKERS_RSCRIPT", str(fake))
+    monkeypatch.setattr(rengine, "_cache", {})
+    assert client.get("/api/data/markers/engines").json() == {
+        "rscript": str(fake), "r": "4.5.3", "mast": "1.36.0", "edger": None}
+    assert rengine.missing("pseudobulk") == "pseudobulk needs R with edgeR; not available in this image"
+    assert rengine.missing("mast") is None and rengine.missing("wilcoxon") is None
+
+
+def test_pseudobulk_side_with_fewer_than_three_samples_is_422(make_client, tmp_path, monkeypatch):
+    """Side a (leiden 0+1) holds samples S1 and S2, side b (leiden 2) only S3: refused under min_cells 1."""
+    fake = tmp_path / "Rscript"
+    fake.write_text("#!/bin/sh\nprintf 'R version 4.5.3 (2026-01-01)\\nMAST 1.36.0\\nedgeR 4.10.7\\n'\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("CELLMARKERS_RSCRIPT", str(fake))
+    client, wf = make_client()
+    out = tmp_path / "out"
+    write_cluster(out)
+    meta = _meta_file(tmp_path / "meta.tsv", CELLS)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0", "1"], b=["2"])])
+    assert client.put("/api/workflow/params", json=dict(phase="markers", values=dict(
+        sample="sample", test="pseudobulk", metadata=str(meta), min_cells=1))).status_code == 200
+    mark_upstream(wf, out)
+    r = client.post("/api/phases/markers/run")
+    assert r.status_code == 422
+    assert r.json()["detail"] == ("contrast 1 (0+1 vs 2): pseudobulk needs at least 3 samples per side "
+                                  "(a: 2, b: 1)")
+
+
+ # --- real chain: the Rust cellMarkers on a cluster store made by the test ---------------------------
 
 REAL_BIN = Path("/scratch/local/nano/home/.cache/nono-tmp/cargo-target-feat-cellmarkers-tool/release/cellMarkers-rs")
 
@@ -463,3 +518,30 @@ def test_real_cellmarkers_runs_on_cluster_store(real_bin_dir, tmp_path):
     assert {r["gene"] for r in t["rows"]} == {g for g, _ in GENES}
     assert all(isinstance(r["tested"], bool) for r in t["rows"])
     assert (out / "06_markers.cellMarkers.decisions.json").is_file()
+
+
+@pytest.mark.parametrize("test", ["mast", "pseudobulk"])
+def test_real_cellmarkers_mast_and_pseudobulk(real_bin_dir, tmp_path, test):
+    from cellTools.ui.server import rengine
+
+    if not REAL_BIN.is_file() or f"{test}" not in subprocess.run(
+            [str(REAL_BIN), "--help"], check=False, capture_output=True, text=True).stdout:
+        pytest.skip(f"cellMarkers-rs not built, or built without --test {test}: rebuild it to run this check")
+    if rengine.missing(test):
+        pytest.skip(rengine.missing(test))
+    h5 = tmp_path / "in.h5"
+    h5.write_bytes(b"not really an h5 file")
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+    out = tmp_path / "out"
+    out.mkdir()
+    write_cluster(out, leiden=("0",) * 30 + ("1",) * 30 + ("2",) * 30)
+    meta = _meta_file(tmp_path / "meta.tsv", [(f"c{i}", f"S{i % 3 + 1}", "x") for i in range(90)])
+    wf.set("markers", groupby="leiden", metadata=str(meta), sample="sample", test=test,
+           min_pct=0.0, min_logfc=0.0, contrasts=[Contrast(a=["0"], b=["1"])])
+    mark_upstream(wf, out)
+    e = dict(os.environ, PATH=f"{real_bin_dir}{os.pathsep}{os.environ['PATH']}")
+    client = TestClient(create_app(wf, runner=JobRunner(env=e)))
+    info = run_markers(client, timeout=600)
+    assert info["state"] == "done" and info["exit"] == 0, info
+    assert f'"name": "{test}"' in (out / "06_markers.cellMarkers.decisions.json").read_text()

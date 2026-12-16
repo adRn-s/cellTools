@@ -145,12 +145,16 @@ class Workflow(BaseModel):
         return [p for p in PHASES if p in seen]
 
     def tool_fields(self, phase: str) -> list[tuple[type, str, Any]]:
-        """(model class, field name, value) of every parameter the tool of ``phase`` receives."""
+        """(model class, field name, value) of every parameter the tool of ``phase`` receives. A field with
+        ``when=(other, value)`` is passed (and hashed) only while its sibling field equals ``value``."""
         out = []
         for owner, model_cls in PHASE_MODELS.items():
+            model = getattr(self, owner)
             for name in model_cls.model_fields:
-                if (field_meta(model_cls, name).get("tool_phase") or owner) == phase:
-                    out.append((model_cls, name, getattr(getattr(self, owner), name)))
+                meta = field_meta(model_cls, name)
+                when = meta.get("when")
+                if (meta.get("tool_phase") or owner) == phase and (when is None or getattr(model, when[0]) == when[1]):
+                    out.append((model_cls, name, getattr(model, name)))
         return out
 
     def params_hash(self, phase: str) -> str:
