@@ -176,6 +176,28 @@ def test_run_lock_reopen(make_client, tmp_path):
     assert wf.status["qc"] == "open"
 
 
+def test_lock_reopen_while_unrelated_job_runs(make_client):
+    from cellTools.ui.server.jobs import Job
+
+    c, _ = make_client()
+    for phase in ("qc", "features"):
+        run(c, phase)
+    assert c.post("/api/phases/qc/lock").status_code == 200
+    runner = c.app.state.session.runner
+    job = Job("run", "graph", [])
+    job.state = "running"
+    runner.jobs[job.id] = job
+    # graph reads features and qc: neither may be reopened under it, locking features (its input) is harmless
+    assert c.post("/api/phases/qc/reopen").status_code == 409
+    assert c.post("/api/phases/features/lock").status_code == 200
+    assert c.post("/api/phases/features/reopen").status_code == 409
+    # a job that does not read the phase does not block it
+    job.phase = "qc"
+    assert c.post("/api/phases/features/reopen").status_code == 200
+    assert c.post("/api/phases/qc/lock").status_code == 409  # its own running phase
+    job.state = "done"
+
+
 def test_full_chain_with_copies_and_resolved(make_client, tmp_path):
     c, _ = make_client()
     for phase in ("qc", "features", "graph", "cluster"):

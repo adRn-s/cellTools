@@ -17,7 +17,7 @@ import numpy as np
 from pydantic import ValidationError
 
 from cellTools.ui.server import cache, data, rengine
-from cellTools.ui.server.jobs import BusyError, Job, JobRunner, Step
+from cellTools.ui.server.jobs import TERMINAL, BusyError, Job, JobRunner, Step
 from cellTools.workflow import (
     PHASES,
     InputMismatchError,
@@ -257,10 +257,23 @@ def export_script(session: Session) -> str:
             raise ApiError(422, str(e)) from e
 
 
+def _check_not_running(session: Session, phase: str, *, upstream: bool) -> None:
+    """Lock/reopen need not wait for an unrelated job. Refuse when the running job is ``phase`` itself,
+    or, for a reopen (``upstream``), when it reads ``phase`` (``phase`` is one of its ancestors)."""
+    job = next((j for j in session.runner.jobs.values() if j.state not in TERMINAL), None)
+    if job is None:
+        return
+    if job.phase in PHASES:
+        related = [job.phase] + (session.workflow.ancestors(job.phase) if upstream else [])
+        if phase not in related:
+            return
+    raise ApiError(409, f"a {job.phase or job.kind} job is running and uses phase {phase!r}; wait for it or cancel it")
+
+
 def lock_phase(session: Session, phase: str) -> dict[str, Any]:
     with session.lock:
         _check_phase(phase)
-        _check_idle(session)
+        _check_not_running(session, phase, upstream=False)
         try:
             session.workflow.lock(phase)
         except ValueError as e:
@@ -272,7 +285,7 @@ def lock_phase(session: Session, phase: str) -> dict[str, Any]:
 def reopen_phase(session: Session, phase: str) -> dict[str, Any]:
     with session.lock:
         _check_phase(phase)
-        _check_idle(session)
+        _check_not_running(session, phase, upstream=True)
         session.workflow.reopen(phase)
         session.autosave()
         return workflow_state(session)
