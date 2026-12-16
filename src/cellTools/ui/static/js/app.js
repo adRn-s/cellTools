@@ -71,7 +71,7 @@ function PhaseBar({ phase }) {
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
       <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase) || !!state.runBlock[phase]} title=${state.runBlock[phase] || ''} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
       ${phase === 'markers' && html`<${RuntimeEstimate} />`}
-      <button type="button" aria-expanded=${!!(state.job && state.job.phase === phase)} onClick=${() => showLog(phase)}>Log</button>
+      <button type="button" onClick=${() => { setBarOpen(true); showLog(phase); }} title="show the last run of this phase in the run bar">Log</button>
       ${mine && html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>`}
       ${st === 'locked'
         ? html`<button type="button" disabled=${busy} onClick=${() => reopenPhase(phase)}>Reopen</button>`
@@ -82,17 +82,31 @@ function PhaseBar({ phase }) {
   </header>`;
 }
 
-function LogPanel() {
+// The run bar: one strip under every screen, so the running (or last) job is visible from any phase.
+const BAR_KEY = 'cellstudio.runBar';
+let setBarOpen = () => {};  // set by RunBar while mounted; PhaseBar's Log button opens the bar through it
+function RunBar() {
   const j = state.job;
+  const [open, setOpen] = useState(() => sessionStorage.getItem(BAR_KEY) !== 'closed');
   const ref = useRef(null), atBottom = useRef(true);
+  useEffect(() => { setBarOpen = setOpen; return () => { setBarOpen = () => {}; }; }, []);
+  useEffect(() => { sessionStorage.setItem(BAR_KEY, open ? 'open' : 'closed'); }, [open]);
   // follow new lines only while the reader is at the bottom; scrolling up to read stays put
   useEffect(() => { if (ref.current && atBottom.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.id, j && j.lines.length]);
-  if (!j) return null;
+  const title = !j ? '' : j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : TITLES[j.phase] + ' run';
+  const cmd = j ? (j.lines.find((l) => l.startsWith('$ ')) || j.lines[0] || '') : '';
   const onScroll = (e) => { const p = e.target; atBottom.current = p.scrollHeight - p.scrollTop - p.clientHeight < 24; };
-  return html`<section class="log" aria-label="job log">
-    <header><b>${j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : TITLES[j.phase] + ' run'}</b>
-      <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}></header>
-    <pre ref=${ref} tabindex="0" onScroll=${onScroll}>${j.lines.join('\n')}</pre></section>`;
+  return html`<section class="log" aria-label="run log">
+    <div class="log-head">
+      <button type="button" class="log-toggle" aria-expanded=${open} aria-controls="run-log-body" onClick=${() => setOpen(!open)}>${open ? 'Hide' : 'Show'} log</button>
+      ${j ? html`<b class="log-title">${title}</b>
+        <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' || j.state === 'queued' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}>
+        ${jobRunning() && html`<span class="spin" aria-hidden="true"></span>`}
+        <code class="log-cmd" title=${cmd}>${cmd}</code>`
+        : html`<span class="muted">No run yet. The command and log of a run show here from any phase.</span>`}
+    </div>
+    <pre id="run-log-body" ref=${ref} hidden=${!open} tabindex="0" aria-label="run log output" onScroll=${onScroll}>${j ? j.lines.join('\n') : ''}</pre>
+  </section>`;
 }
 
 
@@ -201,7 +215,8 @@ function App() {
       <${Note} n=${state.notes._} />
     </header>
     <${Rail} />
-    <main>${screen === 'input' ? html`<${InputScreen} />` : html`<${PhaseScreen} phase=${screen} key=${screen} />`}<${LogPanel} /></main>
+    <main>${screen === 'input' ? html`<${InputScreen} />` : html`<${PhaseScreen} phase=${screen} key=${screen} />`}</main>
+    <${RunBar} />
     <${LoadDialog} dlg=${dlg} />
     ${state.doc && html`<${DocPanel} doc=${state.doc} />`}
   </div>`;

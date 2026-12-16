@@ -243,8 +243,9 @@ shows as plain text. It works in a source checkout, an installed wheel and the c
 
 ## Cancel and the log
 
-**Cancel job** in the header, or `Ctrl+.` (`Cmd+.`), stops the running job from any screen. The log pane
-follows new output only while you are at its bottom; scroll up to read and it stays where you are.
+**Cancel job** in the header, or `Ctrl+.` (`Cmd+.`), stops the running job from any screen. The run bar at the
+bottom of every screen shows the running (or last) job; its log follows new output only while you are at its bottom,
+and **Hide log** collapses the bar to one status line. The bar stays open or closed for the session.
 
 ## The exported script
 
@@ -317,5 +318,5 @@ that turns the links back into plain files. See [cache.md](cache.md).
 - **"wrote no decisions.json: resolved values unknown"** on a phase run with an older build: the tool
   predates the sidecar; the run is recorded, but `auto` values are not shown.
 - **422 on a parameter**: the value does not fit the field's type; the message names the field.
-- **Run failed**: the log pane shows the command and its stderr. The same command works in a shell (Export
+- **Run failed**: the run bar shows the command and its stderr. The same command works in a shell (Export
   script).
