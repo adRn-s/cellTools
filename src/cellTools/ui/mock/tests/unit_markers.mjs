@@ -164,3 +164,44 @@ test('dotFill: light at 0, dark at 1, clamped outside', () => {
   assert.equal(M.dotFill(1), 'rgb(0, 84, 147)');
   assert.equal(M.dotFill(2), M.dotFill(1));
 });
+
+test('estimateRuntime: wilcoxon has no model; mast and pseudobulk grow with their inputs', () => {
+  assert.equal(M.estimateRuntime('wilcoxon', { genes: 1e4, cellsA: 1e3, cellsB: 1e3, profiles: 20, threads: 4 }), 0);
+  const base = { genes: 1e4, cellsA: 1e3, cellsB: 1e3, profiles: 20, threads: 4 };
+  assert.ok(M.estimateRuntime('mast', { ...base, cellsA: 2e3 }) > M.estimateRuntime('mast', base));
+  assert.ok(M.estimateRuntime('mast', { ...base, threads: 1 }) > M.estimateRuntime('mast', { ...base, threads: 8 }));
+  assert.ok(M.estimateRuntime('pseudobulk', { ...base, profiles: 40 }) > M.estimateRuntime('pseudobulk', base));
+  assert.equal(M.estimateRuntime('pseudobulk', { profiles: 0 }), M.RUNTIME_MODEL.pseudobulk.fixed);
+});
+
+test('unavailableTests: null marks a missing engine; absent or failed engines count as all available', () => {
+  assert.deepEqual(M.unavailableTests({ rscript: '/x', r: '4.5', mast: null, edger: '4.10' }), {
+    mast: 'mast needs R with MAST; not available in this image',
+  });
+  assert.deepEqual(M.unavailableTests(null), {});
+  assert.deepEqual(M.unavailableTests(undefined), {});
+});
+
+test('sendable: pseudobulk-only keys leave the request for the other tests', () => {
+  const v = { test: 'wilcoxon', sample: 'batch', min_cells: 10, design: 'auto', p_adjust: 'bh' };
+  assert.deepEqual(M.sendable(v, 'mast'), { test: 'wilcoxon', p_adjust: 'bh' });
+  assert.deepEqual(M.sendable(v, 'pseudobulk'), v);
+});
+
+test('pCaveat: each test has its own note; an unknown test falls back to the wilcoxon note', () => {
+  assert.notEqual(M.pCaveat('pseudobulk'), M.pCaveat('wilcoxon'));
+  assert.notEqual(M.pCaveat('mast'), M.pCaveat('wilcoxon'));
+  assert.equal(M.pCaveat('nope'), M.pCaveat('wilcoxon'));
+});
+
+test('fmtEstimate: seconds, minutes, hours', () => {
+  assert.equal(M.fmtEstimate(5), '~ 5 s');
+  assert.equal(M.fmtEstimate(240), '~ 4 min');
+  assert.equal(M.fmtEstimate(7200), '~ 2.0 h');
+});
+
+test('contrastCells: side a from its ids, rest = everything else, summed over contrasts', () => {
+  const groups = [{ id: '0', n: 100 }, { id: '1', n: 50 }, { id: '2', n: 25 }];
+  const list = [{ a: ['0'], b: 'rest' }, { a: ['1'], b: ['2'] }];
+  assert.deepEqual(M.contrastCells(list, groups), { cellsA: 150, cellsB: 75 + 25 });
+});
