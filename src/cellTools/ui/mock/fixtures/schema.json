@@ -869,15 +869,18 @@
     },
     "Umap": {
      "additionalProperties": false,
-     "description": "2-D layout for display (``python -m cellTools.ui.umap``, umap-learn for now). Display only:\nnothing downstream depends on it.",
+     "description": "2-D layout for display (``python -m cellTools.ui.umap``). Display only:\nnothing downstream depends on it.",
      "properties": {
       "engine": {
        "advanced": false,
-       "const": "umap-learn",
        "default": "umap-learn",
-       "description": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+       "description": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
+       "enum": [
+        "umap-learn",
+        "umapx"
+       ],
        "flag": "--engine",
-       "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+       "guide": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
        "pending": false,
        "title": "Engine",
        "type": "string"
@@ -925,9 +928,9 @@
       "precomputed_knn": {
        "advanced": true,
        "default": false,
-       "description": "Reuse the graph of the graph phase instead of umap-learn's own neighbour search (faster, layout differs a little; needs its k >= n_neighbors - 1 and the euclidean metric).",
+       "description": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
        "flag": "--precomputed-knn",
-       "guide": "Reuse the graph of the graph phase instead of umap-learn's own neighbour search (faster, layout differs a little; needs its k >= n_neighbors - 1 and the euclidean metric).",
+       "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
        "pending": false,
        "title": "Precomputed Knn",
        "type": "boolean"
@@ -1356,7 +1359,7 @@
      "name": "engine",
      "default": "umap-learn",
      "flag": "--engine",
-     "guide": "Implementation that computes the layout. Only umap-learn for now; a Rust engine will be added here. umap-learn starts a new process on every Run (about 10 s of imports plus numba compilation before the first fit).",
+     "guide": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
      "pending": false,
      "advanced": false
     },
@@ -1396,7 +1399,7 @@
      "name": "precomputed_knn",
      "default": false,
      "flag": "--precomputed-knn",
-     "guide": "Reuse the graph of the graph phase instead of umap-learn's own neighbour search (faster, layout differs a little; needs its k >= n_neighbors - 1 and the euclidean metric).",
+     "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
      "pending": false,
      "advanced": true
     }

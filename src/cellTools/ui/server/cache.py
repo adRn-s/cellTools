@@ -34,14 +34,13 @@ def _version(name: str) -> str:
         return ""
 
 
-def _binary_stamp(tool: str | None, env: dict[str, str]) -> str:
-    """Size and mtime of the Rust binary of ``tool`` (``<tool>-rs``): a rebuild without a version bump
-    must not serve old results. Empty when the binary is not found (e.g. the umap stage has none)."""
-    if not tool:
+def _binary_stamp(binary: str | None, env: dict[str, str]) -> str:
+    """Size and mtime of the Rust binary file ``binary``: a rebuild without a version bump must not serve
+    old results. Empty when none is given (the umap-learn engine) or the binary is not found."""
+    if not binary:
         return ""
-    name = f"{tool}-rs"
     for d in (env.get("CELLTOOLS_BIN_DIR"), *env.get("PATH", "").split(os.pathsep)):
-        if d and os.path.isfile(p := os.path.join(d, name)) and os.access(p, os.X_OK):
+        if d and os.path.isfile(p := os.path.join(d, binary)) and os.access(p, os.X_OK):
             st = os.stat(p)
             return f"{st.st_size}:{st.st_mtime_ns}"
     return ""
@@ -71,8 +70,12 @@ def key(wf: Workflow, name: str, env: dict[str, str]) -> str:
     else:
         what = {"params": wf.params_hash(name)}
         tool = TOOLS.get(name)
+    binary = f"{tool}-rs" if tool else None
+    learn = name == "umap" and wf.umap.engine == "umap-learn"
+    if name == "umap" and wf.umap.engine == "umapx":
+        binary = "umapx"
     payload = {"name": name, **what, "input": _input_identity(wf), "cellTools": _version("cellTools"),
-               "umap-learn": _version("umap-learn") if name == "umap" else "", "binary": _binary_stamp(tool, env)}
+               "umap-learn": _version("umap-learn") if learn else "", "binary": _binary_stamp(binary, env)}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:20]
 
 
