@@ -14,3 +14,4 @@ pub mod npcs;
 pub mod rna_core;
 pub mod spectral;
 pub mod store;
+pub mod verbosity;
