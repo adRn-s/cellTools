@@ -80,7 +80,7 @@ try {
   await b.waitFor(`document.querySelector('.phase-head .chip-locked')`);
   check('qc locked; fields disabled', await b.eval(`document.getElementById('f-qc-min_genes').disabled`));
   check('no console errors', !b.logs.some((l) => /EXCEPTION|error/i.test(l)));
-  await markersScenario({ b, base, shot, check, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+  await markersScenario({ b, base, shot, check, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), mock: true });
   console.log(`${ok} checks passed`);
 } catch (e) {
   console.error('FAIL', e.message, b.logs.slice(-5));

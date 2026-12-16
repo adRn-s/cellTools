@@ -1,6 +1,6 @@
 // Markers screen scenario, shared by e2e.mjs (mock) and e2e_real.mjs (real server, needs the markers backend).
-// Expects the page to be open on the same server as `base`. Uses the caller's cdp `b`, `shot`, `check`, `sleep`.
-export async function markersScenario({ b, base, shot, check, sleep }) {
+// Expects the page to be open on the same server as `base`. Uses the caller's cdp `b`, `shot`, `check`, `sleep`; `mock` enables the mock-only metadata checks.
+export async function markersScenario({ b, base, shot, check, sleep, mock = false }) {
   const wf = () => b.eval(`fetch('/api/workflow').then((r) => r.json())`);
   const api = (p) => b.eval(`fetch('/api/${p}').then((r) => r.ok ? r.json() : Promise.reject(r.status))`);
 
@@ -46,6 +46,38 @@ export async function markersScenario({ b, base, shot, check, sleep }) {
   await b.click('every cluster vs rest');
   await sleep(400);
   check('every cluster vs rest keeps the form on the default', (await wf()).parameters.markers.contrasts.length === 0);
+
+  if (mock) {
+    // Metadata: a missing file is refused (422) and the error is shown; a good path lists its columns and groups.
+    const setMeta = (v) => b.eval(`(() => { const i = document.getElementById('mk-meta'); const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await setMeta('meta/missing.tsv');
+    await b.click('.filters button');
+    await b.waitFor(`document.querySelector('.note-error[role="alert"]')`);
+    check('missing metadata file is refused with an error note', /file not found/.test(await b.eval(`document.querySelector('.note-error[role="alert"]').textContent`)));
+    await setMeta('meta/cells.tsv');
+    await b.click('.filters button');
+    await b.waitFor(`document.querySelector('#mk-groupby option[value="sample"]')`);
+    check('groupby lists metadata columns; the unusable one is disabled with a reason', await b.eval(`(() => { const o = document.querySelector('#mk-groupby option[value="well"]'); return !!o && o.disabled && /at most/.test(o.title); })()`));
+    // Switch the groupby to condition: its groups show as chips, and the table keeps the store's rows.
+    await b.eval(`(() => { const s = document.getElementById('mk-groupby'); s.value = 'condition'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await b.waitFor(`[...document.querySelectorAll('.chips li')].some((li) => /ctrl/.test(li.textContent))`);
+    check('groupby switch shows the groups of the chosen column', (await wf()).parameters.markers.groupby === 'condition');
+    // A contrast scoped to one sample: the label carries the rule, the table gets a within column.
+    await b.click('add contrast');
+    await b.waitFor(`document.querySelector('.contrast')`);
+    await b.eval(`(() => { const s = document.querySelector('.contrast .within select'); s.value = 'sample'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await b.waitFor(`document.querySelector('.contrast .within .cset-ids')`);
+    await b.click('.contrast .within .cset-ids input[type="checkbox"]');
+    await sleep(400);
+    const w = (await wf()).parameters.markers.contrasts.at(-1).within;
+    check('Only inside stores column and ids', w && w.column === 'sample' && w.ids.length === 1);
+    check('contrast label gets the in col=ids rule', await b.eval(`[...document.querySelectorAll('.contrast .ctitle')].some((x) => / in sample=S\\d/.test(x.textContent))`));
+    check('table has a within column as its last header', await b.eval(`(() => { const h = document.querySelectorAll('thead th'); return h.length > 0 && /within/.test(h[h.length - 1].textContent); })()`));
+    await b.click('every cluster vs rest');
+    await sleep(400);
+    await b.eval(`(() => { const s = document.getElementById('mk-groupby'); s.value = 'leiden'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await sleep(400);
+  }
 
   await shot('markers');
   check('no console errors on the markers screen', !b.logs.some((l) => /EXCEPTION/i.test(l)));
