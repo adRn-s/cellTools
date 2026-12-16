@@ -1,7 +1,9 @@
 """cellStudio markers phase: command line, run, the read endpoints and export, against a stub
 ``cellMarkers`` (STUB: writes the contract's files, computes nothing) and a hand-built cluster store."""
 import csv
+import functools
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -24,7 +26,7 @@ from cellTools.ui.server import create_app  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
 from cellTools.workflow.commands import STORES, build  # noqa: E402
-from cellTools.workflow.schema import PHASES, Contrast  # noqa: E402
+from cellTools.workflow.schema import PHASES, Contrast, Within  # noqa: E402
 
 GENES = [("GeneA", "ENSG1"), ("GeneB", "ENSG2"), ("GeneC", "ENSG3"), ("GeneD", "ENSG4")]
 HEADER = ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a",
@@ -262,7 +264,7 @@ def test_volcano_groups_and_dotplot_shapes(ran):
                       "z", "tested"}
     assert v["n"] == 4 and len(v["gene"]) == 4 and len(v["neglog10_p_adj"]) == 4
     g = client.get("/api/data/markers/groups").json()
-    assert set(g) == {"groupby", "n_cells", "groups"} and g["n_cells"] == 6
+    assert set(g) == {"groupby", "n_cells", "groups", "columns", "metadata", "warnings"} and g["n_cells"] == 6
     assert g["groups"] == [{"id": "0", "n": 2}, {"id": "1", "n": 2}, {"id": "2", "n": 2}]
     d = client.get("/api/data/markers/dotplot?genes=ENSG2,ENSG3").json()
     assert set(d) == {"groupby", "groups", "p_adjust", "genes", "mean", "pct"}
@@ -333,6 +335,113 @@ def real_bin_dir(tmp_path, monkeypatch):
         (d / name).symlink_to(REAL_BIN)
     monkeypatch.setenv("CELLTOOLS_BIN_DIR", str(d))
     return d
+
+
+CELLS = [("c0", "S1", "ctrl"), ("c1", "S1", "ctrl"), ("c2", "S2", "ctrl"), ("c3", "S2", "treat"),
+         ("c4", "S3", "treat"), ("c5", "S3", "treat")]
+
+
+def _meta_file(path: Path, rows: list[tuple[str, ...]], header=("barcode", "sample", "condition")) -> Path:
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+    return path
+
+
+def test_metadata_put_rules_are_422(make_client, tmp_path):
+    client, _wf = make_client()
+    write_cluster(tmp_path / "out")
+    put = lambda **v: client.put("/api/workflow/params", json=dict(phase="markers", values=v))  # noqa: E731
+    r = put(metadata=str(_meta_file(tmp_path / "partial.tsv", CELLS[:4])))
+    assert r.status_code == 422
+    assert "2 cell(s) of the cluster store are missing from the metadata file (first 5: c4, c5)" in r.json()["detail"]
+    r = put(metadata=str(_meta_file(tmp_path / "clash.tsv", [(b, c) for b, _, c in CELLS], header=("barcode", "leiden"))))
+    assert r.status_code == 422 and "metadata column 'leiden' is also a column of the cluster store" in r.json()["detail"]
+    assert put(metadata=str(_meta_file(tmp_path / "dup.tsv", [*CELLS, ("c0", "S1", "ctrl")]))).status_code == 422
+    assert put(metadata=str(tmp_path / "absent.tsv")).status_code == 422
+    wide = _meta_file(tmp_path / "wide.tsv", [(f"x{i}", "S", f"v{i}") for i in range(101)] + CELLS)
+    r = put(metadata=str(wide), groupby="condition")
+    assert r.status_code == 422 and "distinct values (more than 100)" in r.json()["detail"]
+
+
+def test_run_with_metadata_missing_a_cell_is_409(make_client, tmp_path):
+    client, wf = make_client()
+    out = tmp_path / "out"
+    out.mkdir()
+    write_cluster(out)
+    meta = _meta_file(tmp_path / "meta.tsv", CELLS)
+    wf.set("markers", groupby="leiden", metadata=str(meta), contrasts=[Contrast(a=["0"], b=["1"])])
+    mark_upstream(wf, out)
+    _meta_file(meta, CELLS[:1])
+    r = client.post("/api/phases/markers/run")
+    assert r.status_code == 409 and "missing from the metadata file" in r.json()["detail"]
+
+
+def test_groups_route_with_metadata_and_groupby_param(make_client, tmp_path):
+    client, wf = make_client()
+    out = tmp_path / "out"
+    out.mkdir()
+    write_cluster(out)
+    meta = _meta_file(tmp_path / "meta.tsv", [*CELLS, ("c9", "S9", "")])
+    wf.set("markers", groupby="leiden", metadata=str(meta), contrasts=[Contrast(a=["0"], b=["1"])])
+    mark_upstream(wf, out)
+    g = client.get("/api/data/markers/groups?groupby=condition").json()
+    assert set(g) == {"groupby", "n_cells", "groups", "columns", "metadata", "warnings"}
+    assert g["groupby"] == "condition" and g["n_cells"] == 6
+    assert g["groups"] == [{"id": "ctrl", "n": 3}, {"id": "treat", "n": 3}]
+    assert [c["name"] for c in g["columns"]] == ["leiden", "sample", "condition"]
+    assert g["columns"][0]["source"] == "store" and g["columns"][0]["usable"] is True
+    assert g["columns"][2] == {"name": "condition", "source": "metadata", "n_distinct": 2, "na": 1,
+                               "usable": True, "reason": None}
+    assert g["metadata"] == {"path": str(meta), "rows": 7, "extra_rows": 1, "missing_cells": 0}
+    assert g["warnings"] == ["1 row(s) of the metadata file are not cells of the store (ignored)"]
+    s = client.get("/api/data/markers/groups?groupby=sample").json()
+    assert s["groups"] == [{"id": "S1", "n": 2}, {"id": "S2", "n": 2}, {"id": "S3", "n": 2}]
+    assert client.get("/api/data/markers/groups?groupby=nope").status_code == 422
+
+
+def test_metadata_content_change_flips_stale_touch_does_not(make_client, tmp_path):
+    client, wf = make_client()
+    out = tmp_path / "out"
+    out.mkdir()
+    write_cluster(out)
+    meta = _meta_file(tmp_path / "meta.tsv", CELLS)
+    wf.set("markers", groupby="leiden", metadata=str(meta), contrasts=[Contrast(a=["0"], b=["1"])])
+    mark_upstream(wf, out)
+    assert run_markers(client)["state"] == "done"
+    assert client.get("/api/workflow").json()["is_current"]["markers"] is True
+    os.utime(meta, (time.time() + 60, time.time() + 60))
+    assert client.get("/api/workflow").json()["is_current"]["markers"] is True
+    _meta_file(meta, [(b, s, c.replace("ctrl", "CTRL")) for b, s, c in CELLS])
+    assert client.get("/api/workflow").json()["is_current"]["markers"] is False
+
+
+@functools.lru_cache(maxsize=1)
+def _binary_has_metadata() -> bool:
+    return "--metadata" in subprocess.run([str(REAL_BIN), "--help"], check=False, capture_output=True, text=True).stdout
+
+
+@pytest.mark.skipif(not REAL_BIN.is_file() or not _binary_has_metadata(),
+                    reason="cellMarkers-rs not built, or built without --metadata")
+def test_real_cellmarkers_within_on_metadata(real_bin_dir, tmp_path):
+    h5 = tmp_path / "in.h5"
+    h5.write_bytes(b"not really an h5 file")
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
+    out = tmp_path / "out"
+    out.mkdir()
+    write_cluster(out, leiden=("0",) * 30 + ("1",) * 30 + ("2",) * 30)
+    meta = _meta_file(tmp_path / "meta.tsv", [(f"c{i}", "S1" if i % 2 else "S2", "x") for i in range(90)])
+    wf.set("markers", groupby="leiden", metadata=str(meta), min_pct=0.0, min_logfc=0.0,
+           contrasts=[Contrast(a=["0"], b=["1"], within=Within(column="sample", ids=["S1"]))])
+    mark_upstream(wf, out)
+    e = dict(os.environ, PATH=f"{real_bin_dir}{os.pathsep}{os.environ['PATH']}")
+    client = TestClient(create_app(wf, runner=JobRunner(env=e)))
+    info = run_markers(client, timeout=120)
+    assert info["state"] == "done" and info["exit"] == 0, info
+    lines = (out / STORES["markers"]).read_text().splitlines()
+    assert lines[0].split("\t")[-1] == "within" and lines[1].split("\t")[-1] == "sample=S1"
 
 
 def test_real_cellmarkers_runs_on_cluster_store(real_bin_dir, tmp_path):

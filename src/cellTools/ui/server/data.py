@@ -293,7 +293,7 @@ def qc_view(store: Path, qc_table: Path, thresholds: dict[str, float | None]) ->
 
 
 # ---- markers: the table cellMarkers wrote, and the cluster store for the groups and the dotplot ----------
-MARKER_STR = ("contrast", "group_a", "group_b", "gene", "gene_id", "p_adj_method")
+MARKER_STR = ("contrast", "group_a", "group_b", "gene", "gene_id", "p_adj_method", "within")
 MARKER_INT = ("n_a", "n_b")
 MARKER_FLOAT = ("pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj")
 MARKER_SORTS = ("gene", "n_a", "n_b", "pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj")
@@ -474,16 +474,179 @@ def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[
     col = obs[groupby]
     if isinstance(col, zarr.Group):  # AnnData categorical: codes into categories, in the store's order
         cats = [str(c) for c in np.asarray(col["categories"][:])]
-        return np.asarray(col["codes"][:]).astype(np.uint16), cats
+        codes = np.asarray(col["codes"][:]).astype(np.int64)  # AnnData: -1 is NA, the code after the last group
+        return np.where(codes < 0, len(cats), codes).astype(np.uint16), cats
     codes, cats = _category_codes(np.asarray(col[:]))
     return codes, cats
 
 
-def cluster_groups(cluster_store: Path, groupby: str) -> dict[str, Any]:
-    codes, cats = _cluster_codes(cluster_store, groupby)
-    counts = np.bincount(codes, minlength=len(cats))
+META_MAX_DISTINCT = 100  # a groupby or within column with more distinct values cannot be used (contract 9, rule 5)
+
+
+class MetadataError(ValueError):
+    """A metadata file the markers phase cannot use; the message names the rule and the offending values."""
+
+
+@dataclass(frozen=True)
+class Metadata:
+    """A metadata TSV: rows by barcode, and each column's values in row order (``""`` is NA)."""
+
+    path: str
+    barcodes: tuple[str, ...]
+    index: dict[str, int]
+    values: dict[str, tuple[str, ...]]
+    na: dict[str, int]
+    distinct: dict[str, int]
+
+
+@functools.lru_cache(maxsize=4)
+def _parse_metadata(path: str, size: int, mtime_ns: int) -> Metadata:
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            rows = csv.reader(f, delimiter="\t")
+            header = next(rows, None)
+            if header is None:
+                raise MetadataError(f"{path}: the file is empty; the first line is the header")
+            names = header[1:]
+            seen: set[str] = set()
+            for i, name in enumerate(names, start=2):
+                if not name:
+                    raise MetadataError(f"{path}: header column {i} has an empty name")
+                if name in seen:
+                    raise MetadataError(f"{path}: header column {name!r} is listed twice")
+                seen.add(name)
+            barcodes: list[str] = []
+            index: dict[str, int] = {}
+            cols: list[list[str]] = [[] for _ in names]
+            for lineno, row in enumerate(rows, start=2):
+                if not row:
+                    continue
+                if len(row) != len(header):
+                    raise MetadataError(f"{path}: line {lineno} has {len(row)} fields, the header has {len(header)}")
+                if not row[0]:
+                    raise MetadataError(f"{path}: line {lineno} has an empty barcode")
+                if row[0] in index:
+                    raise MetadataError(f"{path}: barcode {row[0]!r} is listed twice (line {lineno})")
+                index[row[0]] = len(barcodes)
+                barcodes.append(row[0])
+                for col, value in zip(cols, row[1:]):
+                    col.append(value)
+    except UnicodeDecodeError as e:
+        raise MetadataError(f"{path}: not UTF-8 text") from e
+    except csv.Error as e:
+        raise MetadataError(f"{path}: {e}") from e
+    except OSError as e:
+        raise MetadataError(f"{path}: cannot be read ({e.strerror})") from e
+    values = {name: tuple(col) for name, col in zip(names, cols)}
+    return Metadata(path, tuple(barcodes), index, values,
+                    {n: sum(1 for v in c if not v) for n, c in values.items()},
+                    {n: len({v for v in c if v}) for n, c in values.items()})
+
+
+def read_metadata(path: str | Path) -> Metadata:
+    """The parsed metadata file at ``path`` (cached per size and mtime); MetadataError when unusable."""
+    p = Path(path)
+    try:
+        st = p.stat()
+    except OSError as e:
+        raise MetadataError(f"metadata file {p} not found or unreadable") from e
+    return _parse_metadata(str(p), st.st_size, st.st_mtime_ns)
+
+
+def _obs(store: Path) -> Any:
+    if not store.is_dir():
+        raise DataNotFound("no cluster store: run cluster first")
+    return _open_zarr(store)["obs"]
+
+
+def store_barcodes(store: Path) -> list[str]:
+    obs = _obs(store)
+    return [str(s) for s in np.asarray(obs[obs.attrs.get("_index", "_index")][:]).tolist()]
+
+
+def store_columns(store: Path) -> list[str]:
+    obs = _obs(store)
+    index = obs.attrs.get("_index", "_index")
+    return [k for k in obs.keys() if k != index and not k.startswith("_")]
+
+
+def check_clash(store: Path, meta: Metadata) -> None:
+    """Rule 4: a metadata column named like an obs column of the store is an error."""
+    obs_cols = set(store_columns(store))
+    clash = [c for c in meta.values if c in obs_cols]
+    if clash:
+        raise MetadataError(f"metadata column {clash[0]!r} is also a column of the cluster store: rename it")
+
+
+def check_coverage(store: Path, meta: Metadata) -> None:
+    """Rule 1: every cell of the store has a row in the metadata file."""
+    missing = [b for b in store_barcodes(store) if b not in meta.index]
+    if missing:
+        raise MetadataError(f"{len(missing)} cell(s) of the cluster store are missing from the metadata file "
+                            f"(first 5: {', '.join(missing[:5])})")
+
+
+def metadata_codes(store: Path, meta: Metadata, column: str) -> tuple[np.ndarray, list[str]]:
+    """Group code per store cell for a metadata column; NA cells get the code after the last group."""
+    barcodes = store_barcodes(store)
+    check_coverage(store, meta)
+    values = meta.values[column]
+    labels = np.array([values[meta.index[b]] for b in barcodes], dtype=object)
+    na = labels == ""
+    present, cats = _category_codes(labels[~na])
+    codes = np.full(len(labels), len(cats), dtype=np.uint16)
+    codes[~na] = present
+    return codes, cats
+
+
+def group_codes(store: Path, groupby: str, meta: Metadata | None) -> tuple[np.ndarray, list[str]]:
+    """Group code per store cell of ``groupby``: a metadata column when it is one, else a store column."""
+    if meta is not None and groupby in meta.values:
+        return metadata_codes(store, meta, groupby)
+    return _cluster_codes(store, groupby)
+
+
+def _reason(distinct: int) -> str | None:
+    return f"{distinct} distinct values (more than {META_MAX_DISTINCT})" if distinct > META_MAX_DISTINCT else None
+
+
+def column_entries(store: Path, meta: Metadata | None) -> list[dict[str, Any]]:
+    """The columns the groups route offers: ``leiden`` first, then the metadata columns in file order."""
+    _, cats = _cluster_codes(store, "leiden")
+    entries = [{"name": "leiden", "source": "store", "n_distinct": len(cats), "na": 0,
+                "usable": len(cats) <= META_MAX_DISTINCT, "reason": _reason(len(cats))}]
+    if meta is not None:
+        for name in meta.values:
+            n = meta.distinct[name]
+            entries.append({"name": name, "source": "metadata", "n_distinct": n, "na": meta.na[name],
+                            "usable": n <= META_MAX_DISTINCT, "reason": _reason(n)})
+    return entries
+
+
+def markers_groups(store: Path, groupby: str, meta: Metadata | None) -> dict[str, Any]:
+    """``GET /markers/groups``: the groups of ``groupby`` with their cell counts, and what the metadata adds."""
+    columns = column_entries(store, meta)
+    if groupby not in {c["name"] for c in columns} and groupby not in store_columns(store):
+        raise BadQuery(f"groupby: no column {groupby!r} in the cluster store or the metadata")
+    codes, cats = group_codes(store, groupby, meta)
+    if len(cats) > META_MAX_DISTINCT:
+        raise BadQuery(f"groupby {groupby!r} has {len(cats)} distinct values (more than {META_MAX_DISTINCT}): "
+                       "it cannot be used")
+    counts = np.bincount(codes, minlength=len(cats) + 1)
+    warnings: list[str] = []
+    na = int(counts[len(cats)])
+    if na:
+        warnings.append(f"{groupby}: {na} cell(s) with no value (NA) are left out of the groups")
+    metadata = None
+    if meta is not None:
+        extra = len(meta.barcodes) - len(set(store_barcodes(store)))
+        if extra:
+            warnings.append(f"{extra} row(s) of the metadata file are not cells of the store (ignored)")
+        metadata = {"path": meta.path, "rows": len(meta.barcodes), "extra_rows": extra,
+                    "missing_cells": 0}  # a missing cell is a 422 above, so this is always 0 in a reply
     return {"groupby": groupby, "n_cells": int(len(codes)),
-            "groups": [{"id": c, "n": int(n)} for c, n in zip(cats, counts)]}
+            "groups": [{"id": c, "n": int(n)} for c, n in zip(cats, counts)],
+            "columns": columns, "metadata": metadata, "warnings": warnings}
 
 
 def _group_stats(store: Path, codes: np.ndarray, n_groups: int, cols: np.ndarray,
@@ -492,9 +655,9 @@ def _group_stats(store: Path, codes: np.ndarray, n_groups: int, cols: np.ndarray
     import zarr
 
     X = _open_zarr(store)["X"]
-    sizes = np.bincount(codes, minlength=n_groups).astype(np.float64)
-    sums = np.zeros((n_groups, len(cols)))
-    hits = np.zeros((n_groups, len(cols)))
+    sizes = np.bincount(codes, minlength=n_groups + 1).astype(np.float64)  # the last row: NA cells
+    sums = np.zeros((n_groups + 1, len(cols)))
+    hits = np.zeros((n_groups + 1, len(cols)))
     if isinstance(X, zarr.Group):  # CSR: only the stored entries of the picked genes are read
         data, indices, indptr = (np.asarray(X[k][:]) for k in ("data", "indices", "indptr"))
         lut = np.full(n_genes, -1, dtype=np.int64)
@@ -508,7 +671,7 @@ def _group_stats(store: Path, codes: np.ndarray, n_groups: int, cols: np.ndarray
         block = np.asarray(X.oindex[:, cols], dtype=np.float64)
         np.add.at(sums, codes, block)
         np.add.at(hits, codes, (block > 0).astype(np.float64))
-    return sums / sizes[:, None], hits / sizes[:, None]
+    return sums[:n_groups] / sizes[:n_groups, None], hits[:n_groups] / sizes[:n_groups, None]
 
 
 def dotplot_picks(table: MarkerTable, decisions: dict | None, query: Mapping[str, str]) -> list[dict[str, Any]]:
@@ -531,7 +694,7 @@ def dotplot_picks(table: MarkerTable, decisions: dict | None, query: Mapping[str
 
 
 def markers_dotplot(cluster_store: Path, groupby: str, picks: list[dict[str, Any]],
-                    p_adjust: str | None) -> dict[str, Any]:
+                    p_adjust: str | None, meta: Metadata | None = None) -> dict[str, Any]:
     """Mean and fraction of X per group for the picked genes, every cell of the store."""
     if not cluster_store.is_dir():
         raise DataNotFound("no cluster store: run cluster first")
@@ -546,7 +709,7 @@ def markers_dotplot(cluster_store: Path, groupby: str, picks: list[dict[str, Any
             raise BadQuery(f"genes: unknown gene_id {p['gene_id']!r}")
         i = pos[p["gene_id"]]
         p["gene"] = str(symbols[i])
-    codes, cats = _cluster_codes(cluster_store, groupby)
+    codes, cats = group_codes(cluster_store, groupby, meta)
     cols = np.array([pos[p["gene_id"]] for p in picks], dtype=np.int64)
     mean, pct = _group_stats(cluster_store, codes, len(cats), cols, len(ids))
     return {"groupby": groupby, "groups": cats, "p_adjust": p_adjust, "genes": picks,
