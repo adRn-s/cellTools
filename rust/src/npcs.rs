@@ -222,7 +222,9 @@ pub fn jackstraw(x: &Mat<f32>, k: usize, replicates: usize, prop: f64, seed: u64
         gp.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let gf = g as f64;
         let d = gp.iter().enumerate().map(|(i, &pi)| (i as f64 + 1.0) / gf - pi).fold(0.0f64, f64::max);
-        p.push((-2.0 * gf * d * d).exp().min(1.0));
+        // two-sample one-sided KS: the null ECDF is a finite sample too, so n_eff = g*nn/(g+nn)
+        let n_eff = gf * nn / (gf + nn);
+        p.push((-2.0 * n_eff * d * d).exp().min(1.0));
         dstat.push(d);
     }
     Ok(JackStraw { p, d: dstat })
