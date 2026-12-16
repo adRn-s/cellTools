@@ -52,7 +52,7 @@ Flags (`-i` input cellRNA zarr, `-o` output zarr with the kept cells; sidecars u
 | `--n-pcs` | `auto-ensemble` | PCs for the kNN space: a number (the former default was 30), `auto-ensemble[:TAU]`, `auto-asymptote[:TAU]`, `auto-elbow`, `auto-jackstraw` |
 | `--max-pcs` | 50 | PCs fitted before cutting at the auto choice (auto modes only; clamped to min(n_cells, n_hvg) - 1) |
 | `--jackstraw-replicates` | 100 | JackStraw permutation replicates (`--n-pcs auto-jackstraw`) |
-| `--jackstraw-prop` | 0.01 | JackStraw: fraction of HVGs permuted per replicate |
+| `--jackstraw-prop` | 0.05 | JackStraw: fraction of HVGs permuted per replicate |
 | `--jackstraw-alpha` | 0.05 | JackStraw: per-PC significance cut-off (KS p) |
 | `--target-sum` | inferred from `X` and `layers/counts` | normalisation target sum of the store |
 | `--scale-max` | 10 | clip of the scaled values |

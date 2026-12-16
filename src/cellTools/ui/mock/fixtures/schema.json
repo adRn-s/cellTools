@@ -539,7 +539,7 @@
       },
       "jackstraw_prop": {
        "advanced": true,
-       "default": 0.01,
+       "default": 0.05,
        "description": "JackStraw: fraction of HVGs permuted per replicate.",
        "flag": "--jackstraw-prop",
        "guide": "JackStraw: fraction of HVGs permuted per replicate.",
@@ -1615,7 +1615,7 @@
     },
     {
      "name": "jackstraw_prop",
-     "default": 0.01,
+     "default": 0.05,
      "flag": "--jackstraw-prop",
      "guide": "JackStraw: fraction of HVGs permuted per replicate.",
      "pending": false,
@@ -2197,7 +2197,7 @@
    "hvg_span": 0.3,
    "pca_theta": 100.0,
    "jackstraw_replicates": 100,
-   "jackstraw_prop": 0.01,
+   "jackstraw_prop": 0.05,
    "jackstraw_alpha": 0.05
   },
   "doublets": {

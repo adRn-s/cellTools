@@ -59,7 +59,7 @@ struct Args {
     max_pcs: usize,
     #[arg(long, default_value_t = 100, help = "JackStraw permutation replicates (--n-pcs auto-jackstraw)")]
     jackstraw_replicates: usize,
-    #[arg(long, default_value_t = 0.01, help = "JackStraw: fraction of HVGs permuted per replicate")]
+    #[arg(long, default_value_t = 0.05, help = "JackStraw: fraction of HVGs permuted per replicate")]
     jackstraw_prop: f64,
     #[arg(long, default_value_t = 0.05, help = "JackStraw: per-PC significance cut-off")]
     jackstraw_alpha: f64,
