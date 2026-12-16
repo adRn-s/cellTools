@@ -93,7 +93,8 @@ class MockWorkflow:
         out = {}
         for owner in PHASES:
             for name, spec in field_props(owner).items():
-                if (spec.get("tool_phase") or owner) == phase:
+                when = spec.get("when")
+                if (spec.get("tool_phase") or owner) == phase and (when is None or self.doc[owner][when[0]] == when[1]):
                     out[owner + "." + name] = self.doc[owner][name]
         return out
 

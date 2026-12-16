@@ -10,6 +10,7 @@ key structure, recursively. The first group of calls needs nothing but the pytho
 import json
 import os
 import socket
+import subprocess
 import tempfile
 import threading
 import time
@@ -235,6 +236,13 @@ def test_real_chain(pair):
         both(pair, "GET", f"/api/data/{ph}/decisions")
 
 
+def _markers_help_has(text: str) -> bool:
+    """True when the real cellMarkers-rs --help mentions ``text`` (mast/pseudobulk need a rebuilt binary)."""
+    out = subprocess.run([os.path.join(os.environ["CELLTOOLS_BIN_DIR"], "cellMarkers-rs"), "--help"],
+                         capture_output=True, text=True, check=False)
+    return text in out.stdout + out.stderr
+
+
 @pytest.mark.skipif(not CHAIN, reason="set CELLSTUDIO_TEST_H5 and CELLTOOLS_BIN_DIR to run the real tools")
 def test_real_markers(pair_markers, tmp_path):
     """Markers routes of the real server against the mock, after a real qc -> cluster chain."""
@@ -271,6 +279,7 @@ def test_real_markers(pair_markers, tmp_path):
     both(pair, "GET", "/api/data/markers/table?contrast=nope")   # 404
     both(pair, "GET", "/api/data/markers/table?limit=0")         # 422
     both(pair, "GET", "/api/data/markers/volcano")
+    both(pair, "GET", "/api/data/markers/engines")
     both(pair, "GET", "/api/data/markers/dotplot?top=3")
     for c in pair:   # [gene][group], as the contract says
         _, d = c.json("GET", "/api/data/markers/dotplot?top=3")
@@ -300,5 +309,10 @@ def test_real_markers(pair_markers, tmp_path):
     both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"p_adjust": "bonferroni"}})   # 422
     run("/api/phases/markers/run")
     both(pair, "GET", "/api/data/markers/volcano")
+    if not _markers_help_has("--test mast"):
+        pytest.skip("cellMarkers-rs --help lacks --test mast: mast/pseudobulk real run not checked (rebuild the binary)")
+    both(pair, "PUT", "/api/workflow/params", {"phase": "markers", "values": {"test": "mast"}})
+    run("/api/phases/markers/run")
+    both(pair, "GET", "/api/data/markers/decisions")
     both(pair, "POST", "/api/phases/cluster/reopen")
     both(pair, "GET", "/api/workflow")   # markers is stale

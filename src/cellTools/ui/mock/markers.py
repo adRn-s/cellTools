@@ -115,23 +115,46 @@ def label(c):
     return "%s vs %s" % (a, b) + (" in " + w if w else "")
 
 
-def side_counts(groupby, c):
-    """Cells of side a and side b per store group index, after 'Only inside'. Empty cells are in neither side."""
+def _contrast_cells(groupby, c):
+    """(cell index, 'a' or 'b') of the cells in a contrast, after 'Only inside'. Empty cells are in neither side."""
     vals = CELLS[groupby]
     w = c.get("within")
     wv = CELLS[w["column"]] if w else None
     wset = set(w["ids"]) if w else None
     a, rest = set(c["a"]), c["b"] == "rest"
     b = set() if rest else set(c["b"])
-    ca, cb = Counter(), Counter()
     for i, v in enumerate(vals):
         if v is None or (wv is not None and wv[i] not in wset):
             continue
         if v in a:
-            ca[LEIDEN[i]] += 1
+            yield i, "a"
         elif rest or v in b:
-            cb[LEIDEN[i]] += 1
+            yield i, "b"
+
+
+def side_counts(groupby, c):
+    """Cells of side a and side b per store group index, after 'Only inside'."""
+    ca, cb = Counter(), Counter()
+    for i, side in _contrast_cells(groupby, c):
+        (ca if side == "a" else cb)[LEIDEN[i]] += 1
     return ca, cb
+
+
+def pseudobulk_profiles(groupby, c, min_cells):
+    """edgeR profiles of a contrast: (kept samples a, kept samples b, dropped (sample, side, cells))."""
+    counts = Counter()
+    for i, side in _contrast_cells(groupby, c):
+        if CELLS["sample"][i] is not None:
+            counts[(CELLS["sample"][i], side)] += 1
+    kept, dropped = {"a": 0, "b": 0}, []
+    for s in sorted({x for x in SAMPLE if x is not None}):
+        for side in "ab":
+            n = counts[(s, side)]
+            if n >= min_cells:
+                kept[side] += 1
+            else:
+                dropped.append({"sample": s, "side": side, "cells": n})
+    return kept["a"], kept["b"], dropped
 
 
 def check_contrasts(contrasts):
@@ -163,6 +186,11 @@ def check_contrasts(contrasts):
                 raise Invalid("contrast %d: duplicate id in within" % k)
 
 
+def engines():
+    """GET data/markers/engines: the mock image has every R engine (contract section 10)."""
+    return {"rscript": "/mock/bin/Rscript", "r": "4.5.3", "mast": "1.36.0", "edger": "4.10.7"}
+
+
 def check_params(values, current):
     """PUT-time rules: the metadata path, groupby (a usable column), and the contrasts (contract sections 5 and 9)."""
     if values.get("metadata") and "missing" in values["metadata"]:
@@ -175,6 +203,14 @@ def check_params(values, current):
             raise Invalid("groupby: no column '%s'%s" % (groupby, "" if meta else " (no metadata file is set)"))
         if not known[groupby]["usable"]:
             raise Invalid("groupby: '%s' cannot group: %s" % (groupby, known[groupby]["reason"]))
+    test, sample = values.get("test", current.get("test")), values.get("sample", current.get("sample"))
+    if test == "pseudobulk" and ("sample" in values or "test" in values or "metadata" in values):
+        if not sample:
+            raise Invalid("sample: pseudobulk needs a sample column")
+        known = {c["name"]: c for c in columns(values.get("metadata", current.get("metadata")))}
+        if sample not in known or not known[sample]["usable"]:
+            reason = known[sample]["reason"] if sample in known else "no such column"
+            raise Invalid("sample: '%s' cannot give samples: %s" % (sample, reason))
     if "contrasts" in values:
         check_contrasts(values["contrasts"])
 
@@ -211,6 +247,11 @@ def check_groups(params):
         ca, cb = side_counts(groupby, c)
         if not sum(ca.values()) or not sum(cb.values()):
             raise Invalid("contrast %d (%s): a side has no cells after 'Only inside'" % (k, name))
+        if params.get("test") == "pseudobulk":
+            na, nb, _ = pseudobulk_profiles(groupby, c, params.get("min_cells", 10))
+            if min(na, nb) < 3:
+                raise Invalid("contrast %d (%s): pseudobulk needs at least 3 samples per side (a: %d, b: %d)"
+                              % (k, name, na, nb))
 
 MAX_GROUPS = 100  # a column with more distinct values cannot be a groupby (contract section 9)
 SMALL_SIDE = 300  # a side with fewer cells gets a warning
@@ -244,6 +285,11 @@ class Run:
         self.n_tested = {n: sum(r["tested"] for r in self.rows[n]) for n in self.labels}
         self.warnings = [f'contrast "{n}": side {side} has {k} cells (fewer than {SMALL_SIDE}); the test is weak'
                          for n, sides in self.sides.items() for side, k in zip("ab", sides) if k < SMALL_SIDE]
+        self.pseudobulk = {}
+        if params.get("test") == "pseudobulk":
+            for c, name in zip(self.contrasts, self.labels):
+                na, nb, dropped = pseudobulk_profiles(self.groupby, c, params.get("min_cells", 10))
+                self.pseudobulk[name] = {"samples_a": na, "samples_b": nb, "dropped": dropped}
 
     def _rows(self, c, ca, cb):
         p = self.p
@@ -278,6 +324,19 @@ class Run:
     def contrast_rows(self, name):
         return self.rows[name]
 
+    def test_diagnostic(self):
+        """diagnostics.test (contract section 10): the plain name for wilcoxon, else the R engine record (mock values)."""
+        p = self.p
+        if p.get("test", "wilcoxon") == "wilcoxon":
+            return "wilcoxon"
+        if p["test"] == "mast":
+            return {"name": "mast", "r": "4.5.3", "package": "MAST", "version": "1.36.0", "model": "~group+cdr",
+                    "failed_genes": 0, "rule": "MAST hurdle model ~group+cdr, likelihood-ratio test on the group (mock)"}
+        design = "~group" if p.get("design") == "group" else "~sample+group"
+        return {"name": "pseudobulk", "r": "4.5.3", "package": "edgeR", "version": "4.10.7", "sample": p["sample"],
+                "design": design, "min_cells": p.get("min_cells", 10),
+                "rule": "edgeR QL F-test on the group coefficient, raw counts summed per (sample, side) (mock)"}
+
     def decisions(self):
         p = self.p
         cells = sum(n for _, n in values_of(self.groupby))
@@ -290,7 +349,9 @@ class Run:
                            "cells_per_group": dict(values_of(self.groupby)),
                            "contrast_cells": {n: {"a": na, "b": nb} for n, (na, nb) in self.sides.items()}},
                 "warnings": self.warnings,
-                "diagnostics": {"test": "wilcoxon", "tie_correct": p["tie_correct"], "logfc_method": p["logfc_method"],
+                "diagnostics": {"test": self.test_diagnostic(), "tie_correct": p["tie_correct"],
+                                **({"pseudobulk": self.pseudobulk} if p.get("test") == "pseudobulk" else {}),
+                                "logfc_method": p["logfc_method"],
                                 "p_adjust": p["p_adjust"],
                                 "p_adjust_rule": "%s over all %d genes of the store; untested genes count as p = 1"
                                                  % ("Benjamini-Hochberg" if p["p_adjust"] == "bh" else "Holm", GENES),

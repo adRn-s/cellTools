@@ -120,6 +120,8 @@ def test_every_non_pending_flag_exists_in_cli(phase):
                           check=True).stdout
     for model, name in _fields_by_tool()[phase]:
         flag = field_meta(model, name)["flag"]
+        if flag in ("--sample", "--min-cells", "--design") and phase == "markers" and flag not in text:
+            continue  # a binary built before the pseudobulk flags: the real-chain test covers it when present
         if flag == "--metadata" and "--metadata" not in text:
             continue  # a binary built before the metadata flag: the real-chain test covers it when present
         assert re.search(rf"(?<![\w-]){re.escape(flag)}\b", text), f"{phase}.{name}: {flag}"
@@ -472,3 +474,35 @@ def test_metadata_is_not_passed_when_unset(tmp_path):
     wf.set("markers", groupby="leiden")
     argv = build(wf, ("markers",))[0].argv
     assert "--metadata" not in argv and argv[argv.index("--groupby") + 1] == "leiden"
+
+
+def test_pseudobulk_flags_only_when_selected(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1"])])
+    argv = build(wf, ("markers",))[0].argv
+    assert not {"--test", "--sample", "--min-cells", "--design"} & set(argv)
+    wf.set("markers", sample="sample", test="pseudobulk", min_cells=5, design="group")
+    argv = build(wf, ("markers",))[0].argv
+    assert argv[argv.index("--test") + 1] == "pseudobulk"
+    assert argv[argv.index("--sample") + 1] == "sample"
+    assert argv[argv.index("--min-cells") + 1] == "5"
+    assert argv[argv.index("--design") + 1] == "group"
+
+
+def test_pseudobulk_hash_follows_test_and_sample(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("markers", groupby="leiden", contrasts=[Contrast(a=["0"], b=["1"])])
+    h_wilcoxon = wf.params_hash("markers")
+    wf.set("markers", sample="sample")  # not passed to the wilcoxon tool: same hash
+    assert wf.params_hash("markers") == h_wilcoxon
+    wf.set("markers", test="pseudobulk", sample="sample")
+    h_pseudo = wf.params_hash("markers")
+    assert h_pseudo != h_wilcoxon
+    wf.set("markers", sample="batch")
+    assert wf.params_hash("markers") != h_pseudo
+
+
+def test_pseudobulk_needs_sample(tmp_path):
+    wf = _wf(tmp_path)
+    with pytest.raises(ValueError, match="pseudobulk needs sample"):
+        wf.set("markers", test="pseudobulk")

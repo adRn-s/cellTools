@@ -39,7 +39,7 @@ STATUS_LABELS = {
 
 
 def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = None,
-      pending: bool = False, advanced: bool = False, tool_phase: str | None = None,
+      pending: bool = False, advanced: bool = False, tool_phase: str | None = None, when: tuple[str, str] | None = None,
       cli_default: Any = None, onoff: bool = False, file: bool = False, always: bool = False,
       **kw: Any) -> Any:
     """A schema field with its UI/CLI metadata. ``cli_default``: the tool's own default, when the
@@ -57,6 +57,8 @@ def P(default: Any, flag: str | None, guide: str, *, recommend: dict | None = No
         extra["file"] = True
     if tool_phase:
         extra["tool_phase"] = tool_phase
+    if when:
+        extra["when"] = when
     if recommend:
         assert recommend["status"] in STATUS_LABELS, recommend
         extra["recommend"] = {**recommend, "label": STATUS_LABELS[recommend["status"]]}
@@ -282,9 +284,32 @@ class Markers(_Model):
         "cluster against the rest.",
         recommend={"rule": "[] = every cluster against the rest", "status": "none",
                    "doc": "docs/cellstudio/markers_contract.md"})
-    test: Literal["wilcoxon"] = P("wilcoxon", "--test", "Rank-sum test (the only one for now).",
-                                  recommend={"rule": "rank-sum, tie-corrected", "status": "default",
-                                             "doc": "docs/cellstudio/markers_contract.md"})
+    test: Literal["wilcoxon", "mast", "pseudobulk"] = P(
+        "wilcoxon", "--test",
+        "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. "
+        "mast and pseudobulk run in R and need R with MAST or edgeR.",
+        recommend={"rule": "rank-sum, tie-corrected", "status": "default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    sample: str | None = P(
+        None, "--sample",
+        "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, "
+        "at most 100 values. Each (sample, side) pair is one replicate.",
+        when=("test", "pseudobulk"),
+        recommend={"rule": "none: required for pseudobulk", "status": "none",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    min_cells: int = P(
+        10, "--min-cells",
+        "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on "
+        "a side refuses the run.", ge=1, when=("test", "pseudobulk"),
+        recommend={"rule": "10 cells per profile", "status": "default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
+    design: Literal["auto", "group", "sample+group"] = P(
+        "auto", "--design",
+        "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. "
+        "group: one group term. sample+group: a sample term is added.",
+        when=("test", "pseudobulk"),
+        recommend={"rule": "sample+group when every sample has both sides", "status": "default",
+                   "doc": "docs/cellstudio/markers_contract.md"})
     tie_correct: bool = P(
         True, "--tie-correct",
         "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
@@ -329,6 +354,12 @@ class Markers(_Model):
     write_all: bool = P(
         False, "--write-all",
         "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.")
+
+    @model_validator(mode="after")
+    def _pseudobulk(self) -> Markers:
+        if self.test == "pseudobulk" and not self.sample:
+            raise ValueError("pseudobulk needs sample: the column that names the sample of each cell")
+        return self
 
 
 class Settings(_Model):

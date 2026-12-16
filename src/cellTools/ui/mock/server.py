@@ -546,6 +546,8 @@ def make_handler(app: App):
                     return self.json(mk.volcano(q))
                 if method == "GET" and p == "data/markers/dotplot":
                     return self.json(mk.dotplot(q))
+                if method == "GET" and p == "data/markers/engines":
+                    return self.json(markers.engines())
                 if method == "GET" and p == "export/markers":
                     fmt = (q.get("fmt") or [""])[0]
                     body, name = mk.export(fmt, q)

@@ -56,3 +56,17 @@ def test_qc_run_counts_and_auto_resolution():
     app.wf.set("qc", {"min_genes": "auto"})
     app._finish("qc")
     assert "min_genes" in app.wf.doc["runs"]["qc"]["resolved"]
+
+
+def test_markers_pseudobulk_refuses_a_side_with_fewer_than_three_samples():
+    from cellTools.ui.mock import markers
+
+    assert markers.engines() == {"rscript": "/mock/bin/Rscript", "r": "4.5.3", "mast": "1.36.0", "edger": "4.10.7"}
+    app = App("in.h5", "/tmp/cs-mock-test")
+    contrasts = [{"a": ["0"], "b": ["1"]}]
+    app.wf.set("markers", {"groupby": "leiden", "sample": "sample", "test": "pseudobulk", "min_cells": 10**6,
+                           "contrasts": markers.normalise(contrasts)})
+    with pytest.raises(Invalid, match="pseudobulk needs at least 3 samples per side"):
+        markers.check_groups(app.wf.doc["markers"])
+    app.wf.set("markers", {"min_cells": 1})
+    markers.check_groups(app.wf.doc["markers"])

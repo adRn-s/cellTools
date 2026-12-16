@@ -125,7 +125,10 @@ for the other fields). Model is `extra="forbid"` like the others.
 |---|---|---|---|---|
 | `groupby` | `str` | `"leiden"` | `--groupby` | `default`, the cluster ids |
 | `contrasts` | `list[Contrast]` | `[]` | `--contrast` (one per item) | `none`; `[]` = every cluster against the rest |
-| `test` | `Literal["wilcoxon"]` | `"wilcoxon"` | `--test` | `default`, rank-sum, tie-corrected |
+| `test` | `Literal["wilcoxon","mast","pseudobulk"]` | `"wilcoxon"` | `--test` | `default`, rank-sum, tie-corrected; `mast` and `pseudobulk` run in R (section 10) |
+| `sample` | `str \| None` | `None` | `--sample` | `none`, required for `pseudobulk` (422 without it); pseudobulk only |
+| `min_cells` | `int >= 1` | `10` | `--min-cells` | `default`, pseudobulk only: a (sample, side) profile with fewer cells is dropped |
+| `design` | `Literal["auto","group","sample+group"]` | `"auto"` | `--design` | `default`, pseudobulk only (section 10) |
 | `tie_correct` | `bool` | `True` | `--tie-correct` | `studio-default`, R `wilcox.test` behaviour; `False` = scanpy default |
 | `logfc_method` | `Literal["seurat","scanpy"]` | `"seurat"` | `--logfc-method` | `default`, Seurat `avg_log2FC` |
 | `min_logfc` | `float >= 0` | `0.25` | `--min-logfc` | `default`, Seurat `logfc.threshold` |
