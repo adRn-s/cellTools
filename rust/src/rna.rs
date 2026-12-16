@@ -61,7 +61,7 @@ struct Args {
     #[arg(long, default_value_t = 100)]
     jackstraw_replicates: usize,
     /// JackStraw: fraction of the HVGs permuted in each replicate.
-    #[arg(long, default_value_t = 0.01)]
+    #[arg(long, default_value_t = 0.05)]
     jackstraw_prop: f64,
     /// JackStraw: per-PC significance cut-off.
     #[arg(long, default_value_t = 0.05)]

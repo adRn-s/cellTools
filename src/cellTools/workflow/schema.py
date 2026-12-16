@@ -141,7 +141,7 @@ class Features(_Model):
                          advanced=True)
     jackstraw_replicates: int = P(100, "--jackstraw-replicates", "JackStraw permutation replicates.",
                                   advanced=True)
-    jackstraw_prop: float = P(0.01, "--jackstraw-prop", "JackStraw: fraction of HVGs permuted per "
+    jackstraw_prop: float = P(0.05, "--jackstraw-prop", "JackStraw: fraction of HVGs permuted per "
                               "replicate.", advanced=True)
     jackstraw_alpha: float = P(0.05, "--jackstraw-alpha", "JackStraw: per-PC significance cut-off.",
                                advanced=True)
