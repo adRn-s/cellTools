@@ -28,7 +28,8 @@ hashes of the upstream phases), the identity of the input (its sha256 when taken
 never its path), the cellTools version, the umap-learn version (UMAP only), and a stamp of the Rust tool
 binaries (size and mtime of each `<tool>-rs` found through `CELLTOOLS_BIN_DIR` or `PATH`). A rebuilt tool
 therefore never serves an older result. The sweep key uses the graph hash, the explore parameters and the
-seed.
+seed. The markers `params_hash` includes the sha256 and size of the metadata file (a file parameter), so a content
+change misses the cache and a touch does not.
 
 `threads` is not in the key. The assumption is that results do not depend on it. If a tool turns out to
 give different output for different thread counts, add it to `key()`.

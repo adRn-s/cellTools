@@ -217,3 +217,10 @@ the stores in `<outdir>` are symlinks into it. A run with parameters and upstrea
 is a "cache hit": no tool runs, `mark_run` is still called with the cached `resolved`. The stores in
 `<outdir>` are therefore links, not plain directories (section 1 and the "Files on disk" list assume
 plain ones; the exported script still copies with `cp -r`). `GET /api/workflow` has a new `cache` key.
+
+**Metadata.** `Markers.metadata` (`--metadata <abs path>`) and `Contrast.within` (`@COL=ID1+ID2` in `--contrast`,
+escaped as section 9) are built. The metadata file's sha256 and size are in the run hash: a content change makes
+the markers phase stale, a touch does not. `GET /api/data/markers/groups?groupby=` returns `groupby`, `n_cells`,
+`groups`, `columns`, `metadata` (null or `{path, rows, extra_rows, missing_cells}`, `missing_cells` always 0 in a
+reply) and `warnings`. PUT answers 422 for metadata rules 1, 4 and 5, run answers 409. `_Model` validates defaults,
+so a YAML round trip keeps the hash.
