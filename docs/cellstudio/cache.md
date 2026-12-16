@@ -25,8 +25,8 @@ script still uses `rm -rf` and `cp -r`.
 
 **Key.** sha256 of: the phase name, the phase's `params_hash` (parameters, `auto` as written, and the
 hashes of the upstream phases), the identity of the input (its sha256 when taken, else size and mtime,
-never its path), the cellTools version, the umap-learn version (UMAP only), and a stamp of the Rust tool
-binaries (size and mtime of each `<tool>-rs` found through `CELLTOOLS_BIN_DIR` or `PATH`). A rebuilt tool
+never its path), the cellTools version, the umap-learn version (UMAP with that engine only), and a stamp of the Rust tool
+binaries (size and mtime of each `<tool>-rs`, and of `umapx` for the umapx engine, found through `CELLTOOLS_BIN_DIR` or `PATH`). A rebuilt tool
 therefore never serves an older result. The sweep key uses the graph hash, the explore parameters and the
 seed.
 

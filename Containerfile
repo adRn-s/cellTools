@@ -1,5 +1,6 @@
-# cellStudio image (podman or docker):  podman build -t cellstudio .
+# cellStudio image (podman or docker):  podman build --build-context umapx=../umapx -t cellstudio .
 #   targets: runtime (default), dev (editable install, for compose's `dev` service)
+#   build context `umapx`: a checkout of the umapx crate (private repo, so it is passed in, not cloned)
 
 # ---- 1. Rust release binaries -------------------------------------------------------------
 FROM docker.io/library/rust:1-bookworm AS rust
@@ -22,11 +23,19 @@ RUN find src -name '*.rs' -exec touch {} + \
  && mkdir /out \
  && for f in target/release/*-rs; do [ -f "$f" ] && [ -x "$f" ] && cp "$f" /out/; done; ls /out
 
+# ---- 1b. umapx (UMAP engine) --------------------------------------------------------------
+FROM docker.io/library/rust:1-bookworm AS umapx-build
+WORKDIR /build/umapx
+COPY --from=umapx . .
+RUN cargo build --release --locked \
+ && mkdir /out && cp target/release/umapx /out/
+
 # ---- 2. Python runtime --------------------------------------------------------------------
 FROM docker.io/library/python:3.12-slim-bookworm AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=rust /out/ /usr/local/bin/
+COPY --from=umapx-build /out/umapx /usr/local/bin/
 # setuptools_scm needs a version without .git
 ENV SETUPTOOLS_SCM_PRETEND_VERSION=0+container PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app

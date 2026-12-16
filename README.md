@@ -56,6 +56,8 @@ For a mouse sample set `qc.mt_prefix` to `mt-` (the default `MT-` is human and c
 ```bash
 # Rust binaries (release)
 cargo build --release --manifest-path rust/Cargo.toml
+# optional UMAP engine of cellStudio (private crate, checkout at ../umapx); put the binary next to the others
+cargo build --release --manifest-path ../umapx/Cargo.toml   # -> ../umapx/target/release/umapx
 
 # Python package (editable, with test deps)
 uv pip install -e ".[test]"

@@ -23,7 +23,7 @@ TOOLS = {"qc": "cellQC-rna", "features": "cellRNA", "doublets": "cellDoublet-rna
 TAKES_SEED = {"cellRNA", "cellDoublet-rna", "cellCluster"}
 STORES = {"qc": "01_qc.zarr", "features": "02_features.zarr", "doublets": "03_doublets.zarr",
           "graph": "04_graph.zarr", "umap": "04_umap.zarr", "cluster": "05_cluster.zarr"}
-# The layout is computed by this module (umap-learn), run as a Python process; "python3" is swapped
+# The layout is computed by this module (umap-learn, or the umapx binary), run as a Python process; "python3" is swapped
 # for the running interpreter by the backend.
 UMAP_MODULE = ["python3", "-m", "cellTools.ui.umap"]
 
@@ -79,7 +79,7 @@ def _paths(wf: Workflow) -> dict[str, str]:
 
 
 def _umap_stage(wf: Workflow, store: dict[str, str]) -> Stage:
-    """umap-learn on a copy of the graph store (display only: the cluster stage does not read it)."""
+    """The umap module on a copy of the graph store (display only: the cluster stage does not read it)."""
     s = wf.settings
     argv = [*UMAP_MODULE, store["umap"], "-p", str(s.threads), "--seed", str(s.seed)]
     if wf.features.use_pcs is not None:  # a number, or auto-*: the umap CLI reads the count cellRNA stored

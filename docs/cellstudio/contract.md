@@ -20,7 +20,7 @@ through the maintainer; every package reads it. The model it sits on is `cellToo
 - `auto` stays `auto` in the parameters; the number a tool chose is shown next to it and kept in
   `runs[phase].resolved`. An auto is re-derived when something upstream changes (run hash).
 - Local only: binds `127.0.0.1`, no auth, no data transfer. Another `--host` prints a warning.
-- RNA only. UMAP uses umap-learn now; the engine is a field so a Rust one can replace it.
+- RNA only. UMAP: `umap.engine` is `umap-learn` (default) or `umapx` (Rust binary).
 
 ## 1. decisions.json (written by the Rust tools)
 
