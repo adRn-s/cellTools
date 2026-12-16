@@ -32,7 +32,7 @@ const CAVEAT: &str = "p-values treat every cell as an independent sample, and th
 const MAST_R: &str = include_str!("r/mast.R");
 const PSEUDOBULK_R: &str = include_str!("r/pseudobulk.R");
 const PB_CAVEAT: &str = "p-values from sample-level pseudobulk counts";
-const HEADER: [&str; 18] = [
+const HEADER: [&str; 19] = [
     "contrast",
     "group_a",
     "group_b",
@@ -48,6 +48,7 @@ const HEADER: [&str; 18] = [
     "z",
     "p",
     "p_adj",
+    "score",
     "tested",
     "p_adj_method",
     "within",
@@ -730,6 +731,38 @@ fn adjust(order: &[usize], st: &[Stat], m: usize, holm: bool, out: &mut [f64]) {
     for (i, &g) in order.iter().enumerate() {
         out[g] = v[i].min(1.0);
     }
+}
+
+/// Marker score of Martzloff's analysis, per contrast over the significant tested genes (`p_adj < 0.05`):
+/// `minmax((minmax(-log10 p_adj) * 3 + minmax(|log2fc|) * 7) * pct_a * (1 - pct_b))`.
+/// `p_adj = 0` is clamped to 1e-300. A constant term scales to 0. Other genes get NaN (empty cell).
+fn marker_score(tested: &[usize], st: &[Stat], padj: &[f64]) -> Vec<f64> {
+    let mut out = vec![f64::NAN; st.len()];
+    let sig: Vec<usize> = tested.iter().copied().filter(|&j| padj[j] < 0.05).collect();
+    if sig.is_empty() {
+        return out;
+    }
+    fn minmax(v: &mut [f64]) {
+        let lo = v.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        for x in v.iter_mut() {
+            *x = if hi > lo { (*x - lo) / (hi - lo) } else { 0.0 };
+        }
+    }
+    let mut sp: Vec<f64> = sig.iter().map(|&j| -padj[j].max(1e-300).log10()).collect();
+    let mut sl: Vec<f64> = sig.iter().map(|&j| st[j].lfc.abs()).collect();
+    minmax(&mut sp);
+    minmax(&mut sl);
+    let mut raw: Vec<f64> = sig
+        .iter()
+        .enumerate()
+        .map(|(i, &j)| (sp[i] * 3.0 + sl[i] * 7.0) * st[j].pa * (1.0 - st[j].pb))
+        .collect();
+    minmax(&mut raw);
+    for (i, &j) in sig.iter().enumerate() {
+        out[j] = raw[i];
+    }
+    out
 }
 
 /// Shortest round-trip decimal; exponent form below 1e-4; zero is `0`.
@@ -1454,7 +1487,20 @@ fn run(a: &Args) -> Result<()> {
         let mut padj = vec![f64::NAN; g];
         adjust(&by_p, &stats, g, holm, &mut padj);
         let mut order = by_p;
-        order.sort_by(|&x, &y| stats[y].z.total_cmp(&stats[x].z).then(x.cmp(&y)));
+        let score = marker_score(&order, &stats, &padj);
+        order.sort_by(|&x, &y| {
+            // scored rows first by score, then the other tested rows; both by z descending
+            score[y]
+                .is_finite()
+                .cmp(&score[x].is_finite())
+                .then(if score[x].is_finite() && score[y].is_finite() {
+                    score[y].total_cmp(&score[x])
+                } else {
+                    std::cmp::Ordering::Equal
+                })
+                .then(stats[y].z.total_cmp(&stats[x].z))
+                .then(x.cmp(&y))
+        });
 
         let n_sig = order.iter().filter(|&&j| padj[j] < 0.05).count();
         p_underflow += order.iter().filter(|&&j| stats[j].p == 0.0).count();
@@ -1484,6 +1530,7 @@ fn run(a: &Args) -> Result<()> {
             } else {
                 (String::new(), String::new(), String::new())
             };
+            let sc = if score[j].is_finite() { fnum(score[j]) } else { String::new() };
             let cells = [
                 ct.name.clone(),
                 ct.a_name.clone(),
@@ -1500,6 +1547,7 @@ fn run(a: &Args) -> Result<()> {
                 z,
                 p,
                 pa,
+                sc,
                 s.tested.to_string(),
                 method.to_string(),
                 ct.within_label.clone(),
@@ -1586,6 +1634,10 @@ fn run(a: &Args) -> Result<()> {
     dec.diagnostic("p_adjust", method);
     dec.diagnostic("p_adjust_rule", rule);
     dec.diagnostic("p_caveat", if a.test == "pseudobulk" { PB_CAVEAT } else { CAVEAT });
+    dec.diagnostic(
+        "score_rule",
+        "per contrast over genes with p_adj < 0.05: minmax((minmax(-log10 p_adj) * 3 + minmax(|log2fc|) * 7) * pct_a * (1 - pct_b)); empty elsewhere",
+    );
     dec.diagnostic("genes_in_store", g);
     dec.diagnostic("groupby", a.groupby.as_str());
     if let Some(m) = &meta {
@@ -1641,6 +1693,20 @@ mod tests {
         let labels: Vec<String> = split_raw(parts[0], ',').into_iter().map(unescape).collect();
         assert_eq!(labels, vec!["a,b", "c"]);
         assert_eq!(unescape(r"x\:y\\z"), r"x:y\z");
+    }
+
+    #[test]
+    fn marker_score_scales_each_term_and_skips_non_significant() {
+        let mk = |lfc: f64| Stat { ca: 10, cb: 10, pa: 0.9, pb: 0.1, ma: 1.0, mb: 0.0, lfc, z: 1.0, p: 0.0, tested: true };
+        let st = vec![mk(3.0), mk(3.0), mk(0.1), mk(0.0)];
+        let padj = vec![1e-10, 1e-3, 1e-10, 0.5];
+        let s = marker_score(&[0, 1, 2, 3], &st, &padj);
+        assert!((s[0] - 1.0).abs() < 1e-12);
+        assert!((s[1] - (5.67 - 2.43) / (8.1 - 2.43)).abs() < 1e-12);
+        assert_eq!(s[2], 0.0);
+        assert!(s[3].is_nan());
+        let constant = marker_score(&[0, 1], &st[..2], &[1e-5, 1e-5]);
+        assert_eq!(constant, vec![0.0, 0.0]);
     }
 
     #[test]

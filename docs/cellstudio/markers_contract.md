@@ -61,12 +61,21 @@ written `0`. Columns, in this order:
 | `z` | float, may be empty | wilcoxon: normal score of the rank-sum test. mast and pseudobulk: \|z\| equivalent of the test p (`qnorm(p/2, lower=FALSE)`), signed by `log2fc`; empty when untested |
 | `p` | float, may be empty | two-sided p-value; empty when untested; `0` on underflow |
 | `p_adj` | float, may be empty | adjusted `p` (section 3); empty when untested |
+| `score` | float 0 to 1, may be empty | marker score (below); empty when not scored |
 | `tested` | bool | passed `min_pct` and the fold-change filter |
 | `p_adj_method` | str | `bh` or `holm`, every row |
 
-Row order: contrasts in the order given (default: group order), then within a contrast the tested rows by `z`
-descending, then untested rows (only with `--write-all`) by gene index. Without `--write-all` every row has
-`tested = true`. Both files hold the same rows.
+Row order: contrasts in the order given (default: group order), then within a contrast the scored rows by `score`
+descending, then the other tested rows by `z` descending, then untested rows (only with `--write-all`) by gene
+index. Without `--write-all` every row has `tested = true`. Both files hold the same rows.
+
+**Score.** Per contrast, over the tested rows with `p_adj < 0.05` (the rows a marker list keeps), as in Martzloff's
+analysis (`docs/tutorials/marker_score.py`):
+`score = minmax((minmax(-log10 p_adj) * 3 + minmax(|log2fc|) * 7) * pct_a * (1 - pct_b))`, with `minmax(v) = (v - min) / (max - min)`
+over those rows, `pct` as fractions and `p_adj = 0` clamped to `1e-300`. One scored row, or a constant term, gives 0.
+Rows outside the set have an empty `score`. The weights are fixed (3 for significance, 7 for effect size, as in the reference);
+the rule is in `diagnostics.score_rule`. Note on the R original: in `_setup.Rmd` the pipe binds tighter than `*`, so
+its `minmax` only reaches the last factor; we follow the documented formula, which scales the whole product.
 
 ## 3. Multiple testing (`--p-adjust`)
 
@@ -205,7 +214,7 @@ Float values in JSON have at most 7 significant digits; missing is `null`; `p = 
 ### `GET /api/data/markers/table`
 
 Query: `contrast`; `offset` (int >= 0, 0); `limit` (1 to 1000, 100); `sort` (one of `gene`, `n_a`, `n_b`,
-`pct_a`, `pct_b`, `mean_a`, `mean_b`, `log2fc`, `z`, `p`, `p_adj`; default file order); `order` (`asc`|`desc`,
+`pct_a`, `pct_b`, `mean_a`, `mean_b`, `log2fc`, `z`, `p`, `p_adj`, `score`; default file order, which the UI asks for as `score` `desc`); `order` (`asc`|`desc`,
 `desc` for the default order, otherwise `asc`); `q` (case-insensitive substring of `gene` or `gene_id`);
 `direction` (`up`|`down`|`both`, `both`); `min_abs_log2fc` (float, 0); `max_p_adj` (float, 1; rows with a null
 `p_adj` never pass it when it is given); `min_pct` (float, 0; `max(pct_a, pct_b) >=`); `tested` (`true`|`false`,
@@ -220,7 +229,7 @@ Query: `contrast`; `offset` (int >= 0, 0); `limit` (1 to 1000, 100); `sort` (one
            "log2fc": 2.9, "z": 31.2, "p": 0.0, "p_adj": 0.0, "tested": true, "p_adj_method": "bh"}]}
 ```
 `total` counts the rows after the filters (all contrasts are listed in `contrasts` even when empty). Row keys and
-types are the section 2 columns (ints, floats, strings, `tested` as JSON boolean, `z`/`p`/`p_adj` null when untested).
+types are the section 2 columns (ints, floats, strings, `tested` as JSON boolean, `z`/`p`/`p_adj` null when untested, `score` null when not scored).
 
 ### `GET /api/data/markers/volcano`
 
@@ -238,7 +247,7 @@ untested rows. `min_logfc` and `p_adjust` echo the run so the plot can draw its 
 ### `GET /api/data/markers/dotplot`
 
 Query: `top` (int 1 to 20, default 5) **or** `genes` (comma-separated `gene_id`s; wins over `top`). With `top`: for
-each contrast in order, the first `top` tested rows with `log2fc > 0` by `z` descending; a gene already picked is
+each contrast in order, the first `top` tested rows with `log2fc > 0` in file order (score, then `z`); a gene already picked is
 skipped. Values are computed from `X` of the cluster store for the picked genes, for **every group of
 `groupby`** (not only the contrast sides), on all cells (no downsampling):
 

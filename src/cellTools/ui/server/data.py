@@ -295,8 +295,8 @@ def qc_view(store: Path, qc_table: Path, thresholds: dict[str, float | None]) ->
 # ---- markers: the table cellMarkers wrote, and the cluster store for the groups and the dotplot ----------
 MARKER_STR = ("contrast", "group_a", "group_b", "gene", "gene_id", "p_adj_method", "within")
 MARKER_INT = ("n_a", "n_b")
-MARKER_FLOAT = ("pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj")
-MARKER_SORTS = ("gene", "n_a", "n_b", "pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj")
+MARKER_FLOAT = ("pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj", "score")
+MARKER_SORTS = ("gene", "n_a", "n_b", "pct_a", "pct_b", "mean_a", "mean_b", "log2fc", "z", "p", "p_adj", "score")
 MARKER_CAP = 300.0  # -log10(p_adj) shown for p_adj = 0
 
 
@@ -424,9 +424,9 @@ def markers_rows(table: MarkerTable, decisions: dict | None, query: Mapping[str,
 
     rows = [r for r in _rows_of(table, contrast) if keep(r)]
     if sort is not None:  # missing values last, whichever the order
-        present = [r for r in rows if r[sort] is not None]
+        present = [r for r in rows if r.get(sort) is not None]
         present.sort(key=lambda r: r[sort], reverse=order == "desc")
-        rows = present + [r for r in rows if r[sort] is None]
+        rows = present + [r for r in rows if r.get(sort) is None]
     diag = (decisions or {}).get("diagnostics", {})
     return {"contrast": contrast, "contrasts": names, "p_adjust": diag.get("p_adjust"),
             "p_caveat": diag.get("p_caveat"), "total": len(rows), "offset": offset, "limit": limit,
@@ -684,9 +684,8 @@ def dotplot_picks(table: MarkerTable, decisions: dict | None, query: Mapping[str
     top = _query_num(query, "top", 5, kind=int, lo=1, hi=20)
     picks: dict[str, dict[str, Any]] = {}
     for name in contrast_names(table, decisions):
-        cand = sorted((r for r in _rows_of(table, name)
-                       if r["tested"] and r["z"] is not None and r["log2fc"] is not None and r["log2fc"] > 0),
-                      key=lambda r: r["z"], reverse=True)
+        cand = [r for r in _rows_of(table, name)  # file order: score, then z
+                if r["tested"] and r["z"] is not None and r["log2fc"] is not None and r["log2fc"] > 0]
         for r in cand[:top]:
             if r["gene_id"] not in picks:
                 picks[r["gene_id"]] = {"gene": r["gene"], "gene_id": r["gene_id"], "contrast": name}

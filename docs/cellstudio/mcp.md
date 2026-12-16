@@ -65,7 +65,7 @@ wait_seconds=900)`, `explore_cluster(wait_seconds)`, `fingerprint_input(wait_sec
 Summaries: `qc_summary()` (quantiles of the four metrics, cells kept and removed under the current gates
 and per gate, the MAD suggestions, mito level), `scree_summary()`, `cluster_sweep()` (rows),
 `umap_summary()` (cluster sizes, centres, median metrics), `doublet_summary()`, `markers_summary(top, max_p_adj,
-min_abs_log2fc, contrast)` (per contrast: tested genes, significant up and down, top genes each way; the test, the
+min_abs_log2fc, contrast)` (per contrast: tested genes, significant up and down, top genes each way by marker score; the test, the
 p adjustment and the warnings).
 
 Also: the resource `cellstudio://guide`, the prompt `operate_cellstudio` and the same text as the server

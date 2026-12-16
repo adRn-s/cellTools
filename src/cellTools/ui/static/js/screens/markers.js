@@ -8,8 +8,8 @@ import { niceTicks } from '../lib/qcmath.js';
 import * as M from '../lib/markers.js';
 
 const SIG_UP = '#0072B2', SIG_DOWN = '#D55E00';   // colour-blind safe pair; the table is the text alternative
-const COLS = ['gene', 'n_a', 'n_b', 'pct_a', 'pct_b', 'mean_a', 'mean_b', 'log2fc', 'z', 'p', 'p_adj'];
-const VIEW0 = { contrast: '', offset: 0, limit: 100, sort: null, order: 'asc', q: '', direction: 'both',
+const COLS = ['gene', 'n_a', 'n_b', 'pct_a', 'pct_b', 'mean_a', 'mean_b', 'log2fc', 'z', 'p', 'p_adj', 'score'];
+const VIEW0 = { contrast: '', offset: 0, limit: 100, sort: 'score', order: 'desc', q: '', direction: 'both',
   minAbsLog2fc: 0, maxPAdj: 1, minPct: 0, testedOnly: false };
 
 export function MarkersScreen() {
@@ -249,7 +249,7 @@ function TableBox({ ran, list, diag, view, setView, sel }) {
               </tr></thead>
               <tbody>
                 ${d.rows.length === 0
-                  ? html`<tr><td colspan="13" class="muted">No gene passes these filters.</td></tr>`
+                  ? html`<tr><td colspan="14" class="muted">No gene passes these filters.</td></tr>`
                   : d.rows.map((r) => html`
                     <tr id=${r.gene === sel ? 'mk-sel' : null} class=${r.gene === sel ? 'sel' : ''}>
                       <td>${r.gene}</td>
@@ -257,7 +257,7 @@ function TableBox({ ran, list, diag, view, setView, sel }) {
                       <td>${M.fmtNum(r.pct_a, 2)}</td><td>${M.fmtNum(r.pct_b, 2)}</td>
                       <td>${M.fmtNum(r.mean_a, 3)}</td><td>${M.fmtNum(r.mean_b, 3)}</td>
                       <td>${M.fmtNum(r.log2fc, 2)}</td><td>${M.fmtNum(r.z, 2)}</td>
-                      <td>${M.fmtP(r.p)}</td><td>${M.fmtP(r.p_adj)}</td>
+                      <td>${M.fmtP(r.p)}</td><td>${M.fmtP(r.p_adj)}</td><td>${M.fmtNum(r.score, 3)}</td>
                       <td>${r.tested ? 'yes' : 'no'}</td>
                       <td>${r.within || html`<span class="muted">all cells</span>`}</td>
                     </tr>`)}

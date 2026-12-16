@@ -330,8 +330,8 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
                               min_abs_log2fc: Annotated[float, Field(ge=0)] = 0.25,
                               contrast: str | None = None) -> dict[str, Any]:
         """Markers at a glance, from the last markers run: per contrast the tested genes, how many pass
-        max_p_adj and min_abs_log2fc (up and down), and the top genes of each direction by log2fc
-        (gene, log2fc, pct_a, pct_b, p_adj). Also the test, the p adjustment, the p-value caveat and the
+        max_p_adj and min_abs_log2fc (up and down), and the top genes of each direction by score
+        (gene, score, log2fc, pct_a, pct_b, p_adj; score is the 0 to 1 marker score of the table). Also the test, the p adjustment, the p-value caveat and the
         tool's warnings. `contrast` limits it to one label from the table (e.g. '3 vs rest')."""
         path = "/api/data/markers/table"
         first = await studio.json("GET", path, params={"limit": 1, **({"contrast": contrast} if contrast else {})})
@@ -341,11 +341,11 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
             base = {"contrast": label, **sig}
             tested = await studio.json("GET", path, params={"contrast": label, "tested": "true", "limit": 1})
             row: dict[str, Any] = dict(contrast=label, tested=tested["total"])
-            for direction, order in (("up", "desc"), ("down", "asc")):
-                r = await studio.json("GET", path, params={**base, "direction": direction, "sort": "log2fc",
-                                                           "order": order, "limit": top})
+            for direction in ("up", "down"):
+                r = await studio.json("GET", path, params={**base, "direction": direction, "sort": "score",
+                                                           "order": "desc", "limit": top})
                 row[f"significant_{direction}"] = r["total"]
-                row[f"top_{direction}"] = [{k: x[k] for k in ("gene", "log2fc", "pct_a", "pct_b", "p_adj")}
+                row[f"top_{direction}"] = [{k: x.get(k) for k in ("gene", "score", "log2fc", "pct_a", "pct_b", "p_adj")}
                                            for x in r["rows"]]
             out.append(row)
         dec = await studio.json("GET", "/api/data/markers/decisions")

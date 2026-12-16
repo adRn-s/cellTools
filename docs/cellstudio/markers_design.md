@@ -71,7 +71,7 @@ inflated and meant for ranking (section 6). `seed` only matters with `max_cells_
 
 `06_markers.tsv` and `06_markers.csv` (the same table), plus `06_markers.cellMarkers.decisions.json`. Columns,
 order and types are in `markers_contract.md`. Per (contrast, gene): `n_a`, `n_b`, `pct_a`, `pct_b`, `mean_a`,
-`mean_b`, `log2fc`, `z`, `p`, `p_adj`, `tested`, and the `p_adj_method` used. The `contrast` column is
+`mean_b`, `log2fc`, `z`, `p`, `p_adj`, `score` (Martzloff marker score, see `markers_contract.md`), `tested`, and the `p_adj_method` used. The `contrast` column is
 `<a> vs <b>` (sets joined by `+`, `rest` for the complement), so the default is `3 vs rest`. Gene names repeat in
 the store; `gene_id` is the key and `gene` is for display.
 

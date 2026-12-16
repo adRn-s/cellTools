@@ -263,7 +263,9 @@ def test_write_all_has_tested_column_and_order(dense_store, tmp_path):
     for r in untested:
         assert r["z"] == "" and r["p"] == "" and r["p_adj"] == ""
     assert [int(r["gene"][1:]) for r in untested] == sorted(int(r["gene"][1:]) for r in untested)
-    zs = [_f(r["z"]) for r in tested]
+    scored = [r for r in tested if r["score"] != ""]
+    assert rows[: len(scored)] == scored
+    zs = [_f(r["z"]) for r in tested[len(scored):]]
     assert zs == sorted(zs, reverse=True)
     plain = tmp_path / "p.tsv"
     _ok(store, plain, "--contrast", "0:1")
@@ -322,6 +324,31 @@ def test_p_zero_underflow_ranks_by_abs_z_and_adjusts_to_zero(tmp_path):
     assert _side(out)["diagnostics"]["p_underflow"] == len(zeros)
 
 
+def test_score_is_martzloff_formula_and_orders_rows(dense_store, tmp_path):
+    store, _X, _lab = dense_store
+    out = tmp_path / "s.tsv"
+    _ok(store, out, "--contrast", "0:1", "--write-all")
+    rows = _rows(out)
+    sig = [r for r in rows if r["tested"] == "true" and _f(r["p_adj"]) < 0.05]
+    assert sig, "fixture must have significant genes"
+
+    def mm(v):
+        lo, hi = min(v), max(v)
+        return [(x - lo) / (hi - lo) if hi > lo else 0.0 for x in v]
+
+    sp = mm([-np.log10(max(_f(r["p_adj"]), 1e-300)) for r in sig])
+    sl = mm([abs(_f(r["log2fc"])) for r in sig])
+    raw = mm([(a * 3 + b * 7) * _f(r["pct_a"]) * (1 - _f(r["pct_b"])) for a, b, r in zip(sp, sl, sig)])
+    for r, want in zip(sig, raw):
+        assert _f(r["score"]) == pytest.approx(want, abs=1e-6)
+    assert max(_f(r["score"]) for r in sig) == pytest.approx(1.0) and min(_f(r["score"]) for r in sig) == pytest.approx(0.0)
+    assert all(r["score"] == "" for r in rows if r not in sig)
+    scores = [_f(r["score"]) for r in rows if r["score"] != ""]
+    assert scores == sorted(scores, reverse=True)
+    assert [r["score"] != "" for r in rows[: len(sig)]] == [True] * len(sig), "scored rows come first"
+    assert "score_rule" in _side(out)["diagnostics"]
+
+
 def test_tsv_and_csv_hold_the_same_rows(dense_store, tmp_path):
     store, _, _ = dense_store
     out = tmp_path / "tc.tsv"
@@ -332,7 +359,7 @@ def test_tsv_and_csv_hold_the_same_rows(dense_store, tmp_path):
         csv_rows = list(csv.reader(f))
     assert tsv == csv_rows
     assert tsv[0] == ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a",
-                      "mean_b", "log2fc", "z", "p", "p_adj", "tested", "p_adj_method", "within"]
+                      "mean_b", "log2fc", "z", "p", "p_adj", "score", "tested", "p_adj_method", "within"]
 
 
 def test_decisions_json_keys_counts_and_caveat(dense_store, tmp_path):

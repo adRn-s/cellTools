@@ -22,11 +22,13 @@ GENES = 300
 MARKER_NAMES = ["Cd3e", "Cd4", "Cd8a", "Cd19", "Ms4a1", "Cd79a", "Lyz2", "Csf1r", "Itgam", "Ptprc", "Gzmb",
                 "Nkg7", "Klrb1c", "Ncr1", "Hba-a1", "Hbb-bs", "Pf4", "Ppbp", "Itga2b", "Mki67", "Top2a", "Ccnb1",
                 "Epcam", "Krt8", "Krt18", "Col1a1", "Col3a1", "Pecam1", "Cdh5", "Acta2"]
+SCORE_RULE = ("per contrast over genes with p_adj < 0.05: minmax((minmax(-log10 p_adj) * 3 + minmax(|log2fc|) * 7) "
+              "* pct_a * (1 - pct_b)); empty elsewhere")
 CAVEAT = ("p-values treat every cell as an independent sample, and the clusters were defined from the same data. "
           "Use them to rank genes, not as evidence for a population-level effect.")
 ROW_KEYS = ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a", "mean_b",
-            "log2fc", "z", "p", "p_adj", "tested", "p_adj_method", "within"]
-NULLABLE = ("z", "p", "p_adj")
+            "log2fc", "z", "p", "p_adj", "score", "tested", "p_adj_method", "within"]
+NULLABLE = ("z", "p", "p_adj", "score")
 
 
 def _r(x):
@@ -62,6 +64,24 @@ def bh(p):
         cur = min(cur, p[i] * m / rank)
         out[i] = min(1.0, cur)
     return out
+
+
+def _minmax(v):
+    lo, hi = min(v), max(v)
+    return [(x - lo) / (hi - lo) if hi > lo else 0.0 for x in v]
+
+
+def _order_scored(rows):
+    """Martzloff score (contract section 3) on the rows of one contrast, then the file order of the real tool:
+    scored rows by score, other tested rows by z, untested rows last."""
+    sig = [r for r in rows if r["tested"] and r["p_adj"] < 0.05]
+    if sig:
+        sp = _minmax([-math.log10(max(r["p_adj"], 1e-300)) for r in sig])
+        sl = _minmax([abs(r["log2fc"]) for r in sig])
+        raw = _minmax([(a * 3 + b * 7) * r["pct_a"] * (1 - r["pct_b"]) for a, b, r in zip(sp, sl, sig)])
+        for r, s in zip(sig, raw):
+            r["score"] = _r(s)
+    return sorted(rows, key=lambda r: (not r["tested"], r["score"] is None, -(r["score"] or 0), -(r["z"] or 0)))
 
 
 def holm(p):
@@ -317,9 +337,9 @@ class Run:
                          "gene": name, "gene_id": gid, "n_a": na, "n_b": nb,
                          "pct_a": _r(pa), "pct_b": _r(pb), "mean_a": _r(ma), "mean_b": _r(mb),
                          "log2fc": _r(l2), "z": _r(z), "p": _r(pv) if tested else None,
-                         "p_adj": _r(pa_j) if tested else None, "tested": tested, "p_adj_method": p["p_adjust"],
-                         "within": within_text(c)})
-        return rows
+                         "p_adj": _r(pa_j) if tested else None, "score": None, "tested": tested,
+                         "p_adj_method": p["p_adjust"], "within": within_text(c)})
+        return _order_scored(rows)
 
     def contrast_rows(self, name):
         return self.rows[name]
@@ -355,6 +375,7 @@ class Run:
                                 "p_adjust": p["p_adjust"],
                                 "p_adjust_rule": "%s over all %d genes of the store; untested genes count as p = 1"
                                                  % ("Benjamini-Hochberg" if p["p_adjust"] == "bh" else "Holm", GENES),
+                                "score_rule": SCORE_RULE,
                                 "p_caveat": CAVEAT, "genes_in_store": GENES, "groupby": p["groupby"],
                                 "min_pct": p["min_pct"], "min_logfc": p["min_logfc"], "only_pos": p["only_pos"],
                                 "write_all": p["write_all"], "max_cells_per_group": p["max_cells_per_group"],
@@ -412,7 +433,7 @@ class Api:
         sort, order = _arg(q, "sort"), _arg(q, "order", "asc")
         if order not in ("asc", "desc"):
             raise Invalid("order: asc or desc")
-        if sort is not None and sort not in ROW_KEYS[3:15]:
+        if sort is not None and sort not in ROW_KEYS[3:16]:
             raise Invalid("sort: unknown column %s" % sort)
         rows = list(run.rows[name])
         text = (_arg(q, "q") or "").lower()
@@ -468,7 +489,7 @@ class Api:
             top = _int(q, "top", 5, 1, 20)
             for name in run.labels:
                 picked = 0
-                for r in sorted((r for r in run.rows[name] if r["tested"] and r["log2fc"] > 0), key=lambda r: -r["z"]):
+                for r in (r for r in run.rows[name] if r["tested"] and r["log2fc"] > 0):
                     if picked == top:
                         break
                     if any(g["gene_id"] == r["gene_id"] for g in genes):
