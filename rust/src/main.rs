@@ -15,6 +15,7 @@ use count::{count_features, count_tiles, n_tiles, ContigCounts, Params};
 use features::FeatureSet;
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -93,6 +94,8 @@ struct Args {
     /// Threads
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 /// The resolved feature set, with features loaded for peaks and TSS.
@@ -135,6 +138,10 @@ fn read_barcodes(path: &PathBuf) -> Result<Vec<String>> {
 
 fn main() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellCountMatrix-atac", a.verbose.count);
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", a.input.display(), std::fs::metadata(&a.input)?.len()));
+    }
     let snap = a.standard == "snapatac2";
     let cellranger = a.standard == "cellranger";
     // Defaults shared by snapatac2 and cellranger: no fragment-size window, chrM/chrY and their aliases excluded
@@ -175,6 +182,11 @@ fn main() -> Result<()> {
         }
         _ => bail!("only one of --bins, --peaks, --tss may be given"),
     };
+    match &kind {
+        Kind::Tiles(bins) => v.medium(format_args!("tiles of {bins} bp")),
+        Kind::Peaks(fs, _) | Kind::Tss(fs, _, _) => v.medium(format_args!("{} features", fs.names.len())),
+    }
+    v.lap("read features");
     if cellranger && !matches!(kind, Kind::Peaks(..)) {
         bail!("--standard cellranger only applies to --peaks");
     }
@@ -206,8 +218,12 @@ fn main() -> Result<()> {
     let whitelist: Option<HashMap<String, u32>> = whitelist_names
         .as_ref()
         .map(|v| v.iter().enumerate().map(|(i, b)| (b.clone(), i as u32)).collect());
+    if let Some(w) = &whitelist_names {
+        v.medium(format_args!("whitelist: {} barcodes", w.len()));
+    }
 
     let min_mapq = a.min_mapq.unwrap_or(if wide { 30 } else { 0 });
+    v.medium(format_args!("standard {}: {} contigs, fragment size {min_frag}-{max_frag}, min MAPQ {min_mapq}", a.standard, contigs.len()));
     let p = Params {
         min_frag,
         max_frag,
@@ -236,6 +252,7 @@ fn main() -> Result<()> {
             }
         })
         .collect::<Result<Vec<_>>>()?;
+    v.lap("count");
     let missing = contigs.iter().filter(|(n, _)| !in_index.contains(n)).count();
     if missing > 0 {
         eprintln!("note: {missing} contigs from --chrom-sizes not in the tabix index (counted as empty)");
@@ -318,6 +335,7 @@ fn main() -> Result<()> {
     }
     drop(per_contig);
     eprintln!("{nrows} cells x {ncols} features, {nnz} non-zero");
+    v.lap("build CSR");
 
     let x = CsrMatrix::try_from_csr_data(nrows, ncols, indptr, indices, data)
         .map_err(|e| anyhow::anyhow!("invalid CSR: {e}"))?;
@@ -372,5 +390,6 @@ fn main() -> Result<()> {
         }
     }
     adata.close()?;
+    v.lap("write store");
     Ok(())
 }

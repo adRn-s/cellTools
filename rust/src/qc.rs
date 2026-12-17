@@ -17,6 +17,7 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use celltools_graph::metrics::gate_log_threshold;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use clap::Parser;
 use flate2::read::MultiGzDecoder;
 use rayon::prelude::*;
@@ -55,6 +56,8 @@ struct Args {
     /// Cell gate: TSS_enrichment >= this, only with --tss (default 5). "auto": MAD lower bound on log1p TSS_enrichment.
     #[arg(long)]
     min_tsse: Option<String>,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 /// Per-barcode accumulator.
@@ -272,6 +275,10 @@ fn merge_maps(mut a: HashMap<String, Acc>, b: HashMap<String, Acc>) -> Result<Ha
 
 fn main() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellQC-atac", a.verbose.count);
+    if v.enabled(Level::High) {
+        v.high(format_args!("fragments {}: {} bytes", a.fragments, std::fs::metadata(&a.fragments)?.len()));
+    }
     if a.tss_feature != "gene" && a.tss_feature != "transcript" {
         bail!("--tss-feature must be gene or transcript, got {:?}", a.tss_feature);
     }
@@ -279,6 +286,7 @@ fn main() -> Result<()> {
     let frags = Path::new(&a.fragments);
     let peaks = a.peaks.as_deref().map(|p| read_peaks(Path::new(p))).transpose()?;
     let tss = a.tss.as_deref().map(|p| read_tss(Path::new(p), &a.tss_feature)).transpose()?;
+    v.lap("read peaks and TSS");
 
     if a.min_tsse.is_some() && tss.is_none() {
         bail!("--min-tsse needs --tss (TSS enrichment is not computed without it)");
@@ -306,6 +314,7 @@ fn main() -> Result<()> {
     let contigs = tbx::Reader::from_path(frags)
         .with_context(|| format!("open {}", frags.display()))?
         .seqnames();
+    v.high(format_args!("{} contigs", contigs.len()));
     let mut cells = contigs
         .par_iter()
         .map(|c| {
@@ -318,6 +327,8 @@ fn main() -> Result<()> {
             )
         })
         .try_reduce(HashMap::new, merge_maps)?;
+    v.medium(format_args!("{} barcodes with fragments", cells.len()));
+    v.lap("scan fragments");
 
     let names: Vec<String> = match order {
         Some(v) => v,
@@ -374,6 +385,11 @@ fn main() -> Result<()> {
     let pass: Vec<bool> = (0..names.len())
         .map(|i| log_nf[i] >= min_nf && tsse_gate.as_ref().is_none_or(|(l, t)| l[i] >= *t))
         .collect();
+    v.medium(format_args!("n_fragments gate {:.1}", min_nf.exp_m1()));
+    if let Some((_, t)) = &tsse_gate {
+        v.medium(format_args!("TSS_enrichment gate {:.2}", t.exp_m1()));
+    }
+    v.lap("gates");
 
     let mut out = BufWriter::new(File::create(&a.output).with_context(|| format!("create {}", a.output))?);
     write!(out, "barcode\tn_fragments\tmean_fragment_length\tmedian_fragment_length\tnucleosome_ratio")?;
@@ -388,6 +404,7 @@ fn main() -> Result<()> {
         writeln!(out, "{line}\t{p}")?;
     }
     out.flush()?;
+    v.lap("write output");
     let n_pass = pass.iter().filter(|&&p| p).count();
     eprintln!("cellQC-atac: {n_pass} of {} cells pass (min_fragments={:.1})", names.len(), min_nf.exp_m1());
     if n_pass == 0 {

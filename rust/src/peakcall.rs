@@ -15,6 +15,7 @@ use anndata::{AnnData, AnnDataOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{ArgGroup, Parser};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
@@ -57,6 +58,8 @@ struct Args {
     macs3: String,
     #[arg(short = 'p', long, default_value_t = 1, help = "threads; MACS3 runs on max(1, p-1) workers")]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 /// Pseudobulk depth `--min-cells auto` asks for, in fragments per Mb of `--chrom-sizes` (MACS3 works
@@ -521,6 +524,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellPeakCall-atac", a.verbose.count);
     if a.width < 2 {
         bail!("--width must be >= 2");
     }
@@ -546,10 +550,14 @@ fn run() -> Result<()> {
 
     let rule = parse_min_cells(&a.min_cells, gsize)?;
     let sp = split_sites(&a.fragments, &barcode_cluster, &rule, &tmp)?;
+    v.lap("split fragments by cluster");
     let k = sp.labels.len();
     eprintln!("{k} clusters, {} fragments", sp.fragments.iter().sum::<u64>());
 
     let workers = a.threads.saturating_sub(1).max(1);
+    if v.enabled(Level::High) {
+        v.high(format_args!("macs3 {}, q {}, {workers} worker(s)", a.macs3, a.q));
+    }
     let pool = rayon::ThreadPoolBuilder::new().num_threads(workers).build()?;
     let results: Vec<Result<PathBuf>> = pool.install(|| {
         (0..k)
@@ -564,8 +572,10 @@ fn run() -> Result<()> {
         per_cluster_peaks[c] = p.len();
         peaks.extend(p);
     }
+    v.lap("MACS3 per cluster");
 
     let un = arch_union(peaks, a.width, &sizes, &bl);
+    v.lap("union of peaks");
     if un.off_contig > 0 {
         eprintln!("note: {} peaks dropped (contig not in --chrom-sizes)", un.off_contig);
     }

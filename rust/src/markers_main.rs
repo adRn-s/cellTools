@@ -10,6 +10,7 @@ use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use celltools_graph::decisions::Decisions;
+use celltools_graph::verbosity::{Verbosity, VerbosityArg};
 use celltools_graph::doublet_io::read_csr;
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
@@ -161,6 +162,8 @@ struct Args {
     design: String,
     #[arg(short = 'p', long, default_value_t = 4, help = "Threads")]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 /// Invalid arguments or input: exit 2. Anything else is a runtime error: exit 1.
@@ -1062,6 +1065,7 @@ fn run_r(
 }
 
 fn run(a: &Args) -> Result<()> {
+    let v = Verbosity::new("cellMarkers", a.verbose.count);
     if a.output.extension().and_then(|e| e.to_str()) != Some("tsv") {
         return Err(usage(format!(
             "--output must end in .tsv: {}",
@@ -1115,6 +1119,7 @@ fn run(a: &Args) -> Result<()> {
     if n == 0 || g == 0 {
         return Err(usage("the store has no cells or no genes"));
     }
+    v.medium(format_args!("{g} genes, {n} cells, groupby {}, test {}", a.groupby, a.test));
     let obs = ad.read_obs().context("read obs")?;
     let var = ad.read_var().context("read var")?;
     let gene_names = ad.var_names().into_vec();
@@ -1148,6 +1153,7 @@ fn run(a: &Args) -> Result<()> {
             a.input.display()
         ))
     })?;
+    v.lap("read store and labels");
     if meta.as_ref().is_some_and(|m| m.get(&a.groupby).is_some()) {
         check_cardinality(&a.groupby, &labels)?;
     } else if matches!(
@@ -1574,6 +1580,7 @@ fn run(a: &Args) -> Result<()> {
         );
     }
     tsv.flush()?;
+    v.lap("tests and write tables");
     csv.flush()?;
 
     if a.write_all && rows_total > 1_000_000 {
@@ -1679,6 +1686,7 @@ fn run(a: &Args) -> Result<()> {
         csv_path.display(),
         side_path.display()
     );
+    v.medium(format_args!("{rows_total} rows"));
     Ok(())
 }
 

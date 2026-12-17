@@ -3,6 +3,7 @@ use anndata::data::{DataFrameIndex, DynCsrMatrix};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, ValueEnum};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use std::collections::{HashMap, HashSet};
@@ -37,6 +38,8 @@ struct Args {
     id_type: IdType,
     #[arg(short = 'p', long = "threads", default_value = "4")]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -237,12 +240,14 @@ fn count_gene_matrix(
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    let v = Verbosity::new("cellGeneMatrix-atac", args.verbose.count);
     rayon::ThreadPoolBuilder::new().num_threads(args.threads).build_global()?;
 
     // --chrom-sizes is only validated (readable, well-formed); counting no longer restricts to these contigs
     read_chrom_sizes(&args.chrom_sizes)?;
     // all genes get a column, also those on contigs without fragments: matches SnapATAC2 make_gene_matrix
     let recs: Vec<GtfRec> = read_gtf(&args.genes)?;
+    v.lap("read genes");
     let (wins, feats) = build_windows(recs, &args.id_type, args.upstream, args.downstream, args.exclude_gene_body);
     let n_genes = feats.names.len();
     let Features { names: var_names, gene_names, gene_ids, chrom: gene_chroms, start: gene_starts, end: gene_ends, strand: gene_strands } = feats;
@@ -252,6 +257,9 @@ fn main() -> Result<()> {
     }
     // barcodes in first-seen order: deterministic row order
     let mut barcodes: Vec<String> = Vec::new();
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", args.input.display(), std::fs::metadata(&args.input)?.len()));
+    }
     let mut seen: HashSet<String> = HashSet::new();
     let file = std::fs::File::open(&args.input).with_context(|| format!("open {}", args.input.display()))?;
     for line in std::io::BufReader::new(flate2::read::MultiGzDecoder::new(file)).lines() {
@@ -263,6 +271,7 @@ fn main() -> Result<()> {
     }
 
     let mat = count_gene_matrix(&args.input, &barcodes, &wins, n_genes)?;
+    v.lap("count fragments");
     let nnz = mat.nnz();
 
     celltools_graph::store::prepare_output(&args.output)?;
@@ -292,6 +301,7 @@ fn main() -> Result<()> {
     uns.add("tool_version", tool_version.to_string())?;
     uns.add("feature_set", "gene".to_string())?;
     adata.close()?;
+    v.lap("write store");
 
     eprintln!("cellGeneMatrix-atac: {} cells x {} genes, {} nonzeros", barcodes.len(), n_genes, nnz);
     Ok(())

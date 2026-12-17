@@ -10,6 +10,7 @@ use flate2::read::MultiGzDecoder;
 use hp::filehandler::write_covfile;
 use hp::normalization::{scale_factor, Normalization};
 use rust_htslib::bam::{self, Read};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -32,6 +33,8 @@ struct Args {
     format: String,
     #[arg(long, help = "restrict to one chromosome")]
     region: Option<String>,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 /// Chromosome (name, length) pairs in file/header order.
@@ -115,11 +118,15 @@ fn accumulate(
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    let v = Verbosity::new("cellFragCoverage-atac", args.verbose.count);
     if args.bin_size == 0 {
         bail!("--bin-size must be > 0");
     }
     if !Path::new(&args.input).exists() {
         bail!("input not found: {}", args.input);
+    }
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", args.input, std::fs::metadata(&args.input)?.len()));
     }
     let format = args.format.to_ascii_lowercase();
     if format != "bigwig" && format != "bedgraph" {
@@ -135,6 +142,7 @@ fn main() -> Result<()> {
         }
     }
     let (bins, mapped) = accumulate(&args.input, &sizes, args.bin_size)?;
+    v.lap("read fragments");
     if mapped == 0 {
         bail!("no fragments counted (check chromosome naming vs --chrom-sizes)");
     }
@@ -143,6 +151,7 @@ fn main() -> Result<()> {
         m @ ("CPM" | "RPKM") => scale_factor(m.parse::<Normalization>()?, mapped, args.bin_size, 0, 0.0, None)?,
         other => bail!("unsupported --normalize {other} (use CPM, RPKM or None)"),
     };
+    v.medium(format_args!("{mapped} fragments on {} chromosomes, normalize {} gives scale {scale}", sizes.len(), args.normalize));
 
     // bigWig needs lexicographic chromosome order (same as bamCoverage output).
     sizes.sort_by(|a, b| a.0.cmp(&b.0));
@@ -171,8 +180,11 @@ fn main() -> Result<()> {
             i = j;
         }
     }
+    v.medium(format_args!("{} non-zero runs to write", lines.len()));
+    v.lap("bin and merge");
     let chromsizes: HashMap<String, u32> = sizes.iter().cloned().collect();
     write_covfile(lines.into_iter(), &args.output, &format, chromsizes);
+    v.lap("write covfile");
     eprintln!("{mapped} fragments, scale {scale}, wrote {}", args.output);
     Ok(())
 }
