@@ -784,33 +784,36 @@ def plot_data(session: Session, phase: str, name: str,
                 if d is None:
                     raise data.DataNotFound(f"no decisions.json for {phase!r}: run it first")
                 return "json", d
+            kind = re.sub(r"^(?:rna|atac)_", "", phase)  # branch phase -> its modality screen: rna_qc -> qc
             if phase == "markers" and name in MARKER_VIEWS:
                 return "json", _markers_view(session, name, query or {})
-            if (phase, name) == ("qc", "cells"):
-                return "columns", data.qc_cells(out / "01_qc.tsv")
-            if (phase, name) == ("qc", "umap"):
-                thr = ((phase_decisions(session, "qc") or {}).get("diagnostics") or {}).get("thresholds")
+            table = store_path(session, phase).with_suffix(".tsv")  # the QC table sits next to its store
+            if (kind, name) == ("qc", "cells"):
+                return "columns", data.qc_cells(table)
+            if (kind, name) == ("qc", "umap"):
+                thr = ((phase_decisions(session, phase) or {}).get("diagnostics") or {}).get("thresholds")
                 if thr is None:
                     raise data.DataNotFound("no applied QC thresholds: run qc first")
-                return "columns", data.qc_view(out / "explore" / QC_VIEW_STORE, out / "01_qc.tsv", thr)
-            if (phase, name) == ("qc", "metrics"):
-                return "columns", data.atac_qc_cells(out / "02_qc.tsv")
-            if (phase, name) == ("features", "scree"):
-                store = store_path(session, "features")
-                diag = (phase_decisions(session, "features") or {}).get("diagnostics") or {}
+                return "columns", data.qc_view(out / "explore" / QC_VIEW_STORE, table, thr)
+            if (kind, name) == ("qc", "metrics"):
+                return "columns", data.atac_qc_cells(table)
+            if (kind, name) == ("features", "scree"):
+                store = store_path(session, phase)
+                diag = (phase_decisions(session, phase) or {}).get("diagnostics") or {}
                 return "json", data.scree(_first_file(
                     diag.get("pca_stats_tsv"), f"{store}.pca_stats.tsv", store.with_suffix(".pca_stats.tsv")))
-            if phase == "doublets" and name in ("scores", "hist"):
-                store = store_path(session, "doublets")
-                diag = (phase_decisions(session, "doublets") or {}).get("diagnostics") or {}
+            if kind == "doublets" and name in ("scores", "hist"):
+                store = store_path(session, phase)
+                diag = (phase_decisions(session, phase) or {}).get("diagnostics") or {}
                 stem = str(store).removesuffix(".zarr")
                 if name == "scores":
                     return "columns", data.doublet_scores(_first_file(diag.get("scores_tsv"), stem + ".doublet_scores.tsv"))
                 return "json", data.doublet_hist(_first_file(diag.get("hist_tsv"), stem + ".doublet_hist.tsv"))
             if (phase, name) == ("cluster", "sweep"):
                 return "json", _sweep_rows(session)
-            if (phase, name) == ("umap", "embedding"):
-                return "columns", data.embedding(store_path(session, "umap"), store_path(session, "cluster"))
+            if (kind, name) == ("umap", "embedding"):
+                branch = phase[: len(phase) - len(kind)]  # "rna_" for rna_umap, "" for the WNN umap
+                return "columns", data.embedding(store_path(session, phase), store_path(session, branch + "cluster"))
     except (data.BadQuery, data.MetadataError) as e:
         raise ApiError(422, str(e)) from e
     except data.DataNotFound as e:

@@ -529,7 +529,7 @@ def test_session_picks_modality_once_and_guards_the_rest(tmp_path):
     bad.write_bytes(b"1")
     c = TestClient(create_app(None, outdir=tmp_path / "o", threads=3))
     info = c.get("/api/session").json()
-    assert info["modality"] is None and [m["name"] for m in info["modalities"]] == ["rna", "atac"]
+    assert info["modality"] is None and [m["name"] for m in info["modalities"]] == ["rna", "atac", "multiome"]
     assert info["modalities"][0]["input_suffixes"] == [".h5"]
     assert c.get("/api/workflow").status_code == 409          # nothing to show before the pick
     assert c.post("/api/session", json=dict(modality="nope", input=str(h5))).status_code == 422

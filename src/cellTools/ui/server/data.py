@@ -253,7 +253,7 @@ def embedding(store: Path, cluster_store: Path | None = None) -> list[Column]:
             labels = zarr.open_group(str(cluster_store), mode="r")["obs"]
         except Exception:  # noqa: BLE001
             labels = {}
-    for key in ("leiden", "cluster"):
+    for key in ("leiden", "wnn_leiden", "cluster"):  # wnn_leiden: the multiome WNN clusters
         if key in labels:
             codes, cats = _obs_codes(labels[key])
             if len(codes) == len(xy):
