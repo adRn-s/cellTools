@@ -27,8 +27,8 @@ from cellTools.ui.mcp.server import PHASES, build_server  # noqa: E402
 from cellTools.ui.server import create_app  # noqa: E402
 from cellTools.ui.server.data import Column, encode_columns  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner  # noqa: E402
-from cellTools.workflow import PHASES as WORKFLOW_PHASES  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
+from cellTools.workflow.modalities.rna import PHASES as WORKFLOW_PHASES  # noqa: E402
 
 TOOLS = {"get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
          "explore_cluster", "fingerprint_input", "cancel_job", "lock_phase", "reopen_phase", "qc_summary",

@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any
 
 from cellTools.workflow import Workflow
-from cellTools.workflow.commands import TOOLS
 
 CACHE_DIR = "cache"
 MANIFEST = "entry.json"
@@ -66,10 +65,10 @@ def key(wf: Workflow, name: str, env: dict[str, str]) -> str:
     if name == EXPLORE:
         what: dict[str, Any] = {"explore": wf.explore.cluster.model_dump(), "seed": wf.settings.seed,
                                 "graph": wf.params_hash("graph")}
-        tool = TOOLS["cluster"]
+        tool = wf.profile.tools["cluster"]
     else:
         what = {"params": wf.params_hash(name)}
-        tool = TOOLS.get(name)
+        tool = wf.profile.tools.get(name)
     binary = f"{tool}-rs" if tool else None
     learn = name == "umap" and wf.umap.engine == "umap-learn"
     if name == "umap" and wf.umap.engine == "umapx":

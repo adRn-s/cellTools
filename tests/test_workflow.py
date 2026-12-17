@@ -24,7 +24,8 @@ from cellTools.workflow import (  # noqa: E402
     field_meta,
     script,
 )
-from cellTools.workflow.schema import PHASE_MODELS, ClusterExplore, Contrast, Within  # noqa: E402
+from cellTools.workflow.modalities.rna import PHASE_MODELS, Contrast, Within  # noqa: E402
+from cellTools.workflow.schema import ClusterExplore  # noqa: E402
 
 BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "doublets": "cellDoublet-rna-rs",
             "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs", "markers": "cellMarkers-rs"}
@@ -312,7 +313,8 @@ def test_explore_runs_on_a_copy(tmp_path):
 
 
 def test_qc_view_stages_switch_every_gate_off(tmp_path):
-    from cellTools.workflow.commands import QC_VIEW_PCS, UMAP_MODULE, build_qc_view
+    from cellTools.workflow.commands import UMAP_MODULE, build_qc_view
+    from cellTools.workflow.modalities.rna import QC_VIEW_PCS
     wf = _wf(tmp_path)
     wf.set("qc", mt_prefix="mt-", min_genes=500)  # the user's own gates must not leak into the view
     qc, feat, umap = build_qc_view(wf)
@@ -383,7 +385,7 @@ def test_load_rejects_unknown_keys_and_formats(tmp_path):
 
 
 def test_json_schema_carries_ui_metadata():
-    schema = Workflow.model_json_schema()
+    schema = type(Workflow()).model_json_schema()
     qc = schema["$defs"]["QC"]["properties"]["min_genes"]
     assert qc["flag"] == "--min-genes" and qc["recommend"]["status"] == "opt-in" and qc["guide"]
     assert qc["recommend"]["label"] == "available, not the default"

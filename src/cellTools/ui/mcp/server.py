@@ -21,7 +21,7 @@ from cellTools.ui.mcp import summaries
 from cellTools.ui.mcp.client import DEFAULT_URL, TERMINAL, Studio, StudioError
 from cellTools.ui.mcp.guide import INSTRUCTIONS, PROMPT
 
-# Kept in step with cellTools.workflow.PHASES by a test (this package does not import the workflow models).
+# Kept in step with cellTools.workflow.modalities.rna.PHASES (the RNA phases; #64 and #65 make this per modality) by a test (this package does not import the workflow models).
 PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster", "markers")
 Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
 ParamTarget = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers", "explore", "settings"]

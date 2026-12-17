@@ -113,7 +113,7 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
 
     @app.get("/api/schema")
     def schema():
-        return core.schema_info()
+        return core.schema_info(session.workflow)
 
     @app.get("/api/workflow")
     def get_workflow():

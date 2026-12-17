@@ -19,7 +19,6 @@ from pydantic import ValidationError
 from cellTools.ui.server import cache, data, rengine
 from cellTools.ui.server.jobs import TERMINAL, BusyError, Job, JobRunner, Step
 from cellTools.workflow import (
-    PHASES,
     InputMismatchError,
     PendingFlagError,
     PhaseLockedError,
@@ -30,8 +29,9 @@ from cellTools.workflow import (
     field_meta,
     script,
 )
-from cellTools.workflow.commands import QC_VIEW_STORE, STORES, TOOLS, build_qc_view
-from cellTools.workflow.schema import PHASE_MODELS, STATUS_LABELS, ClusterExplore, Settings
+from cellTools.workflow.commands import build_qc_view
+from cellTools.workflow.modalities.rna import QC_VIEW_STORE
+from cellTools.workflow.schema import STATUS_LABELS, ClusterExplore, Settings
 from cellTools.workflow.state import Decision
 
 EDITABLE_SETTINGS = ("seed", "threads", "verbosity")
@@ -89,7 +89,7 @@ class Session:
 
 # ---- locations ---------------------------------------------------------------------------------
 def store_path(session: Session, phase: str) -> Path:
-    return session.outdir / STORES[phase]
+    return session.outdir / session.workflow.profile.stores[phase]
 
 
 def decision_lines(d: dict) -> list[str]:
@@ -106,8 +106,9 @@ def decision_lines(d: dict) -> list[str]:
 
 def phase_decisions(session: Session, phase: str, since: float | None = None) -> dict | None:
     """decisions.json of the phase's tool; with ``since`` only if written after that time."""
-    tool = TOOLS.get(phase)
-    if tool is None or phase not in STORES:
+    profile = session.workflow.profile
+    tool = profile.tools.get(phase)
+    if tool is None or phase not in profile.stores:
         return None
     path = data.sidecar_path(store_path(session, phase), tool)
     if since is not None and (not path.is_file() or path.stat().st_mtime < since - 1):
@@ -116,20 +117,22 @@ def phase_decisions(session: Session, phase: str, since: float | None = None) ->
 
 
 # ---- state -------------------------------------------------------------------------------------
-def schema_info() -> dict[str, Any]:
+def schema_info(wf: Workflow) -> dict[str, Any]:
+    profile = wf.profile
     fields: dict[str, list[dict]] = {}
-    for phase, model in PHASE_MODELS.items():
+    for phase, model in profile.phase_models.items():
         fields[phase] = [dict(name=n, default=f.default, **field_meta(model, n)) for n, f in model.model_fields.items()]
     fields["explore.cluster"] = [dict(name=n, default=f.default, **field_meta(ClusterExplore, n))
                                  for n, f in ClusterExplore.model_fields.items()]
     fields["settings"] = [dict(name=n, default=f.default, **field_meta(Settings, n)) for n, f in Settings.model_fields.items()]
-    return dict(schema=Workflow.model_json_schema(), fields=fields, phases=list(PHASES),
-                status_labels=STATUS_LABELS, editable_settings=list(EDITABLE_SETTINGS))
+    return dict(schema=type(wf).model_json_schema(), fields=fields, phases=list(profile.phases),
+                modality=profile.name, status_labels=STATUS_LABELS, editable_settings=list(EDITABLE_SETTINGS))
 
 
 def workflow_state(session: Session) -> dict[str, Any]:
     with session.lock:
         wf = session.workflow
+        PHASES, TOOLS = wf.profile.phases, wf.profile.tools
         doc = wf.to_dict()
         warnings: dict[str, list[str]] = {}
         tool_decisions: dict[str, Any] = {}
@@ -154,7 +157,7 @@ def workflow_state(session: Session) -> dict[str, Any]:
 def cache_state(session: Session) -> dict[str, Any]:
     """Size of the cache and, per phase (and the sweep), whether a result for the present parameters is in it."""
     wf = session.workflow
-    names = [p for p in PHASES if p in STORES] + [cache.EXPLORE]
+    names = [p for p in wf.profile.phases if p in wf.profile.stores] + [cache.EXPLORE]
     if not wf.settings.outdir:
         return dict(enabled=session.cache_limit > 0, limit_bytes=session.cache_limit, entries=0, bytes=0,
                     in_use_bytes=0, hit=dict.fromkeys(names, False))
@@ -191,7 +194,7 @@ def set_params(session: Session, phase: str, values: dict[str, Any]) -> dict[str
             _validate(wf.explore.cluster, values)
             for k, v in values.items():
                 setattr(wf.explore.cluster, k, v)
-        elif phase in PHASES:
+        elif phase in wf.profile.phases:
             _validate(getattr(wf, phase), values)
             if phase == "markers":
                 _check_markers_put(session, type(wf.markers).model_validate({**wf.markers.model_dump(), **values}))
@@ -275,7 +278,7 @@ def _check_not_running(session: Session, phase: str, *, upstream: bool) -> None:
     job = next((j for j in session.runner.jobs.values() if j.state not in TERMINAL), None)
     if job is None:
         return
-    if job.phase in PHASES:
+    if job.phase in session.workflow.profile.phases:
         related = [job.phase] + (session.workflow.ancestors(job.phase) if upstream else [])
         if phase not in related:
             return
@@ -284,7 +287,7 @@ def _check_not_running(session: Session, phase: str, *, upstream: bool) -> None:
 
 def lock_phase(session: Session, phase: str) -> dict[str, Any]:
     with session.lock:
-        _check_phase(phase)
+        _check_phase(session, phase)
         _check_not_running(session, phase, upstream=False)
         try:
             session.workflow.lock(phase)
@@ -296,16 +299,17 @@ def lock_phase(session: Session, phase: str) -> dict[str, Any]:
 
 def reopen_phase(session: Session, phase: str) -> dict[str, Any]:
     with session.lock:
-        _check_phase(phase)
+        _check_phase(session, phase)
         _check_not_running(session, phase, upstream=True)
         session.workflow.reopen(phase)
         session.autosave()
         return workflow_state(session)
 
 
-def _check_phase(phase: str) -> None:
-    if phase not in PHASES:
-        raise ApiError(404, f"unknown phase {phase!r}; phases are {', '.join(PHASES)}")
+def _check_phase(session: Session, phase: str) -> None:
+    phases = session.workflow.profile.phases
+    if phase not in phases:
+        raise ApiError(404, f"unknown phase {phase!r}; phases are {', '.join(phases)}")
 
 
 # ---- jobs --------------------------------------------------------------------------------------
@@ -328,7 +332,7 @@ def log_path(session: Session, phase: str) -> Path:
 
 
 def phase_log(session: Session, phase: str) -> str:
-    if phase not in PHASES:
+    if phase not in session.workflow.profile.phases:
         raise ApiError(404, f"no phase {phase!r}")
     path = log_path(session, phase)
     if not session.workflow.settings.outdir or not path.is_file():
@@ -481,7 +485,7 @@ def _check_contrasts(session: Session, wf: Workflow) -> None:
 def run_phase(session: Session, phase: str) -> Job:
     with session.lock:
         wf = session.workflow
-        _check_phase(phase)
+        _check_phase(session, phase)
         _check_idle(session)
         if wf.status[phase] == "locked":
             raise ApiError(409, f"phase {phase!r} is locked; reopen it first")
@@ -517,10 +521,10 @@ def run_phase(session: Session, phase: str) -> Job:
                     _link_hit(job, k, entry, out)
                 for st in stages:
                     d = phase_decisions(session, st.phase, since=None if entry else job.started_ts)
-                    if d is None and TOOLS.get(st.phase):
-                        job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
+                    if d is None and wf.profile.tools.get(st.phase):
+                        job.log(f"warning: {wf.profile.tools.get(st.phase)} wrote no decisions.json; resolved values unknown")
                     elif d:
-                        job.log(f"-- {TOOLS[st.phase]}: what it decided --")
+                        job.log(f"-- {wf.profile.tools[st.phase]}: what it decided --")
                         for line in decision_lines(d):
                             job.log(line)
                     resolved = (d or {}).get("resolved") or {}
@@ -705,7 +709,7 @@ def export_markers(session: Session, fmt: str, contrast: str | None) -> tuple[An
 def plot_data(session: Session, phase: str, name: str,
               query: Mapping[str, str] | None = None) -> tuple[str, Any]:
     """('json', object) or ('columns', list[Column]) for ``GET /api/data/{phase}/{name}``."""
-    _check_phase(phase)
+    _check_phase(session, phase)
     try:
         with session.lock:
             out = session.outdir
@@ -748,7 +752,7 @@ def plot_data(session: Session, phase: str, name: str,
 
 def _sweep_rows(session: Session) -> list[dict]:
     """The criterion table of the last explore sweep, else of the last (auto) cluster run."""
-    explore = data.read_decisions(session.outdir / EXPLORE_STORE, TOOLS["cluster"])
+    explore = data.read_decisions(session.outdir / EXPLORE_STORE, session.workflow.profile.tools["cluster"])
     for d in (explore, phase_decisions(session, "cluster")):
         rows = ((d or {}).get("diagnostics") or {}).get("criterion")
         if rows:  # the grid is built by repeated addition: 0.6000000000000001 -> 0.6

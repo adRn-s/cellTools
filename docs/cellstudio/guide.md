@@ -217,7 +217,8 @@ Export writes the run or one contrast as TSV or CSV.
 phase, settings (input path, fingerprint, output directory, seed), explore settings, the status of each
 phase, the run records (parameter hash, output path, time, resolved values), the decision log (`set`, `run`,
 `lock`, `reopen`, `fingerprint`) and a `tool_versions` field. `threads` is machine-specific and is left
-out. Format version is 2; other versions are refused.
+out. Format version is 2; other versions are refused. The file also has a `modality` field (`rna`; `atac` and
+`multiome` come in later steps). A file without it loads as `rna`.
 
 To load it on another machine:
 

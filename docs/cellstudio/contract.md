@@ -20,7 +20,7 @@ through the maintainer; every package reads it. The model it sits on is `cellToo
 - `auto` stays `auto` in the parameters; the number a tool chose is shown next to it and kept in
   `runs[phase].resolved`. An auto is re-derived when something upstream changes (run hash).
 - Local only: binds `127.0.0.1`, no auth, no data transfer. Another `--host` prints a warning.
-- RNA only. UMAP: `umap.engine` is `umap-learn` (default) or `umapx` (Rust binary).
+- One modality per session (`rna`, `atac`, `multiome`), set by `modality` in the saved file (default `rna`); see `modalities_design.md`. The phases below are the RNA ones. UMAP: `umap.engine` is `umap-learn` (default) or `umapx` (Rust binary).
 
 ## 1. decisions.json (written by the Rust tools)
 
