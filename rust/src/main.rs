@@ -5,6 +5,8 @@
 
 mod count;
 mod features;
+#[cfg(test)]
+mod test_util;
 
 use anndata::{AnnData, AnnDataOp, ArrayData, ElemCollectionOp};
 use anndata::data::{DataFrameIndex, DynCsrMatrix};

@@ -316,3 +316,129 @@ pub fn count_features(
     })?;
     Ok(ContigCounts { names, entries: runs(keys) })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{tmpdir, write_fragments};
+
+    fn params(snap: bool) -> Params {
+        Params { min_frag: 10, max_frag: 1000, bam: false, bam_tag: b"CB".to_vec(), offset_plus: 4, offset_minus: -5, min_mapq: 0, drop_dup: false, snap }
+    }
+
+    fn feat(start1: u64, end: u64, col: u32) -> Feature {
+        Feature { start1, end, col }
+    }
+
+    #[test]
+    fn n_tiles_archr_has_one_extra_tile_snap_rounds_up() {
+        assert_eq!(n_tiles(1000, 500, false), 3);
+        assert_eq!(n_tiles(999, 500, false), 2);
+        assert_eq!(n_tiles(1000, 500, true), 2);
+        assert_eq!(n_tiles(1001, 500, true), 3);
+    }
+
+    #[test]
+    fn keep_applies_size_window_and_chromosome_bounds_inclusively() {
+        let p = params(false); // 10..=1000
+        assert!(keep(1, 10, 5000, &p)); // width 10 = min
+        assert!(!keep(1, 9, 5000, &p)); // width 9
+        assert!(keep(1, 1000, 5000, &p)); // width 1000 = max
+        assert!(!keep(1, 1001, 5000, &p)); // width 1001
+        assert!(keep(4991, 5000, 5000, &p)); // end == chromosome length
+        assert!(!keep(4992, 5001, 5000, &p)); // end past the chromosome
+        assert!(!keep(0, 20, 5000, &p)); // start before position 1
+        assert!(!keep(30, 20, 5000, &p)); // end < start
+    }
+
+    #[test]
+    fn runs_sorts_and_run_length_encodes() {
+        let k = |c: u64, col: u64| c << 32 | col;
+        let out = runs(vec![k(1, 5), k(0, 7), k(1, 5), k(0, 7), k(0, 7), k(0, 2)]);
+        assert_eq!(out, vec![(0, 2, 1), (0, 7, 3), (1, 5, 2)]);
+        assert!(runs(vec![]).is_empty());
+    }
+
+    #[test]
+    fn count_tiles_archr_vs_snap_boundaries_and_paired_insertion() {
+        let d = tmpdir("count_tiles");
+        let f = d.join("frags.tsv.gz");
+        write_fragments(
+            &f,
+            &[
+                "chr1\t10\t15\tAAA\t1",   // width 5 < min_frag: dropped
+                "chr1\t10\t60\tAAA\t1",   // both ends in tile 0: ArchR counts 2, SnapATAC2 counts 1
+                "chr1\t99\t200\tAAA\t1",  // start1=100, end=200: ArchR tiles 1,2; SnapATAC2 tiles 0,1
+                "chr1\t300\t400\tBBB\t1", // start1=301,end=400: ArchR tiles 3,4; SnapATAC2 tiles 3,3
+                "chr1\t950\t1100\tBBB\t1", // end past the chromosome (len 1000): dropped
+            ],
+        );
+        let a = count_tiles(&f, "chr1", 1000, 100, &params(false), None).unwrap();
+        assert_eq!(a.names, vec!["AAA", "BBB"]); // first-seen order
+        assert_eq!(a.entries, vec![(0, 0, 2), (0, 1, 1), (0, 2, 1), (1, 3, 1), (1, 4, 1)]);
+        let s = count_tiles(&f, "chr1", 1000, 100, &params(true), None).unwrap();
+        assert_eq!(s.entries, vec![(0, 0, 2), (0, 1, 1), (1, 3, 1)]);
+        // (0,0,2) in snap mode: fragment 1 hits tile 0, fragment 2 counts once in tile 0
+    }
+
+    #[test]
+    fn count_tiles_whitelist_maps_rows_and_skips_other_barcodes() {
+        let d = tmpdir("count_whitelist");
+        let f = d.join("frags.tsv.gz");
+        write_fragments(&f, &["chr1\t0\t50\tAAA\t1", "chr1\t0\t50\tZZZ\t1", "chr1\t0\t50\tBBB\t1"]);
+        let wl: HashMap<String, u32> = [("BBB".to_string(), 0), ("AAA".to_string(), 1)].into();
+        let c = count_tiles(&f, "chr1", 1000, 100, &params(false), Some(&wl)).unwrap();
+        assert!(c.names.is_empty());
+        assert_eq!(c.entries, vec![(0, 0, 2), (1, 0, 2)]);
+    }
+
+    #[test]
+    fn count_tiles_unknown_contig_is_an_error() {
+        let d = tmpdir("count_contig");
+        let f = d.join("frags.tsv.gz");
+        write_fragments(&f, &["chr1\t0\t50\tAAA\t1"]);
+        let e = count_tiles(&f, "chr9", 1000, 100, &params(false), None).err().unwrap();
+        assert!(format!("{e:#}").contains("contig chr9 not in tabix index"), "{e:#}");
+    }
+
+    #[test]
+    fn count_tiles_malformed_fragment_line_is_an_error() {
+        let d = tmpdir("count_malformed");
+        let f = d.join("frags.tsv.gz");
+        write_fragments(&f, &["chr1\t10\t50"]); // tabix needs 3 columns; the barcode column is missing
+        let e = count_tiles(&f, "chr1", 1000, 100, &params(false), None).err().unwrap();
+        assert!(format!("{e:#}").contains("malformed fragment line"), "{e:#}");
+    }
+
+    #[test]
+    fn count_features_insertions_hit_every_containing_feature_inclusively() {
+        let d = tmpdir("count_features");
+        let f = d.join("frags.tsv.gz");
+        // A=[100,200] col 0, B=[150,400] col 1, C=[500,600] col 2 (1-based inclusive)
+        let feats = [feat(100, 200, 0), feat(150, 400, 1), feat(500, 600, 2)];
+        write_fragments(
+            &f,
+            &[
+                "chr1\t98\t200\tAAA\t1",  // 99 is before A and B; 200 is A's last base and inside B
+                "chr1\t179\t300\tAAA\t1", // 180 in A and B, 300 in B only: ArchR A+1 B+2; SnapATAC2 A+1 B+1
+                "chr1\t530\t700\tBBB\t1", // 531 in C, 700 in nothing
+            ],
+        );
+        let a = count_features(&f, "chr1", 1000, &params(false), None, &feats).unwrap();
+        assert_eq!(a.names, vec!["AAA", "BBB"]);
+        assert_eq!(a.entries, vec![(0, 0, 2), (0, 1, 3), (1, 2, 1)]);
+        let s = count_features(&f, "chr1", 1000, &params(true), None, &feats).unwrap();
+        assert_eq!(s.entries, vec![(0, 0, 2), (0, 1, 2), (1, 2, 1)]);
+    }
+
+    #[test]
+    fn count_features_finds_a_long_feature_hidden_behind_later_starts() {
+        let d = tmpdir("count_features_long");
+        let f = d.join("frags.tsv.gz");
+        // sorted by start; the long feature 0 still contains position 600 although features 1, 2 start after it
+        let feats = [feat(100, 900, 0), feat(200, 250, 1), feat(300, 350, 2)];
+        write_fragments(&f, &["chr1\t599\t610\tAAA\t1"]); // insertions 600 and 610
+        let c = count_features(&f, "chr1", 1000, &params(false), None, &feats).unwrap();
+        assert_eq!(c.entries, vec![(0, 0, 2)]);
+    }
+}

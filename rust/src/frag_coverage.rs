@@ -188,3 +188,77 @@ fn main() -> Result<()> {
     eprintln!("{mapped} fragments, scale {scale}, wrote {}", args.output);
     Ok(())
 }
+
+#[cfg(test)]
+mod test_util;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{tmpdir, write_gz, write_text};
+
+    fn sizes() -> Vec<(String, u32)> {
+        vec![("chr1".to_string(), 1000), ("chr2".to_string(), 95)]
+    }
+
+    #[test]
+    fn read_chrom_sizes_keeps_file_order_and_skips_comments() {
+        let d = tmpdir("fc_sizes");
+        let p = d.join("s.tsv");
+        write_text(&p, "#c\n\nchr2\t95\nchr1\t1000\n");
+        assert_eq!(
+            read_chrom_sizes(p.to_str().unwrap()).unwrap(),
+            vec![("chr2".to_string(), 95), ("chr1".to_string(), 1000)]
+        );
+    }
+
+    #[test]
+    fn read_chrom_sizes_rejects_one_column_and_bad_length() {
+        let d = tmpdir("fc_sizes_bad");
+        let p = d.join("one.tsv");
+        write_text(&p, "chr1\n");
+        assert!(format!("{:#}", read_chrom_sizes(p.to_str().unwrap()).unwrap_err()).contains("expected 2 tab-separated columns"));
+        let p = d.join("bad.tsv");
+        write_text(&p, "chr1\tabc\n");
+        assert!(format!("{:#}", read_chrom_sizes(p.to_str().unwrap()).unwrap_err()).contains("bad length"));
+    }
+
+    #[test]
+    fn accumulate_adds_one_per_overlapped_bin_with_half_open_ends() {
+        let d = tmpdir("fc_acc");
+        let f = d.join("frags.tsv.gz");
+        write_gz(
+            &f,
+            "# h\n\
+             chr1\t0\t100\tAAA\t1\n\
+             chr1\t50\t250\tAAA\t1\n\
+             chr1\t300\t300\tAAA\t1\n\
+             chr1\t400\t390\tAAA\t1\n\
+             chrX\t0\t100\tAAA\t1\n\
+             chr2\t90\t200\tAAA\t1\n\
+             chr2\t500\t600\tAAA\t1\n",
+        );
+        let (bins, mapped) = accumulate(f.to_str().unwrap(), &sizes(), 100).unwrap();
+        // [0,100) fills bin 0 only (end is exclusive); [50,250) fills bins 0,1,2
+        let c1 = &bins["chr1"];
+        assert_eq!(c1.len(), 10);
+        assert_eq!(&c1[..4], &[2.0, 1.0, 1.0, 0.0]);
+        // chr2 has 1 bin (length 95): the fragment is clipped to it, the one past the end is dropped
+        assert_eq!(bins["chr2"], vec![1.0]);
+        // empty (e <= s) fragments and fragments on unknown contigs are not counted
+        assert_eq!(mapped, 3);
+    }
+
+    #[test]
+    fn accumulate_rejects_short_lines_and_bad_coordinates() {
+        let d = tmpdir("fc_acc_bad");
+        let f = d.join("short.tsv.gz");
+        write_gz(&f, "chr1\t10\n");
+        let e = accumulate(f.to_str().unwrap(), &sizes(), 100).unwrap_err();
+        assert!(format!("{e:#}").contains(":1: expected >=3 tab-separated columns"), "{e:#}");
+        let f = d.join("bad.tsv.gz");
+        write_gz(&f, "chr1\t10\t20\tAAA\t1\nchr1\tx\t20\tAAA\t1\n");
+        let e = accumulate(f.to_str().unwrap(), &sizes(), 100).unwrap_err();
+        assert!(format!("{e:#}").contains(":2: bad start"), "{e:#}");
+    }
+}

@@ -294,3 +294,92 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod test_util;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{tmpdir, write_fragments, write_text};
+
+    fn clusters_file(tag: &str, body: &str) -> std::path::PathBuf {
+        let p = tmpdir(tag).join("clusters.tsv");
+        write_text(&p, body);
+        p
+    }
+
+    #[test]
+    fn safe_replaces_everything_but_alnum_dash_underscore_dot() {
+        assert_eq!(_safe("C1"), "C1");
+        assert_eq!(_safe("a b/c:d"), "a_b_c_d");
+        assert_eq!(_safe("T-cell_1.5"), "T-cell_1.5");
+    }
+
+    #[test]
+    fn read_clusters_skips_comments_and_blank_lines() {
+        let p = clusters_file("split_ok", "# header\nAAA\tC1\n\nBBB\tC2\nAAA\tC1\n");
+        let m = read_clusters(&p).unwrap();
+        assert_eq!(m.len(), 2);
+        assert_eq!(m["AAA"], "C1");
+        assert_eq!(m["BBB"], "C2");
+    }
+
+    #[test]
+    fn read_clusters_rejects_wrong_column_count() {
+        let p = clusters_file("split_cols", "AAA\tC1\textra\n");
+        let e = read_clusters(&p).unwrap_err();
+        assert!(format!("{e:#}").contains("expected 2 columns, got 3"), "{e:#}");
+    }
+
+    #[test]
+    fn read_clusters_rejects_barcode_in_two_clusters() {
+        let p = clusters_file("split_dup", "AAA\tC1\nAAA\tC2\n");
+        let e = read_clusters(&p).unwrap_err();
+        assert!(format!("{e:#}").contains("assigned to two clusters"), "{e:#}");
+    }
+
+    #[test]
+    fn read_clusters_rejects_names_that_collide_after_sanitising() {
+        let p = clusters_file("split_collide", "AAA\ta b\nBBB\ta_b\n");
+        let e = read_clusters(&p).unwrap_err();
+        assert!(format!("{e:#}").contains("both map to file name"), "{e:#}");
+    }
+
+    #[test]
+    fn split_fragments_writes_one_indexed_file_per_cluster_and_counts_lines() {
+        let d = tmpdir("split_frags");
+        let f = d.join("frags.tsv.gz");
+        write_fragments(
+            &f,
+            &[
+                "chr1\t10\t60\tAAA\t1",
+                "chr1\t20\t70\tZZZ\t1", // not in any cluster: dropped
+                "chr1\t30\t80\tBBB\t1",
+                "chr2\t5\t55\tAAA\t1",
+            ],
+        );
+        let cl: HashMap<String, String> =
+            [("AAA".to_string(), "C 1".to_string()), ("BBB".to_string(), "C2".to_string())].into();
+        let out = d.join("out");
+        let counts = split_fragments(&f, &cl, &out, 1).unwrap();
+        assert_eq!(counts["C 1"], 2);
+        assert_eq!(counts["C2"], 1);
+        assert_eq!(counts.len(), 2);
+        let c1 = out.join("C_1.fragments.tsv.gz");
+        assert!(out.join("C_1.fragments.tsv.gz.tbi").exists());
+        assert!(out.join("C2.fragments.tsv.gz.tbi").exists());
+        // the written file is a valid tabix file holding exactly that cluster's lines
+        let mut r = tbx::Reader::from_path(&c1).unwrap();
+        let mut n = 0;
+        for contig in r.seqnames() {
+            let tid = r.tid(&contig).unwrap();
+            r.fetch(tid, 0, i64::MAX as u64).unwrap();
+            for rec in r.records() {
+                assert!(String::from_utf8(rec.unwrap()).unwrap().contains("\tAAA\t"));
+                n += 1;
+            }
+        }
+        assert_eq!(n, 2);
+    }
+}

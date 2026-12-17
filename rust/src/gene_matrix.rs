@@ -62,6 +62,7 @@ fn gtf_attr<'a>(attrs: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
+#[derive(Debug)]
 struct GtfRec { chrom: String, start: i64, end: i64, strand: char, id: String, gene_id: String, gene_name: String }
 
 fn read_gtf(path: &PathBuf) -> Result<Vec<GtfRec>> {
@@ -305,4 +306,147 @@ fn main() -> Result<()> {
 
     eprintln!("cellGeneMatrix-atac: {} cells x {} genes, {} nonzeros", barcodes.len(), n_genes, nnz);
     Ok(())
+}
+
+#[cfg(test)]
+mod test_util;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{tmpdir, write_gz, write_text};
+
+    fn rec(chrom: &str, start: i64, end: i64, strand: char, id: &str, gene_id: &str, gene_name: &str) -> GtfRec {
+        GtfRec { chrom: chrom.into(), start, end, strand, id: id.into(), gene_id: gene_id.into(), gene_name: gene_name.into() }
+    }
+
+    #[test]
+    fn gtf_attr_matches_whole_keys_only() {
+        let a = r#"gene_id "G1"; transcript_id "T1"; gene_name "Foo""#;
+        assert_eq!(gtf_attr(a, "gene_id"), Some("G1"));
+        assert_eq!(gtf_attr(a, "transcript_id"), Some("T1"));
+        assert_eq!(gtf_attr(a, "gene_name"), Some("Foo"));
+        assert_eq!(gtf_attr(a, "gene_biotype"), None);
+        // a longer key that merely ends in the wanted one is not a match
+        assert_eq!(gtf_attr(r#"xgene_id "G9""#, "gene_id"), None);
+        // unquoted value
+        assert_eq!(gtf_attr("gene_id G1", "gene_id"), None);
+    }
+
+    #[test]
+    fn read_gtf_keeps_transcripts_only_and_reads_plain_and_gzip() {
+        let d = tmpdir("gm_gtf");
+        let body = "#comment\n\
+            chr1\tsrc\tgene\t1\t5000\t.\t+\t.\tgene_id \"G1\";\n\
+            chr1\tsrc\ttranscript\t1001\t2000\t.\t-\t.\tgene_id \"G1\"; transcript_id \"T1\"; gene_name \"A\";\n\
+            chr1\tsrc\texon\t1001\t1500\t.\t-\t.\tgene_id \"G1\"; transcript_id \"T1\";\n";
+        let (plain, gz) = (d.join("a.gtf"), d.join("a.gtf.gz"));
+        write_text(&plain, body);
+        write_gz(&gz, body);
+        for p in [plain, gz] {
+            let r = read_gtf(&p).unwrap();
+            assert_eq!(r.len(), 1);
+            assert_eq!((r[0].start, r[0].end, r[0].strand), (1001, 2000, '-'));
+            assert_eq!((r[0].id.as_str(), r[0].gene_id.as_str(), r[0].gene_name.as_str()), ("T1", "G1", "A"));
+        }
+    }
+
+    #[test]
+    fn read_gtf_reports_line_numbers_for_missing_id_and_bad_coordinates() {
+        let d = tmpdir("gm_gtf_bad");
+        let p = d.join("noid.gtf");
+        write_text(&p, "chr1\ts\ttranscript\t1\t10\t.\t+\t.\tgene_id \"G1\";\n");
+        let e = read_gtf(&p).unwrap_err();
+        assert!(format!("{e:#}").contains("line 1: missing transcript_id"), "{e:#}");
+        let p = d.join("badstart.gtf");
+        write_text(&p, "# c\nchr1\ts\ttranscript\tx\t10\t.\t+\t.\ttranscript_id \"T\";\n");
+        let e = read_gtf(&p).unwrap_err();
+        assert!(format!("{e:#}").contains("line 2: bad start"), "{e:#}");
+    }
+
+    #[test]
+    fn read_chrom_sizes_parses_and_rejects_empty_or_bad_length() {
+        let d = tmpdir("gm_sizes");
+        let p = d.join("ok.sizes");
+        write_text(&p, "# x\nchr1\t1000\n\nchr2\t500\textra\n");
+        assert_eq!(read_chrom_sizes(&p).unwrap(), vec![("chr1".to_string(), 1000), ("chr2".to_string(), 500)]);
+        let p = d.join("empty.sizes");
+        write_text(&p, "# nothing\n");
+        assert!(format!("{:#}", read_chrom_sizes(&p).unwrap_err()).contains("no contigs"));
+        let p = d.join("bad.sizes");
+        write_text(&p, "chr1\tabc\n");
+        assert!(format!("{:#}", read_chrom_sizes(&p).unwrap_err()).contains("bad length for chr1"));
+    }
+
+    #[test]
+    fn build_windows_follow_strand_flanks_and_gene_body_flag() {
+        let recs = || vec![rec("chr1", 1001, 2000, '+', "T1", "G1", "A"), rec("chr1", 5001, 6000, '-', "T2", "G2", "B")];
+        // 0-based half-open: plus [left-up, right+down], minus [left-down, right+up]; left = start-1, right = end-1
+        let (w, f) = build_windows(recs(), &IdType::Gene, 100, 0, false);
+        assert_eq!((w[0].start, w[0].end), (900, 1999));
+        assert_eq!((w[1].start, w[1].end), (5000, 6099));
+        assert_eq!(f.names, vec!["A", "B"]);
+        // without the gene body the window is the upstream flank only
+        let (w, _) = build_windows(recs(), &IdType::Gene, 100, 0, true);
+        assert_eq!((w[0].start, w[0].end), (900, 1000));
+        assert_eq!((w[1].start, w[1].end), (5999, 6099));
+    }
+
+    #[test]
+    fn build_windows_clamp_at_zero_and_merge_transcripts_of_one_gene() {
+        let recs = || {
+            vec![
+                rec("chr1", 51, 300, '+', "T1", "G1", "A"),
+                rec("chr1", 401, 900, '+', "T2", "G1", "A"),
+                rec("chr1", 1001, 1100, '+', "T3", "G3", ""), // no gene_name: column named by gene_id
+            ]
+        };
+        let (w, f) = build_windows(recs(), &IdType::Gene, 100, 0, false);
+        assert_eq!(w[0].start, 0); // 50 - 100 clamped
+        assert_eq!((w[0].col, w[1].col, w[2].col), (0, 0, 1));
+        assert_eq!(f.names, vec!["A", "G3"]);
+        // the gene's feature span covers both transcripts
+        assert_eq!((f.start[0], f.end[0]), (0, 899));
+        // per-transcript columns instead
+        let (_, f) = build_windows(recs(), &IdType::Transcript, 100, 0, false);
+        assert_eq!(f.names, vec!["T1", "T2", "T3"]);
+    }
+
+    #[test]
+    fn gene_matrix_takes_the_max_over_transcript_windows_and_ignores_unknowns() {
+        let d = tmpdir("gm_count");
+        let f = d.join("frags.tsv.gz");
+        write_gz(
+            &f,
+            "# header\n\
+             chr1\t120\t180\tAAA\t1\n\
+             chr1\t110\t190\tAAA\t1\n\
+             chr1\t520\t580\tAAA\t1\n\
+             chr1\t400\t450\tBBB\t1\n\
+             chr1\t120\t180\tZZZ\t1\n\
+             chr9\t120\t180\tAAA\t1\n",
+        );
+        // gene 0: [100,200); gene 1: transcripts [150,300) and [500,600)
+        let wins = vec![
+            Window { chrom: "chr1".into(), start: 100, end: 200, col: 0 },
+            Window { chrom: "chr1".into(), start: 150, end: 300, col: 1 },
+            Window { chrom: "chr1".into(), start: 500, end: 600, col: 1 },
+        ];
+        let bcs = vec!["AAA".to_string(), "BBB".to_string()];
+        let m = count_gene_matrix(&f, &bcs, &wins, 2).unwrap();
+        let got: Vec<(usize, usize, u32)> = m.triplet_iter().map(|(r, c, v)| (r, c, *v)).collect();
+        // AAA: gene0 hit by two fragments; gene1 window1 by two (179 and 189), window2 by one: max 2, not the sum 3
+        assert_eq!(got, vec![(0, 0, 2), (0, 1, 2)]);
+        assert_eq!((m.nrows(), m.ncols()), (2, 2));
+    }
+
+    #[test]
+    fn gene_matrix_rejects_fragment_lines_with_too_few_columns() {
+        let d = tmpdir("gm_short");
+        let f = d.join("frags.tsv.gz");
+        write_gz(&f, "chr1\t120\t180\tAAA\n");
+        let wins = vec![Window { chrom: "chr1".into(), start: 100, end: 200, col: 0 }];
+        let e = count_gene_matrix(&f, &["AAA".to_string()], &wins, 1).unwrap_err();
+        assert!(format!("{e:#}").contains("fragment line has 4 columns, need 5"), "{e:#}");
+    }
 }

@@ -482,3 +482,78 @@ fn read_qc_table(path: &std::path::Path, barcodes: &[String]) -> Result<(Vec<f64
     Ok((pct_mt, pass))
 }
 
+
+#[cfg(test)]
+mod test_util;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{tmpdir, write_text};
+
+    fn bcs(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn kept_barcodes_picks_rows_in_the_given_order() {
+        assert_eq!(kept_barcodes(&bcs(&["a", "b", "c", "d"]), &[3, 0, 2]), bcs(&["d", "a", "c"]));
+        assert!(kept_barcodes(&bcs(&["a"]), &[]).is_empty());
+    }
+
+    #[test]
+    fn pca_stats_path_appends_suffix_to_the_full_output_name() {
+        assert_eq!(pca_stats_path(std::path::Path::new("out/x.zarr")), PathBuf::from("out/x.zarr.pca_stats.tsv"));
+    }
+
+    #[test]
+    fn read_qc_table_returns_values_in_h5_barcode_order() {
+        let d = tmpdir("rna_qc_ok");
+        let p = d.join("qc.tsv");
+        write_text(&p, "barcode\textra\tpct_counts_mt\tpass_qc\nB\tx\t3.5\tfalse\nA\tx\t1.0\tTrue\nC\tx\t0\t1\nunused\tx\t9\t0\n");
+        let (mt, pass) = read_qc_table(&p, &bcs(&["A", "B", "C"])).unwrap();
+        assert_eq!(mt, vec![1.0, 3.5, 0.0]);
+        assert_eq!(pass, vec![true, false, true]);
+    }
+
+    #[test]
+    fn read_qc_table_errors_name_the_problem() {
+        let d = tmpdir("rna_qc_bad");
+        let err = |body: &str, barcodes: &[&str]| {
+            let p = d.join("qc.tsv");
+            write_text(&p, body);
+            format!("{:#}", read_qc_table(&p, &bcs(barcodes)).unwrap_err())
+        };
+        assert!(err("barcode\tpass_qc\nA\ttrue\n", &["A"]).contains("no 'pct_counts_mt' column"));
+        assert!(err("barcode\tpct_counts_mt\tpass_qc\nA\t1\tmaybe\n", &["A"]).contains("pass_qc must be true or false, got 'maybe'"));
+        assert!(err("barcode\tpct_counts_mt\tpass_qc\nA\tabc\ttrue\n", &["A"]).contains("line 2: bad pct_counts_mt 'abc'"));
+        assert!(err("barcode\tpct_counts_mt\tpass_qc\nA\t1\n", &["A"]).contains("line 2 has 2 fields"));
+        assert!(err("barcode\tpct_counts_mt\tpass_qc\nA\t1\ttrue\n", &["A", "B"]).contains("barcode B of the h5 is not in the table"));
+    }
+
+    #[test]
+    fn select_pcs_runs_only_the_requested_method_and_writes_the_stats_table() {
+        let d = tmpdir("rna_select");
+        let var_ratio = [0.40, 0.20, 0.10, 0.05, 0.04, 0.03, 0.02, 0.02, 0.02, 0.02];
+        let dense = Mat::<f32>::zeros(1, 1); // only jackstraw reads it
+        for (mode, elbow, asym) in [("none", false, false), ("elbow", true, false), ("asymptote", false, true)] {
+            let out = d.join(format!("{mode}.zarr"));
+            let a = Args::parse_from(["cellRNA", "-i", "in", "-o", out.to_str().unwrap(), "--select-pcs", mode]);
+            let sel = select_pcs(&a, &dense, &var_ratio).unwrap();
+            assert_eq!(sel.elbow.is_some(), elbow, "{mode}");
+            assert_eq!(sel.asymptote.is_some(), asym, "{mode}");
+            assert!(sel.jackstraw.is_none(), "{mode}");
+            if let Some(e) = sel.elbow {
+                assert!((1..=var_ratio.len()).contains(&e));
+            }
+            let t = std::fs::read_to_string(pca_stats_path(&out)).unwrap();
+            assert_eq!(t.lines().count(), var_ratio.len() + 1, "{mode}: header + one row per PC");
+        }
+    }
+
+    #[test]
+    fn select_pcs_rejects_an_unknown_method_at_parse_time() {
+        let r = Args::try_parse_from(["cellRNA", "-i", "in", "-o", "out", "--select-pcs", "bogus"]);
+        assert!(r.is_err());
+    }
+}
