@@ -21,10 +21,12 @@ from cellTools.ui.mcp import summaries
 from cellTools.ui.mcp.client import DEFAULT_URL, TERMINAL, Studio, StudioError
 from cellTools.ui.mcp.guide import INSTRUCTIONS, PROMPT
 
-# Kept in step with cellTools.workflow.modalities.rna.PHASES (the RNA phases; #64 and #65 make this per modality) by a test (this package does not import the workflow models).
-PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster", "markers")
-Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
-ParamTarget = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers", "explore", "settings"]
+# Kept in step with the phases of every modality (cellTools.workflow.modalities.*.PHASES) by a test; this package
+# does not import the workflow models. A phase name may belong to several modalities.
+PHASES = ("counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers")
+Phase = Literal["counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
+ParamTarget = Literal["counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers", "explore",
+                      "settings"]
 Wait = Annotated[int, Field(ge=0, le=3600, description="seconds to wait for the job to finish")]
 
 READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
@@ -124,7 +126,7 @@ def state_view(st: dict[str, Any], phase: str | None = None, parameters: bool = 
 def _next_step(st: dict[str, Any]) -> str:
     if st["running_job"]:
         return f"job {st['running_job']} is running: get_job(wait_seconds=...)"
-    for p in PHASES:
+    for p in st["status"]:
         if p == "umap" or not st["active"][p] or st["status"][p] == "locked":
             continue
         if p not in st["runs"]:
