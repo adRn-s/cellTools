@@ -74,6 +74,9 @@ def main(argv=None):
         qc = pd.read_csv(tsv, sep="\t", index_col="barcode")
         if args.table:
             shutil.copyfile(tsv, args.table)
+        src = Path(args.input)
+        shutil.copyfile(tsv.with_name("qc.tsv.cellQC-atac.decisions.json"),
+                        src.with_name(src.name.removesuffix(".zarr") + ".cellQC-atac.decisions.json"))
 
     qc = qc.reindex(adata.obs_names)
     for col in METRICS:
