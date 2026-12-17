@@ -63,6 +63,7 @@ class MockWorkflow:
         self.doc["settings"]["input"] = input_path
         self.doc["settings"]["outdir"] = outdir
         self.doc["settings"]["threads"] = 4
+        self.doc["settings"]["verbosity"] = "medium"
         self.doc["tool_versions"] = {}
         self.cached: set = set()   # (phase, params_hash) of results the real server would hold in its cache
 
@@ -193,9 +194,10 @@ class MockWorkflow:
     def load(self, data: dict, input_path=None, outdir=None) -> None:
         if data.get("format") != self.doc["format"]:
             raise Invalid("format %s is not supported (want %s)" % (data.get("format"), self.doc["format"]))
-        threads = self.doc["settings"].get("threads", 4)
+        local = {k: self.doc["settings"].get(k, v) for k, v in (("threads", 4), ("verbosity", "medium"))}
         doc = copy.deepcopy(data)
-        doc["settings"].setdefault("threads", threads)
+        for k, v in local.items():
+            doc["settings"].setdefault(k, v)
         if input_path is not None:
             doc["settings"]["input"] = input_path
         if outdir is not None:
@@ -205,7 +207,8 @@ class MockWorkflow:
     # -- files ---------------------------------------------------------------------------
     def shared(self) -> dict:
         d = copy.deepcopy(self.doc)
-        d["settings"].pop("threads", None)
+        for k in ("threads", "verbosity"):
+            d["settings"].pop(k, None)
         return d
 
 
