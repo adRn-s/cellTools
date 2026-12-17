@@ -6,6 +6,7 @@ import { useData, Empty, Segmented } from '../ui.js';
 import { useCanvas, lin } from '../lib/chart.js';
 import { quantile, fmt } from '../lib/qcmath.js';
 import { CAT, sequentialLut, packRgb, viridisCss } from '../lib/palette.js';
+import { qcPhase, doubletsOn } from '../lib/phase.js';
 
 function Cloud({ d, by }) {
   const lut = useMemo(sequentialLut, []);
@@ -35,11 +36,11 @@ function Cloud({ d, by }) {
   return html`<canvas ref=${ref} class="plot square" role="img" aria-label=${'UMAP coloured by ' + by}></canvas>`;
 }
 
-export function UmapScreen() {
-  const has = !!state.wf.runs.umap;
+export function UmapScreen({ phase }) {
+  const has = !!state.wf.runs[phase];
   const [by0, setBy] = useState('cluster');
-  const emb = useData(() => (has ? api.columns('umap', 'embedding') : null), [has, state.dataVersion]);
-  const learn = (state.wf.parameters.umap || {}).engine === 'umap-learn';
+  const emb = useData(() => (has ? api.columns(phase, 'embedding') : null), [has, state.dataVersion]);
+  const learn = (state.wf.parameters[phase] || {}).engine === 'umap-learn';
   if (!has) return html`<${Empty}><h3>Run umap to see the layout</h3><p>The layout is for display only; it does not change the clusters.</p>
     ${learn ? html`<p class="muted">Every Run pays the start-up, not only the first: umap-learn starts a new process each time, spends about 10 s importing, then numba compiles its functions before the fit. Expect from half a minute to a minute (longer on a busy machine) for a layout of 5-10k cells. The fit itself takes a few seconds.</p>` : null}</${Empty}>`;
   if (emb.err) return html`<div class="note note-error">${emb.err}</div>`;
@@ -48,10 +49,10 @@ export function UmapScreen() {
   const metrics = ['total_counts', 'n_genes', 'pct_mt', 'n_fragments', 'TSS_enrichment', 'FRiP', 'nucleosome_ratio'].filter((m) => d.cols[m]);
   const by = d.cols[by0] ? by0 : metrics[0];
   const cats = d.categories.cluster || [];
-  const qcIn = ((state.wf.tool_decisions.qc || {}).counts || {}).cells_in;
+  const qcIn = ((state.wf.tool_decisions[qcPhase(phase)] || {}).counts || {}).cells_in;
   return html`<section class="plotbox"><header><b>UMAP</b> colour by
     <${Segmented} label="colour" value=${by} onChange=${setBy} options=${[...(d.cols.cluster ? [['cluster', 'cluster']] : []), ...metrics.map((m) => [m, m])]} /></header>
-    <p class="muted">${d.n.toLocaleString()} cells${qcIn ? ` of ${qcIn.toLocaleString()}` : ''}: only the cells that passed QC${state.wf.parameters.doublets.enabled ? ' and doublet removal' : ''} are in the embedding.</p>
+    <p class="muted">${d.n.toLocaleString()} cells${qcIn ? ` of ${qcIn.toLocaleString()}` : ''}: only the cells that passed QC${doubletsOn(state.wf, phase) ? ' and doublet removal' : ''} are in the embedding.</p>
     <${Cloud} d=${d} by=${by} />
     ${by === 'cluster'
       ? html`<div class="legend wrap">${cats.map((c, i) => html`<span class="sw"><i style=${'background:' + CAT[i % CAT.length]}></i>${c}</span>`)}</div>`

@@ -44,20 +44,20 @@ const histOf = (a, log) => {
   return { counts: histogram(a, tf, lo, hi, BINS), lo, hi, tf };
 };
 
-export function AtacCountsScreen() {
+export function AtacCountsScreen({ phase }) {
   const wf = state.wf;
-  const p = wf.parameters.counts || {};
-  if (!wf.runs.counts) return html`<${Empty}><h3>Run counts</h3><p>Counts the fragments over the peaks, per barcode. Set the peaks, chrom sizes and barcodes files in the form, then run. The run writes the peak-by-cell store and no decisions.json.</p></${Empty}>`;
+  const p = wf.parameters[phase] || {};
+  if (!wf.runs[phase]) return html`<${Empty}><h3>Run counts</h3><p>Counts the fragments over the peaks, per barcode. Set the peaks, chrom sizes and barcodes files in the form, then run. The run writes the peak-by-cell store and no decisions.json.</p></${Empty}>`;
   return html`<section class="plotbox"><header><b>Counts</b></header>
     <dl class="facts"><dt>peaks</dt><dd>${p.peaks || '-'}</dd><dt>chrom sizes</dt><dd>${p.chrom_sizes || '-'}</dd>
       <dt>barcodes</dt><dd>${p.barcodes || '-'}</dd></dl></section>`;
 }
 
-export function AtacQcScreen() {
+export function AtacQcScreen({ phase }) {
   const wf = state.wf;
-  const has = !!wf.runs.qc;
-  const m = useData(() => (has ? api.columns('qc', 'metrics') : null), [has, state.dataVersion]);
-  const dec = wf.tool_decisions.qc;
+  const has = !!wf.runs[phase];
+  const m = useData(() => (has ? api.columns(phase, 'metrics') : null), [has, state.dataVersion]);
+  const dec = wf.tool_decisions[phase];
   const cols = m.data && m.data.cols;
   const frag = dec && dec.diagnostics ? dec.diagnostics.fragment_length_hist : null;
   const plots = useMemo(() => (cols ? QC_PLOTS.filter((P) => cols[P.col]).map((P) => ({ ...P, ...histOf(cols[P.col], P.log) })) : []), [cols]);
@@ -76,10 +76,10 @@ export function AtacQcScreen() {
   </div>`;
 }
 
-export function AtacFeaturesScreen() {
+export function AtacFeaturesScreen({ phase }) {
   const wf = state.wf;
-  const dec = wf.tool_decisions.features;
-  if (!wf.runs.features) return html`<${Empty}><h3>Run features to see the scree</h3><p>Spectral embedding of the peaks of the cells that pass QC. The scree shows the eigenvalue of each component; the first n_components are kept.</p></${Empty}>`;
+  const dec = wf.tool_decisions[phase];
+  if (!wf.runs[phase]) return html`<${Empty}><h3>Run features to see the scree</h3><p>Spectral embedding of the peaks of the cells that pass QC. The scree shows the eigenvalue of each component; the first n_components are kept.</p></${Empty}>`;
   if (!dec) return html`<${Empty}>The features run wrote no decisions.json.</${Empty}>`;
   return html`<div><${Scree} eig=${dec.diagnostics.eigenvalues} kept=${dec.counts.n_components} />
     <p class="muted">${dec.counts.n_cells_pass.toLocaleString()} cells, ${dec.resolved.n_features.toLocaleString()} peaks, ${dec.counts.n_components} components kept.</p></div>`;
@@ -105,10 +105,10 @@ function Scree({ eig, kept }) {
     <canvas ref=${ref} class="plot tall" role="img" aria-label="scree plot of spectral eigenvalues"></canvas></section>`;
 }
 
-export function AtacClusterScreen() {
+export function ClusterFactsScreen({ phase }) {
   const wf = state.wf;
-  const dec = wf.tool_decisions.cluster;
-  if (!wf.runs.cluster) return html`<${Empty}><h3>Run cluster</h3><p>Leiden clustering of the graph. The resolution is set in the form; there is no resolution sweep for ATAC.</p></${Empty}>`;
+  const dec = wf.tool_decisions[phase];
+  if (!wf.runs[phase]) return html`<${Empty}><h3>Run cluster</h3><p>Leiden clustering of the graph. The resolution is set in the form; there is no resolution sweep for ATAC.</p></${Empty}>`;
   if (!dec) return html`<${Empty}>The cluster run wrote no decisions.json.</${Empty}>`;
   const d = dec.diagnostics;
   return html`<section class="plotbox"><header><b>Cluster</b></header>

@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { state, update, note } from './store.js';
 import { phaseFields } from './lib/fields.js';
+import { hasSwitch } from './lib/phase.js';
 import { computeChanges, describeChanges, autoRulesOf } from './lib/apply.js';
 import * as M from './lib/markers.js';
 
@@ -170,7 +171,7 @@ export function applyToPhase(phase, mode) {
 export function applyEverywhere() {
   const wf = state.wf, done = [], skipped = [];
   for (const p of state.phases) {
-    if (p === 'doublets' && !wf.parameters.doublets.enabled) continue;
+    if (hasSwitch(wf, p) && !wf.parameters[p].enabled) continue;
     if (!autoRulesOf(phaseFields(state.schema, p)).length) continue;
     if (wf.status[p] === 'locked') { skipped.push(p); continue; }
     const ch = applyToPhase(p, 'auto');
