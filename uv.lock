@@ -370,6 +370,7 @@ test = [
 ui = [
     { name = "fastapi", version = "0.162.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "fastapi", version = "0.168.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "h5py" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -393,6 +394,7 @@ umap = [
     { name = "zarr", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 workflow = [
+    { name = "h5py" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -403,6 +405,8 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'test'" },
     { name = "fastapi", marker = "extra == 'ui'" },
     { name = "h5py", marker = "extra == 'test'" },
+    { name = "h5py", marker = "extra == 'ui'" },
+    { name = "h5py", marker = "extra == 'workflow'" },
     { name = "hdf5plugin", marker = "extra == 'docs'" },
     { name = "httpx", marker = "extra == 'mcp'" },
     { name = "httpx", marker = "extra == 'test'" },
