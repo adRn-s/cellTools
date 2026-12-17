@@ -42,7 +42,7 @@ class QC(_Model):
         recommend={"rule": "auto: MAD lower bound (k=3) on log1p TSS_enrichment", "status": "opt-in",
                    "apply": "auto", "doc": "README cellQC-atac"})
     tss_feature: Literal["gene", "transcript"] = P("transcript", "--tss-feature",
-                                                   "GTF record type used as TSS.", cli_default="gene")
+                                                   "GTF record type used as TSS.")
 
 
 class Features(_Model):
@@ -74,7 +74,7 @@ class Doublets(_Model):
 class AtacGraph(Graph):
     """Unweighted (binary) kNN connectivities, as snapatac2 builds them for the ATAC notebook."""
 
-    weights: Literal["umap", "binary"] = P("binary", "--weights", "Edge weights of the graph.")
+    weights: Literal["umap", "binary"] = P("binary", "--weights", "Edge weights of the graph.", cli_default="umap")
 
 
 class AtacWorkflow(Workflow):
