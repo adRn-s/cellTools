@@ -324,7 +324,7 @@ def test_p_zero_underflow_ranks_by_abs_z_and_adjusts_to_zero(tmp_path):
     assert _side(out)["diagnostics"]["p_underflow"] == len(zeros)
 
 
-def test_score_is_martzloff_formula_and_orders_rows(dense_store, tmp_path):
+def test_score_formula_and_orders_rows(dense_store, tmp_path):
     store, _X, _lab = dense_store
     out = tmp_path / "s.tsv"
     _ok(store, out, "--contrast", "0:1", "--write-all")

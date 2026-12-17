@@ -736,7 +736,7 @@ fn adjust(order: &[usize], st: &[Stat], m: usize, holm: bool, out: &mut [f64]) {
     }
 }
 
-/// Marker score of Martzloff's analysis, per contrast over the significant tested genes (`p_adj < 0.05`):
+/// Aggregated marker score, per contrast over the significant tested genes (`p_adj < 0.05`):
 /// `minmax((minmax(-log10 p_adj) * 3 + minmax(|log2fc|) * 7) * pct_a * (1 - pct_b))`.
 /// `p_adj = 0` is clamped to 1e-300. A constant term scales to 0. Other genes get NaN (empty cell).
 fn marker_score(tested: &[usize], st: &[Stat], padj: &[f64]) -> Vec<f64> {

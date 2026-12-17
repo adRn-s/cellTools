@@ -93,13 +93,13 @@ class QC(_Model):
         None, "--min-counts", "Keep cells with at least this many UMIs.",
         recommend={"rule": "auto: MAD lower bound on log1p counts", "status": "unvalidated"})
     max_counts: NumOrAuto | None = P(
-        None, "--max-counts", "Keep cells with at most this many UMIs (martzloff: 50000).",
+        None, "--max-counts", "Keep cells with at most this many UMIs.",
         recommend={"rule": "auto: MAD upper bound on log1p counts", "status": "unvalidated"})
     min_complexity: Num | None = P(
-        None, "--min-complexity", "Keep cells with log10(genes)/log10(UMIs) at least this "
-        "(martzloff: 0.8). Low complexity = few genes carry most reads.")
+        None, "--min-complexity", "Keep cells with log10(genes)/log10(UMIs) at least this. "
+        "Low complexity = few genes carry most reads.")
     min_pct_mt: Num | None = P(
-        None, "--min-pct-mt", "Keep cells with at least this % mito (martzloff: 0.07); rarely "
+        None, "--min-pct-mt", "Keep cells with at least this % mito; rarely "
         "needed.")
 
 
@@ -129,7 +129,7 @@ class Features(_Model):
                    "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
     use_pcs: int | Literal["auto-asymptote", "auto-elbow", "auto-jackstraw"] | None = P(
         None, "--n-dims", "How many of the computed PCs the graph uses (None = all). Chosen on the "
-        "scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+        "scree of this phase; auto-* take the count stored by select_pcs.",
         tool_phase="graph",
         recommend={"rule": "auto-asymptote", "status": "opt-in", "apply": "auto-asymptote",
                    "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md"})
@@ -192,9 +192,9 @@ class Umap(_Model):
         "next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour "
         "search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new "
         "process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).")
-    n_neighbors: int = P(15, "--n-neighbors", "Neighbours used by UMAP's own graph (martzloff: 12).")
+    n_neighbors: int = P(15, "--n-neighbors", "Neighbours used by UMAP's own graph.")
     min_dist: float = P(0.5, "--min-dist", "Minimum distance between points in the layout; lower = "
-                        "tighter clumps (martzloff: 0.4).")
+                        "tighter clumps.")
     spread: float = P(1.0, "--spread", "Effective scale of embedded points.")
     metric: str = P("euclidean", "--metric", "Distance metric in PCA space.")
     precomputed_knn: bool = P(False, "--precomputed-knn", "Feed umap-learn the graph of the graph phase instead of "
@@ -207,7 +207,7 @@ class Cluster(_Model):
     """Leiden clustering (``cellCluster``)."""
 
     resolution: float | Auto = P(
-        1.0, "--resolution", "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+        1.0, "--resolution", "Leiden resolution: higher = more, smaller clusters.",
         recommend={"rule": "auto: finest resolution whose seeded runs agree (mean pairwise ARI >= 0.9)",
                    "status": "diagnostic", "doc": "docs/benchmarks/cluster_resolution_auto.md"})
     restarts: int = P(10, "--restarts", "Seeded Leiden runs; the highest-modularity one is kept.")

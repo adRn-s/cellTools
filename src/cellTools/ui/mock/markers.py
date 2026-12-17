@@ -72,7 +72,7 @@ def _minmax(v):
 
 
 def _order_scored(rows):
-    """Martzloff score (contract section 3) on the rows of one contrast, then the file order of the real tool:
+    """Aggregated score (contract section 3) on the rows of one contrast, then the file order of the real tool:
     scored rows by score, other tested rows by z, untested rows last."""
     sig = [r for r in rows if r["tested"] and r["p_adj"] < 0.05]
     if sig:

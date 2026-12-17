@@ -18,9 +18,9 @@
         }
        ],
        "default": 1.0,
-       "description": "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+       "description": "Leiden resolution: higher = more, smaller clusters.",
        "flag": "--resolution",
-       "guide": "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+       "guide": "Leiden resolution: higher = more, smaller clusters.",
        "pending": false,
        "recommend": {
         "doc": "docs/benchmarks/cluster_resolution_auto.md",
@@ -471,9 +471,9 @@
         }
        ],
        "default": null,
-       "description": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+       "description": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs.",
        "flag": "--n-dims",
-       "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+       "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs.",
        "pending": false,
        "recommend": {
         "apply": "auto-asymptote",
@@ -1068,9 +1068,9 @@
         }
        ],
        "default": null,
-       "description": "Keep cells with at most this many UMIs (martzloff: 50000).",
+       "description": "Keep cells with at most this many UMIs.",
        "flag": "--max-counts",
-       "guide": "Keep cells with at most this many UMIs (martzloff: 50000).",
+       "guide": "Keep cells with at most this many UMIs.",
        "pending": false,
        "recommend": {
         "label": "suggested by a rule that is not validated",
@@ -1093,9 +1093,9 @@
         }
        ],
        "default": null,
-       "description": "Keep cells with log10(genes)/log10(UMIs) at least this (martzloff: 0.8). Low complexity = few genes carry most reads.",
+       "description": "Keep cells with log10(genes)/log10(UMIs) at least this. Low complexity = few genes carry most reads.",
        "flag": "--min-complexity",
-       "guide": "Keep cells with log10(genes)/log10(UMIs) at least this (martzloff: 0.8). Low complexity = few genes carry most reads.",
+       "guide": "Keep cells with log10(genes)/log10(UMIs) at least this. Low complexity = few genes carry most reads.",
        "pending": false,
        "title": "Min Complexity"
       },
@@ -1113,9 +1113,9 @@
         }
        ],
        "default": null,
-       "description": "Keep cells with at least this % mito (martzloff: 0.07); rarely needed.",
+       "description": "Keep cells with at least this % mito; rarely needed.",
        "flag": "--min-pct-mt",
-       "guide": "Keep cells with at least this % mito (martzloff: 0.07); rarely needed.",
+       "guide": "Keep cells with at least this % mito; rarely needed.",
        "pending": false,
        "title": "Min Pct Mt"
       }
@@ -1154,7 +1154,7 @@
     },
     "Settings": {
      "additionalProperties": false,
-     "description": "Run-wide settings. ``threads`` is machine-specific and is not saved to the shared file.",
+     "description": "Run-wide settings. ``threads`` and ``verbosity`` are machine-specific and not saved to the shared file.",
      "properties": {
       "input": {
        "advanced": false,
@@ -1215,6 +1215,21 @@
        "pending": false,
        "title": "Threads",
        "type": "integer"
+      },
+      "verbosity": {
+       "advanced": false,
+       "default": "medium",
+       "description": "How much the tools write to the run log. low: only what a tool always prints; medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; high (-vv): all progress details. It changes the log only, never a result.",
+       "enum": [
+        "low",
+        "medium",
+        "high"
+       ],
+       "flag": null,
+       "guide": "How much the tools write to the run log. low: only what a tool always prints; medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; high (-vv): all progress details. It changes the log only, never a result.",
+       "pending": false,
+       "title": "Verbosity",
+       "type": "string"
       }
      },
      "title": "Settings",
@@ -1241,9 +1256,9 @@
       "n_neighbors": {
        "advanced": false,
        "default": 15,
-       "description": "Neighbours used by UMAP's own graph (martzloff: 12).",
+       "description": "Neighbours used by UMAP's own graph.",
        "flag": "--n-neighbors",
-       "guide": "Neighbours used by UMAP's own graph (martzloff: 12).",
+       "guide": "Neighbours used by UMAP's own graph.",
        "pending": false,
        "title": "N Neighbors",
        "type": "integer"
@@ -1251,9 +1266,9 @@
       "min_dist": {
        "advanced": false,
        "default": 0.5,
-       "description": "Minimum distance between points in the layout; lower = tighter clumps (martzloff: 0.4).",
+       "description": "Minimum distance between points in the layout; lower = tighter clumps.",
        "flag": "--min-dist",
-       "guide": "Minimum distance between points in the layout; lower = tighter clumps (martzloff: 0.4).",
+       "guide": "Minimum distance between points in the layout; lower = tighter clumps.",
        "pending": false,
        "title": "Min Dist",
        "type": "number"
@@ -1460,7 +1475,7 @@
      "name": "max_counts",
      "default": null,
      "flag": "--max-counts",
-     "guide": "Keep cells with at most this many UMIs (martzloff: 50000).",
+     "guide": "Keep cells with at most this many UMIs.",
      "pending": false,
      "advanced": false,
      "recommend": {
@@ -1473,7 +1488,7 @@
      "name": "min_complexity",
      "default": null,
      "flag": "--min-complexity",
-     "guide": "Keep cells with log10(genes)/log10(UMIs) at least this (martzloff: 0.8). Low complexity = few genes carry most reads.",
+     "guide": "Keep cells with log10(genes)/log10(UMIs) at least this. Low complexity = few genes carry most reads.",
      "pending": false,
      "advanced": false
     },
@@ -1481,7 +1496,7 @@
      "name": "min_pct_mt",
      "default": null,
      "flag": "--min-pct-mt",
-     "guide": "Keep cells with at least this % mito (martzloff: 0.07); rarely needed.",
+     "guide": "Keep cells with at least this % mito; rarely needed.",
      "pending": false,
      "advanced": false
     }
@@ -1569,7 +1584,7 @@
      "name": "use_pcs",
      "default": null,
      "flag": "--n-dims",
-     "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs (martzloff: 18).",
+     "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs.",
      "pending": false,
      "advanced": false,
      "tool_phase": "graph",
@@ -1750,7 +1765,7 @@
      "name": "n_neighbors",
      "default": 15,
      "flag": "--n-neighbors",
-     "guide": "Neighbours used by UMAP's own graph (martzloff: 12).",
+     "guide": "Neighbours used by UMAP's own graph.",
      "pending": false,
      "advanced": false
     },
@@ -1758,7 +1773,7 @@
      "name": "min_dist",
      "default": 0.5,
      "flag": "--min-dist",
-     "guide": "Minimum distance between points in the layout; lower = tighter clumps (martzloff: 0.4).",
+     "guide": "Minimum distance between points in the layout; lower = tighter clumps.",
      "pending": false,
      "advanced": false
     },
@@ -1792,7 +1807,7 @@
      "name": "resolution",
      "default": 1.0,
      "flag": "--resolution",
-     "guide": "Leiden resolution: higher = more, smaller clusters (martzloff: 0.15).",
+     "guide": "Leiden resolution: higher = more, smaller clusters.",
      "pending": false,
      "advanced": false,
      "recommend": {
@@ -2139,6 +2154,14 @@
      "guide": "Threads for each tool.",
      "pending": false,
      "advanced": false
+    },
+    {
+     "name": "verbosity",
+     "default": "medium",
+     "flag": null,
+     "guide": "How much the tools write to the run log. low: only what a tool always prints; medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; high (-vv): all progress details. It changes the log only, never a result.",
+     "pending": false,
+     "advanced": false
     }
    ]
   },
@@ -2161,7 +2184,8 @@
   },
   "editable_settings": [
    "seed",
-   "threads"
+   "threads",
+   "verbosity"
   ]
  },
  "defaults": {

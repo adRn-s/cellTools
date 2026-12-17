@@ -69,7 +69,7 @@ Row order: contrasts in the order given (default: group order), then within a co
 descending, then the other tested rows by `z` descending, then untested rows (only with `--write-all`) by gene
 index. Without `--write-all` every row has `tested = true`. Both files hold the same rows.
 
-**Score.** Per contrast, over the tested rows with `p_adj < 0.05` (the rows a marker list keeps), as in Martzloff's
+**Score.** Per contrast, over the tested rows with `p_adj < 0.05` (the rows a marker list keeps), as in the reference
 analysis (`docs/tutorials/marker_score.py`):
 `score = minmax((minmax(-log10 p_adj) * 3 + minmax(|log2fc|) * 7) * pct_a * (1 - pct_b))`, with `minmax(v) = (v - min) / (max - min)`
 over those rows, `pct` as fractions and `p_adj = 0` clamped to `1e-300`. One scored row, or a constant term, gives 0.
