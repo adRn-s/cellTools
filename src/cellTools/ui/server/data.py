@@ -127,6 +127,19 @@ def qc_cells(path: Path) -> list[Column]:
     return _qc_table(path)[1]
 
 
+def atac_qc_cells(path: Path) -> list[Column]:
+    """Per-cell columns of a cellQC-atac table: n_fragments, nucleosome_ratio, FRiP and TSS_enrichment (the ones the
+    table has; FRiP and TSS need peaks and a gene annotation) and pass_qc."""
+    header, rows = _read_tsv(path)
+    passed = _col(header, rows, "pass_qc")
+    if passed is None or _col(header, rows, "n_fragments") is None:
+        raise DataNotFound(f"{path.name}: expected columns n_fragments, pass_qc")
+    cols = [Column(name, _f32(values)) for name in ("n_fragments", "nucleosome_ratio", "FRiP", "TSS_enrichment")
+            if (values := _col(header, rows, name)) is not None]
+    cols.append(Column("pass_qc", np.array([_bool(x) for x in passed], dtype=np.uint8)))
+    return cols
+
+
 # What removes a cell on the QC screen. Codes are indices into REMOVED_BY: 0 passes, 1..7 the one gate that
 # removes it, 8 more than one gate. Same rule as cellQC-rna and as the client (qcmath.js removedBy).
 REMOVED_BY = ["pass", "min_genes", "max_genes", "min_counts", "max_counts", "min_complexity",
@@ -247,13 +260,18 @@ def embedding(store: Path, cluster_store: Path | None = None) -> list[Column]:
                 cols.append(Column("cluster", codes, cats))
             break
     for name, keys in (("total_counts", ("total_counts",)), ("n_genes", ("n_genes", "n_genes_by_counts")),
-                       ("pct_mt", ("pct_mt", "pct_counts_mt"))):
+                       ("pct_mt", ("pct_mt", "pct_counts_mt")), ("n_fragments", ("n_fragments",)),
+                       ("nucleosome_ratio", ("nucleosome_ratio",)), ("FRiP", ("FRiP",)),
+                       ("TSS_enrichment", ("TSS_enrichment",))):
         for key in keys:
             if key in obs:
                 cols.append(Column(name, np.asarray(obs[key][:], dtype=np.float32)))
                 break
     if "pass_qc" in obs:
         cols.append(Column("pass_qc", np.asarray(obs["pass_qc"][:]).astype(np.uint8)))
+    keep = np.isfinite(xy).all(axis=1)
+    if not keep.all():  # cells with no layout (ATAC: failed the peak filter) are not drawn
+        cols = [Column(c.name, c.values[keep], c.categories) for c in cols]
     return cols
 
 

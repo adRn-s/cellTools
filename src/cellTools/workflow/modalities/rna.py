@@ -414,5 +414,16 @@ PROFILE = Profile(
     name="rna", label="Single-cell RNA", summary="Gene expression counts of a single-cell RNA-seq sample.",
     input_label="10x filtered_feature_bc_matrix.h5", input_suffixes=(".h5",),
     phases=PHASES, phase_models=PHASE_MODELS, deps=DEPS, tools=TOOLS, stores=STORES, takes_seed=TAKES_SEED,
-    optional=("doublets",), build=build, build_explore=build_explore, build_qc_view=build_qc_view)
+    optional=("doublets",), build=build, build_explore=build_explore, build_qc_view=build_qc_view,
+    titles={"qc": "QC", "features": "Features", "doublets": "Doublets", "graph": "Graph", "umap": "UMAP",
+            "cluster": "Cluster", "markers": "Markers"},
+    blurbs={"qc": "Per-cell gates. Nothing is removed here: cells failing a gate are flagged.",
+            "features": "Gene filter, normalisation, highly variable genes and PCA.",
+            "doublets": "Optional. Scrublet-style doublet detection; removes the flagged cells.",
+            "graph": "Nearest-neighbour graph on the PCs chosen in features.",
+            "umap": "2-D layout for display only.", "cluster": "Leiden clustering.",
+            "markers": "Differential expression per cluster: markers of each group against the rest or against another group."},
+    views=frozenset({("qc", "cells"), ("qc", "umap"), ("features", "scree"), ("doublets", "scores"),
+                     ("doublets", "hist"), ("cluster", "sweep"), ("umap", "embedding"),
+                     *(("markers", v) for v in ("groups", "table", "volcano", "dotplot", "engines"))}))
 register(PROFILE, RnaWorkflow)

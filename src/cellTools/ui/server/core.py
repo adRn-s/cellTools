@@ -189,6 +189,7 @@ def schema_info(wf: Workflow) -> dict[str, Any]:
                                  for n, f in ClusterExplore.model_fields.items()]
     fields["settings"] = [dict(name=n, default=f.default, **field_meta(Settings, n)) for n, f in Settings.model_fields.items()]
     return dict(schema=type(wf).model_json_schema(), fields=fields, phases=list(profile.phases),
+                titles=profile.titles, blurbs=profile.blurbs,
                 modality=profile.name, status_labels=STATUS_LABELS, editable_settings=list(EDITABLE_SETTINGS))
 
 
@@ -773,6 +774,8 @@ def plot_data(session: Session, phase: str, name: str,
               query: Mapping[str, str] | None = None) -> tuple[str, Any]:
     """('json', object) or ('columns', list[Column]) for ``GET /api/data/{phase}/{name}``."""
     _check_phase(session, phase)
+    if name != "decisions" and (phase, name) not in session.workflow.profile.views:
+        raise ApiError(404, f"no data {phase}/{name} in the {session.workflow.profile.name} workflow")
     try:
         with session.lock:
             out = session.outdir
@@ -790,6 +793,8 @@ def plot_data(session: Session, phase: str, name: str,
                 if thr is None:
                     raise data.DataNotFound("no applied QC thresholds: run qc first")
                 return "columns", data.qc_view(out / "explore" / QC_VIEW_STORE, out / "01_qc.tsv", thr)
+            if (phase, name) == ("qc", "metrics"):
+                return "columns", data.atac_qc_cells(out / "02_qc.tsv")
             if (phase, name) == ("features", "scree"):
                 store = store_path(session, "features")
                 diag = (phase_decisions(session, "features") or {}).get("diagnostics") or {}

@@ -167,5 +167,14 @@ PROFILE = Profile(
     name="atac", label="Single-cell ATAC", summary="Chromatin accessibility of a single-cell ATAC-seq sample.",
     input_label="fragments.tsv.gz (bgzip + tabix, with .tbi)", input_suffixes=(".tsv.gz", ".bed.gz", ".fragments.tsv.gz"),
     phases=PHASES, phase_models=PHASE_MODELS, deps=DEPS, tools=TOOLS, stores=STORES, takes_seed=TAKES_SEED,
-    optional=("doublets",), build=build, build_explore=build_explore, build_qc_view=None)
+    optional=("doublets",), build=build, build_explore=build_explore, build_qc_view=None,
+    titles={"counts": "Counts", "qc": "QC", "features": "Features", "doublets": "Doublets", "graph": "Graph",
+            "umap": "UMAP", "cluster": "Cluster"},
+    blurbs={"counts": "Peak-by-cell counts of the fragments file over the peaks given. Run it first.",
+            "qc": "Per-cell gates on fragments and TSS enrichment. Nothing is removed here: cells failing a gate are flagged.",
+            "features": "Spectral embedding of the peaks of the cells that pass QC. The scree shows the eigenvalue of each component.",
+            "doublets": "Optional. Scrublet-style doublet detection; removes the flagged cells.",
+            "graph": "Nearest-neighbour graph on the spectral components.",
+            "umap": "2-D layout for display only.", "cluster": "Leiden clustering."},
+    views=frozenset({("qc", "metrics"), ("doublets", "scores"), ("doublets", "hist"), ("umap", "embedding")}))
 register(PROFILE, AtacWorkflow)

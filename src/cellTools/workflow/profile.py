@@ -32,6 +32,9 @@ class Profile:
     stores: dict[str, str]                 # file name (under the outdir) of each phase's output
     takes_seed: frozenset[str]             # tools that take --seed
     optional: tuple[str, ...]              # phases with an ``enabled`` switch; skipped phases pass their input on
+    titles: dict[str, str]                 # screen title of each phase
+    blurbs: dict[str, str]                 # one line under each phase's title
+    views: frozenset[tuple[str, str]]      # (phase, name) plot data this modality serves; decisions are always served
     build: Callable[[Workflow, tuple[str, ...]], list[Stage]]
     build_explore: Callable[[Workflow, str], Stage]
     build_qc_view: Callable[[Workflow], list[Stage]] | None = None  # the QC screen's all-cells view, if it has one

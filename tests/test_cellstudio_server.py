@@ -616,6 +616,35 @@ def test_data_umap_embedding(make_client, tmp_path):
     assert cols["n_genes"].tolist() == [0, 2, 4, 6, 8, 10]
 
 
+def test_atac_qc_metrics_and_rna_only_views_refused(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    wf = make_workflow(str(tmp_path / "frag.tsv.gz"), str(out), modality="atac")
+    c = TestClient(create_app(wf, runner=JobRunner(env=dict(os.environ))))
+    s = c.get("/api/schema").json()
+    assert s["modality"] == "atac" and set(s["titles"]) == set(s["blurbs"]) == set(s["phases"])
+    assert s["titles"]["qc"] == "QC" and "features" in s["phases"]
+    (out / "02_qc.tsv").write_text("barcode\tn_fragments\tnucleosome_ratio\tFRiP\tpass_qc\n"
+                                   "A\t1500\t1.1\t0.4\ttrue\nB\t80\tNA\t\tfalse\n")
+    header, cols = decode_columns(c.get("/api/data/qc/metrics").content)
+    assert [m["name"] for m in header["columns"]] == ["n_fragments", "nucleosome_ratio", "FRiP", "pass_qc"]
+    assert cols["n_fragments"].tolist() == [1500, 80] and cols["pass_qc"].tolist() == [1, 0]
+    assert np.isnan(cols["nucleosome_ratio"][1]) and np.isnan(cols["FRiP"][1])
+    for view in ("qc/cells", "qc/umap", "features/scree", "cluster/sweep", "markers/groups"):
+        assert c.get(f"/api/data/{view}").status_code == 404
+
+
+def test_umap_embedding_drops_cells_without_layout(make_client, tmp_path):
+    zarr = pytest.importorskip("zarr")
+    c, _ = make_client()
+    g = zarr.open_group(str(tmp_path / "out" / "04_umap.zarr"), mode="w")
+    xy = np.array([[0.0, 1.0], [np.nan, np.nan], [2.0, 3.0]], dtype=np.float32)
+    g.create_group("obsm").create_array("X_umap", data=xy)
+    g.create_group("obs").create_array("total_counts", data=np.arange(3, dtype=np.float64))
+    header, cols = decode_columns(c.get("/api/data/umap/embedding").content)
+    assert header["n"] == 2 and cols["x"].tolist() == [0.0, 2.0] and cols["total_counts"].tolist() == [0.0, 2.0]
+
+
 def test_static_and_placeholder(make_client, tmp_path):
     c, wf = make_client()
     r = c.get("/")
