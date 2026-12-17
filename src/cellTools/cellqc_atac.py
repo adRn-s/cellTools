@@ -50,6 +50,7 @@ def main(argv=None):
     )
     p.add_argument("--table", help="Also keep the metrics and pass_qc as a TSV (the store always gets them in obs)")
     p.add_argument("-n", "--threads", type=int, default=4, help="Threads (one contig per thread)")
+    p.add_argument("-v", action="count", default=0, help="More stderr: -v adds checkpoints and stage times, -vv adds all progress details (stdout and files are unchanged)")
     args = p.parse_args(argv)
 
     adata = anndata.read_zarr(args.input)
@@ -59,7 +60,7 @@ def main(argv=None):
         barcodes.write_text("\n".join(map(str, adata.obs_names)) + "\n")
         cmd = [
             _find(), "-f", args.fragments, "-o", str(tsv), "--tss-feature", args.tss_feature,
-            "-p", str(args.threads), "--barcodes", str(barcodes), "--min-fragments", args.min_fragments,
+            "-p", str(args.threads), "--barcodes", str(barcodes), "--min-fragments", args.min_fragments, *["-v"] * args.v,
         ]
         if args.peaks:
             cmd += ["--peaks", args.peaks]

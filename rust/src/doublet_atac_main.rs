@@ -14,6 +14,7 @@ use celltools_graph::lsi::Lsi;
 use celltools_graph::npcs::PcsRule;
 use celltools_graph::spectral::select_features;
 use clap::Parser;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
@@ -68,6 +69,8 @@ struct Args {
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -85,6 +88,7 @@ fn to_u32(m: &CsrMatrix<f32>) -> Result<CsrMatrix<u32>> {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellDoublet-atac", a.verbose.count);
     let sim_spec = parse_sim_ratio(&a.sim_ratio)?;
     if !(a.sim_reliability > 0.0 && a.sim_reliability < 1.0) {
         bail!("--sim-reliability must be in (0, 1) (got {})", a.sim_reliability);
@@ -105,6 +109,9 @@ fn run() -> Result<()> {
     faer::set_global_parallelism(faer::Par::rayon(a.threads));
     let pool = rayon::ThreadPoolBuilder::new().num_threads(a.threads.max(1)).build()?;
 
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", a.input.display(), std::fs::metadata(&a.input)?.len()));
+    }
     let ad: AnnData<Zarr> = AnnData::open(Zarr::open(&a.input).context("open input zarr")?).context("open AnnData")?;
     let n = ad.n_obs();
     let names = ad.obs_names().into_vec();
@@ -113,6 +120,7 @@ fn run() -> Result<()> {
         let data = guard.as_mut().context("X missing")?.data().context("read X")?;
         read_csr(data, "X")?
     };
+    v.lap("read store");
     if x.nrows() != n || x.ncols() != ad.n_vars() {
         bail!("X shape does not match n_obs x n_vars");
     }
@@ -131,6 +139,7 @@ fn run() -> Result<()> {
         eprintln!("{msg}");
     }
     let features = select_features(&counts_u32, &pass, n_features, a.filter_quantile);
+    v.lap("select features");
     drop(counts_u32);
     let pcs_rule = celltools_graph::npcs::parse_pcs_rule(&a.n_pcs).map_err(|e| anyhow::anyhow!("--n-pcs: {e}"))?;
     let is_ensemble = matches!(pcs_rule, PcsRule::Ensemble(_));
@@ -142,8 +151,10 @@ fn run() -> Result<()> {
         bail!("--n-pcs / --max-pcs ({fit_k}) must be < min(n_scored_cells, n_features) - 1 = {}", nf.min(features.len()) - 1);
     }
 
+    v.medium(format_args!("{nf} scored cells, {n_features} features, {fit_k} max LSI components"));
     // ---- LSI fitted on the observed cells --------------------------------------------------------
     let lsi = pool.install(|| Lsi::fit(&x, &fit_rows, &features, fit_k, a.seed));
+    v.lap("LSI fit");
     let k_pc = match pcs_rule {
         PcsRule::Fixed(k) => k,
         rule => {
@@ -198,6 +209,7 @@ fn run() -> Result<()> {
     };
     let mut sim_pc = project(&simulate_pairs(nf, n_sim, a.seed));
     let mut emb = build(&sim_pc, k_pc);
+    v.lap("simulate and project");
     if sim_spec == SimRatio::Auto {
         let (r, rel) = auto_sim_ratio(&emb, nf, a.expected_doublet_rate, a.sim_reliability, a.threads);
         let want = (r * nf as f64).round() as usize;
@@ -213,6 +225,7 @@ fn run() -> Result<()> {
     // ---- kNN over observed + simulated ----------------------------------------------------------
     let pc_sets = if is_ensemble { celltools_graph::npcs::ensemble_sizes(k_pc, fit_k) } else { vec![k_pc] };
     let (k, k_adj, mut fit_score, mut sim_score) = neighbor_scores(&emb, nf, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "cellDoublet-atac")?;
+    v.lap("kNN scores");
     if pc_sets.len() > 1 {
         // the scree choice is scored again in larger spaces and the Bayesian scores are averaged
         eprintln!("cellDoublet-atac: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
@@ -234,6 +247,7 @@ fn run() -> Result<()> {
     // ---- threshold and outputs --------------------------------------------------------------------
     let (threshold, rule) = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate, "cellDoublet-atac")?;
     let n_dbl = fit_score.iter().filter(|&&s| s > threshold).count();
+    v.medium(format_args!("threshold {threshold:.4} ({rule}), k={k} (adjusted {k_adj}), {n_sim} simulated, {k_pc} LSI components"));
     eprintln!(
         "cellDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
         threshold,
@@ -249,5 +263,6 @@ fn run() -> Result<()> {
         k_pc,
         features.len()
     );
+    v.lap("threshold");
     write_outputs(&ad, &a.output, &names, &score, &sim_score, threshold, "cellDoublet-atac")
 }

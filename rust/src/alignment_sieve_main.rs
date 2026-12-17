@@ -5,6 +5,7 @@ mod alignment_sieve;
 use anyhow::Result;
 use clap::Parser;
 use alignment_sieve::{run_sieve, SieveConfig};
+use celltools_graph::verbosity::VerbosityArg;
 
 #[derive(Parser, Debug)]
 #[command(name = "cellAlignmentSieve-atac-rs", version, about = "Barcode-aware filter/shift for scATAC-seq BAM (uses hp core)")]
@@ -53,6 +54,8 @@ struct Args {
     /// Threads: one shared htslib pool for the BAM reader and writer
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: u32,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn parse_flag(s: &str) -> Result<u16, String> {
@@ -92,6 +95,7 @@ fn main() -> Result<()> {
         extend_reads_len: args.extend_reads_len,
         center_reads: if args.center_reads { Some(true) } else { None },
         threads: args.threads.max(1),
+        verbose: args.verbose.count,
     };
     
     run_sieve(config)

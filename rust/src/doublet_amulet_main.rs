@@ -11,6 +11,7 @@ use anyhow::{bail, Context, Result};
 use celltools_graph::amulet::{bh, count_overlap_loci, fit_null, fit_par, model_loglik, model_sf, parse_min_fragments, poisson_sf, select_by_expected, trimmed, MinFragments, NullModel};
 use celltools_graph::doublet_io::{sidecar, write_subset};
 use clap::{Parser, ValueEnum};
+use celltools_graph::verbosity::{Verbosity, VerbosityArg};
 use flate2::read::MultiGzDecoder;
 use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -68,6 +69,8 @@ struct Args {
     dispersion: Option<f64>,
     #[arg(long, help = "BED of regions to ignore (fragments overlapping them are dropped)")]
     blacklist: Option<PathBuf>,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -180,6 +183,7 @@ fn fit_model(a: &Args, n_frag: &[u64], n_loci: &[u64], scored: &[usize]) -> Resu
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellDoublet-amulet", a.verbose.count);
     if !(a.q_threshold > 0.0 && a.q_threshold < 1.0) {
         bail!("--q-threshold must be in (0, 1) (got {})", a.q_threshold);
     }
@@ -188,6 +192,7 @@ fn run() -> Result<()> {
         bail!("--input must differ from the output stores");
     }
     let ad: AnnData<Zarr> = AnnData::open(Zarr::open(&a.input).context("open input zarr")?).context("open AnnData")?;
+    v.lap("read store");
     let names = ad.obs_names().into_vec();
     let n = names.len();
     let index: HashMap<&str, usize> = names.iter().enumerate().map(|(i, b)| (b.as_str(), i)).collect();
@@ -247,6 +252,7 @@ fn run() -> Result<()> {
         buf[ci].push((s, e));
     }
     flush(&mut buf, &mut n_frag, &mut n_loci);
+    v.lap("stream fragments");
     if matched.is_empty() {
         bail!("none of the {n} barcodes of {} has an autosomal fragment in {} (barcode naming mismatch?)", a.input.display(), a.fragments.display());
     }
@@ -267,6 +273,7 @@ fn run() -> Result<()> {
         bail!("--min-expected-loci must be > 0 (got {})", a.min_expected_loci);
     }
     let min_frag = parse_min_fragments(&a.min_fragments).map_err(anyhow::Error::msg)?;
+    v.medium(format_args!("{n} barcodes, {} matched, {} chromosomes, min-fragments {}", matched.len(), seen.iter().filter(|c| is_autosome(c)).count(), a.min_fragments));
     let (scored, fit) = match min_frag {
         MinFragments::Fixed(m) => {
             let scored: Vec<usize> = (0..n).filter(|&i| n_frag[i] >= m && n_frag[i] > 0).collect();
@@ -311,6 +318,7 @@ fn run() -> Result<()> {
     let Fit { ol, mu, ca, cb, model, par, .. } = fit;
     let p: Vec<f64> = (0..scored.len()).map(|j| model_sf(model, ol[j] as u64, mu[j], par)).collect();
     let q = bh(&p);
+    v.lap("null model and p-values");
 
     let mut score = vec![f64::NAN; n];
     let mut pred = vec![false; n];
@@ -356,6 +364,7 @@ fn run() -> Result<()> {
             writeln!(f, "{}\t{}\t{}\t{}\t{}\t{}", names[i], n_frag[i], n_loci[i], muv[i], pv[i], qv[i])?;
         }
     }
+    v.lap("write outputs");
     let graphs = ad.obsp().keys();
     if !graphs.is_empty() {
         eprintln!("cellDoublet-amulet: warning: obsp {:?} not carried to the outputs (graphs over a cell subset are stale); rerun cellNeighbors on the kept store", graphs);

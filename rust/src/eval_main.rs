@@ -7,6 +7,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use polars::prelude::DataFrame;
 use celltools_graph::metrics::{ari, nmi, silhouette, modularity, davies_bouldin, calinski_harabasz};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use celltools_graph::cluster::dyn_csr_to_csr;
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -33,6 +34,8 @@ struct Args {
     output: Option<PathBuf>,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -63,6 +66,7 @@ fn encode<'a>(it: impl Iterator<Item = &'a String>) -> Vec<usize> {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellEval", a.verbose.count);
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     let ad: AnnData<Zarr> = AnnData::open(Zarr::open_rw(&a.input).context("open zarr")?).context("open AnnData")?;
     let n = ad.n_obs();
@@ -71,6 +75,10 @@ fn run() -> Result<()> {
         let mut g = ad.get_obs().lock();
         g.as_mut().context("obs missing")?.data().context("read obs")?.clone()
     };
+    if v.enabled(Level::High) {
+        v.high(format_args!("obs: {} rows, {} columns", obs.height(), obs.width()));
+    }
+    v.lap("read obs");
     let lab = column_labels(&obs, &a.labels)?;
     let reference = a.reference.as_deref().map(|r| column_labels(&obs, r)).transpose()?;
 
@@ -99,6 +107,7 @@ fn run() -> Result<()> {
     }
     writeln!(out, "n_cells\t{}\t{} cells total", n, a.labels)?;
     writeln!(out, "n_clusters\t{n_clusters}\t{}", a.labels)?;
+    v.medium(format_args!("metrics {}; embedding '{}', graph '{}'", a.metrics, a.use_rep, a.graph));
     let need_emb = req_metrics.contains("silhouette") || req_metrics.contains("db") || req_metrics.contains("ch");
     if need_emb {
         let emb: ndarray::ArrayD<f64> = {
@@ -109,6 +118,7 @@ fn run() -> Result<()> {
         let d = celltools_graph::npcs::resolve_n_dims(&ad, &a.use_rep, a.n_dims.as_deref(), emb.shape()[1])?;
 
         let keep: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && (0..d).all(|c| emb[[i, c]].is_finite())).collect();
+        v.medium(format_args!("{d} dims of '{}', {} cells kept for embedding metrics", a.use_rep, keep.len()));
         if keep.len() >= 2 {
             let codes = encode(keep.iter().map(|&i| lab[i].as_ref().unwrap()));
             let x: Vec<f32> = keep.iter().flat_map(|&i| (0..d).map(move |c| (i, c))).map(|(i, c)| emb[[i, c]] as f32).collect();
@@ -128,6 +138,7 @@ fn run() -> Result<()> {
             }
         }
     }
+    v.lap("embedding metrics");
 
     if req_metrics.contains("modularity") {
         let conn_elem = ad.obsp().get(&a.graph).with_context(|| format!("modularity requires obsp key '{}' (set --graph)", a.graph))?;
@@ -136,6 +147,7 @@ fn run() -> Result<()> {
         let csr = dyn_csr_to_csr(dyn_csr)?;
         let mod_val = modularity(&csr, &full_labels);
         writeln!(out, "modularity\t{mod_val:.4}\tgraph {}", a.graph)?;
+        v.lap("modularity");
     }
 
     if req_metrics.contains("ari") || req_metrics.contains("nmi") {
@@ -144,6 +156,7 @@ fn run() -> Result<()> {
             _ => bail!("ari/nmi require --reference <obs column>"),
         };
         let both: Vec<usize> = (0..n).filter(|&i| lab[i].is_some() && refl[i].is_some()).collect();
+        v.medium(format_args!("{} cells with both labels", both.len()));
         if both.len() >= 2 {
                 let pred = encode(both.iter().map(|&i| lab[i].as_ref().unwrap()));
                 let truth = encode(both.iter().map(|&i| refl[i].as_ref().unwrap()));
@@ -154,6 +167,7 @@ fn run() -> Result<()> {
                     writeln!(out, "nmi\t{:.4}\tvs {rname}, {} cells", nmi(&truth, &pred), both.len())?;
                 }
             }
+        v.lap("ARI and NMI");
     }
 
     Ok(())

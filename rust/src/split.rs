@@ -14,6 +14,7 @@ use rust_htslib::htslib::tbx_conf_bed;
 use rust_htslib::htslib::tbx_index_build;
 use rust_htslib::tbx::{self, Read as TbxRead};
 use rust_htslib::tpool::ThreadPool;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 
 const FD_RESERVE: u64 = 64;
 
@@ -234,12 +235,20 @@ struct Args {
     no_overwrite: bool,
     #[arg(short = 'p', long = "threads", default_value_t = 4, help = "htslib threads: one shared pool for the reader and all writers")]
     threads: u32,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    let v = Verbosity::new("cellSplit", args.verbose.count);
     let clusters = read_clusters(Path::new(&args.clusters))?;
     raise_nofile(clusters.values().collect::<std::collections::HashSet<_>>().len() as u64)?;
+    v.medium(format_args!("{} barcodes", clusters.len()));
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", args.input, std::fs::metadata(&args.input)?.len()));
+    }
+    v.lap("read clusters");
 
     if args.no_overwrite {
         let suffix = if args.input.ends_with(".bam") {
@@ -270,6 +279,8 @@ fn main() -> Result<()> {
     } else {
         split_fragments(Path::new(&args.input), &clusters, Path::new(&args.outdir), args.threads.max(1))?
     };
+    v.lap("split");
+    v.medium(format_args!("{} clusters, {} records written", counts.len(), counts.values().sum::<u64>()));
 
     let mut sorted: Vec<_> = counts.into_iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));

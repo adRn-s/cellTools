@@ -22,6 +22,7 @@ use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use rayon::prelude::*;
 use celltools_graph::graph::{auto_k, knn_exact, parse_k, umap_fuzzy, Knn, KSpec};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -63,6 +64,8 @@ struct Args {
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -210,6 +213,7 @@ fn theta(x: &Mat<f32>, graph: &Knn, sigma: &[f64], nn: &[f64], i: usize, seurat:
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellWNN", a.verbose.count);
     let seurat = !a.muon;
     let t0 = Instant::now();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(a.threads.max(1)).build()?;
@@ -227,10 +231,14 @@ fn run() -> Result<()> {
         }
     }
     let n = names.len();
+    if v.enabled(Level::High) {
+        v.high(format_args!("RNA rep {}x{}, ATAC rep {}x{}", s1.rep.nrows(), s1.rep.ncols(), s2.rep.nrows(), s2.rep.ncols()));
+    }
     if n <= a.n_multineighbors {
         bail!("only {n} shared barcodes; need more than --n-multineighbors ({})", a.n_multineighbors);
     }
     eprintln!("cellWNN: {} / {} RNA and {} ATAC cells shared", n, s1.names.len(), s2.names.len());
+    v.lap("read and match");
     let nk = match parse_k(&a.n_neighbors)? {
         KSpec::Fixed(k) => k,
         KSpec::Auto => {
@@ -243,6 +251,7 @@ fn run() -> Result<()> {
         bail!("-k ({nk}) must be at least 2 and below --n-multineighbors ({})", a.n_multineighbors);
     }
     let l2 = !a.no_l2_norm;
+    v.medium(format_args!("k={nk}, {} multineighbors, mode {}, L2 norm {}", a.n_multineighbors, if seurat { "seurat" } else { "muon" }, if l2 { "on" } else { "off" }));
 
     let subset = |m: &Mat<f32>, rows: &[usize]| {
         let mut o = Mat::<f32>::zeros(rows.len(), m.ncols());
@@ -274,6 +283,7 @@ fn run() -> Result<()> {
             .collect()
     });
     eprintln!("cellWNN: per-modality kNN + bandwidth {:.1}s", t0.elapsed().as_secs_f64());
+    v.lap("per-modality kNN and bandwidth");
 
     // Cross-modality affinity ratios -> softmax weights.
     let weights: Vec<[f64; 2]> = pool.install(|| {
@@ -295,6 +305,7 @@ fn run() -> Result<()> {
             })
             .collect()
     });
+    v.lap("cross-modality weights");
 
     // Weighted kernel on the union of both candidate sets; keep the k+1 smallest.
     let k = nk + 1;
@@ -333,6 +344,7 @@ fn run() -> Result<()> {
     let idx: Vec<u32> = rows.iter().flat_map(|r| r.0.iter().copied()).collect();
     let dist: Vec<f32> = rows.iter().flat_map(|r| r.1.iter().copied()).collect();
     let conn = umap_fuzzy(n, k, &idx, &dist);
+    v.lap("kernel and fuzzy graph");
 
     // wnn_distances: the k stored entries per row, columns sorted.
     let mut offsets = vec![0usize; n + 1];
@@ -364,6 +376,7 @@ fn run() -> Result<()> {
     }
     out.obsp().add("wnn_connectivities", ArrayData::from(DynCsrMatrix::F32(conn)))?;
     out.obsp().add("wnn_distances", ArrayData::from(DynCsrMatrix::F32(dist_csr)))?;
+    v.lap("write output");
 
     eprintln!(
         "cellWNN: {} cells, k={}, l2_norm={}, total {:.1}s",

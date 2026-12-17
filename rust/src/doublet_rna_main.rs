@@ -18,6 +18,7 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
 use celltools_graph::decisions::Decisions;
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -77,6 +78,8 @@ struct Args {
     hvg: hvg::HvgArgs,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -88,6 +91,7 @@ fn main() {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellDoublet-rna", a.verbose.count);
     let sim_spec = parse_sim_ratio(&a.sim_ratio)?;
     if !(a.sim_reliability > 0.0 && a.sim_reliability < 1.0) {
         bail!("--sim-reliability must be in (0, 1) (got {})", a.sim_reliability);
@@ -105,6 +109,9 @@ fn run() -> Result<()> {
     faer::set_global_parallelism(faer::Par::rayon(a.threads));
     let pool = rayon::ThreadPoolBuilder::new().num_threads(a.threads.max(1)).build()?;
 
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", a.input.display(), std::fs::metadata(&a.input)?.len()));
+    }
     // ---- read the store -------------------------------------------------------------------
     let ad: AnnData<Zarr> = AnnData::open(Zarr::open(&a.input).context("open input zarr")?).context("open AnnData")?;
     let n = ad.n_obs();
@@ -130,6 +137,7 @@ fn run() -> Result<()> {
         let data = guard.as_mut().context("X missing")?.data().context("read X")?;
         read_csr(data, "X")?
     };
+    v.lap("read store");
     if counts.nrows() != n || counts.ncols() != g || x.nrows() != n || x.ncols() != g {
         bail!("X / layers/counts shape does not match n_obs x n_vars ({n} x {g})");
     }
@@ -155,10 +163,12 @@ fn run() -> Result<()> {
         hvg = sel.rank.iter().map(|r| r.is_some()).collect();
         eprintln!("cellDoublet-rna: re-selected {} HVGs with {} (store column ignored)", hvg.iter().filter(|&&b| b).count(), hvg_spec.spec.method_name());
     }
+    v.lap("HVG selection");
 
     // HVG columns of the observed cells (the store's `highly_variable` unless re-selected).
     let hv_idx: Vec<usize> = (0..g).filter(|&j| hvg[j]).collect();
     let h = hv_idx.len();
+    v.medium(format_args!("{n} cells, {g} genes, {h} HVGs, target_sum {target}"));
     // `auto-asymptote[:TAU]` is the elbow path with the plateau rule
     let (asymptote, is_ensemble) = match celltools_graph::npcs::parse_pcs_rule(&a.n_pcs) {
         Ok(celltools_graph::npcs::PcsRule::Asymptote(t)) => (Some(t), false),
@@ -287,6 +297,7 @@ fn run() -> Result<()> {
     };
     let mut sim_pc = project(&simulate_pairs(n, n_sim, a.seed));
     let mut emb = build(&sim_pc, k_pc);
+    v.lap("simulate and project");
     if sim_spec == SimRatio::Auto {
         let (r, rel) = auto_sim_ratio(&emb, n, a.expected_doublet_rate, a.sim_reliability, a.threads);
         let want = (r * n as f64).round() as usize;
@@ -301,6 +312,7 @@ fn run() -> Result<()> {
 
     // ---- kNN over observed + simulated ----------------------------------------------------------
     let (k, k_adj, mut obs_score, mut sim_score) = neighbor_scores(&emb, n, a.expected_doublet_rate, &nb_spec, k_crit, a.threads, "cellDoublet-rna")?;
+    v.lap("kNN scores");
     if pc_sets.len() > 1 {
         eprintln!("cellDoublet-rna: --n-pcs auto-ensemble: averaging the scores at {pc_sets:?} components");
         for &kk in &pc_sets[1..] {
@@ -317,6 +329,7 @@ fn run() -> Result<()> {
     // ---- threshold ---------------------------------------------------------------------------
     let (threshold, rule) = resolve_threshold(&thr_mode, &obs_score, &sim_score, a.expected_doublet_rate, "cellDoublet-rna")?;
     let n_dbl = obs_score.iter().filter(|&&s| s > threshold).count();
+    v.medium(format_args!("threshold {threshold:.4} ({rule}), k={k} (adjusted {k_adj}), {n_sim} simulated, {k_pc} PCs"));
     eprintln!(
         "cellDoublet-rna: threshold = {:.4} ({}); {} predicted doublets of {} cells ({:.2}%, expected {:.2}%); k={} (adjusted {}), {} simulated, {} PCs, target_sum={}",
         threshold,
@@ -334,6 +347,7 @@ fn run() -> Result<()> {
 
     // ---- outputs --------------------------------------------------------------------------------
     write_outputs(&ad, &a.output, &names, &obs_score, &sim_score, threshold, "cellDoublet-rna")?;
+    v.lap("write outputs");
 
     let mut dec = Decisions::new("cellDoublet-rna", "doublets");
     if matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {

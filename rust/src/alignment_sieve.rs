@@ -7,6 +7,7 @@ use hp::{filtering::Alignmentfilters, filehandler};
 use rust_htslib::bam::{self, Format, Read as _};
 use rust_htslib::tpool::ThreadPool;
 use std::collections::{HashMap, HashSet};
+use celltools_graph::verbosity::{Level, Verbosity};
 
 /// Configuration for cellAlignmentSieve-atac
 pub struct SieveConfig {
@@ -24,10 +25,15 @@ pub struct SieveConfig {
     pub extend_reads_len: Option<u32>,
     pub center_reads: Option<bool>,
     pub threads: u32,
+    pub verbose: u8,
 }
 
 /// Run the alignment sieve on a CB-tagged BAM
 pub fn run_sieve(config: SieveConfig) -> Result<()> {
+    let v = Verbosity::new("cellAlignmentSieve-atac", config.verbose);
+    if v.enabled(Level::High) {
+        v.high(format_args!("input {}: {} bytes", config.input_bam, std::fs::metadata(&config.input_bam)?.len()));
+    }
     // Load barcodes if provided
     let barcode_set = if let Some(path) = &config.barcodes {
         let content = std::fs::read_to_string(path)?;
@@ -37,6 +43,9 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
     } else {
         HashSet::new()
     };
+    if !barcode_set.is_empty() {
+        v.medium(format_args!("{} barcodes in whitelist", barcode_set.len()));
+    }
 
     // Load blacklist regions if provided
     let blacklist_regions = if let Some(path) = &config.blacklist {
@@ -98,6 +107,7 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
         || config.extend_reads == Some(true)
         || config.extend_reads_len.is_some()
         || config.center_reads == Some(true);
+    v.medium(format_args!("{n_targets} chromosomes, reorder by POS: {reorder}"));
     let mut pending: Vec<bam::Record> = Vec::new();
     let mut pending_tid = -1i32;
     
@@ -190,6 +200,7 @@ pub fn run_sieve(config: SieveConfig) -> Result<()> {
         kept += 1;
     }
     flush_sorted(&mut pending, &mut out_bam)?;
+    v.lap("filter and write");
 
     eprintln!("Kept: {}, Filtered: {}", kept, filtered);
     Ok(())

@@ -8,6 +8,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
 use celltools_graph::spectral::{n_features_message, parse_n_features, resolve_n_features_choice, select_features, spectral_cosine, DEFAULT_ITERS};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -29,6 +30,8 @@ struct Args {
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 4)]
     threads: usize,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -49,6 +52,7 @@ fn into_counts<T: Copy>(m: CsrMatrix<T>, conv: impl Fn(T) -> u32) -> Result<CsrM
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellSpectral-atac", a.verbose.count);
     let spec = parse_n_features(&a.n_features).map_err(|e| anyhow::anyhow!(e))?;
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     let store = Zarr::open_rw(&a.input).context("open zarr read/write")?;
@@ -70,6 +74,8 @@ fn run() -> Result<()> {
     if passing_rows.is_empty() {
         bail!("no cells pass QC (obs/pass_qc is false for every cell)");
     }
+    v.medium(format_args!("{} of {n} cells pass QC", passing_rows.len()));
+    v.lap("read cells and QC gate");
 
     let x_data = {
         let mut guard = ad.get_x().lock();
@@ -85,6 +91,10 @@ fn run() -> Result<()> {
         DynCsrMatrix::U32(m) => into_counts(m, |v| (v as f32).round().max(0.0) as u32)?,
         _ => bail!("unsupported X matrix type in Zarr"),
     };
+    if v.enabled(Level::High) {
+        v.high(format_args!("X: {n} cells x {} features, {} non-zero", counts.ncols(), counts.nnz()));
+    }
+    v.lap("read X");
 
     if !(0.0..0.5).contains(&a.filter_quantile) {
         bail!("--filter-quantile must be in [0, 0.5) (got {})", a.filter_quantile);
@@ -95,7 +105,9 @@ fn run() -> Result<()> {
         eprintln!("{msg}");
     }
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
+    v.medium(format_args!("{} features, filter quantile {}; {} components, {} iterations, seed {}", features.len(), a.filter_quantile, a.n_comps, a.iters, a.seed));
     let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed, a.iters as usize);
+    v.lap("spectral embedding");
 
     let k = res.eigenvalues.len();
     let mut full = ndarray::Array2::<f64>::from_elem((n, k), f64::NAN);
@@ -118,5 +130,6 @@ fn run() -> Result<()> {
     eprintln!("cellSpectral-atac: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;
+    v.lap("write store");
     Ok(())
 }

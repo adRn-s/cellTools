@@ -10,6 +10,7 @@ use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
 use celltools_graph::doublet_io::{sidecar, write_subset};
 use clap::{Parser, ValueEnum};
+use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -55,6 +56,8 @@ struct Args {
     atac_store: Option<PathBuf>,
     #[arg(long, requires = "atac_store")]
     atac_output: Option<PathBuf>,
+    #[command(flatten)]
+    verbose: VerbosityArg,
 }
 
 fn main() {
@@ -109,10 +112,15 @@ fn ranks(scores: &[f64]) -> Vec<f64> {
 
 fn run() -> Result<()> {
     let a = Args::parse();
+    let v = Verbosity::new("cellDoublet-multiome", a.verbose.count);
     if !(a.expected_doublet_rate > 0.0 && a.expected_doublet_rate < 1.0) {
         bail!("--expected-doublet-rate must be in (0, 1) (got {})", a.expected_doublet_rate);
     }
+    if v.enabled(Level::High) {
+        v.high(format_args!("RNA scores {} bytes, ATAC scores {} bytes", std::fs::metadata(&a.rna_scores)?.len(), std::fs::metadata(&a.atac_scores)?.len()));
+    }
     let (rna, atac) = (read_scores(&a.rna_scores)?, read_scores(&a.atac_scores)?);
+    v.lap("read scores");
     let mut names: Vec<String> = rna.keys().chain(atac.keys().filter(|k| !rna.contains_key(*k))).cloned().collect();
     names.sort();
     let n = names.len();
@@ -124,6 +132,7 @@ fn run() -> Result<()> {
     if both_scored == 0 {
         bail!("no barcode is scored in both tables ({} RNA, {} ATAC barcodes)", rna.len(), atac.len());
     }
+    v.medium(format_args!("{n} barcodes, {both_scored} scored in both, mode {:?}", a.mode));
     let combined: Vec<f64> = (0..n)
         .map(|i| match (rr[i].is_finite(), ar[i].is_finite()) {
             (true, true) => (rr[i] + ar[i]) / 2.0,
@@ -153,6 +162,7 @@ fn run() -> Result<()> {
         writeln!(f, "{}\t{}\t{}\t{}\t{}\t{}\t{}", names[i], rs[i], as_[i], rf[i], af[i], combined[i], call[i])?;
     }
     drop(f);
+    v.lap("write combined table");
     let (nr, na, nb) = (rf.iter().filter(|&&x| x).count(), af.iter().filter(|&&x| x).count(), (0..n).filter(|&i| rf[i] && af[i]).count());
     eprintln!(
         "cellDoublet-multiome: {} barcodes ({} scored in both); RNA flags {}, ATAC flags {}, both {}; mode {:?} calls {} doublets",
