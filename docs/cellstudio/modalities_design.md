@@ -37,7 +37,23 @@ modality (protein, spatial) only registers a new profile.
   modalities from the registry; `POST /api/session {modality, input}` creates the workflow once (409 on a second call, 422 on a bad
   pick). Every other `/api/*` route answers 409 until then. The frontend shows `landing.js` while `session.modality` is null.
   `make_workflow` moved to `ui/server/core.py` and takes `modality`. One outdir holds one modality: a saved file of another one is a 409.
-- #64: ATAC profile. Peaks first. Phases: counts, qc, features (spectral), doublets, graph, umap, cluster.
+- #64 (built): ATAC profile, peaks first. Phases: counts, qc, features (spectral), doublets, graph, umap, cluster.
+  Each profile declares its titles, blurbs and the plot data views it serves (`Profile.views`). `/api/data/<phase>/<name>`
+  answers 404 for a view the modality does not have, so an ATAC session never reaches RNA-only readers. Decisions
+  are served for every phase.
+  - Counts: peaks, chrom sizes and barcodes paths; run writes the peak-by-cell store and no decisions.json.
+  - QC: `qc/metrics` (n_fragments, nucleosome_ratio, FRiP, TSS_enrichment, pass_qc per cell; a metric absent from
+    the table is absent from the view). Gate lines use `resolved.min_fragments` and `resolved.min_tsse`. The
+    fragment-length histogram is `decisions.json` `diagnostics.fragment_length_hist` (101 bins of 10 bp, the last
+    bin holds 1000 bp and up), written by cellQC-atac-rs. Nothing is removed at QC.
+  - Features: spectral scree from `decisions.json` `diagnostics.eigenvalues`; kept components are `counts.n_components`.
+  - Doublets, UMAP reuse the RNA screens; Graph uses the RNA screen with spectral copy; Cluster shows the facts
+    from `07_cluster.cellCluster.decisions.json` (no sweep).
+  - `cellCountMatrix-atac` writes no decisions.json. Its status is read from the run record only.
+  - Deviation: `docs/tutorials/brain10k_reference.tsv` (10215 cells, 19 clusters, eigenvalues .18056...) comes from
+    another pipeline. The brain10k run here gives 10261 cells x 130074 peaks, 9716 pass QC, 50000 spectral features,
+    39 components. Leiden gives 22 clusters on the notebook run; this run's cluster count is in the verification notes.
+    These numbers are not tuned to the reference.
 - #65: multiome profile: one 10x `.h5` (Gene Expression + Peaks) plus the fragments file; RNA and ATAC branches, WNN,
   graph, cluster.
 

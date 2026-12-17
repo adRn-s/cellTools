@@ -72,7 +72,7 @@ Also: the resource `cellstudio://guide`, the prompt `operate_cellstudio` and the
 `instructions` (phase order, the loop, that locking is deliberate, that the opt-in auto rules did not beat
 the defaults, no raw plot data).
 
-Not exposed, on purpose: the raw data endpoints (`/api/data/.../cells`, `embedding`, `scores`), the SSE
+Not exposed, on purpose: the raw data endpoints (`/api/data/.../cells`, `embedding`, `scores`, and the ATAC `qc/metrics`), the SSE
 event stream (jobs are waited on by polling), editing `input`/`outdir`, `/api/dev/events`, and any tool that
 reads or writes a file other than `load_workflow`. `save_workflow` returns the text; it does not take a path.
 
