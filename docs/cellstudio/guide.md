@@ -70,6 +70,8 @@ and a Before/After toggle. Nothing is removed here: cells failing a gate get `pa
 next phase drops them. Decide the gates here: `min_genes`, `max_pct_mt`, and optionally `max_genes`,
 `min_counts`, `max_counts`, `min_complexity`, `min_pct_mt`. The counts of cells failing each gate are
 shown; a cell can fail several. In nuclei `pct_mt` is near zero, so the mito gate does little.
+To separate cells from empty droplets in a raw matrix, run `cellQC-rna --min-counts droplet` on the command line
+(see `docs/benchmarks/qc_thresholds.md`); the QC screen itself takes numbers and `auto` only.
 
 ![Features phase](img/04-features.png)
 

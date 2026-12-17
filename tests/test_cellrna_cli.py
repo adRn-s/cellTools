@@ -324,6 +324,25 @@ def test_auto_gates_follow_the_mad_rule(tmp_path):
     assert "auto max_genes" in again.stderr  # printed, like auto min_genes
 
 
+def test_droplet_min_counts_cuts_at_the_barcode_rank_knee(tmp_path):
+    """300 cells with 1500 UMIs among 4000 empty droplets with 1-3 UMIs: the knee falls between the two groups."""
+    counts = np.zeros((4300, 400), dtype=np.int64)
+    counts[:300, 2:302] = 5
+    for d in range(300, 4300):
+        counts[d, 2 + d % 50] = 1 + d % 3
+    h5 = tmp_path / "raw.h5"
+    _write_matrix(h5, counts, ["MT-A", "MT-B"] + [f"G{i}" for i in range(398)])
+    r = run_qc(h5, tmp_path / "d.zarr", "--min-genes", "0", "--min-counts", "droplet", "--table", str(tmp_path / "d.tsv"))
+    assert r.returncode == 0, r.stderr
+    assert "droplet min_counts" in r.stderr
+    dec = json.loads((tmp_path / "d.cellQC-rna.decisions.json").read_text())
+    assert 3 < dec["resolved"]["min_counts"] <= 1500
+    assert "knee" in dec["rules"]["min_counts"]
+    passed = [line.split("\t")[-1] for line in (tmp_path / "d.tsv").read_text().splitlines()[1:]]
+    assert passed.count("true") == 300
+    assert run_qc(h5, tmp_path / "x.zarr", "--max-counts", "droplet").returncode != 0
+
+
 def test_invalid_new_gate_values_are_rejected(tmp_path):
     h5 = tmp_path / "gates.h5"
     _gate_h5(h5)

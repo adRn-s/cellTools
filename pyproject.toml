@@ -16,6 +16,7 @@ ui = ["fastapi", "uvicorn", "pydantic>=2", "pyyaml", "numpy", "zarr"]
 mcp = ["mcp>=1.10,<2", "httpx", "numpy"]
 snapatac2 = ["snapatac2"]
 umap = ["umap-learn", "scikit-learn", "anndata", "zarr"]
+plot = ["matplotlib"]
 docs = ["jupyterlab", "nbconvert", "ipykernel", "scanpy", "matplotlib", "pyBigWig", "igraph", "umap-learn", "scikit-learn", "snapatac2", "hdf5plugin"]
 
 [project.scripts]
