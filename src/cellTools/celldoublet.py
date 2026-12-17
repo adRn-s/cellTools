@@ -73,6 +73,7 @@ def _parser():
     ap.add_argument("--q-threshold", type=float, help="forwarded to cellDoublet-amulet")
     ap.add_argument("--seed", type=int, help="forwarded to the RNA/ATAC matrix tools")
     ap.add_argument("-p", "--threads", type=int, help="forwarded to the RNA/ATAC matrix tools")
+    ap.add_argument("-v", action="count", default=0, help="more stderr from every tool run: -v checkpoints and stage times, -vv all progress details")
     ap.add_argument("--rna-args", default="", help="extra flags for cellDoublet-rna, as one quoted string")
     ap.add_argument("--atac-args", default="", help="extra flags for the ATAC tool, as one quoted string")
     return ap
@@ -107,14 +108,15 @@ def main(argv=None):
         + _opt("--n-neighbors", a.n_neighbors) + _opt("--seed", a.seed) + _opt("-p", a.threads)
     )
     rna_extra, atac_extra = shlex.split(a.rna_args), shlex.split(a.atac_args)
+    verbose = ["-v"] * a.v
 
     def atac_cmd(inp, out):
         if a.atac_method == "amulet":
-            return "cellDoublet-amulet-rs", ["-i", inp, "-f", a.fragments, "-o", out, *_opt("--q-threshold", a.q_threshold), *_opt("--min-fragments", a.min_fragments), *atac_extra]
-        return "cellDoublet-atac-rs", ["-i", inp, "-o", out, *matrix_common, *atac_extra]
+            return "cellDoublet-amulet-rs", ["-i", inp, "-f", a.fragments, "-o", out, *_opt("--q-threshold", a.q_threshold), *_opt("--min-fragments", a.min_fragments), *verbose, *atac_extra]
+        return "cellDoublet-atac-rs", ["-i", inp, "-o", out, *matrix_common, *verbose, *atac_extra]
 
     def rna_cmd(inp, out):
-        return "cellDoublet-rna-rs", ["-i", inp, "-o", out, *matrix_common, *rna_extra]
+        return "cellDoublet-rna-rs", ["-i", inp, "-o", out, *matrix_common, *verbose, *rna_extra]
 
     if len(kinds) == 1:
         binary, args = (rna_cmd if kinds[0] == "rna" else atac_cmd)(a.input[0], a.output)
@@ -131,7 +133,7 @@ def main(argv=None):
         "--rna-scores", per / "rna.doublet_scores.tsv", "--atac-scores", per / "atac.doublet_scores.tsv",
         "-o", out / "multiome.tsv", "--mode", a.mode, *_opt("--expected-doublet-rate", a.expected_doublet_rate),
         "--rna-store", inputs["rna"], "--rna-output", out / "rna.zarr",
-        "--atac-store", inputs["atac"], "--atac-output", out / "atac.zarr",
+        "--atac-store", inputs["atac"], "--atac-output", out / "atac.zarr", *verbose,
     ])
 
 
