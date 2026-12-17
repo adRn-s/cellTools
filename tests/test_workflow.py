@@ -163,7 +163,7 @@ def test_builder_emits_only_changed_flags(tmp_path):
     assert umap.phase == "umap" and umap.copy_from == graph.output  # display only: cluster does not read it
     out = tmp_path / "out"
     assert qc.argv == ["cellQC-rna", "-i", "in.h5", "-o", str(out / "01_qc.zarr"), "--table", str(out / "01_qc.tsv"),
-                       "--mt-prefix", "mt-", "--min-genes", "auto"]
+                       "-v", "--mt-prefix", "mt-", "--min-genes", "auto"]
     assert feat.argv[:5] == ["cellRNA", "-i", str(out / "01_qc.zarr"), "-o", str(out / "02_features.zarr")]
     assert feat.argv[-4:] == ["--n-pcs", "30", "--select-pcs", "asymptote"]
     assert "--n-dims" not in feat.argv  # use_pcs goes to cellNeighbors
@@ -329,18 +329,33 @@ def test_qc_view_stages_switch_every_gate_off(tmp_path):
         build_qc_view(wf)
 
 
-def test_saved_file_keeps_auto_and_resolved_but_not_threads(tmp_path):
+def test_verbosity_sets_the_flag_of_every_tool(tmp_path):
+    from cellTools.workflow.commands import build_qc_view
     wf = _wf(tmp_path)
-    wf.settings.threads = 64
+    assert wf.settings.verbosity == "medium"
+    wf.set("doublets", enabled=True)
+    for level, flags in (("low", []), ("medium", ["-v"]), ("high", ["-vv"])):
+        wf.settings.verbosity = level
+        wf.settings.outdir = str(tmp_path / "out")
+        for st in (*build(wf), *build_qc_view(wf)):
+            if st.argv[0].startswith("cell"):
+                got = [a for a in st.argv if a in ("-v", "-vv")]
+                assert got == flags, (st.phase, level, st.argv)
+
+
+def test_saved_file_keeps_auto_and_resolved_but_not_machine_settings(tmp_path):
+    wf = _wf(tmp_path)
+    wf.settings.threads, wf.settings.verbosity = 64, "high"
     wf.set("qc", min_genes="auto")
     wf.mark_run("qc", output="01_qc.zarr", resolved={"min_genes": 851.6})
     p = tmp_path / "w.yaml"
     wf.save(p)
     data = yaml.safe_load(p.read_text())
-    assert "threads" not in data["settings"]
+    assert "threads" not in data["settings"] and "verbosity" not in data["settings"]
     assert data["qc"]["min_genes"] == "auto" and data["runs"]["qc"]["resolved"] == {"min_genes": 851.6}
     other = Workflow.load(p, input="/elsewhere/x.h5", outdir="/elsewhere/out")
     assert other.settings.input == "/elsewhere/x.h5" and other.settings.threads == 4
+    assert other.settings.verbosity == "medium"
     assert not other.is_current("qc")  # a different input: the saved run does not carry over
 
 

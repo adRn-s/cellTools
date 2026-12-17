@@ -127,6 +127,11 @@ export const reopenPhase = (p) => lockAction(p, api.reopen);
 export async function clearCache() {
   try { update({ wf: await api.clearCache() }); } catch (e) { note('_', 'error', e.message); }
 }
+// How much the tools write to the log of the next run (settings.verbosity: low, medium = -v, high = -vv).
+export async function setVerbosity(value) {
+  try { update({ wf: await api.setParams('settings', { verbosity: value }) }); }
+  catch (e) { note('_', 'error', e.message); await refresh(); }
+}
 
 function download(blob, name) {
   const a = document.createElement('a');

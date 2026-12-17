@@ -364,7 +364,7 @@ class Markers(_Model):
 
 
 class Settings(_Model):
-    """Run-wide settings. ``threads`` is machine-specific and is not saved to the shared file."""
+    """Run-wide settings. ``threads`` and ``verbosity`` are machine-specific and not saved to the shared file."""
 
     input: str = P("", None, "10x filtered_feature_bc_matrix.h5 of the sample.")
     input_sha256: str = P("", None, "Fingerprint (sha256) of the input file's contents, taken once so a "
@@ -373,6 +373,10 @@ class Settings(_Model):
     outdir: str = P("", None, "Directory for the stage outputs (one Zarr store per phase).")
     seed: int = P(0, "--seed", "Random seed for PCA, HVG, doublet simulation and Leiden.")
     threads: int = P(4, "-p", "Threads for each tool.")
+    verbosity: Literal["low", "medium", "high"] = P(
+        "medium", None, "How much the tools write to the run log. low: only what a tool always prints; "
+        "medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; "
+        "high (-vv): all progress details. It changes the log only, never a result.")
 
 
 class ClusterExplore(_Model):

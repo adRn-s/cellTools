@@ -1,7 +1,7 @@
 import { html, render, useRef, useEffect, useState } from './vendor.js';
 import { state, update, useStore } from './store.js';
 import { api } from './api.js';
-import { refresh, startSync, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere, clearCache } from './actions.js';
+import { refresh, startSync, startJob, cancelJob, showLog, lockPhase, reopenPhase, setParam, saveFile, exportScript, loadFile, flush, applyEverywhere, clearCache, setVerbosity } from './actions.js';
 import { OPT_IN_TEXT } from './lib/apply.js';
 import { Chip, Note, useData, Empty } from './ui.js';
 import { splitWarnings } from './lib/markers.js';
@@ -99,6 +99,10 @@ function RunBar() {
   return html`<section class="log" aria-label="run log">
     <div class="log-head">
       <button type="button" class="log-toggle" aria-expanded=${open} aria-controls="run-log-body" onClick=${() => setOpen(!open)}>${open ? 'Hide' : 'Show'} log</button>
+      <label class="log-verbosity" title="How much the tools write to the log of the next run. It never changes a result.">verbosity
+        <select value=${state.wf.settings.verbosity} disabled=${jobRunning()} onChange=${(e) => setVerbosity(e.target.value)}>
+          <option value="low">low</option><option value="medium">medium (-v)</option><option value="high">high (-vv)</option>
+        </select></label>
       ${j ? html`<b class="log-title">${title}</b>
         <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' || j.state === 'queued' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}>
         ${jobRunning() && html`<span class="spin" aria-hidden="true"></span>`}

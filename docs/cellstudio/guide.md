@@ -18,6 +18,10 @@ It is not reactive. Editing a parameter changes nothing on screen until you pres
 current parameters to the tool. Dragging a threshold line on a plot edits the form field, not the data.
 The **Log** button next to **Run** shows the stdout and stderr of the last run of that phase, also after a page
 reload or a server restart (saved as `<outdir>/logs/<phase>.log`). `--threads N` sets the threads per tool run.
+The **verbosity** selector in the log bar sets how much the tools write to the log of the next run: `low` adds
+nothing, `medium` (the default, `-v`) adds checkpoints such as counts kept and removed, thresholds and stage times,
+`high` (`-vv`) adds all progress details. It changes the log only, never a result, and like `threads` it is not
+saved in the shared workflow file.
 
 It does not make decisions for you. It shows the cells, the scree, the graph size and the clustering
 stability, and records which phases you locked and when.
