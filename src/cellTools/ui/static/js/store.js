@@ -3,7 +3,7 @@ import { useReducer, useEffect } from './vendor.js';
 
 const listeners = new Set();
 export const state = {
-  session: null, schema: null, phases: [], statusLabels: {}, wf: null, screen: null,
+  session: null, schema: null, phases: [], titles: {}, blurbs: {}, statusLabels: {}, wf: null, screen: null,
   job: null,          // {id, phase, kind, state, lines: []}: the running or last job
   notes: {},          // phase -> {kind: 'error'|'info', text} next to the buttons
   dataVersion: 0,     // bumped when new results exist: screens refetch

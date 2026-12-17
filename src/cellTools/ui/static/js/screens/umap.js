@@ -45,7 +45,7 @@ export function UmapScreen() {
   if (emb.err) return html`<div class="note note-error">${emb.err}</div>`;
   if (!emb.data) return html`<${Empty}>Loading...</${Empty}>`;
   const d = emb.data;
-  const metrics = ['total_counts', 'n_genes', 'pct_mt'].filter((m) => d.cols[m]);
+  const metrics = ['total_counts', 'n_genes', 'pct_mt', 'n_fragments', 'TSS_enrichment', 'FRiP', 'nucleosome_ratio'].filter((m) => d.cols[m]);
   const by = d.cols[by0] ? by0 : metrics[0];
   const cats = d.categories.cluster || [];
   const qcIn = ((state.wf.tool_decisions.qc || {}).counts || {}).cells_in;

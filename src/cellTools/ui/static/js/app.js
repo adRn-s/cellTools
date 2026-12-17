@@ -15,18 +15,13 @@ import { GraphScreen } from './screens/graph.js';
 import { UmapScreen } from './screens/umap.js';
 import { ClusterScreen } from './screens/cluster.js';
 import { MarkersScreen, RuntimeEstimate } from './screens/markers.js';
+import { AtacCountsScreen, AtacQcScreen, AtacFeaturesScreen, AtacClusterScreen } from './screens/atac.js';
 
-const SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen, markers: MarkersScreen };
-const TITLES = { qc: 'QC', features: 'Features', doublets: 'Doublets', graph: 'Graph', umap: 'UMAP', cluster: 'Cluster', markers: 'Markers' };
-const BLURB = {
-  qc: 'Per-cell gates. Nothing is removed here: cells failing a gate are flagged.',
-  features: 'Gene filter, normalisation, highly variable genes and PCA.',
-  doublets: 'Optional. Scrublet-style doublet detection; removes the flagged cells.',
-  graph: 'Nearest-neighbour graph on the PCs chosen in features.',
-  umap: '2-D layout for display only.',
-  cluster: 'Leiden clustering.',
-  markers: 'Differential expression per cluster: markers of each group against the rest or against another group.',
-};
+// Screens and copy per modality. The phases come from the schema; a phase without an entry has no screen.
+const RNA_SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen, markers: MarkersScreen };
+const ATAC_SCREENS = { counts: AtacCountsScreen, qc: AtacQcScreen, features: AtacFeaturesScreen, doublets: DoubletsScreen,
+  graph: () => GraphScreen({ spectral: true }), umap: UmapScreen, cluster: AtacClusterScreen };
+const SCREENS = { rna: RNA_SCREENS, atac: ATAC_SCREENS };
 
 const isActive = (p) => p !== "doublets" || state.wf.parameters.doublets.enabled;
 const jobRunning = () => state.job && ['queued', 'running'].includes(state.job.state);
@@ -52,7 +47,7 @@ function Rail() {
     </button>
     ${state.phases.map((p) => html`<div class=${'rail-row' + (state.screen === p ? ' on' : '')} key=${p}>
       <button type="button" class=${'rail-item' + (state.screen === p ? ' on' : '')} aria-current=${state.screen === p ? 'page' : null} onClick=${() => go(p)}>
-        <span class="rail-name">${TITLES[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
+        <span class="rail-name">${state.titles[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
         <span class="chips">${statusChips(p).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}</span>
       </button>
       ${p === 'doublets' && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.parameters.doublets.enabled} disabled=${wf.status.doublets === 'locked'}
@@ -67,7 +62,7 @@ function PhaseBar({ phase }) {
   const mine = busy && state.job.phase === phase;
   const st = wf.status[phase];
   return html`<header class="phase-head">
-    <div><h2>${TITLES[phase]}</h2><p class="muted">${BLURB[phase]}</p></div>
+    <div><h2>${state.titles[phase]}</h2><p class="muted">${state.blurbs[phase]}</p></div>
     <div class="buttons">
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
       <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase) || !!state.runBlock[phase]} title=${state.runBlock[phase] || ''} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
@@ -94,7 +89,7 @@ function RunBar() {
   useEffect(() => { sessionStorage.setItem(BAR_KEY, open ? 'open' : 'closed'); }, [open]);
   // follow new lines only while the reader is at the bottom; scrolling up to read stays put
   useEffect(() => { if (ref.current && atBottom.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.id, j && j.lines.length]);
-  const title = !j ? '' : j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : TITLES[j.phase] + ' run';
+  const title = !j ? '' : j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : state.titles[j.phase] + ' run';
   const cmd = j ? (j.lines.find((l) => l.startsWith('$ ')) || j.lines[0] || '') : '';
   const onScroll = (e) => { const p = e.target; atBottom.current = p.scrollHeight - p.scrollTop - p.clientHeight < 24; };
   return html`<section class="log" aria-label="run log">
@@ -116,7 +111,7 @@ function RunBar() {
 
 
 function PhaseScreen({ phase }) {
-  const Screen = SCREENS[phase];
+  const Screen = SCREENS[state.session.modality][phase];
   // the tools' decisions.json come with the workflow state: rules of each auto, warnings of the run
   const td = state.wf.tool_decisions, rules = (td[phase] || {}).rules;
   const warnings = (state.wf.warnings[phase] || []).filter((w) => !(phase === 'umap' && w.includes('wrote no decisions.json')));  // the umap stage writes none by design
@@ -235,7 +230,7 @@ function route() {
 
 async function init() {
   const s = await api.schema();
-  update({ schema: s.schema, phases: s.phases, statusLabels: s.status_labels });
+  update({ schema: s.schema, phases: s.phases, titles: s.titles, blurbs: s.blurbs, statusLabels: s.status_labels });
   await refresh();
   update({ screen: state.wf.settings.input_sha256 ? 'qc' : 'input' });
   route();
