@@ -7,7 +7,7 @@
 
 use anyhow::{Context, Result};
 use celltools_graph::decisions::Decisions;
-use celltools_graph::metrics::{gate_log_threshold, gate_log_upper_threshold, median};
+use celltools_graph::metrics::{gate_log_count_threshold, gate_log_threshold, gate_log_upper_threshold, median};
 use celltools_graph::rna_core::{read_gex, write_qc_store, RnaQc};
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use clap::Parser;
@@ -34,6 +34,7 @@ struct Args {
     #[arg(long)]
     max_genes: Option<String>,
     /// Cell gate: total_counts >= this (off unless given). "auto": MAD lower bound on log1p total_counts, k=3.
+    /// "droplet": barcode-rank knee (steepest drop of the log-log rank curve), for input that holds the empty droplets too (raw matrix).
     #[arg(long)]
     min_counts: Option<String>,
     /// Cell gate: total_counts <= this (off unless given). "auto": MAD upper bound on log1p total_counts, k=3.
@@ -66,18 +67,22 @@ fn main() {
 struct Thr {
     log: f64,
     value: f64,
+    /// resolved from the data (`auto` or `droplet`), not given as a number
     auto: bool,
+    droplet: bool,
 }
 
 fn resolve(arg: &str, upper: bool, flag: &str, log_values: &[f64], metric: &str) -> Result<Thr> {
     let log = if upper {
         gate_log_upper_threshold(arg, flag, log_values, "cellQC-rna", metric, 1)?
     } else {
-        gate_log_threshold(arg, flag, log_values, "cellQC-rna", metric, 1)?
+        gate_log_count_threshold(arg, flag, log_values, "cellQC-rna", metric, 1)?
     };
-    let auto = arg == "auto";
-    let value = if auto { log.exp_m1().max(0.0) } else { arg.parse::<f64>()?.max(0.0) };
-    Ok(Thr { log, value, auto })
+    let droplet = arg == "droplet";
+    let auto = droplet || arg == "auto";
+    // exp_m1 of a knee cutoff is the cutoff to float rounding; round it back to the count
+    let value = if droplet { log.exp_m1().round() } else if auto { log.exp_m1().max(0.0) } else { arg.parse::<f64>()?.max(0.0) };
+    Ok(Thr { log, value, auto, droplet })
 }
 
 /// The thresholds of every gate; `None` = off. The log1p ones compare against log1p metric values.
@@ -197,6 +202,7 @@ fn run() -> Result<()> {
         ("max_counts", &max_counts, format!("{RULE_UPPER}total_counts")),
     ] {
         if let Some(t) = thr.as_ref().filter(|t| t.auto) {
+            let rule = if t.droplet { "barcode-rank knee on total_counts".to_string() } else { rule };
             dec.resolve(name, t.value, &rule);
         }
     }

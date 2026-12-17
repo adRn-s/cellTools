@@ -23,6 +23,50 @@ def _find():
     return find_binary("cellQC-atac-rs")
 
 
+def _plot(qc, path):
+    """Three panels on the rows `qc` (one per store cell): what the gates cut and where the fragment counts sit."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    qc = qc[qc["n_fragments"].fillna(0) > 0]
+    if qc.empty:
+        print("no barcode has fragments: diagnostic plot not written")
+        return
+    n = qc["n_fragments"].to_numpy(float)
+    ok = qc["pass_qc"].fillna(False).to_numpy(bool)
+    has_tss = "TSS_enrichment" in qc
+    fig, axes = plt.subplots(1, 3 if has_tss else 2, figsize=(5 * (3 if has_tss else 2), 4), constrained_layout=True)
+    colors = {True: "#0072B2", False: "#D55E00"}
+
+    ax = axes[0]
+    rank = np.argsort(np.argsort(-n)) + 1
+    for flag, label in ((False, "fail"), (True, "pass")):
+        m = ok == flag
+        ax.scatter(rank[m], n[m], s=3, c=colors[flag], label=f"{label} ({m.sum()})", linewidths=0)
+    ax.set(xscale="log", yscale="log", xlabel="barcode rank", ylabel="n_fragments", title="Barcode rank")
+    ax.legend(markerscale=4)
+
+    ax = axes[1]
+    bins = np.linspace(np.log10(n.min()), np.log10(n.max()) + 1e-9, 60)
+    ax.hist([np.log10(n[ok]), np.log10(n[~ok])], bins=bins, stacked=True, color=[colors[True], colors[False]], label=["pass", "fail"])
+    ax.set(xlabel="log10 n_fragments", ylabel="cells", title="Fragments per cell")
+    ax.legend()
+
+    if has_tss:
+        ax = axes[2]
+        t = qc["TSS_enrichment"].to_numpy(float)
+        for flag in (False, True):
+            m = ok == flag
+            ax.scatter(np.log10(n[m]), t[m], s=3, c=colors[flag], linewidths=0)
+        ax.set(xlabel="log10 n_fragments", ylabel="TSS enrichment", title="TSS enrichment vs fragments")
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    print(f"diagnostic plot written to {path}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="cellQC-atac", description="Cell-level QC and pass/fail gate for scATAC-seq.")
     p.add_argument("-i", "--input", required=True, help="Input AnnData Zarr store")
@@ -42,13 +86,19 @@ def main(argv=None):
     p.add_argument(
         "--min-fragments",
         default="1000",
-        help="Gate: n_fragments >= this (a number or 'auto' = MAD lower bound over the store's cells; default 1000)",
+        help="Gate: n_fragments >= this (a number, 'auto' = MAD lower bound over the store's cells, or 'droplet' = "
+        "barcode-rank knee, only meaningful when the store still holds empty droplets; default 1000)",
     )
     p.add_argument(
         "--min-tsse",
         help="Gate: TSS_enrichment >= this (a number or 'auto'; default 5). Needs --tss; without --tss the TSS gate is off",
     )
     p.add_argument("--table", help="Also keep the metrics and pass_qc as a TSV (the store always gets them in obs)")
+    p.add_argument(
+        "--plot",
+        help="Write a diagnostic PNG: barcode-rank curve, n_fragments histogram and (with --tss) TSS enrichment vs "
+        "n_fragments, cells coloured by pass_qc. Needs matplotlib (pip install 'cellTools[plot]')",
+    )
     p.add_argument("-n", "--threads", type=int, default=4, help="Threads (one contig per thread)")
     p.add_argument("-v", action="count", default=0, help="More stderr: -v adds checkpoints and stage times, -vv adds all progress details (stdout and files are unchanged)")
     args = p.parse_args(argv)
@@ -92,6 +142,8 @@ def main(argv=None):
     shutil.rmtree(src)
     tmp_store.rename(src)
     print(f"QC metrics and pass_qc appended to {args.input} ({int(adata.obs['pass_qc'].sum())} of {adata.n_obs} cells pass)")
+    if args.plot:
+        _plot(qc, args.plot)
     if r.returncode == 2:
         sys.exit(2)
 

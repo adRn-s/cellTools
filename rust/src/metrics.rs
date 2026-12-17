@@ -391,9 +391,87 @@ pub fn gate_log_threshold(arg: &str, flag: &str, log_values: &[f64], tool: &str,
     }
 }
 
+/// Cell/empty-droplet cutoff from the barcode-rank curve (the knee of DropletUtils' `barcodeRanks`): on the log-log
+/// plot of count against rank, take the steepest drop over a 0.05-decade (12%) rank window, scanning from rank
+/// `min(100, barcodes / 10)`, and return the count where that window starts, with the number of barcodes at or
+/// above it. The window start keeps the cutoff on the cell side of the drop (precise, loses the smallest cells).
+/// NaN and 0 when there is no drop (flat curve, or fewer than two barcodes with a positive count). Needs the
+/// empty droplets in `counts`; on an already filtered matrix it finds the steepest part of the tail and removes
+/// real small cells.
+pub fn knee_cutoff(counts: &[f64]) -> (f64, usize) {
+    let mut v: Vec<f64> = counts.iter().copied().filter(|x| x.is_finite() && *x > 0.0).collect();
+    v.sort_by(|a, b| b.total_cmp(a));
+    let n = v.len();
+    if n < 2 {
+        return (f64::NAN, 0);
+    }
+    let step = 0.05f64;
+    let (mut e, end) = ((n as f64 / 10.0).clamp(1.0, 100.0).log10(), (n as f64).log10());
+    let (mut best_slope, mut best_rank) = (0.0, 0usize);
+    while e < end {
+        let r = 10f64.powf(e).round() as usize;
+        let r2 = 10f64.powf(e + step).round() as usize;
+        e += 0.01;
+        if r2 > n || r2 <= r {
+            continue;
+        }
+        let slope = (v[r2 - 1].log10() - v[r - 1].log10()) / (r2 as f64 / r as f64).log10();
+        if slope < best_slope {
+            (best_slope, best_rank) = (slope, r);
+        }
+    }
+    if best_rank == 0 {
+        return (f64::NAN, 0);
+    }
+    let cutoff = v[best_rank - 1];
+    (cutoff, v.partition_point(|&x| x >= cutoff))
+}
+
+/// `gate_log_threshold` for a gate on a per-barcode count that also takes `"droplet"`: the barcode-rank knee
+/// (`knee_cutoff`), which separates cells from empty droplets when the input holds every barcode.
+pub fn gate_log_count_threshold(arg: &str, flag: &str, log_values: &[f64], tool: &str, metric: &str, decimals: usize) -> anyhow::Result<f64> {
+    if arg != "droplet" {
+        return gate_log_threshold(arg, flag, log_values, tool, metric, decimals);
+    }
+    let counts: Vec<f64> = log_values.iter().map(|x| x.exp_m1().round()).collect();
+    let (cutoff, n_cells) = knee_cutoff(&counts);
+    if !cutoff.is_finite() {
+        anyhow::bail!("{flag} droplet: no drop in the barcode-rank curve of {metric}");
+    }
+    let name = flag.trim_start_matches('-').replace('-', "_");
+    eprintln!("{tool}: droplet {name} = {:.*} (barcode-rank knee on {metric}: {n_cells} of {} barcodes at or above)", decimals, cutoff, log_values.len());
+    Ok(cutoff.ln_1p())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knee_separates_cells_from_empty_droplets() {
+        // 500 cells with 4000..6000 counts, 20000 empty droplets with 1..=30 counts
+        let mut c: Vec<f64> = (0..500).map(|i| 4000.0 + (i * 4) as f64).collect();
+        c.extend((0..20000).map(|i| 1.0 + (i % 30) as f64));
+        let (cut, n) = knee_cutoff(&c);
+        assert!(cut >= 4000.0 && (400..=500).contains(&n), "cutoff {cut}, {n} cells");
+        assert!(knee_cutoff(&[0.0, f64::NAN]).0.is_nan());
+        assert!(knee_cutoff(&[7.0; 50]).0.is_nan(), "flat curve has no knee");
+    }
+
+    #[test]
+    fn droplet_gate_is_a_plain_threshold_in_log_space() {
+        let mut c: Vec<f64> = (0..500).map(|i| 4000.0 + (i * 4) as f64).collect();
+        c.extend((0..20000).map(|i| 1.0 + (i % 30) as f64));
+        let lv: Vec<f64> = c.iter().map(|x| x.ln_1p()).collect();
+        let t = gate_log_count_threshold("droplet", "--min-counts", &lv, "t", "total_counts", 1).unwrap();
+        let (cut, n) = knee_cutoff(&c);
+        assert_eq!(lv.iter().filter(|&&x| x >= t).count(), n);
+        assert!((t - cut.ln_1p()).abs() < 1e-12);
+        // other values behave as in gate_log_threshold
+        assert_eq!(gate_log_count_threshold("50", "--min-counts", &lv, "t", "total_counts", 1).unwrap(), 50f64.ln_1p());
+        assert!(gate_log_count_threshold("x", "--min-counts", &lv, "t", "total_counts", 1).is_err());
+        assert!(gate_log_count_threshold("droplet", "--min-counts", &[3f64.ln_1p(); 20], "t", "total_counts", 1).is_err());
+    }
 
     #[test]
     fn test_silhouette_basic() {

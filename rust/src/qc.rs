@@ -16,7 +16,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
-use celltools_graph::metrics::gate_log_threshold;
+use celltools_graph::metrics::{gate_log_count_threshold, gate_log_threshold};
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use clap::Parser;
 use flate2::read::MultiGzDecoder;
@@ -51,6 +51,7 @@ struct Args {
     #[arg(long, help = "barcodes to report, one per line (.gz ok), e.g. the cells of the count matrix. Each gets a row in this order, all zeros when it has no fragment. Default: every barcode of the fragments file")]
     barcodes: Option<String>,
     /// Cell gate: n_fragments >= this. "auto" derives it from the data (MAD lower bound on log1p n_fragments, k=3).
+    /// "droplet": barcode-rank knee (steepest drop of the log-log rank curve), for a fragments file with its empty droplets (no --barcodes).
     #[arg(long, default_value = "1000")]
     min_fragments: String,
     /// Cell gate: TSS_enrichment >= this, only with --tss (default 5). "auto": MAD lower bound on log1p TSS_enrichment.
@@ -374,7 +375,7 @@ fn main() -> Result<()> {
 
     // Gate in log1p space: "auto" is the MAD lower bound over the rows written.
     let log_nf: Vec<f64> = n_frag.iter().map(|&x| x.max(0.0).ln_1p()).collect();
-    let min_nf = gate_log_threshold(&a.min_fragments, "--min-fragments", &log_nf, "cellQC-atac", "n_fragments", 1)?;
+    let min_nf = gate_log_count_threshold(&a.min_fragments, "--min-fragments", &log_nf, "cellQC-atac", "n_fragments", 1)?;
     let tsse_gate: Option<(Vec<f64>, f64)> = if tss.is_some() {
         let log_t: Vec<f64> = tsse.iter().map(|&x| x.max(0.0).ln_1p()).collect();
         let t = gate_log_threshold(a.min_tsse.as_deref().unwrap_or("5"), "--min-tsse", &log_t, "cellQC-atac", "TSS_enrichment", 2)?;
