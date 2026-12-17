@@ -255,7 +255,7 @@ def embedding(store: Path, cluster_store: Path | None = None) -> list[Column]:
             labels = {}
     for key in ("leiden", "cluster"):
         if key in labels:
-            codes, cats = _category_codes(np.asarray(labels[key][:]))
+            codes, cats = _obs_codes(labels[key])
             if len(codes) == len(xy):
                 cols.append(Column("cluster", codes, cats))
             break
@@ -481,6 +481,17 @@ def _open_zarr(store: Path) -> Any:
         raise DataNotFound(f"{store.name} cannot be read: {e}") from e
 
 
+def _obs_codes(col) -> tuple[np.ndarray, list[str]]:
+    """Per-cell codes and category ids of an obs column: an AnnData categorical (a zarr group of codes and
+    categories, -1 is NA and maps to the code after the last group) or a plain array of labels."""
+    import zarr
+    if isinstance(col, zarr.Group):
+        cats = [str(c) for c in np.asarray(col["categories"][:])]
+        codes = np.asarray(col["codes"][:]).astype(np.int64)
+        return np.where(codes < 0, len(cats), codes).astype(np.uint16), cats
+    return _category_codes(np.asarray(col[:]))
+
+
 def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[str]]:
     """Per-cell group codes and the group ids, in the store's category order."""
     if not cluster_store.is_dir():
@@ -488,14 +499,7 @@ def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[
     obs = _open_zarr(cluster_store)["obs"]
     if groupby not in obs:
         raise DataNotFound(f"no column '{groupby}' in the cluster store")
-    import zarr
-    col = obs[groupby]
-    if isinstance(col, zarr.Group):  # AnnData categorical: codes into categories, in the store's order
-        cats = [str(c) for c in np.asarray(col["categories"][:])]
-        codes = np.asarray(col["codes"][:]).astype(np.int64)  # AnnData: -1 is NA, the code after the last group
-        return np.where(codes < 0, len(cats), codes).astype(np.uint16), cats
-    codes, cats = _category_codes(np.asarray(col[:]))
-    return codes, cats
+    return _obs_codes(obs[groupby])
 
 
 META_MAX_DISTINCT = 100  # a groupby or within column with more distinct values cannot be used (contract 9, rule 5)
