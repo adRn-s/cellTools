@@ -27,6 +27,8 @@ from cellTools.workflow import (
     build,
     build_explore,
     field_meta,
+    get_profile,
+    modalities,
     script,
 )
 from cellTools.workflow.commands import build_qc_view
@@ -48,9 +50,12 @@ class ApiError(Exception):
 class Session:
     """The workflow being edited, its job runner and the autosave target."""
 
-    def __init__(self, workflow: Workflow, runner: JobRunner | None = None, autosave: bool = True,
-                 cache_limit_gb: float = cache.DEFAULT_LIMIT_GB):
+    def __init__(self, workflow: Workflow | None, runner: JobRunner | None = None, autosave: bool = True,
+                 cache_limit_gb: float = cache.DEFAULT_LIMIT_GB, outdir: str | Path | None = None,
+                 threads: int | None = None):
+        # workflow None: no modality chosen yet (cellStudio started without --input); start_session sets it
         self.workflow = workflow
+        self.start_outdir, self.start_threads = outdir, threads
         self.runner = runner or JobRunner()
         self.autosave_enabled = autosave
         self.cache_limit = int(cache_limit_gb * 1e9)  # bytes; 0 = no cache
@@ -59,7 +64,7 @@ class Session:
 
     @property
     def outdir(self) -> Path:
-        return Path(self.workflow.settings.outdir)
+        return Path(self.workflow.settings.outdir if self.workflow else self.start_outdir)
 
     def autosave(self) -> str | None:
         """Write ``<outdir>/workflow.yaml``; returns an error message instead of raising."""
@@ -117,6 +122,64 @@ def phase_decisions(session: Session, phase: str, since: float | None = None) ->
 
 
 # ---- state -------------------------------------------------------------------------------------
+def make_workflow(input: str, outdir: str, workflow: str | None = None, modality: str = "rna") -> Workflow:
+    """The starting workflow: a given file, else the autosave in ``outdir``, else a new one of ``modality``.
+    A saved file of another modality is an error: one outdir holds one analysis."""
+    input, outdir = str(Path(input).resolve()), str(Path(outdir).resolve())
+    saved = Path(workflow) if workflow else Path(outdir) / "workflow.yaml"
+    if workflow or saved.is_file():
+        wf = Workflow.load(saved, input=input, outdir=outdir, check_outputs=True)
+        if wf.modality != modality:
+            raise ValueError(f"{saved} is a {wf.modality} workflow, not {modality}: use another --outdir")
+        print(f"cellStudio: workflow read from {saved}", file=sys.stderr)
+        for entry in wf.decisions[-1:]:
+            if entry.detail.get("missing_outputs"):
+                print(f"cellStudio: no stored output for {', '.join(entry.detail['missing_outputs'])}: "
+                      "those phases must be run again", file=sys.stderr)
+        return wf
+    wf = Workflow(modality=modality)
+    wf.settings.input, wf.settings.outdir = input, outdir
+    return wf
+
+
+def session_info(session: Session) -> dict[str, Any]:
+    """What the landing screen needs: the modality in use (None before the pick) and the choices."""
+    wf = session.workflow
+    profiles = [get_profile(n) for n in modalities()]
+    return dict(
+        modality=wf.modality if wf else None, outdir=str(session.outdir) if session.outdir else None,
+        modalities=[dict(name=p.name, label=p.label, summary=p.summary, input_label=p.input_label,
+                         input_suffixes=list(p.input_suffixes)) for p in profiles])
+
+
+def start_session(session: Session, modality: str, input: str) -> dict[str, Any]:
+    """Pick the modality and the input once; the workflow starts here. A second call is a 409."""
+    with session.lock:
+        if session.workflow is not None:
+            raise ApiError(409, f"this session already runs a {session.workflow.modality} workflow: "
+                                "restart cellStudio to change the modality")
+        if modality not in modalities():
+            raise ApiError(422, f"unknown modality {modality!r}; modalities are {', '.join(modalities())}")
+        profile = get_profile(modality)
+        path = Path(input).expanduser()
+        if not path.is_file():
+            raise ApiError(422, f"{input}: no such file")
+        if not str(path).endswith(tuple(profile.input_suffixes)):
+            raise ApiError(422, f"{path.name}: {profile.input_label} must end in {' or '.join(profile.input_suffixes)}")
+        try:
+            wf = make_workflow(str(path), str(session.outdir), modality=modality)
+        except InputMismatchError as e:
+            raise ApiError(409, str(e)) from e
+        except ValueError as e:
+            raise ApiError(409, str(e)) from e
+        if session.start_threads:
+            wf.settings.threads = session.start_threads
+        session.workflow = wf
+        session._input_cache = None
+        session.autosave()
+        return dict(session_info(session), workflow=workflow_state(session))
+
+
 def schema_info(wf: Workflow) -> dict[str, Any]:
     profile = wf.profile
     fields: dict[str, list[dict]] = {}

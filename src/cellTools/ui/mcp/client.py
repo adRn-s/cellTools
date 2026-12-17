@@ -34,7 +34,7 @@ class Studio:
             r = await self._http.request(method, path, **kw)
         except httpx.TransportError as e:
             raise StudioError(f"cannot reach cellStudio at {self.base_url} ({type(e).__name__}); "
-                              "start it with `cellStudio --input <h5> --outdir <dir>`") from e
+                              "start it with `cellStudio --outdir <dir> [--input <file>]`") from e
         if r.status_code >= 400:
             try:
                 detail = r.json().get("detail", r.text)

@@ -18,7 +18,7 @@ np = pytest.importorskip("numpy")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from cellTools.ui.server import create_app  # noqa: E402
-from cellTools.ui.server.cli import make_workflow  # noqa: E402
+from cellTools.ui.server.core import make_workflow  # noqa: E402
 from cellTools.ui.server.data import Column, decode_columns, encode_columns  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner, tool_env  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
@@ -520,6 +520,29 @@ def test_make_workflow_resumes_autosave(tmp_path):
     (tmp_path / "o").mkdir()
     wf.save(tmp_path / "o" / "workflow.yaml")
     assert make_workflow(str(h5), str(tmp_path / "o")).qc.mt_prefix == "mt-"
+
+
+# ---- landing: no workflow until the user picks ----------------------------------------------------
+def test_session_picks_modality_once_and_guards_the_rest(tmp_path):
+    h5, bad = tmp_path / "a.h5", tmp_path / "a.txt"
+    h5.write_bytes(b"1")
+    bad.write_bytes(b"1")
+    c = TestClient(create_app(None, outdir=tmp_path / "o", threads=3))
+    info = c.get("/api/session").json()
+    assert info["modality"] is None and [m["name"] for m in info["modalities"]] == ["rna"]
+    assert info["modalities"][0]["input_suffixes"] == [".h5"]
+    assert c.get("/api/workflow").status_code == 409          # nothing to show before the pick
+    assert c.post("/api/session", json=dict(modality="nope", input=str(h5))).status_code == 422
+    assert c.post("/api/session", json=dict(modality="rna", input=str(tmp_path / "missing.h5"))).status_code == 422
+    assert c.post("/api/session", json=dict(modality="rna", input=str(bad))).status_code == 422
+    assert c.get("/api/session").json()["modality"] is None   # failed picks leave no session
+    r = c.post("/api/session", json=dict(modality="rna", input=str(h5)))
+    assert r.status_code == 200 and r.json()["modality"] == "rna"
+    wf = c.get("/api/workflow").json()
+    assert wf["settings"]["input"] == str(h5) and wf["settings"]["threads"] == 3
+    assert c.get("/api/schema").json()["modality"] == "rna"
+    assert (tmp_path / "o" / "workflow.yaml").is_file()
+    assert c.post("/api/session", json=dict(modality="rna", input=str(h5))).status_code == 409
 
 
 # ---- plot data ---------------------------------------------------------------------------------

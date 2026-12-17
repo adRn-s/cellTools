@@ -193,6 +193,20 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
 
     # ---- reading the app ----
     @mcp.tool(annotations=READ)
+    async def get_session() -> dict[str, Any]:
+        """The modality of the running cellStudio (null until someone picks it on the landing screen) and the
+        modalities on offer, each with the kind of input file it takes. Use start_session when it is null."""
+        return await studio.json("GET", "/api/session")
+
+    @mcp.tool(annotations=WRITE)
+    async def start_session(modality: str, input: str) -> dict[str, Any]:
+        """Pick the modality and the input file (a path on the server) of a cellStudio that started without
+        --input. Works once per cellStudio run: it is an error when a workflow exists already."""
+        info = await studio.json("POST", "/api/session", json=dict(modality=modality, input=input))
+        info.pop("workflow", None)
+        return info
+
+    @mcp.tool(annotations=READ)
     async def get_schema(phase: ParamTarget | None = None, advanced: bool = False) -> dict[str, Any]:
         """The parameters you can set: per field its type, default, guide text, the recommendation label
         (what the benchmarks say about its auto rule) and opt_in (an auto rule exists but is not the default).

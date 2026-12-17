@@ -33,7 +33,10 @@ modality (protein, spatial) only registers a new profile.
 
 ## 4. Later steps
 
-- #63: landing screen, `--input` optional, session API that creates the workflow once the user picks.
+- #63 (built): `cellStudio --outdir DIR` without `--input` starts with no workflow (`Session.workflow` is None). `GET /api/session` lists the
+  modalities from the registry; `POST /api/session {modality, input}` creates the workflow once (409 on a second call, 422 on a bad
+  pick). Every other `/api/*` route answers 409 until then. The frontend shows `landing.js` while `session.modality` is null.
+  `make_workflow` moved to `ui/server/core.py` and takes `modality`. One outdir holds one modality: a saved file of another one is a 409.
 - #64: ATAC profile. Peaks first. Phases: counts, qc, features (spectral), doublets, graph, umap, cluster.
 - #65: multiome profile: one 10x `.h5` (Gene Expression + Peaks) plus the fragments file; RNA and ATAC branches, WNN,
   graph, cluster.

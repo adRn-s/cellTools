@@ -7,6 +7,7 @@ import { Chip, Note, useData, Empty } from './ui.js';
 import { splitWarnings } from './lib/markers.js';
 import { ParamsForm } from './form.js';
 import { DocPanel } from './docs.js';
+import { Landing } from './landing.js';
 import { QcScreen } from './screens/qc.js';
 import { FeaturesScreen } from './screens/features.js';
 import { DoubletsScreen } from './screens/doublets.js';
@@ -205,10 +206,11 @@ function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  if (state.session && !state.session.modality) return html`<${Landing} onStart=${init} />`;
   if (!state.wf || !state.schema || !state.screen) return html`<div class="empty">Loading...</div>`;
   const screen = state.screen;
   return html`<div class="shell">
-    <header class="top"><h1>cellStudio</h1><span class="muted">RNA workflow</span>
+    <header class="top"><h1>cellStudio</h1><span class="muted">${state.session.modalities.find((m) => m.name === state.session.modality).label} workflow</span>
       <div class="spacer"></div>
       <button type="button" disabled=${jobRunning()} title=${OPT_IN_TEXT + '. Edits the forms of every open or stale phase; runs nothing.'} onClick=${applyEverywhere}>Use auto rules everywhere (opt-in, not the defaults)</button>
       <button type="button" onClick=${() => saveFile('yaml')} title="download the shareable workflow file">Save .yaml</button>
@@ -241,5 +243,10 @@ async function init() {
   startSync();
 }
 
+async function boot() {
+  update({ session: await api.session() });
+  if (state.session.modality) await init();
+}
+
 render(html`<${App} />`, document.getElementById('app'));
-init().catch((e) => { document.getElementById('app').textContent = 'Cannot reach the cellStudio server: ' + e.message; });
+boot().catch((e) => { document.getElementById('app').textContent = 'Cannot reach the cellStudio server: ' + e.message; });

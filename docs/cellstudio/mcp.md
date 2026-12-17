@@ -55,10 +55,10 @@ If cellStudio is not running, every tool returns "cannot reach cellStudio at URL
 
 ## Tools
 
-Read: `get_schema(phase?, advanced?)`, `get_state(phase?)`, `get_decisions(phase)`, `get_log(phase, lines)`,
+Read: `get_session()` (the modality and the choices; modality is null before the landing pick), `get_schema(phase?, advanced?)`, `get_state(phase?)`, `get_decisions(phase)`, `get_log(phase, lines)`,
 `get_job(job_id, wait_seconds, log_lines)`, `export_script()`, `save_workflow(fmt)`.
 
-Change: `set_params(phase, values)` (phase is a phase, `explore` or `settings`), `run_phase(phase,
+Change: `start_session(modality, input)` (once, for a cellStudio started without `--input`), `set_params(phase, values)` (phase is a phase, `explore` or `settings`), `run_phase(phase,
 wait_seconds=900)`, `explore_cluster(wait_seconds)`, `fingerprint_input(wait_seconds)`, `cancel_job(job_id)`,
 `lock_phase(phase)`, `reopen_phase(phase)`, `load_workflow(path, input?, outdir?)`.
 
