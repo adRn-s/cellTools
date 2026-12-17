@@ -14,7 +14,6 @@ from typing import Literal
 
 from pydantic import Field
 
-from cellTools.workflow import commands
 from cellTools.workflow.commands import Stage, _flags, _paths, _verbose
 from cellTools.workflow.modalities import atac, rna
 from cellTools.workflow.profile import Profile, register

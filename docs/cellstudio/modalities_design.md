@@ -52,10 +52,24 @@ modality (protein, spatial) only registers a new profile.
   - `cellCountMatrix-atac` writes no decisions.json. Its status is read from the run record only.
   - Deviation: `docs/tutorials/brain10k_reference.tsv` (10215 cells, 19 clusters, eigenvalues .18056...) comes from
     another pipeline. The brain10k run here gives 10261 cells x 130074 peaks, 9716 pass QC, 50000 spectral features,
-    39 components. Leiden gives 22 clusters on the notebook run; this run's cluster count is in the verification notes.
+    39 components. Leiden gives 22 clusters (21 on the 9682 cells left after doublet removal, in the app and in the headless export).
     These numbers are not tuned to the reference.
-- #65: multiome profile: one 10x `.h5` (Gene Expression + Peaks) plus the fragments file; RNA and ATAC branches, WNN,
-  graph, cluster.
+- #65 (built): multiome profile. Input: one 10x `.h5` (Gene Expression + Peaks) as `settings.input`; the fragments file,
+  peaks BED and chrom sizes are `atac_counts` parameters. One workflow, 17 phases in three groups (the rail shows them):
+  - RNA branch `rna_qc, rna_features, rna_doublets (optional), rna_graph, rna_umap, rna_cluster`: the RNA profile's models and tools.
+  - ATAC branch `atac_counts, atac_qc, atac_features, atac_doublets (optional), atac_graph, atac_umap, atac_cluster`: the ATAC
+    profile's models and tools. ATAC rows are the barcodes of the RNA matrix (`--barcodes`).
+  - Joint `doublets (optional, cellDoublet-multiome), wnn, umap, cluster`: WNN joins the two branch embeddings on the cells both
+    branches keep; the joint UMAP and Leiden (`wnn_leiden`) run on the WNN graph.
+  - Phase dependencies are a DAG. Lock, reopen and stale follow it: reopening `rna_features` makes `wnn`, `umap` and `cluster`
+    stale and leaves the ATAC branch locked (checked in the live app and in `tests/test_multiome.py`). `wnn` needs both branches locked.
+  - Branch graphs, UMAPs and clusters are computed on the cells that branch keeps. WNN and the joint phases use the cells both
+    branches keep (and, when the joint doublet call is on, only its kept cells), so branch screens and joint screens can show different cell counts.
+  - Fragment file hash: the multi-GB fragments file is hashed once per path, mtime and size (`state._fingerprint_cached`); before
+    that the state read hashed it on every request and the app hung.
+  - brain10k, tool defaults, `atac_qc.tss_gtf` set to the GENCODE GTF: RNA 10045 cells after QC (31 clusters), ATAC 9716 pass QC,
+    WNN on 9509 cells, 29 `wnn_leiden` clusters. These equal the tool-chain notebook outputs. `brain10k_reference.tsv` (26 clusters)
+    comes from another pipeline. Without `tss_gtf` the TSS gate is off: 9979 ATAC cells pass and WNN gives 9763 cells, 28 clusters.
 
 ## 5. Decisions
 

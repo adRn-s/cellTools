@@ -33,6 +33,8 @@ pip install "cellTools[ui,umap]"
 cellStudio --input filtered_feature_bc_matrix.h5 --outdir my_analysis
 ```
 
+`--input` also resumes a saved `atac` or `multiome` outdir: the modality comes from its `workflow.yaml`.
+
 Or leave out `--input`: `cellStudio --outdir my_analysis` opens a landing screen. Pick the modality, give the
 path of its input file on the server, press Start. A session runs one modality; restart cellStudio to change it.
 (`--workflow` needs `--input`.)
@@ -221,7 +223,7 @@ Export writes the run or one contrast as TSV or CSV.
 phase, settings (input path, fingerprint, output directory, seed), explore settings, the status of each
 phase, the run records (parameter hash, output path, time, resolved values), the decision log (`set`, `run`,
 `lock`, `reopen`, `fingerprint`) and a `tool_versions` field. `threads` is machine-specific and is left
-out. Format version is 2; other versions are refused. The file also has a `modality` field (`rna` or `atac`; `multiome` comes in a later step). A file without it loads as `rna`.
+out. Format version is 2; other versions are refused. The file also has a `modality` field (`rna`, `atac` or `multiome`). A file without it loads as `rna`.
 
 To load it on another machine:
 

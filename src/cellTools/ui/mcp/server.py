@@ -23,10 +23,11 @@ from cellTools.ui.mcp.guide import INSTRUCTIONS, PROMPT
 
 # Kept in step with the phases of every modality (cellTools.workflow.modalities.*.PHASES) by a test; this package
 # does not import the workflow models. A phase name may belong to several modalities.
-PHASES = ("counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers")
-Phase = Literal["counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
-ParamTarget = Literal["counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers", "explore",
-                      "settings"]
+PHASES = ("counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers",
+          "rna_qc", "rna_features", "rna_doublets", "rna_graph", "rna_umap", "rna_cluster", "atac_counts",
+          "atac_qc", "atac_features", "atac_doublets", "atac_graph", "atac_umap", "atac_cluster", "wnn")
+Phase = Literal[PHASES]
+ParamTarget = Literal[PHASES + ("explore", "settings")]
 Wait = Annotated[int, Field(ge=0, le=3600, description="seconds to wait for the job to finish")]
 
 READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)

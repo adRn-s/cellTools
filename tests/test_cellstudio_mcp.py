@@ -29,6 +29,7 @@ from cellTools.ui.server.data import Column, encode_columns  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
 from cellTools.workflow.modalities.atac import PHASES as ATAC_PHASES  # noqa: E402
+from cellTools.workflow.modalities.multiome import PHASES as MULTIOME_PHASES  # noqa: E402
 from cellTools.workflow.modalities.rna import PHASES as RNA_PHASES  # noqa: E402
 
 TOOLS = {"get_session", "start_session", "get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
@@ -101,7 +102,7 @@ def test_session_tools_start_a_cellstudio_without_input(studio, tmp_path):
 
 # ---- the tool surface ---------------------------------------------------------------------------
 def test_tools_phases_and_compact_schema(studio):
-    assert set(PHASES) == set(RNA_PHASES) | set(ATAC_PHASES) | {"markers"}
+    assert set(PHASES) == set(RNA_PHASES) | set(ATAC_PHASES) | set(MULTIOME_PHASES) | {"markers"}
     url, _ = studio()
 
     async def go(call):
