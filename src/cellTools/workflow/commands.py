@@ -35,14 +35,17 @@ class Stage:
     output: str
     copy_from: str | None = None
     extra_outputs: list[str] = field(default_factory=list)
+    pre: list[list[str]] = field(default_factory=list)  # commands run first: mkdir, a file the tool reads
 
     def shell(self) -> str:
         cmd = shlex.join(self.argv)
+        parts = [shlex.join(p) for p in self.pre]
         if self.copy_from:
             # replace the stage's own store: cp -r onto an existing directory would nest the copy in it
             out = shlex.quote(self.output)
-            return f"rm -rf {out} && cp -r {shlex.quote(self.copy_from)} {out} && {cmd}"
-        return cmd
+            parts.append(f"rm -rf {out} && cp -r {shlex.quote(self.copy_from)} {out}")
+        parts.append(cmd)
+        return " && ".join(parts)
 
 
 def _flags(wf: Workflow, phase: str) -> list[str]:

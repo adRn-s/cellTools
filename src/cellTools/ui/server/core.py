@@ -378,15 +378,15 @@ def _check_phase(session: Session, phase: str) -> None:
 
 # ---- jobs --------------------------------------------------------------------------------------
 def _steps(stage: Stage) -> list[Step]:
-    """The commands of a stage: the ``cp -rL`` of a copy_from stage (replacing an old copy), then the tool.
-    ``-L``: the source store may be a symlink into the cache."""
-    steps = []
+    """The commands of a stage: its ``pre`` commands, the ``cp -rL`` of a copy_from stage (replacing an old copy),
+    then the tool. ``-L``: the source store may be a symlink into the cache."""
+    def interp(argv: list[str]) -> list[str]:  # "python3" runs with the interpreter that runs the server
+        return [sys.executable, *argv[1:]] if argv and argv[0] == "python3" else list(argv)
+
+    steps = [Step(interp(argv)) for argv in stage.pre]
     if stage.copy_from:
         steps.append(Step(["cp", "-rL", stage.copy_from, stage.output], replace=stage.output))
-    argv = list(stage.argv)
-    if argv and argv[0] == "python3":  # the umap stage: run it with the interpreter that runs the server
-        argv[0] = sys.executable
-    steps.append(Step(argv))
+    steps.append(Step(interp(stage.argv)))
     return steps
 
 
