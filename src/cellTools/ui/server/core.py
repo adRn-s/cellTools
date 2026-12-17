@@ -122,14 +122,14 @@ def phase_decisions(session: Session, phase: str, since: float | None = None) ->
 
 
 # ---- state -------------------------------------------------------------------------------------
-def make_workflow(input: str, outdir: str, workflow: str | None = None, modality: str = "rna") -> Workflow:
+def make_workflow(input: str, outdir: str, workflow: str | None = None, modality: str | None = None) -> Workflow:
     """The starting workflow: a given file, else the autosave in ``outdir``, else a new one of ``modality``.
     A saved file of another modality is an error: one outdir holds one analysis."""
     input, outdir = str(Path(input).resolve()), str(Path(outdir).resolve())
     saved = Path(workflow) if workflow else Path(outdir) / "workflow.yaml"
     if workflow or saved.is_file():
         wf = Workflow.load(saved, input=input, outdir=outdir, check_outputs=True)
-        if wf.modality != modality:
+        if modality and wf.modality != modality:
             raise ValueError(f"{saved} is a {wf.modality} workflow, not {modality}: use another --outdir")
         print(f"cellStudio: workflow read from {saved}", file=sys.stderr)
         for entry in wf.decisions[-1:]:
@@ -137,7 +137,7 @@ def make_workflow(input: str, outdir: str, workflow: str | None = None, modality
                 print(f"cellStudio: no stored output for {', '.join(entry.detail['missing_outputs'])}: "
                       "those phases must be run again", file=sys.stderr)
         return wf
-    wf = Workflow(modality=modality)
+    wf = Workflow(modality=modality or "rna")
     wf.settings.input, wf.settings.outdir = input, outdir
     return wf
 
