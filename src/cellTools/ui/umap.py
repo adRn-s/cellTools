@@ -25,15 +25,15 @@ import numpy as np
 ENGINES = ("umap-learn", "umapx")
 
 
-def _read_pca(store, n_pcs):
+def _read_pca(store, n_pcs, rep="X_pca"):
     import zarr
 
     g = zarr.open_group(str(store), mode="r")
-    if "obsm" not in g or "X_pca" not in g["obsm"]:
-        raise ValueError(f"{store}: no obsm/X_pca (run cellRNA first)")
-    x = np.asarray(g["obsm"]["X_pca"][...], dtype=np.float32)
+    if "obsm" not in g or rep not in g["obsm"]:
+        raise ValueError(f"{store}: no obsm/{rep} (run the modality's embedding stage first)")
+    x = np.asarray(g["obsm"][rep][...], dtype=np.float32)
     if x.ndim != 2:
-        raise ValueError(f"{store}: obsm/X_pca is not 2-D")
+        raise ValueError(f"{store}: obsm/{rep} is not 2-D")
     if isinstance(n_pcs, str):  # auto-asymptote / auto-elbow / auto-jackstraw: the count cellRNA stored
         kind = n_pcs.removeprefix("auto-")
         if n_pcs == kind or "uns" not in g or f"pca_n_pcs_{kind}" not in g["uns"]:
@@ -44,8 +44,6 @@ def _read_pca(store, n_pcs):
         if not 1 <= n_pcs <= x.shape[1]:
             raise ValueError(f"n_pcs={n_pcs} outside 1..{x.shape[1]} (columns of obsm/X_pca)")
         x = x[:, :n_pcs]
-    if not np.isfinite(x).all():
-        raise ValueError("obsm/X_pca has NaN/inf rows; cellRNA stores hold only cells that passed QC")
     return np.ascontiguousarray(x)
 
 
@@ -121,7 +119,7 @@ def _fit_umapx(x, *, n_neighbors, min_dist, spread, metric, seed, threads, knn):
 _ENGINES = {"umap-learn": _fit_umap_learn, "umapx": _fit_umapx}
 
 
-def compute_umap(store, out_store=None, *, n_pcs=None, n_neighbors=15, min_dist=0.5, spread=1.0,
+def compute_umap(store, out_store=None, *, n_pcs=None, rep="X_pca", n_neighbors=15, min_dist=0.5, spread=1.0,
                  metric="euclidean", seed=0, threads=4, precomputed_knn=False, knn_key="neighbors",
                  engine="umap-learn", progress=None):
     """Compute obsm/X_umap (float32, n_cells x 2) and uns/umap from obsm/X_pca; return a summary dict.
@@ -153,8 +151,11 @@ def compute_umap(store, out_store=None, *, n_pcs=None, n_neighbors=15, min_dist=
     say = progress or (lambda msg: None)
     t0 = time.perf_counter()
     store = Path(store)
-    x = _read_pca(store, n_pcs)
-    n = x.shape[0]
+    x = _read_pca(store, n_pcs, rep)
+    n_all = x.shape[0]
+    # Rows without an embedding (ATAC cells failing QC carry NaN) are left out of the fit and written as NaN.
+    ok = np.isfinite(x).all(axis=1)
+    n = int(ok.sum())
     if n < 3 or n_neighbors < 2:
         raise ValueError("UMAP needs at least 3 cells and n_neighbors >= 2")
     n_neighbors = min(n_neighbors, n - 1)
@@ -163,14 +164,20 @@ def compute_umap(store, out_store=None, *, n_pcs=None, n_neighbors=15, min_dist=
         precomputed_knn = True
         if metric != "euclidean":
             raise ValueError("precomputed_knn needs metric='euclidean' (cellNeighbors distances)")
+        if not ok.all():
+            raise ValueError("precomputed_knn needs an embedding row for every cell")
         say("reading the cellNeighbors graph")
         knn = read_knn(store, n_neighbors, knn_key)
     say(f"{engine} on {n} cells x {x.shape[1]} PCs")
     emb, n_jobs, version = _ENGINES[engine](
-        x, n_neighbors=n_neighbors, min_dist=min_dist, spread=spread, metric=metric, seed=seed,
-        threads=threads, knn=knn)
+        x[ok] if n < n_all else x, n_neighbors=n_neighbors, min_dist=min_dist, spread=spread, metric=metric,
+        seed=seed, threads=threads, knn=knn)
     if emb.shape != (n, 2) or emb.dtype != np.float32 or not np.isfinite(emb).all():
         raise RuntimeError(f"bad embedding: shape {emb.shape}, dtype {emb.dtype}")
+    if n < n_all:
+        full = np.full((n_all, 2), np.nan, dtype=np.float32)
+        full[ok] = emb
+        emb = full
 
     path = store
     if out_store is not None:
@@ -186,7 +193,7 @@ def compute_umap(store, out_store=None, *, n_pcs=None, n_neighbors=15, min_dist=
     _write(path, emb, dict(engine=engine, params=params, version=version))
     seconds = time.perf_counter() - t0
     say(f"done in {seconds:.1f}s")
-    return dict(engine=engine, params=params, seconds=round(seconds, 3), n_cells=int(n), path=str(path))
+    return dict(engine=engine, params=params, seconds=round(seconds, 3), n_cells=n, path=str(path))
 
 
 def _write(path, emb, meta):
@@ -211,6 +218,7 @@ def main(argv=None):
     ap.add_argument("--n-pcs", type=lambda s: s if s.startswith("auto-") else int(s), default=None,
                     help="first N PCs of X_pca, or auto-asymptote / auto-elbow / auto-jackstraw "
                          "(the count cellRNA --select-pcs stored); default all")
+    ap.add_argument("--rep", default="X_pca", help="obsm embedding to lay out (X_pca for RNA, X_spectral for ATAC)")
     ap.add_argument("--n-neighbors", type=int, default=15)
     ap.add_argument("--min-dist", type=float, default=0.5)
     ap.add_argument("--spread", type=float, default=1.0)
@@ -223,7 +231,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         res = compute_umap(
-            a.store, a.out, n_pcs=a.n_pcs, n_neighbors=a.n_neighbors, min_dist=a.min_dist, spread=a.spread,
+            a.store, a.out, n_pcs=a.n_pcs, rep=a.rep, n_neighbors=a.n_neighbors, min_dist=a.min_dist, spread=a.spread,
             metric=a.metric, seed=None if a.seed < 0 else a.seed, threads=a.threads,
             precomputed_knn=a.precomputed_knn, knn_key=a.knn_key, engine=a.engine,
             progress=lambda m: print(m, file=sys.stderr, flush=True))
