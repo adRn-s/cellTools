@@ -28,7 +28,7 @@ from cellTools.workflow import (
     build_explore,
     field_meta,
     get_profile,
-    modalities,
+    modality_names,
     script,
 )
 from cellTools.workflow.commands import build_qc_view
@@ -145,7 +145,7 @@ def make_workflow(input: str, outdir: str, workflow: str | None = None, modality
 def session_info(session: Session) -> dict[str, Any]:
     """What the landing screen needs: the modality in use (None before the pick) and the choices."""
     wf = session.workflow
-    profiles = [get_profile(n) for n in modalities()]
+    profiles = [get_profile(n) for n in modality_names()]
     return dict(
         modality=wf.modality if wf else None, outdir=str(session.outdir) if session.outdir else None,
         modalities=[dict(name=p.name, label=p.label, summary=p.summary, input_label=p.input_label,
@@ -158,8 +158,8 @@ def start_session(session: Session, modality: str, input: str) -> dict[str, Any]
         if session.workflow is not None:
             raise ApiError(409, f"this session already runs a {session.workflow.modality} workflow: "
                                 "restart cellStudio to change the modality")
-        if modality not in modalities():
-            raise ApiError(422, f"unknown modality {modality!r}; modalities are {', '.join(modalities())}")
+        if modality not in modality_names():
+            raise ApiError(422, f"unknown modality {modality!r}; modalities are {', '.join(modality_names())}")
         profile = get_profile(modality)
         path = Path(input).expanduser()
         if not path.is_file():

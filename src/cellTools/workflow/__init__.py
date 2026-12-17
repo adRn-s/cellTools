@@ -6,9 +6,9 @@ the web UI and an MCP server can all import it.
 from cellTools.workflow.commands import PendingFlagError, Stage, build, build_explore, script
 from cellTools.workflow.profile import Profile
 from cellTools.workflow.profile import get as get_profile
-from cellTools.workflow.profile import names as modalities
+from cellTools.workflow.profile import names as modality_names
 from cellTools.workflow.schema import field_meta
 from cellTools.workflow.state import InputMismatchError, PhaseLockedError, Workflow
 
 __all__ = ["InputMismatchError", "PendingFlagError", "PhaseLockedError", "Profile", "Stage", "Workflow", "build",
-           "build_explore", "field_meta", "get_profile", "modalities", "script"]
+           "build_explore", "field_meta", "get_profile", "modality_names", "script"]
