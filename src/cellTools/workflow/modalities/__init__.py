@@ -1,2 +1,2 @@
 """The modalities cellStudio can analyse. Importing this package registers every profile."""
-from cellTools.workflow.modalities import atac, rna  # noqa: F401
+from cellTools.workflow.modalities import rna, atac  # noqa: F401, I001  (rna first: it is the landing picker's first choice)
