@@ -17,6 +17,7 @@ tools resolved it to is kept per run in ``runs[phase].resolved``.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
@@ -73,8 +74,16 @@ def _file_state(path: str | None) -> dict[str, Any] | None:
     p = os.path.abspath(path)
     if not os.path.isfile(p):
         return {"path": p, "missing": True}
-    sha, size = file_fingerprint(p)
+    st = os.stat(p)
+    sha, size = _fingerprint_cached(p, st.st_mtime_ns, st.st_size)
     return {"path": p, "sha256": sha, "bytes": size}
+
+
+@functools.lru_cache(maxsize=64)
+def _fingerprint_cached(path: str, mtime_ns: int, size: int) -> tuple[str, int]:
+    """Hash a file once per (path, mtime, size): the run hash is asked for on every state read, and the
+    files are multi-GB fragments. Same staleness rule as the input check in ui/server/core.py."""
+    return file_fingerprint(path)
 
 
 def _now() -> str:
