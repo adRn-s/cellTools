@@ -147,6 +147,10 @@ def test_set_params_errors(make_client):
     assert c.put("/api/workflow/params", json=dict(phase="zzz", values={})).status_code == 404
     assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(seed=7))).status_code == 200
     assert wf.settings.seed == 7
+    assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(verbosity="low"))).status_code == 200
+    assert wf.settings.verbosity == "low"
+    assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(verbosity="loud"))).status_code == 422
+    assert wf.settings.verbosity == "low"
     assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(input="x"))).status_code == 422
     r = c.put("/api/workflow/params", json=dict(phase="explore", values=dict(resolution_max=1.5)))
     assert r.status_code == 200 and wf.explore.cluster.resolution_max == 1.5
@@ -431,9 +435,9 @@ def test_save_load_export(make_client, tmp_path):
     c, wf = make_client()
     c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-")))
     y = c.get("/api/workflow/save?fmt=yaml")
-    assert y.status_code == 200 and "mt_prefix: mt-" in y.text and "threads" not in y.text
+    assert y.status_code == 200 and "mt_prefix: mt-" in y.text and "threads" not in y.text and "verbosity" not in y.text
     j = c.get("/api/workflow/save?fmt=json").json()
-    assert j["qc"]["mt_prefix"] == "mt-" and "threads" not in j["settings"]
+    assert j["qc"]["mt_prefix"] == "mt-" and "threads" not in j["settings"] and "verbosity" not in j["settings"]
     assert c.get("/api/workflow/save?fmt=xml").status_code == 422
     sc = c.get("/api/export/script")
     assert sc.headers["content-type"].startswith("text/x-shellscript")

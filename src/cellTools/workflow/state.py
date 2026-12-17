@@ -239,14 +239,15 @@ class Workflow(BaseModel):
 
     # ---- files --------------------------------------------------------------------------
     def to_dict(self, shared: bool = False) -> dict:
-        """The document as plain data; ``shared`` leaves out machine-specific settings (threads)."""
+        """The document as plain data; ``shared`` leaves out machine-specific settings (threads, verbosity)."""
         data = self.model_dump(mode="json")
         if shared:
-            data["settings"].pop("threads", None)
+            for k in ("threads", "verbosity"):
+                data["settings"].pop(k, None)
         return data
 
     def save(self, path: str | Path) -> None:
-        """Write the shareable form: JSON (``.json``) or YAML (anything else), without threads."""
+        """Write the shareable form: JSON (``.json``) or YAML (anything else), without threads or verbosity."""
         path = Path(path)
         data = self.to_dict(shared=True)
         if path.suffix == ".json":

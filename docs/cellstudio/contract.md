@@ -178,7 +178,7 @@ them to the names of section 4.
 decisions, is_current, active, input_ok, tool_decisions, warnings, tool_versions, running_job, qc_view}`
 (`running_job` is a job id or null; `qc_view` is null until the all-cells layout exists, then `{finished, current}`, `current` false when the input or the seed changed since; kept in `explore/qc_view.json`, which is deleted when a layout run starts and written only on success). `GET /api/schema` returns `{schema, fields, phases,
 status_labels, editable_settings}`. `PUT /api/workflow/params` takes `{phase, values}` for a phase,
-`settings` (seed, threads) or `explore`. `POST /api/workflow/load` takes either a server-side `{path, input?,
+`settings` (seed, threads, verbosity: `low`, `medium` or `high`) or `explore`. `POST /api/workflow/load` takes either a server-side `{path, input?,
 outdir?}` or `{content, format, input?, outdir?}` (the browser's file picker sends the latter; both go through
 `Workflow.loads`, so the fingerprint check, the 409/422 messages and the dropping of runs whose store is
 missing are the same). The 256 KiB limit on `content` is checked after FastAPI has parsed the body, not at the

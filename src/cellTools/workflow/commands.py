@@ -108,6 +108,11 @@ def _umap_stage(wf: Workflow, store: dict[str, str]) -> Stage:
     return Stage("umap", argv, store["umap"], copy_from=store["graph"])
 
 
+def _verbose(wf: Workflow) -> list[str]:
+    """The stderr verbosity flag of the Rust tools for ``settings.verbosity``: none, ``-v`` or ``-vv``."""
+    return {"low": [], "medium": ["-v"], "high": ["-vv"]}[wf.settings.verbosity]
+
+
 def build(wf: Workflow, phases: tuple[str, ...] = PHASES) -> list[Stage]:
     """The stages for ``phases`` (default all active ones with a CLI tool), in order."""
     s = wf.settings
@@ -122,11 +127,11 @@ def build(wf: Workflow, phases: tuple[str, ...] = PHASES) -> list[Stage]:
         tool = TOOLS.get(phase)
         if tool is None or not wf.active(phase):
             continue  # doublets: switched off
-        common = ["-p", str(s.threads)] + (["--seed", str(s.seed)] if tool in TAKES_SEED else [])
+        common = ["-p", str(s.threads)] + (["--seed", str(s.seed)] if tool in TAKES_SEED else []) + _verbose(wf)
         flags = _flags(wf, phase)
         if phase == "qc":
             tsv = str(out / "01_qc.tsv")
-            argv = [tool, "-i", s.input, "-o", store["qc"], "--table", tsv]
+            argv = [tool, "-i", s.input, "-o", store["qc"], "--table", tsv, *_verbose(wf)]
             stages.append(Stage(phase, argv + flags, store["qc"], extra_outputs=[tsv]))
         elif phase == "features":
             argv = [tool, "-i", store["qc"], "-o", store["features"], *common]
@@ -147,7 +152,7 @@ def build(wf: Workflow, phases: tuple[str, ...] = PHASES) -> list[Stage]:
             # reads the cluster store and writes a file beside it: no copy, no store to replace
             csv = store["markers"].removesuffix(".tsv") + ".csv"
             argv = [tool, "-i", store["cluster"], "-o", store["markers"], *flags,
-                    "--seed", str(s.seed), "-p", str(s.threads)]
+                    "--seed", str(s.seed), "-p", str(s.threads), *_verbose(wf)]
             stages.append(Stage(phase, argv, store["markers"], extra_outputs=[csv]))
     return stages
 
@@ -159,7 +164,7 @@ def build_explore(wf: Workflow, phase: str) -> Stage:
     store, out = _paths(wf), Path(wf.settings.outdir)
     target = str(out / "explore" / "cluster_sweep.zarr")
     argv = ["cellCluster", "-i", target, "--mode", "sweep", "-p", str(wf.settings.threads),
-            "--seed", str(wf.settings.seed)]
+            "--seed", str(wf.settings.seed), *_verbose(wf)]
     ex = wf.explore.cluster
     for name in ClusterExplore.model_fields:
         argv += [field_meta(ClusterExplore, name)["flag"], str(getattr(ex, name))]
@@ -182,10 +187,10 @@ def build_qc_view(wf: Workflow) -> list[Stage]:
     # the defaults min_genes=200 and max_pct_mt=20 are on; 0 and 101 cannot remove a cell
     off = ["--min-genes", "0", "--max-pct-mt", "101"]
     return [
-        Stage("qc", ["cellQC-rna", "-i", s.input, "-o", qc, "--table", tsv, "--mt-prefix", wf.qc.mt_prefix, *off],
-              qc, extra_outputs=[tsv]),
+        Stage("qc", ["cellQC-rna", "-i", s.input, "-o", qc, "--table", tsv, "--mt-prefix", wf.qc.mt_prefix, *off,
+                     *_verbose(wf)], qc, extra_outputs=[tsv]),
         Stage("features", ["cellRNA", "-i", qc, "-o", view, "-p", threads, "--seed", seed,
-                           "--n-pcs", str(QC_VIEW_PCS)], view),
+                           "--n-pcs", str(QC_VIEW_PCS), *_verbose(wf)], view),
         Stage("umap", [*UMAP_MODULE, view, "-p", threads, "--seed", seed], view),
     ]
 

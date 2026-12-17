@@ -34,7 +34,7 @@ from cellTools.workflow.commands import QC_VIEW_STORE, STORES, TOOLS, build_qc_v
 from cellTools.workflow.schema import PHASE_MODELS, STATUS_LABELS, ClusterExplore, Settings
 from cellTools.workflow.state import Decision
 
-EDITABLE_SETTINGS = ("seed", "threads")
+EDITABLE_SETTINGS = ("seed", "threads", "verbosity")
 EXPLORE_STORE = "explore/cluster_sweep.zarr"
 QC_VIEW_MANIFEST = "explore/qc_view.json"
 
@@ -242,7 +242,7 @@ def load_workflow(session: Session, path: str | None = None, input: str | None =
             raise ApiError(404, f"{path}: no such file") from e
         except Exception as e:  # noqa: BLE001 - bad format, schema or YAML errors
             raise ApiError(422, f"{name}: {e}") from e
-        wf.settings.threads = old.threads
+        wf.settings.threads, wf.settings.verbosity = old.threads, old.verbosity
         session.workflow = wf
         session._input_cache = None
         session.autosave()
