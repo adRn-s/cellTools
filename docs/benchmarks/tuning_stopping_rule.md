@@ -12,6 +12,9 @@ file fixes the rule so the next one stops earlier.
 2. **A gain counts only above the floor.** The change must beat the default by more than 2 seed sd on at least 2 labelled sets,
    and no labelled set may lose more than 1 seed sd. Gains on some sets and losses of the same size on others
    (`--n-hvg`: up to 0.1 ARI on bmmc, opposite on shareseq) mean stop: no defensible rule exists.
+   `tuning_gain_check.py FILE.tsv --baseline B --candidate C --where metric=M` applies this to a long per-seed TSV
+   (columns `dataset`, `setting`, `seed`, `value`; `--dataset-col` etc. remap them) and prints gain, noise, loss or "no floor"
+   per dataset and PASS or FAIL overall.
 3. **Stop at the first of these.**
    - Gain within seed noise on every labelled set (`--iters` past 100; `scDoublet-rna` 10-30 PCs and ratios 1-4).
    - Gain on some sets, loss on others.
