@@ -1,7 +1,6 @@
 # cellStudio: modalities (design)
 
-Status: decided (card #61). #62 (the seam) is built; #63 to #65 follow. Out of scope: #66 (other multiome input
-formats), #67 (ATAC tiles).
+Status: decided (card #61). #62 (the seam) is built; #63 to #66 follow. Out of scope: #67 (ATAC tiles).
 
 ## 1. The need
 
@@ -71,6 +70,17 @@ modality (protein, spatial) only registers a new profile.
     WNN on 9509 cells, 29 `wnn_leiden` clusters. These equal the tool-chain notebook outputs. `brain10k_reference.tsv` (26 clusters)
     comes from another pipeline. Without `tss_gtf` the TSS gate is off: 9979 ATAC cells pass and WNN gives 9763 cells, 28 clusters.
   - Cluster counts can differ by one between runs. The PCA, and so the graph, depends on `--threads`; Leiden depends on `--seed`. On brain10k the RNA branch gives 31 clusters with 16 threads and 30 with 4 threads (seed 0; the app and the exported script agree). With 16 threads, seeds 1 to 5 give 32.
+- #66 (built): multiome input beyond one 10x `.h5`. `settings.input` is a 10x `.h5`, an RNA `.h5ad`, or a `cellMuData` `.h5mu`
+  (modalities `rna` and `atac`). `python3 -m cellTools.pairing` (`src/cellTools/pairing.py`) runs before the stages that need it:
+  - `whitelist` writes the ATAC cell whitelist (`atac/00_gex_barcodes.txt`): the RNA barcodes, or with an ATAC store the barcodes
+    both modalities hold. It fails when fewer than `atac_counts.min_overlap` (default 0.5) of the RNA barcodes are in the ATAC
+    data, and names the usual cause (a `-1` suffix on one side only).
+  - `atac_counts.store`: an ATAC Zarr store from an earlier run. `import-store` copies it, keeping the whitelist rows in RNA order,
+    instead of counting the fragments. `.h5mu` input: `split-h5mu` writes `prep/rna.h5ad` and `prep/atac.zarr` (skipped when they
+    are newer than the `.h5mu`); the RNA branch reads the first, the counts phase imports the second. An `.h5mu` plus a store is an error.
+  - The fragments file stays a required `atac_counts` parameter in every mode: ATAC QC reads it.
+  - A Zarr directory parameter hashes its file names and sizes (`state._file_state`).
+  - RNA and ATAC from separate runs (the #10 paired case) are the `.h5ad` + store combination; the overlap check is the pairing step.
 
 ## 5. Decisions
 

@@ -47,7 +47,7 @@ const histOf = (a, log) => {
 export function AtacCountsScreen({ phase }) {
   const wf = state.wf;
   const p = wf.parameters[phase] || {};
-  if (!wf.runs[phase]) return html`<${Empty}><h3>Run counts</h3><p>Counts the fragments over the peaks, per barcode. Set the peaks, chrom sizes and barcodes files in the form, then run. The run writes the peak-by-cell store and no decisions.json.</p></${Empty}>`;
+  if (!wf.runs[phase]) return html`<${Empty}><h3>Run counts</h3><p>Counts the fragments over the peaks, per barcode. Set the peaks, chrom sizes and barcodes files in the form, then run. In a multiome workflow an ATAC store (or an .h5mu input) is imported instead of counting, and the run checks the barcode overlap with the RNA. The run writes the peak-by-cell store and no decisions.json.</p></${Empty}>`;
   return html`<section class="plotbox"><header><b>Counts</b></header>
     <dl class="facts"><dt>peaks</dt><dd>${p.peaks || '-'}</dd><dt>chrom sizes</dt><dd>${p.chrom_sizes || '-'}</dd>
       <dt>barcodes</dt><dd>${p.barcodes || '-'}</dd></dl></section>`;

@@ -99,7 +99,34 @@ def test_atac_counts_writes_the_gex_barcodes_from_the_h5_first(tmp_path):
     counts = _stages(_wf(tmp_path), ("atac_counts",))["atac_counts"]
     barcodes = str(tmp_path / "out" / "atac" / "00_gex_barcodes.txt")
     assert counts.argv[counts.argv.index("--barcodes") + 1] == barcodes
-    assert counts.pre[-1][:2] == ["python3", "-c"] and counts.pre[-1][-2:] == ["sample.h5", barcodes]
+    assert counts.pre[-1][:4] == ["python3", "-m", "cellTools.pairing", "whitelist"]
+    assert counts.pre[-1][4:] == ["--rna", "sample.h5", "-o", barcodes]
+
+
+def test_an_atac_store_replaces_the_counting_and_checks_the_overlap(tmp_path):
+    wf = _wf(tmp_path)
+    wf.set("atac_counts", store="atac.zarr", min_overlap=0.8)
+    counts = _stages(wf, ("atac_counts",))["atac_counts"]
+    assert counts.argv[:4] == ["python3", "-m", "cellTools.pairing", "import-store"]
+    assert "cellCountMatrix-atac" not in " ".join(counts.argv)
+    wl = counts.pre[-1]
+    assert wl[wl.index("--atac-store") + 1] == "atac.zarr" and wl[wl.index("--min-overlap") + 1] == "0.8"
+
+
+def test_an_h5mu_is_split_before_both_branches_read_it(tmp_path):
+    wf = _wf(tmp_path)
+    wf.settings.input = "both.h5mu"
+    stages = _stages(wf, ("rna_qc", "atac_counts"))
+    prep = tmp_path / "out" / "prep"
+    split = ["python3", "-m", "cellTools.pairing", "split-h5mu", "--input", "both.h5mu", "--outdir", str(prep)]
+    assert split in stages["rna_qc"].pre and split in stages["atac_counts"].pre
+    qc = stages["rna_qc"].argv
+    assert qc[qc.index("-i") + 1] == str(prep / "rna.h5ad")
+    counts = stages["atac_counts"]
+    assert counts.argv[3] == "import-store" and counts.argv[counts.argv.index("--store") + 1] == str(prep / "atac.zarr")
+    wf.set("atac_counts", store="other.zarr")
+    with pytest.raises(ValueError, match="h5mu"):
+        _stages(wf, ("atac_counts",))
 
 
 def test_every_stage_makes_its_output_directory(tmp_path):

@@ -68,10 +68,18 @@ class RunRecord(BaseModel):
 
 def _file_state(path: str | None) -> dict[str, Any] | None:
     """A file parameter in the run hash: its absolute path, and the sha256 and size of its content as read
-    now. A content change moves the hash; a touch does not. A missing file hashes as missing."""
+    now. A content change moves the hash; a touch does not. A missing file hashes as missing. A directory (a Zarr
+    store) hashes its file names and sizes."""
     if path is None:
         return None
     p = os.path.abspath(path)
+    if path and os.path.isdir(p):
+        h = hashlib.sha256()
+        for root, dirs, files in sorted(os.walk(p)):
+            dirs.sort()
+            for f in sorted(files):
+                h.update(f"{os.path.relpath(os.path.join(root, f), p)}\0{os.path.getsize(os.path.join(root, f))}\0".encode())
+        return {"path": p, "tree_sha256": h.hexdigest()}
     if not os.path.isfile(p):
         return {"path": p, "missing": True}
     st = os.stat(p)

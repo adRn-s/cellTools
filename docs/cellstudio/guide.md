@@ -35,6 +35,11 @@ cellStudio --input filtered_feature_bc_matrix.h5 --outdir my_analysis
 
 `--input` also resumes a saved `atac` or `multiome` outdir: the modality comes from its `workflow.yaml`.
 
+The multiome modality takes a 10x multiome `.h5`, an RNA `.h5ad`, or a `cellMuData` `.h5mu` (modalities `rna` and `atac`) as `--input`.
+With an `.h5ad`, set `atac_counts.store` to the ATAC count matrix (a Zarr store) of the same cells, or leave it empty to count the
+fragments. With an `.h5mu` the store comes from the file. The counts phase fails when fewer than `atac_counts.min_overlap` (default
+0.5) of the RNA barcodes are in the ATAC data. The fragments file is needed in every case, because ATAC QC reads it.
+
 Or leave out `--input`: `cellStudio --outdir my_analysis` opens a landing screen. Pick the modality, give the
 path of its input file on the server, press Start. A session runs one modality; restart cellStudio to change it.
 (`--workflow` needs `--input`.)

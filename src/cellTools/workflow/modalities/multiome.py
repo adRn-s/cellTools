@@ -25,19 +25,26 @@ ATAC_PHASES = ("counts", "qc", "features", "doublets", "graph", "umap", "cluster
 JOIN_PHASES = ("doublets", "wnn", "umap", "cluster")
 PHASES = tuple(f"rna_{p}" for p in RNA_PHASES) + tuple(f"atac_{p}" for p in ATAC_PHASES) + JOIN_PHASES
 
-# GEX barcodes of the 10x multiome h5: the ATAC whitelist. Written by the counts stage before it runs.
+# The ATAC cell whitelist: the barcodes the RNA input and the ATAC counts share. Written by cellTools.pairing before the
+# counts stage runs, and the overlap between the two modalities is checked there.
 GEX_BARCODES = "atac/00_gex_barcodes.txt"
-H5_BARCODES = ("import sys, h5py\n"
-               "open(sys.argv[2], 'w').write(''.join(b.decode() + '\\n' for b in h5py.File(sys.argv[1], 'r')['matrix/barcodes'][()]))")
+PAIRING = ["python3", "-m", "cellTools.pairing"]
+PREP = "prep"  # an .h5mu input is split into prep/rna.h5ad and prep/atac.zarr
 
 
 class Counts(_Model):
-    """Peak-by-cell counts of the ATAC branch (``cellCountMatrix-atac``). The cell whitelist is the GEX barcodes of
-    the h5, so only the fragments and the peaks are inputs here."""
+    """Peak-by-cell counts of the ATAC branch. By default ``cellCountMatrix-atac`` counts the fragments over the
+    peaks for the cells of the RNA input. With an ATAC store, that store is used instead (its cells restricted to those
+    of the RNA input). An .h5mu input brings both modalities and needs neither. The fragments are always needed:
+    ATAC QC reads them."""
 
     fragments: str = P("", None, "Fragments file of the ATAC data (bgzip + tabix). Required.", file=True)
     peaks: str = P("", None, "Peak BED of the ATAC features (BED3+, 0-based half-open). Required.", file=True)
     chrom_sizes: str = P("", None, "Chromosome sizes, name<TAB>length. Required.", file=True)
+    store: str = P("", None, "ATAC count matrix of an earlier run (Zarr store). Empty = count the fragments over the "
+                   "peaks. Not used with an .h5mu input.", file=True)
+    min_overlap: float = P(0.5, None, "Fail the counts phase when fewer than this share of the RNA barcodes is in "
+                           "the ATAC data. Used with an ATAC store or an .h5mu input.", ge=0, le=1)
 
 
 class Doublets(_Model):
@@ -106,13 +113,29 @@ class MultiomeWorkflow(Workflow):
     cluster: rna.Cluster = Field(default_factory=rna.Cluster)
 
 
+def _h5mu(wf: Workflow) -> bool:
+    return wf.settings.input.endswith(".h5mu")
+
+
+def _prep(wf: Workflow, name: str) -> str:
+    return str(Path(wf.settings.outdir) / PREP / name)
+
+
+def _rna_input(wf: Workflow) -> str:
+    return _prep(wf, "rna.h5ad") if _h5mu(wf) else wf.settings.input
+
+
+def _atac_store(wf: Workflow) -> str:
+    return _prep(wf, "atac.zarr") if _h5mu(wf) else wf.atac_counts.store
+
+
 def _branch(wf: Workflow, branch: str) -> Workflow:
     """The single-modality workflow of one branch, rooted in its own subdirectory of the outdir. Its stages and
     stores are the branch's, so the branch builds with the modality's own code."""
     s = wf.settings
     out = str(Path(s.outdir) / branch)
     if branch == "rna":
-        return rna.RnaWorkflow(settings=s.model_copy(update={"outdir": out}), qc=wf.rna_qc,
+        return rna.RnaWorkflow(settings=s.model_copy(update={"outdir": out, "input": _rna_input(wf)}), qc=wf.rna_qc,
                                features=wf.rna_features, doublets=wf.rna_doublets, graph=wf.rna_graph,
                                umap=wf.rna_umap, cluster=wf.rna_cluster)
     counts = atac.Counts(peaks=wf.atac_counts.peaks, chrom_sizes=wf.atac_counts.chrom_sizes,
@@ -122,16 +145,38 @@ def _branch(wf: Workflow, branch: str) -> Workflow:
                              graph=wf.atac_graph, umap=wf.atac_umap, cluster=wf.atac_cluster)
 
 
+def _split_h5mu(wf: Workflow) -> list[str]:
+    return [*PAIRING, "split-h5mu", "--input", wf.settings.input, "--outdir", str(Path(wf.settings.outdir) / PREP)]
+
+
+def _counts_stage(wf: Workflow, counts: Stage) -> None:
+    """The counts stage gets the cell whitelist (RNA barcodes, or those shared with the ATAC store) and, with an ATAC
+    store, imports that store instead of counting the fragments."""
+    barcodes = str(Path(wf.settings.outdir) / GEX_BARCODES)
+    store = _atac_store(wf)
+    if _h5mu(wf) and wf.atac_counts.store:
+        raise ValueError("an .h5mu input holds the ATAC counts: clear the ATAC store of the counts phase")
+    if _h5mu(wf):
+        counts.pre.append(_split_h5mu(wf))
+    whitelist = [*PAIRING, "whitelist", "--rna", _rna_input(wf), "-o", barcodes]
+    if store:
+        whitelist += ["--atac-store", store, "--min-overlap", str(wf.atac_counts.min_overlap)]
+    counts.pre.append(whitelist)
+    if store:
+        counts.argv = [*PAIRING, "import-store", "--store", store, "--barcodes", barcodes, "-o", counts.output]
+
+
 def _branch_stages(wf: Workflow, branch: str, phases: tuple[str, ...]) -> list[Stage]:
     base = tuple(p[len(branch) + 1:] for p in phases if p.startswith(branch + "_"))
     if not base:
         return []
     branch_wf = _branch(wf, branch)
     stages = branch_wf.profile.build(branch_wf, base)
-    if branch == "atac" and any(st.phase == "counts" for st in stages):
-        # the GEX barcodes are the ATAC cell whitelist: written from the h5 right before the counts stage
-        counts = next(st for st in stages if st.phase == "counts")
-        counts.pre.append(["python3", "-c", H5_BARCODES, wf.settings.input, str(Path(wf.settings.outdir) / GEX_BARCODES)])
+    for st in stages:
+        if branch == "atac" and st.phase == "counts":
+            _counts_stage(wf, st)
+        elif branch == "rna" and st.phase == "qc" and _h5mu(wf):
+            st.pre.append(_split_h5mu(wf))
     return [dataclasses.replace(st, phase=f"{branch}_{st.phase}") for st in stages]
 
 
@@ -210,7 +255,8 @@ VIEWS = frozenset({(f"rna_{p}", n) for p, n in rna.PROFILE.views} | {(f"atac_{p}
 PROFILE = Profile(
     name="multiome", label="Multiome (RNA + ATAC)",
     summary="One 10x multiome sample: the RNA branch and the ATAC branch, joined by WNN.",
-    input_label="10x multiome filtered_feature_bc_matrix.h5 (RNA and ATAC rows)", input_suffixes=(".h5",),
+    input_label="10x multiome filtered_feature_bc_matrix.h5, an RNA .h5ad (ATAC counts in the counts phase), or a "
+                "cellMuData .h5mu (RNA + ATAC)", input_suffixes=(".h5", ".h5ad", ".h5mu"),
     phases=PHASES, phase_models=PHASE_MODELS, deps=DEPS, tools=TOOLS, stores=STORES, takes_seed=TAKES_SEED,
     optional=("rna_doublets", "atac_doublets", "doublets"), build=build, build_explore=build_explore,
     build_qc_view=None, titles=TITLES, blurbs=BLURBS, views=VIEWS,
