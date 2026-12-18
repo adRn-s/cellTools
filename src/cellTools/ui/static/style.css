@@ -202,3 +202,7 @@ table.grid td, table.grid th { white-space: nowrap; }
 .landing fieldset { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; }
 .landing .card { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
 .landing input[type=text] { width: 100%; }
+
+.landing .examples { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 12px; }
+.landing .examples li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.landing .examples li > strong, .landing .examples li > .muted { flex: 1 1 100%; }

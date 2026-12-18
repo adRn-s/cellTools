@@ -116,7 +116,8 @@ def create_app(workflow: Workflow | None, *, outdir: str | Path | None = None, t
 
     @app.middleware("http")
     async def need_session(request: Request, call_next):
-        if session.workflow is None and request.url.path.startswith("/api/") and request.url.path not in OPEN_PATHS:
+        if session.workflow is None and request.url.path.startswith("/api/") and request.url.path not in OPEN_PATHS \
+                and not request.url.path.startswith("/api/examples"):
             return JSONResponse(status_code=409, content=dict(detail="no session yet: choose a modality (POST /api/session)"))
         return await call_next(request)
 
@@ -127,6 +128,14 @@ def create_app(workflow: Workflow | None, *, outdir: str | Path | None = None, t
     @app.post("/api/session")
     def post_session(body: SessionBody):
         return core.start_session(session, body.modality, body.input)
+
+    @app.get("/api/examples")
+    def get_examples():
+        return core.example_list(session)
+
+    @app.post("/api/examples/{dataset_id}/download")
+    def post_example_download(dataset_id: str):
+        return core.example_download(session, dataset_id)
 
     @app.exception_handler(core.ApiError)
     async def api_error(_: Request, e: core.ApiError):

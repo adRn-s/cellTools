@@ -16,7 +16,7 @@ from typing import Any, Mapping
 import numpy as np
 from pydantic import ValidationError
 
-from cellTools.ui.server import cache, data, rengine
+from cellTools.ui.server import cache, data, examples, rengine
 from cellTools.ui.server.jobs import TERMINAL, BusyError, Job, JobRunner, Step
 from cellTools.workflow import (
     InputMismatchError,
@@ -61,6 +61,7 @@ class Session:
         self.cache_limit = int(cache_limit_gb * 1e9)  # bytes; 0 = no cache
         self.lock = threading.RLock()
         self._input_cache: tuple[tuple, bool] | None = None
+        self.downloads: dict[str, dict[str, Any]] = {}  # example id -> state of its download
 
     @property
     def outdir(self) -> Path:
@@ -178,6 +179,42 @@ def start_session(session: Session, modality: str, input: str) -> dict[str, Any]
         session._input_cache = None
         session.autosave()
         return dict(session_info(session), workflow=workflow_state(session))
+
+
+def example_list(session: Session) -> list[dict[str, Any]]:
+    """The CELLxGENE catalog with, per dataset, the bytes on disk and the state of its download."""
+    out = []
+    for e in examples.catalog():
+        have = examples.status(session.outdir, e)
+        total = sum(f["bytes"] for f in e["files"].values())
+        state = session.downloads.get(e["id"], {})
+        done = state["done_bytes"] if state.get("state") == "downloading" and "done_bytes" in state else sum(have.values())
+        out.append(dict(e, total_bytes=total, done_bytes=done,
+                        state=state.get("state", "ready" if sum(have.values()) == total else "idle"),
+                        error=state.get("error"), folder=str(examples.folder(session.outdir, e["id"]))))
+    return out
+
+
+def example_download(session: Session, dataset_id: str) -> dict[str, Any]:
+    """Start the download of one example in a thread; a running one is left alone."""
+    entry = examples.find(dataset_id)
+    if entry is None:
+        raise ApiError(404, f"unknown example {dataset_id!r}")
+    with session.lock:
+        cur = session.downloads.get(dataset_id)
+        if cur and cur["state"] == "downloading":
+            return cur
+        state = session.downloads[dataset_id] = dict(state="downloading", error=None)
+
+    def work():
+        try:
+            examples.download(session.outdir, entry, lambda done, total: state.update(done_bytes=done))
+            state["state"] = "ready"
+        except Exception as e:  # noqa: BLE001 (any failure is shown to the user; the .part files allow a retry)
+            state.update(state="error", error=f"{type(e).__name__}: {e}")
+
+    threading.Thread(target=work, daemon=True, name=f"example-{dataset_id}").start()
+    return state
 
 
 def schema_info(wf: Workflow) -> dict[str, Any]:
