@@ -109,7 +109,9 @@ saves about 15 s of each Run and changes the layout no more than a different see
 least UMAP's minus one. The layout engine is the `umap.engine` field: `umap-learn` (default) or `umapx`, a Rust
 implementation that needs the `umapx` binary next to the other tools (`CELLTOOLS_BIN_DIR` or `PATH`; the container
 image has it). `umapx` always lays out the graph of the graph phase (`precomputed_knn` is implied), starts without
-import or compile time, and gives the same layout for the same seed whatever the thread count.
+import or compile time, and gives the same layout for the same seed whatever the thread count. A Run takes 4-7 s
+with it against 34-40 s with umap-learn, and its layouts differ from umap-learn's no more than two seeds do
+([measurements](../benchmarks/umap_engine_cold_start.md)).
 
 ![Cluster phase](img/07-cluster.png)
 
