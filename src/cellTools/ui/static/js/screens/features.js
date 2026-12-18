@@ -11,10 +11,10 @@ import { CAT } from '../lib/palette.js';
 const pick = (row, keys) => { for (const k of keys) if (k in row) return row[k]; return undefined; };
 const MARKS = [['n_pcs_elbow', 'elbow', CAT[1], [6, 3]], ['n_pcs_asymptote', 'asymptote', CAT[2], [2, 3]], ['n_pcs_jackstraw', 'jackstraw', CAT[3], [10, 3, 2, 3]]];
 
-function Scree({ rows, diag, alpha }) {
+function Scree({ phase, rows, diag, alpha }) {
   const wf = state.wf;
   const nPcs = rows.length;
-  const use = wf.parameters.features.use_pcs;
+  const use = wf.parameters[phase].use_pcs;
   const useN = typeof use === 'number' ? use : typeof use === 'string' && diag['n_pcs_' + use.split('-')[1]] ? diag['n_pcs_' + use.split('-')[1]] : nPcs;
   const geo = useRef(null);
   const vals = rows.map((r) => pick(r, ['variance_ratio', 'variance', 'var_ratio']));
@@ -46,8 +46,8 @@ function Scree({ rows, diag, alpha }) {
   const ref = useCanvas(draw, [rows, JSON.stringify(diag), useN]);
   const api_ = useRef(null);
   api_.current = {
-    hit: (px) => (state.wf.status.features !== 'locked' && geo.current && Math.abs(geo.current.px - px) < 8 ? { id: 1, cursor: 'ew-resize' } : null),
-    move: (_, px) => setParam('features', 'use_pcs', Math.max(1, Math.min(nPcs, Math.round(geo.current.x.inv(px))))),
+    hit: (px) => (state.wf.status[phase] !== 'locked' && geo.current && Math.abs(geo.current.px - px) < 8 ? { id: 1, cursor: 'ew-resize' } : null),
+    move: (_, px) => setParam(phase, 'use_pcs', Math.max(1, Math.min(nPcs, Math.round(geo.current.x.inv(px))))),
     end: () => flush(),
   };
   useLineDrag(ref, api_);
@@ -56,15 +56,15 @@ function Scree({ rows, diag, alpha }) {
     <canvas ref=${ref} class="plot tall" role="img" aria-label="scree plot of principal components"></canvas></section>`;
 }
 
-export function FeaturesScreen() {
+export function FeaturesScreen({ phase }) {
   const wf = state.wf;
-  const has = !!wf.runs.features;
-  const scree = useData(() => (has ? api.data('features', 'scree') : null), [has, state.dataVersion]);
-  const dec = { data: wf.tool_decisions.features };
+  const has = !!wf.runs[phase];
+  const scree = useData(() => (has ? api.data(phase, 'scree') : null), [has, state.dataVersion]);
+  const dec = { data: wf.tool_decisions[phase] };
   if (!has) return html`<${Empty}><h3>Run features to see the scree</h3><p>Normalisation, highly variable genes and PCA. Set <code>select_pcs</code> to get elbow / asymptote / JackStraw suggestions.</p></${Empty}>`;
   if (scree.err) return html`<div class="note note-error">${scree.err}</div>`;
   if (!scree.data) return html`<${Empty}>Loading...</${Empty}>`;
   const diag = dec.data ? dec.data.diagnostics : {};
-  return html`<div><${Scree} rows=${Array.isArray(scree.data) ? scree.data : scree.data.rows} diag=${diag} alpha=${wf.parameters.features.jackstraw_alpha} />
+  return html`<div><${Scree} phase=${phase} rows=${Array.isArray(scree.data) ? scree.data : scree.data.rows} diag=${diag} alpha=${wf.parameters[phase].jackstraw_alpha} />
     ${dec.data && html`<p class="muted">${dec.data.counts.cells_kept.toLocaleString()} of ${dec.data.counts.cells_in.toLocaleString()} cells, ${dec.data.counts.genes_kept.toLocaleString()} of ${dec.data.counts.genes_in.toLocaleString()} genes kept, ${dec.data.counts.hvg} highly variable.</p>`}</div>`;
 }

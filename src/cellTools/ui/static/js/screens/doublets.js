@@ -7,7 +7,7 @@ import { useData, Empty } from '../ui.js';
 import { useCanvas, useLineDrag, drawAxes, drawLine, lin, labelTicks } from '../lib/chart.js';
 import { niceTicks, fmt, roundTo } from '../lib/qcmath.js';
 
-function Hist({ hist, thr, auto }) {
+function Hist({ phase, hist, thr, auto }) {
   const geo = useRef(null);
   const draw = (ctx, w, h, th) => {
     const box = { l: 52, r: w - 12, t: 14, b: h - 38 };
@@ -29,25 +29,25 @@ function Hist({ hist, thr, auto }) {
   const ref = useCanvas(draw, [hist, thr, auto]);
   const api_ = useRef(null);
   api_.current = {
-    hit: (px) => (state.wf.status.doublets !== 'locked' && geo.current && Math.abs(geo.current.px - px) < 8 ? { id: 1, cursor: 'ew-resize' } : null),
-    move: (_, px) => setParam('doublets', 'threshold', String(roundTo(Math.max(0, Math.min(1, geo.current.x.inv(px))), 3))),
+    hit: (px) => (state.wf.status[phase] !== 'locked' && geo.current && Math.abs(geo.current.px - px) < 8 ? { id: 1, cursor: 'ew-resize' } : null),
+    move: (_, px) => setParam(phase, 'threshold', String(roundTo(Math.max(0, Math.min(1, geo.current.x.inv(px))), 3))),
     end: () => flush(),
   };
   useLineDrag(ref, api_);
   return html`<canvas ref=${ref} class="plot tall" role="img" aria-label="doublet score histogram"></canvas>`;
 }
 
-export function DoubletsScreen() {
+export function DoubletsScreen({ phase }) {
   const wf = state.wf;
-  if (!wf.parameters.doublets.enabled) return html`<${Empty}><h3>Doublet removal is off</h3><p>It is optional and removes cells. Switch it on with the toggle in the phase list or the <code>enabled</code> parameter.</p></${Empty}>`;
-  const has = !!wf.runs.doublets;
-  const hist = useData(() => (has ? api.data('doublets', 'hist') : null), [has, state.dataVersion]);
-  const scores = useData(() => (has ? api.columns('doublets', 'scores') : null), [has, state.dataVersion]);
+  if (!wf.parameters[phase].enabled) return html`<${Empty}><h3>Doublet removal is off</h3><p>It is optional and removes cells. Switch it on with the toggle in the phase list or the <code>enabled</code> parameter.</p></${Empty}>`;
+  const has = !!wf.runs[phase];
+  const hist = useData(() => (has ? api.data(phase, 'hist') : null), [has, state.dataVersion]);
+  const scores = useData(() => (has ? api.columns(phase, 'scores') : null), [has, state.dataVersion]);
   if (!has) return html`<${Empty}><h3>Run doublets to see the scores</h3></${Empty}>`;
   if (hist.err) return html`<div class="note note-error">${hist.err}</div>`;
   if (!hist.data) return html`<${Empty}>Loading...</${Empty}>`;
-  const raw = wf.parameters.doublets.threshold;
-  const resolved = wf.runs.doublets.resolved.threshold;
+  const raw = wf.parameters[phase].threshold;
+  const resolved = wf.runs[phase].resolved.threshold;
   const thr = Number.isFinite(Number(raw)) && raw !== '' ? Number(raw) : typeof resolved === 'number' ? resolved : hist.data.threshold ?? 0.5;
   let flagged = null;
   if (scores.data) { const s = scores.data.cols.score; flagged = 0; for (let i = 0; i < s.length; i++) if (s[i] >= thr) flagged++; }

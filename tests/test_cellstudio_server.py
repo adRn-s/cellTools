@@ -18,7 +18,7 @@ np = pytest.importorskip("numpy")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from cellTools.ui.server import create_app  # noqa: E402
-from cellTools.ui.server.cli import make_workflow  # noqa: E402
+from cellTools.ui.server.core import make_workflow  # noqa: E402
 from cellTools.ui.server.data import Column, decode_columns, encode_columns  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner, tool_env  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
@@ -522,6 +522,29 @@ def test_make_workflow_resumes_autosave(tmp_path):
     assert make_workflow(str(h5), str(tmp_path / "o")).qc.mt_prefix == "mt-"
 
 
+# ---- landing: no workflow until the user picks ----------------------------------------------------
+def test_session_picks_modality_once_and_guards_the_rest(tmp_path):
+    h5, bad = tmp_path / "a.h5", tmp_path / "a.txt"
+    h5.write_bytes(b"1")
+    bad.write_bytes(b"1")
+    c = TestClient(create_app(None, outdir=tmp_path / "o", threads=3))
+    info = c.get("/api/session").json()
+    assert info["modality"] is None and [m["name"] for m in info["modalities"]] == ["rna", "atac", "multiome"]
+    assert info["modalities"][0]["input_suffixes"] == [".h5"]
+    assert c.get("/api/workflow").status_code == 409          # nothing to show before the pick
+    assert c.post("/api/session", json=dict(modality="nope", input=str(h5))).status_code == 422
+    assert c.post("/api/session", json=dict(modality="rna", input=str(tmp_path / "missing.h5"))).status_code == 422
+    assert c.post("/api/session", json=dict(modality="rna", input=str(bad))).status_code == 422
+    assert c.get("/api/session").json()["modality"] is None   # failed picks leave no session
+    r = c.post("/api/session", json=dict(modality="rna", input=str(h5)))
+    assert r.status_code == 200 and r.json()["modality"] == "rna"
+    wf = c.get("/api/workflow").json()
+    assert wf["settings"]["input"] == str(h5) and wf["settings"]["threads"] == 3
+    assert c.get("/api/schema").json()["modality"] == "rna"
+    assert (tmp_path / "o" / "workflow.yaml").is_file()
+    assert c.post("/api/session", json=dict(modality="rna", input=str(h5))).status_code == 409
+
+
 # ---- plot data ---------------------------------------------------------------------------------
 def test_columns_round_trip_and_alignment():
     cols = [Column("a", np.arange(7, dtype=np.float32) / 3), Column("flag", np.array([1, 0, 1, 1, 0, 0, 1], dtype=np.uint8)),
@@ -591,6 +614,35 @@ def test_data_umap_embedding(make_client, tmp_path):
     assert header["columns"][2]["categories"] == ["0", "2", "10"]
     assert cols["x"].tolist() == xy[:, 0].tolist() and cols["cluster"].tolist() == [2, 1, 1, 0, 2, 0]
     assert cols["n_genes"].tolist() == [0, 2, 4, 6, 8, 10]
+
+
+def test_atac_qc_metrics_and_rna_only_views_refused(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    wf = make_workflow(str(tmp_path / "frag.tsv.gz"), str(out), modality="atac")
+    c = TestClient(create_app(wf, runner=JobRunner(env=dict(os.environ))))
+    s = c.get("/api/schema").json()
+    assert s["modality"] == "atac" and set(s["titles"]) == set(s["blurbs"]) == set(s["phases"])
+    assert s["titles"]["qc"] == "QC" and "features" in s["phases"]
+    (out / "02_qc.tsv").write_text("barcode\tn_fragments\tnucleosome_ratio\tFRiP\tpass_qc\n"
+                                   "A\t1500\t1.1\t0.4\ttrue\nB\t80\tNA\t\tfalse\n")
+    header, cols = decode_columns(c.get("/api/data/qc/metrics").content)
+    assert [m["name"] for m in header["columns"]] == ["n_fragments", "nucleosome_ratio", "FRiP", "pass_qc"]
+    assert cols["n_fragments"].tolist() == [1500, 80] and cols["pass_qc"].tolist() == [1, 0]
+    assert np.isnan(cols["nucleosome_ratio"][1]) and np.isnan(cols["FRiP"][1])
+    for view in ("qc/cells", "qc/umap", "features/scree", "cluster/sweep", "markers/groups"):
+        assert c.get(f"/api/data/{view}").status_code == 404
+
+
+def test_umap_embedding_drops_cells_without_layout(make_client, tmp_path):
+    zarr = pytest.importorskip("zarr")
+    c, _ = make_client()
+    g = zarr.open_group(str(tmp_path / "out" / "04_umap.zarr"), mode="w")
+    xy = np.array([[0.0, 1.0], [np.nan, np.nan], [2.0, 3.0]], dtype=np.float32)
+    g.create_group("obsm").create_array("X_umap", data=xy)
+    g.create_group("obs").create_array("total_counts", data=np.arange(3, dtype=np.float64))
+    header, cols = decode_columns(c.get("/api/data/umap/embedding").content)
+    assert header["n"] == 2 and cols["x"].tolist() == [0.0, 2.0] and cols["total_counts"].tolist() == [0.0, 2.0]
 
 
 def test_static_and_placeholder(make_client, tmp_path):

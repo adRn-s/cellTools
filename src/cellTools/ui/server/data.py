@@ -127,6 +127,19 @@ def qc_cells(path: Path) -> list[Column]:
     return _qc_table(path)[1]
 
 
+def atac_qc_cells(path: Path) -> list[Column]:
+    """Per-cell columns of a cellQC-atac table: n_fragments, nucleosome_ratio, FRiP and TSS_enrichment (the ones the
+    table has; FRiP and TSS need peaks and a gene annotation) and pass_qc."""
+    header, rows = _read_tsv(path)
+    passed = _col(header, rows, "pass_qc")
+    if passed is None or _col(header, rows, "n_fragments") is None:
+        raise DataNotFound(f"{path.name}: expected columns n_fragments, pass_qc")
+    cols = [Column(name, _f32(values)) for name in ("n_fragments", "nucleosome_ratio", "FRiP", "TSS_enrichment")
+            if (values := _col(header, rows, name)) is not None]
+    cols.append(Column("pass_qc", np.array([_bool(x) for x in passed], dtype=np.uint8)))
+    return cols
+
+
 # What removes a cell on the QC screen. Codes are indices into REMOVED_BY: 0 passes, 1..7 the one gate that
 # removes it, 8 more than one gate. Same rule as cellQC-rna and as the client (qcmath.js removedBy).
 REMOVED_BY = ["pass", "min_genes", "max_genes", "min_counts", "max_counts", "min_complexity",
@@ -240,20 +253,25 @@ def embedding(store: Path, cluster_store: Path | None = None) -> list[Column]:
             labels = zarr.open_group(str(cluster_store), mode="r")["obs"]
         except Exception:  # noqa: BLE001
             labels = {}
-    for key in ("leiden", "cluster"):
+    for key in ("leiden", "wnn_leiden", "cluster"):  # wnn_leiden: the multiome WNN clusters
         if key in labels:
-            codes, cats = _category_codes(np.asarray(labels[key][:]))
+            codes, cats = _obs_codes(labels[key])
             if len(codes) == len(xy):
                 cols.append(Column("cluster", codes, cats))
             break
     for name, keys in (("total_counts", ("total_counts",)), ("n_genes", ("n_genes", "n_genes_by_counts")),
-                       ("pct_mt", ("pct_mt", "pct_counts_mt"))):
+                       ("pct_mt", ("pct_mt", "pct_counts_mt")), ("n_fragments", ("n_fragments",)),
+                       ("nucleosome_ratio", ("nucleosome_ratio",)), ("FRiP", ("FRiP",)),
+                       ("TSS_enrichment", ("TSS_enrichment",))):
         for key in keys:
             if key in obs:
                 cols.append(Column(name, np.asarray(obs[key][:], dtype=np.float32)))
                 break
     if "pass_qc" in obs:
         cols.append(Column("pass_qc", np.asarray(obs["pass_qc"][:]).astype(np.uint8)))
+    keep = np.isfinite(xy).all(axis=1)
+    if not keep.all():  # cells with no layout (ATAC: failed the peak filter) are not drawn
+        cols = [Column(c.name, c.values[keep], c.categories) for c in cols]
     return cols
 
 
@@ -463,6 +481,17 @@ def _open_zarr(store: Path) -> Any:
         raise DataNotFound(f"{store.name} cannot be read: {e}") from e
 
 
+def _obs_codes(col) -> tuple[np.ndarray, list[str]]:
+    """Per-cell codes and category ids of an obs column: an AnnData categorical (a zarr group of codes and
+    categories, -1 is NA and maps to the code after the last group) or a plain array of labels."""
+    import zarr
+    if isinstance(col, zarr.Group):
+        cats = [str(c) for c in np.asarray(col["categories"][:])]
+        codes = np.asarray(col["codes"][:]).astype(np.int64)
+        return np.where(codes < 0, len(cats), codes).astype(np.uint16), cats
+    return _category_codes(np.asarray(col[:]))
+
+
 def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[str]]:
     """Per-cell group codes and the group ids, in the store's category order."""
     if not cluster_store.is_dir():
@@ -470,14 +499,7 @@ def _cluster_codes(cluster_store: Path, groupby: str) -> tuple[np.ndarray, list[
     obs = _open_zarr(cluster_store)["obs"]
     if groupby not in obs:
         raise DataNotFound(f"no column '{groupby}' in the cluster store")
-    import zarr
-    col = obs[groupby]
-    if isinstance(col, zarr.Group):  # AnnData categorical: codes into categories, in the store's order
-        cats = [str(c) for c in np.asarray(col["categories"][:])]
-        codes = np.asarray(col["codes"][:]).astype(np.int64)  # AnnData: -1 is NA, the code after the last group
-        return np.where(codes < 0, len(cats), codes).astype(np.uint16), cats
-    codes, cats = _category_codes(np.asarray(col[:]))
-    return codes, cats
+    return _obs_codes(obs[groupby])
 
 
 META_MAX_DISTINCT = 100  # a groupby or within column with more distinct values cannot be used (contract 9, rule 5)

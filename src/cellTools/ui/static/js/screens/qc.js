@@ -11,24 +11,24 @@ import { sequentialLut, viridisCss, packRgb, KEPT } from '../lib/palette.js';
 import { QcView } from '../components/qcview.js';
 
 const BOX = (w, h) => ({ l: 54, r: w - 10, t: 8, b: h - 36 });
-const nullable = (field) => describeField(phaseFields(state.schema, 'qc').find((f) => f.name === field).spec).nullable;
+const nullable = (phase, field) => describeField(phaseFields(state.schema, phase).find((f) => f.name === field).spec).nullable;
 const word = (g) => (g.op === 'min' ? 'min' : 'max');
 
 /** Set a gate from a drag, keeping min <= max on the same metric. */
-function dragSet(g, v, gates) {
+function dragSet(phase, g, v, gates) {
   const mate = gatesOf(g.col).find((o) => o.op !== g.op);
   const m = mate && gates[mate.field];
   if (m !== null && m !== undefined) v = g.op === 'min' ? Math.min(v, m) : Math.max(v, m);
-  setParam('qc', g.field, Math.max(0, v));
+  setParam(phase, g.field, Math.max(0, v));
 }
 
-function SuggestChips({ col, qc, sugg, locked }) {
+function SuggestChips({ phase, col, qc, sugg, locked }) {
   return html`<span class="gate-chips">${gatesOf(col).map((g) => {
     const v = sugg[g.field];
     if (!Number.isFinite(v)) return null;
     const set = qc[g.field] === 'auto';
     return html`<button type="button" class="chip chip-suggest" disabled=${locked || set} title=${'what auto would pick: MAD bound on log1p, all cells. Sets the field to auto (not to the number).'}
-      onClick=${() => setParam('qc', g.field, 'auto', { immediate: true })}>${set ? 'auto set: ' : 'auto would be '}${word(g)} ${fmt(v)}${set ? '' : ' \u00b7 use'}</button>`;
+      onClick=${() => setParam(phase, g.field, 'auto', { immediate: true })}>${set ? 'auto set: ' : 'auto would be '}${word(g)} ${fmt(v)}${set ? '' : ' \u00b7 use'}</button>`;
   })}</span>`;
 }
 
@@ -38,19 +38,19 @@ function MitoNote({ pct }) {
     ${s.nucleiLike ? html`<b>Median near 0: this looks like nuclei, a mito gate does little.</b>` : ''}</p>`;
 }
 
-function GateChips({ col, gates, qc, cols }) {
+function GateChips({ phase, col, gates, qc, cols }) {
   return html`<span class="gate-chips">${gatesOf(col).map((g) => {
     const raw = qc[g.field];
     if (raw === null || raw === undefined) {
-      return html`<button type="button" class="chip chip-add" title=${'add the ' + g.field + ' gate'} disabled=${state.wf.status.qc === 'locked'}
-        onClick=${() => setParam('qc', g.field, roundTo(quantile(cols[col], g.op === 'min' ? 0.01 : 0.99), METRICS.find((m) => m.col === col).digits), { immediate: true })}>+ ${g.field}</button>`;
+      return html`<button type="button" class="chip chip-add" title=${'add the ' + g.field + ' gate'} disabled=${state.wf.status[phase] === 'locked'}
+        onClick=${() => setParam(phase, g.field, roundTo(quantile(cols[col], g.op === 'min' ? 0.01 : 0.99), METRICS.find((m) => m.col === col).digits), { immediate: true })}>+ ${g.field}</button>`;
     }
     return html`<span class="chip chip-gate">${g.field} ${raw === 'auto' ? 'auto' + (gates[g.field] !== null ? ' ' + fmt(gates[g.field]) : '') : fmt(raw)}
-      ${nullable(g.field) && html`<button type="button" class="x" aria-label=${'remove ' + g.field} disabled=${state.wf.status.qc === 'locked'} onClick=${() => setParam('qc', g.field, null, { immediate: true })}>×</button>`}</span>`;
+      ${nullable(phase, g.field) && html`<button type="button" class="x" aria-label=${'remove ' + g.field} disabled=${state.wf.status[phase] === 'locked'} onClick=${() => setParam(phase, g.field, null, { immediate: true })}>×</button>`}</span>`;
   })}</span>`;
 }
 
-function HistPlot({ m, cols, mask, gates, qc, mode, log, locked, sugg }) {
+function HistPlot({ phase, m, cols, mask, gates, qc, mode, log, locked, sugg }) {
   const a = cols[m.col];
   const tf = useMemo(() => makeTransform(log, m.off), [log, m.col]);
   const [lo, hi] = useMemo(() => { const [l, h] = extent(a, tf); const pad = (h - l) * 0.03; return [l - pad, h + pad]; }, [a, tf]);
@@ -104,7 +104,7 @@ function HistPlot({ m, cols, mask, gates, qc, mode, log, locked, sugg }) {
     },
     move: (g, px) => {
       const G = geo.current;
-      dragSet(g, roundTo(G.tf.inv(G.x.inv(Math.max(G.box.l, Math.min(G.box.r, px)))), METRICS.find((q) => q.col === g.col).digits), gates);
+      dragSet(phase, g, roundTo(G.tf.inv(G.x.inv(Math.max(G.box.l, Math.min(G.box.r, px)))), METRICS.find((q) => q.col === g.col).digits), gates);
     },
     end: () => flush(),
   };
@@ -112,7 +112,7 @@ function HistPlot({ m, cols, mask, gates, qc, mode, log, locked, sugg }) {
   return html`<canvas ref=${ref} class="plot" aria-label=${'distribution of ' + m.col} role="img"></canvas>`;
 }
 
-function ScatterPlot({ cols, order, mask, gates, qc, mode, logs, locked }) {
+function ScatterPlot({ phase, cols, order, mask, gates, qc, mode, logs, locked }) {
   const geo = useRef(null);
   const lut = useMemo(sequentialLut, []);
   const mtMax = useMemo(() => Math.max(1, quantile(cols.pct_mt, 0.99)), [cols]);
@@ -181,7 +181,7 @@ function ScatterPlot({ cols, order, mask, gates, qc, mode, logs, locked }) {
     move: (L, px, py) => {
       const G = geo.current, g = L.g;
       const t = L.vertical ? G.x.inv(Math.max(G.box.l, Math.min(G.box.r, px))) : G.y.inv(Math.max(G.box.t, Math.min(G.box.b, py)));
-      dragSet(g, roundTo((L.vertical ? tfx : tfy).inv(t), 0), gates);
+      dragSet(phase, g, roundTo((L.vertical ? tfx : tfy).inv(t), 0), gates);
     },
     end: () => flush(),
   };
@@ -192,30 +192,30 @@ function ScatterPlot({ cols, order, mask, gates, qc, mode, logs, locked }) {
   </div>`;
 }
 
-export function QcScreen() {
+export function QcScreen({ phase }) {
   const wf = state.wf;
   const [cols, setCols] = useState(null);
   const [err, setErr] = useState('');
   const [mode, setMode] = useState('before');
   const [logs, setLogs] = useState({ total_counts: true, n_genes: true, pct_mt: false, complexity: false });
-  const hasRun = !!wf.runs.qc;
+  const hasRun = !!wf.runs[phase];
   useEffect(() => {
     if (!hasRun) { setCols(null); return; }
     let live = true;
-    api.columns('qc', 'cells').then((d) => { if (live) { setCols(d.cols); setErr(''); } }, (e) => live && setErr(e.message));
+    api.columns(phase, 'cells').then((d) => { if (live) { setCols(d.cols); setErr(''); } }, (e) => live && setErr(e.message));
     return () => { live = false; };
   }, [hasRun, state.dataVersion]);
   const order = useMemo(() => cols && Uint32Array.from({ length: cols.pct_mt.length }, (_, i) => i).sort((p, q) => cols.pct_mt[p] - cols.pct_mt[q]), [cols]);
   const mask = useMemo(() => cols && new Uint8Array(cols.pct_mt.length), [cols]);
   const sugg = useMemo(() => (cols ? suggestedGates(cols) : {}), [cols]);
-  const gates = numericGates(wf.parameters.qc, wf.runs.qc ? wf.runs.qc.resolved : {});
+  const gates = numericGates(wf.parameters[phase], wf.runs[phase] ? wf.runs[phase].resolved : {});
   if (!hasRun) return html`<div class="empty"><h3>Run QC once to see the cells</h3><p>Mouse data: set <code>mt_prefix</code> to <code>mt-</code> (human: <code>MT-</code>) in the form first, a wrong prefix gives 0% mito for every cell. The per-cell metrics (UMIs, genes, % mito, complexity) come from the first run of <code>cellQC-rna</code>; they do not depend on the thresholds. After that you can drag the gate lines and see how many cells each choice keeps, then Run again to apply them.</p></div>`;
   if (err) return html`<div class="note note-error">${err}</div>`;
   if (!cols) return html`<div class="empty">Loading cells...</div>`;
   const stats = applyGates(cols, gates, mask);
   const n = cols.pct_mt.length;
-  const locked = wf.status.qc === 'locked';
-  const last = (wf.tool_decisions.qc || {}).counts;
+  const locked = wf.status[phase] === 'locked';
+  const last = (wf.tool_decisions[phase] || {}).counts;
   const failing = Object.entries(stats.failedBy).filter(([, c]) => c > 0);
   return html`<div class="qc">
     <div class="counter" role="status" aria-live="polite">
@@ -226,17 +226,17 @@ export function QcScreen() {
       <${Segmented} label="before or after the gates" value=${mode} onChange=${setMode} options=${[['before', 'Before'], ['after', 'After']]} />
     </div>
     <div class="hist-grid">${METRICS.map((m) => html`<section class="plotbox" key=${m.col}>
-      <header><${GateChips} col=${m.col} gates=${gates} qc=${wf.parameters.qc} cols=${cols} />
+      <header><${GateChips} phase=${phase} col=${m.col} gates=${gates} qc=${wf.parameters[phase]} cols=${cols} />
         ${m.col !== 'complexity' && html`<label class="toggle"><input type="checkbox" checked=${logs[m.col]} onChange=${(e) => setLogs({ ...logs, [m.col]: e.target.checked })} /> log</label>`}</header>
-      ${(m.col === 'total_counts' || m.col === 'n_genes') && html`<${SuggestChips} col=${m.col} qc=${wf.parameters.qc} sugg=${sugg} locked=${locked} />`}
-      <${HistPlot} m=${m} cols=${cols} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} log=${logs[m.col]} locked=${locked} sugg=${sugg} />
+      ${(m.col === 'total_counts' || m.col === 'n_genes') && html`<${SuggestChips} phase=${phase} col=${m.col} qc=${wf.parameters[phase]} sugg=${sugg} locked=${locked} />`}
+      <${HistPlot} phase=${phase} m=${m} cols=${cols} mask=${mask} gates=${gates} qc=${wf.parameters[phase]} mode=${mode} log=${logs[m.col]} locked=${locked} sugg=${sugg} />
       ${m.col === 'pct_mt' && html`<${MitoNote} pct=${cols.pct_mt} />`}
     </section>`)}</div>
     <p class="legend-line"><span><span class="dash"></span>dashed green line: the value <code>auto</code> would pick (MAD bound on log1p, 3 x 1.4826 x MAD, over all cells of the last QC run). Not draggable; <b>use</b> sets the gate to <code>auto</code>, so it follows the data.</span></p>
     <section class="plotbox"><header><b>UMIs vs genes</b><span class="muted"> coloured by % mito; dashed curve = complexity gate</span></header>
-      <${ScatterPlot} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.parameters.qc} mode=${mode} logs=${logs} locked=${locked} />
+      <${ScatterPlot} phase=${phase} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.parameters[phase]} mode=${mode} logs=${logs} locked=${locked} />
     </section>
-    <${QcView} gates=${gates} hasRun=${hasRun} />
+    ${wf.modality === 'rna' && html`<${QcView} phase=${phase} gates=${gates} hasRun=${hasRun} />`} <!-- the all-cells layout is an RNA explore job -->
     <p class="muted hint">Dragging a line edits the form, not the data: press Run to apply the gates. ${locked ? 'The phase is locked: reopen it to move lines.' : ''}</p>
   </div>`;
 }

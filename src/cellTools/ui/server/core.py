@@ -19,7 +19,6 @@ from pydantic import ValidationError
 from cellTools.ui.server import cache, data, rengine
 from cellTools.ui.server.jobs import TERMINAL, BusyError, Job, JobRunner, Step
 from cellTools.workflow import (
-    PHASES,
     InputMismatchError,
     PendingFlagError,
     PhaseLockedError,
@@ -28,10 +27,13 @@ from cellTools.workflow import (
     build,
     build_explore,
     field_meta,
+    get_profile,
+    modality_names,
     script,
 )
-from cellTools.workflow.commands import QC_VIEW_STORE, STORES, TOOLS, build_qc_view
-from cellTools.workflow.schema import PHASE_MODELS, STATUS_LABELS, ClusterExplore, Settings
+from cellTools.workflow.commands import build_qc_view
+from cellTools.workflow.modalities.rna import QC_VIEW_STORE
+from cellTools.workflow.schema import STATUS_LABELS, ClusterExplore, Settings
 from cellTools.workflow.state import Decision
 
 EDITABLE_SETTINGS = ("seed", "threads", "verbosity")
@@ -48,9 +50,12 @@ class ApiError(Exception):
 class Session:
     """The workflow being edited, its job runner and the autosave target."""
 
-    def __init__(self, workflow: Workflow, runner: JobRunner | None = None, autosave: bool = True,
-                 cache_limit_gb: float = cache.DEFAULT_LIMIT_GB):
+    def __init__(self, workflow: Workflow | None, runner: JobRunner | None = None, autosave: bool = True,
+                 cache_limit_gb: float = cache.DEFAULT_LIMIT_GB, outdir: str | Path | None = None,
+                 threads: int | None = None):
+        # workflow None: no modality chosen yet (cellStudio started without --input); start_session sets it
         self.workflow = workflow
+        self.start_outdir, self.start_threads = outdir, threads
         self.runner = runner or JobRunner()
         self.autosave_enabled = autosave
         self.cache_limit = int(cache_limit_gb * 1e9)  # bytes; 0 = no cache
@@ -59,7 +64,7 @@ class Session:
 
     @property
     def outdir(self) -> Path:
-        return Path(self.workflow.settings.outdir)
+        return Path(self.workflow.settings.outdir if self.workflow else self.start_outdir)
 
     def autosave(self) -> str | None:
         """Write ``<outdir>/workflow.yaml``; returns an error message instead of raising."""
@@ -89,7 +94,7 @@ class Session:
 
 # ---- locations ---------------------------------------------------------------------------------
 def store_path(session: Session, phase: str) -> Path:
-    return session.outdir / STORES[phase]
+    return session.outdir / session.workflow.profile.stores[phase]
 
 
 def decision_lines(d: dict) -> list[str]:
@@ -106,8 +111,9 @@ def decision_lines(d: dict) -> list[str]:
 
 def phase_decisions(session: Session, phase: str, since: float | None = None) -> dict | None:
     """decisions.json of the phase's tool; with ``since`` only if written after that time."""
-    tool = TOOLS.get(phase)
-    if tool is None or phase not in STORES:
+    profile = session.workflow.profile
+    tool = profile.tools.get(phase)
+    if tool is None or phase not in profile.stores:
         return None
     path = data.sidecar_path(store_path(session, phase), tool)
     if since is not None and (not path.is_file() or path.stat().st_mtime < since - 1):
@@ -116,20 +122,81 @@ def phase_decisions(session: Session, phase: str, since: float | None = None) ->
 
 
 # ---- state -------------------------------------------------------------------------------------
-def schema_info() -> dict[str, Any]:
+def make_workflow(input: str, outdir: str, workflow: str | None = None, modality: str | None = None) -> Workflow:
+    """The starting workflow: a given file, else the autosave in ``outdir``, else a new one of ``modality``.
+    A saved file of another modality is an error: one outdir holds one analysis."""
+    input, outdir = str(Path(input).resolve()), str(Path(outdir).resolve())
+    saved = Path(workflow) if workflow else Path(outdir) / "workflow.yaml"
+    if workflow or saved.is_file():
+        wf = Workflow.load(saved, input=input, outdir=outdir, check_outputs=True)
+        if modality and wf.modality != modality:
+            raise ValueError(f"{saved} is a {wf.modality} workflow, not {modality}: use another --outdir")
+        print(f"cellStudio: workflow read from {saved}", file=sys.stderr)
+        for entry in wf.decisions[-1:]:
+            if entry.detail.get("missing_outputs"):
+                print(f"cellStudio: no stored output for {', '.join(entry.detail['missing_outputs'])}: "
+                      "those phases must be run again", file=sys.stderr)
+        return wf
+    wf = Workflow(modality=modality or "rna")
+    wf.settings.input, wf.settings.outdir = input, outdir
+    return wf
+
+
+def session_info(session: Session) -> dict[str, Any]:
+    """What the landing screen needs: the modality in use (None before the pick) and the choices."""
+    wf = session.workflow
+    profiles = [get_profile(n) for n in modality_names()]
+    return dict(
+        modality=wf.modality if wf else None, outdir=str(session.outdir) if session.outdir else None,
+        modalities=[dict(name=p.name, label=p.label, summary=p.summary, input_label=p.input_label,
+                         input_suffixes=list(p.input_suffixes)) for p in profiles])
+
+
+def start_session(session: Session, modality: str, input: str) -> dict[str, Any]:
+    """Pick the modality and the input once; the workflow starts here. A second call is a 409."""
+    with session.lock:
+        if session.workflow is not None:
+            raise ApiError(409, f"this session already runs a {session.workflow.modality} workflow: "
+                                "restart cellStudio to change the modality")
+        if modality not in modality_names():
+            raise ApiError(422, f"unknown modality {modality!r}; modalities are {', '.join(modality_names())}")
+        profile = get_profile(modality)
+        path = Path(input).expanduser()
+        if not path.is_file():
+            raise ApiError(422, f"{input}: no such file")
+        if not str(path).endswith(tuple(profile.input_suffixes)):
+            raise ApiError(422, f"{path.name}: {profile.input_label} must end in {' or '.join(profile.input_suffixes)}")
+        try:
+            wf = make_workflow(str(path), str(session.outdir), modality=modality)
+        except InputMismatchError as e:
+            raise ApiError(409, str(e)) from e
+        except ValueError as e:
+            raise ApiError(409, str(e)) from e
+        if session.start_threads:
+            wf.settings.threads = session.start_threads
+        session.workflow = wf
+        session._input_cache = None
+        session.autosave()
+        return dict(session_info(session), workflow=workflow_state(session))
+
+
+def schema_info(wf: Workflow) -> dict[str, Any]:
+    profile = wf.profile
     fields: dict[str, list[dict]] = {}
-    for phase, model in PHASE_MODELS.items():
+    for phase, model in profile.phase_models.items():
         fields[phase] = [dict(name=n, default=f.default, **field_meta(model, n)) for n, f in model.model_fields.items()]
     fields["explore.cluster"] = [dict(name=n, default=f.default, **field_meta(ClusterExplore, n))
                                  for n, f in ClusterExplore.model_fields.items()]
     fields["settings"] = [dict(name=n, default=f.default, **field_meta(Settings, n)) for n, f in Settings.model_fields.items()]
-    return dict(schema=Workflow.model_json_schema(), fields=fields, phases=list(PHASES),
-                status_labels=STATUS_LABELS, editable_settings=list(EDITABLE_SETTINGS))
+    return dict(schema=type(wf).model_json_schema(), fields=fields, phases=list(profile.phases),
+                titles=profile.titles, blurbs=profile.blurbs,
+                modality=profile.name, status_labels=STATUS_LABELS, editable_settings=list(EDITABLE_SETTINGS))
 
 
 def workflow_state(session: Session) -> dict[str, Any]:
     with session.lock:
         wf = session.workflow
+        PHASES, TOOLS = wf.profile.phases, wf.profile.tools
         doc = wf.to_dict()
         warnings: dict[str, list[str]] = {}
         tool_decisions: dict[str, Any] = {}
@@ -154,7 +221,7 @@ def workflow_state(session: Session) -> dict[str, Any]:
 def cache_state(session: Session) -> dict[str, Any]:
     """Size of the cache and, per phase (and the sweep), whether a result for the present parameters is in it."""
     wf = session.workflow
-    names = [p for p in PHASES if p in STORES] + [cache.EXPLORE]
+    names = [p for p in wf.profile.phases if p in wf.profile.stores] + [cache.EXPLORE]
     if not wf.settings.outdir:
         return dict(enabled=session.cache_limit > 0, limit_bytes=session.cache_limit, entries=0, bytes=0,
                     in_use_bytes=0, hit=dict.fromkeys(names, False))
@@ -191,7 +258,7 @@ def set_params(session: Session, phase: str, values: dict[str, Any]) -> dict[str
             _validate(wf.explore.cluster, values)
             for k, v in values.items():
                 setattr(wf.explore.cluster, k, v)
-        elif phase in PHASES:
+        elif phase in wf.profile.phases:
             _validate(getattr(wf, phase), values)
             if phase == "markers":
                 _check_markers_put(session, type(wf.markers).model_validate({**wf.markers.model_dump(), **values}))
@@ -275,7 +342,7 @@ def _check_not_running(session: Session, phase: str, *, upstream: bool) -> None:
     job = next((j for j in session.runner.jobs.values() if j.state not in TERMINAL), None)
     if job is None:
         return
-    if job.phase in PHASES:
+    if job.phase in session.workflow.profile.phases:
         related = [job.phase] + (session.workflow.ancestors(job.phase) if upstream else [])
         if phase not in related:
             return
@@ -284,7 +351,7 @@ def _check_not_running(session: Session, phase: str, *, upstream: bool) -> None:
 
 def lock_phase(session: Session, phase: str) -> dict[str, Any]:
     with session.lock:
-        _check_phase(phase)
+        _check_phase(session, phase)
         _check_not_running(session, phase, upstream=False)
         try:
             session.workflow.lock(phase)
@@ -296,29 +363,30 @@ def lock_phase(session: Session, phase: str) -> dict[str, Any]:
 
 def reopen_phase(session: Session, phase: str) -> dict[str, Any]:
     with session.lock:
-        _check_phase(phase)
+        _check_phase(session, phase)
         _check_not_running(session, phase, upstream=True)
         session.workflow.reopen(phase)
         session.autosave()
         return workflow_state(session)
 
 
-def _check_phase(phase: str) -> None:
-    if phase not in PHASES:
-        raise ApiError(404, f"unknown phase {phase!r}; phases are {', '.join(PHASES)}")
+def _check_phase(session: Session, phase: str) -> None:
+    phases = session.workflow.profile.phases
+    if phase not in phases:
+        raise ApiError(404, f"unknown phase {phase!r}; phases are {', '.join(phases)}")
 
 
 # ---- jobs --------------------------------------------------------------------------------------
 def _steps(stage: Stage) -> list[Step]:
-    """The commands of a stage: the ``cp -rL`` of a copy_from stage (replacing an old copy), then the tool.
-    ``-L``: the source store may be a symlink into the cache."""
-    steps = []
+    """The commands of a stage: its ``pre`` commands, the ``cp -rL`` of a copy_from stage (replacing an old copy),
+    then the tool. ``-L``: the source store may be a symlink into the cache."""
+    def interp(argv: list[str]) -> list[str]:  # "python3" runs with the interpreter that runs the server
+        return [sys.executable, *argv[1:]] if argv and argv[0] == "python3" else list(argv)
+
+    steps = [Step(interp(argv)) for argv in stage.pre]
     if stage.copy_from:
         steps.append(Step(["cp", "-rL", stage.copy_from, stage.output], replace=stage.output))
-    argv = list(stage.argv)
-    if argv and argv[0] == "python3":  # the umap stage: run it with the interpreter that runs the server
-        argv[0] = sys.executable
-    steps.append(Step(argv))
+    steps.append(Step(interp(stage.argv)))
     return steps
 
 
@@ -328,7 +396,7 @@ def log_path(session: Session, phase: str) -> Path:
 
 
 def phase_log(session: Session, phase: str) -> str:
-    if phase not in PHASES:
+    if phase not in session.workflow.profile.phases:
         raise ApiError(404, f"no phase {phase!r}")
     path = log_path(session, phase)
     if not session.workflow.settings.outdir or not path.is_file():
@@ -481,7 +549,7 @@ def _check_contrasts(session: Session, wf: Workflow) -> None:
 def run_phase(session: Session, phase: str) -> Job:
     with session.lock:
         wf = session.workflow
-        _check_phase(phase)
+        _check_phase(session, phase)
         _check_idle(session)
         if wf.status[phase] == "locked":
             raise ApiError(409, f"phase {phase!r} is locked; reopen it first")
@@ -517,10 +585,10 @@ def run_phase(session: Session, phase: str) -> Job:
                     _link_hit(job, k, entry, out)
                 for st in stages:
                     d = phase_decisions(session, st.phase, since=None if entry else job.started_ts)
-                    if d is None and TOOLS.get(st.phase):
-                        job.log(f"warning: {TOOLS.get(st.phase)} wrote no decisions.json; resolved values unknown")
+                    if d is None and wf.profile.tools.get(st.phase):
+                        job.log(f"warning: {wf.profile.tools.get(st.phase)} wrote no decisions.json; resolved values unknown")
                     elif d:
-                        job.log(f"-- {TOOLS[st.phase]}: what it decided --")
+                        job.log(f"-- {wf.profile.tools[st.phase]}: what it decided --")
                         for line in decision_lines(d):
                             job.log(line)
                     resolved = (d or {}).get("resolved") or {}
@@ -705,7 +773,9 @@ def export_markers(session: Session, fmt: str, contrast: str | None) -> tuple[An
 def plot_data(session: Session, phase: str, name: str,
               query: Mapping[str, str] | None = None) -> tuple[str, Any]:
     """('json', object) or ('columns', list[Column]) for ``GET /api/data/{phase}/{name}``."""
-    _check_phase(phase)
+    _check_phase(session, phase)
+    if name != "decisions" and (phase, name) not in session.workflow.profile.views:
+        raise ApiError(404, f"no data {phase}/{name} in the {session.workflow.profile.name} workflow")
     try:
         with session.lock:
             out = session.outdir
@@ -714,31 +784,36 @@ def plot_data(session: Session, phase: str, name: str,
                 if d is None:
                     raise data.DataNotFound(f"no decisions.json for {phase!r}: run it first")
                 return "json", d
+            kind = re.sub(r"^(?:rna|atac)_", "", phase)  # branch phase -> its modality screen: rna_qc -> qc
             if phase == "markers" and name in MARKER_VIEWS:
                 return "json", _markers_view(session, name, query or {})
-            if (phase, name) == ("qc", "cells"):
-                return "columns", data.qc_cells(out / "01_qc.tsv")
-            if (phase, name) == ("qc", "umap"):
-                thr = ((phase_decisions(session, "qc") or {}).get("diagnostics") or {}).get("thresholds")
+            table = store_path(session, phase).with_suffix(".tsv")  # the QC table sits next to its store
+            if (kind, name) == ("qc", "cells"):
+                return "columns", data.qc_cells(table)
+            if (kind, name) == ("qc", "umap"):
+                thr = ((phase_decisions(session, phase) or {}).get("diagnostics") or {}).get("thresholds")
                 if thr is None:
                     raise data.DataNotFound("no applied QC thresholds: run qc first")
-                return "columns", data.qc_view(out / "explore" / QC_VIEW_STORE, out / "01_qc.tsv", thr)
-            if (phase, name) == ("features", "scree"):
-                store = store_path(session, "features")
-                diag = (phase_decisions(session, "features") or {}).get("diagnostics") or {}
+                return "columns", data.qc_view(out / "explore" / QC_VIEW_STORE, table, thr)
+            if (kind, name) == ("qc", "metrics"):
+                return "columns", data.atac_qc_cells(table)
+            if (kind, name) == ("features", "scree"):
+                store = store_path(session, phase)
+                diag = (phase_decisions(session, phase) or {}).get("diagnostics") or {}
                 return "json", data.scree(_first_file(
                     diag.get("pca_stats_tsv"), f"{store}.pca_stats.tsv", store.with_suffix(".pca_stats.tsv")))
-            if phase == "doublets" and name in ("scores", "hist"):
-                store = store_path(session, "doublets")
-                diag = (phase_decisions(session, "doublets") or {}).get("diagnostics") or {}
+            if kind == "doublets" and name in ("scores", "hist"):
+                store = store_path(session, phase)
+                diag = (phase_decisions(session, phase) or {}).get("diagnostics") or {}
                 stem = str(store).removesuffix(".zarr")
                 if name == "scores":
                     return "columns", data.doublet_scores(_first_file(diag.get("scores_tsv"), stem + ".doublet_scores.tsv"))
                 return "json", data.doublet_hist(_first_file(diag.get("hist_tsv"), stem + ".doublet_hist.tsv"))
             if (phase, name) == ("cluster", "sweep"):
                 return "json", _sweep_rows(session)
-            if (phase, name) == ("umap", "embedding"):
-                return "columns", data.embedding(store_path(session, "umap"), store_path(session, "cluster"))
+            if (kind, name) == ("umap", "embedding"):
+                branch = phase[: len(phase) - len(kind)]  # "rna_" for rna_umap, "" for the WNN umap
+                return "columns", data.embedding(store_path(session, phase), store_path(session, branch + "cluster"))
     except (data.BadQuery, data.MetadataError) as e:
         raise ApiError(422, str(e)) from e
     except data.DataNotFound as e:
@@ -748,7 +823,7 @@ def plot_data(session: Session, phase: str, name: str,
 
 def _sweep_rows(session: Session) -> list[dict]:
     """The criterion table of the last explore sweep, else of the last (auto) cluster run."""
-    explore = data.read_decisions(session.outdir / EXPLORE_STORE, TOOLS["cluster"])
+    explore = data.read_decisions(session.outdir / EXPLORE_STORE, session.workflow.profile.tools["cluster"])
     for d in (explore, phase_decisions(session, "cluster")):
         rows = ((d or {}).get("diagnostics") or {}).get("criterion")
         if rows:  # the grid is built by repeated addition: 0.6000000000000001 -> 0.6

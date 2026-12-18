@@ -44,13 +44,13 @@ function Scatter({ d, by, codes }) {
 }
 
 /** gates: numericGates(...) of the edited parameters; hasRun: qc has a run (the join needs its table). */
-export function QcView({ gates, hasRun }) {
+export function QcView({ phase, gates, hasRun }) {
   const [by0, setBy] = useState('removed_by');
   const view = state.wf.qc_view;
   const job = state.job;
-  const computing = !!job && job.state === 'running' && job.phase === 'qc' && job.kind === 'explore';
+  const computing = !!job && job.state === 'running' && job.phase === phase && job.kind === 'explore';
   const busy = !!job && job.state === 'running';
-  const lay = useData(() => (view && hasRun ? api.columns('qc', 'umap') : null), [view && view.finished, hasRun, state.dataVersion]);
+  const lay = useData(() => (view && hasRun ? api.columns(phase, 'umap') : null), [view && view.finished, hasRun, state.dataVersion]);
   const d = lay.data;
   // metrics and gates are in hand: recolour here, no request, no new layout
   const codes = useMemo(() => (d ? removedBy(d.cols, gates) : null), [d, JSON.stringify(gates)]);
@@ -60,7 +60,7 @@ export function QcView({ gates, hasRun }) {
     return c;
   }, [codes]);
   const learn = html`<span class="muted">umap-learn starts a new process: about 10 s importing, numba compiles its functions, then the fit; expect from half a minute to a minute (longer on a busy machine). It uses every cell, the default features (30 PCs) and the run seed; it does not depend on the gates, so editing a gate only recolours it.</span>`;
-  const button = (label) => html`<button type="button" class="primary" disabled=${busy || !hasRun} title=${hasRun ? '' : 'run qc first'} onClick=${() => startJob('qc', 'explore')}>${label}</button>`;
+  const button = (label) => html`<button type="button" class="primary" disabled=${busy || !hasRun} title=${hasRun ? '' : 'run qc first'} onClick=${() => startJob(phase, 'explore')}>${label}</button>`;
   const cancel = computing ? html`<button type="button" class="danger" onClick=${cancelJob}>Cancel</button>` : null;
   if (!view || !hasRun || lay.err) {
     return html`<section class="plotbox"><header><b>Removed cells on a UMAP</b> <span class="muted">a diagnostic; it never changes the analysis</span></header>

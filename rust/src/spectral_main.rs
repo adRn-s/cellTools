@@ -8,6 +8,7 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
 use celltools_graph::spectral::{n_features_message, parse_n_features, resolve_n_features_choice, select_features, spectral_cosine, DEFAULT_ITERS};
+use celltools_graph::decisions::Decisions;
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::io::Write;
 use std::path::PathBuf;
@@ -104,9 +105,13 @@ fn run() -> Result<()> {
     if let Some(msg) = n_features_message("cellSpectral-atac", &a.n_features, spec, &choice, &format!("{} cells passing QC", passing_rows.len())) {
         eprintln!("{msg}");
     }
+    let mut dec = Decisions::new("cellSpectral-atac", "features");
+    dec.count("n_cells_pass", passing_rows.len());
+    dec.resolve("n_features", n_features, if a.n_features.starts_with("auto") { "auto: most variable features detected in cells passing QC, within the bounds of --n-features" } else { "given" });
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);
     v.medium(format_args!("{} features, filter quantile {}; {} components, {} iterations, seed {}", features.len(), a.filter_quantile, a.n_comps, a.iters, a.seed));
     let res = spectral_cosine(&counts, &passing_rows, &features, a.n_comps, true, a.seed, a.iters as usize);
+    dec.diagnostic("eigenvalues", res.eigenvalues.clone());
     v.lap("spectral embedding");
 
     let k = res.eigenvalues.len();
@@ -127,6 +132,8 @@ fn run() -> Result<()> {
         let next = res.eigenvalues.get(c + 1).copied().unwrap_or(0.0);
         writeln!(f, "{}\t{:.6}\t{:.6}", c + 1, res.eigenvalues[c], res.eigenvalues[c] - next)?;
     }
+    dec.count("n_components", k);
+    dec.write(&a.input)?;
     eprintln!("cellSpectral-atac: {} of {} cells pass QC, {} features, {} components", passing_rows.len(), n, features.len(), k);
     drop(ad);
     celltools_graph::store::drop_consolidated(&a.input)?;

@@ -27,10 +27,12 @@ from cellTools.ui.mcp.server import PHASES, build_server  # noqa: E402
 from cellTools.ui.server import create_app  # noqa: E402
 from cellTools.ui.server.data import Column, encode_columns  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner  # noqa: E402
-from cellTools.workflow import PHASES as WORKFLOW_PHASES  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
+from cellTools.workflow.modalities.atac import PHASES as ATAC_PHASES  # noqa: E402
+from cellTools.workflow.modalities.multiome import PHASES as MULTIOME_PHASES  # noqa: E402
+from cellTools.workflow.modalities.rna import PHASES as RNA_PHASES  # noqa: E402
 
-TOOLS = {"get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
+TOOLS = {"get_session", "start_session", "get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
          "explore_cluster", "fingerprint_input", "cancel_job", "lock_phase", "reopen_phase", "qc_summary",
          "scree_summary", "cluster_sweep", "umap_summary", "doublet_summary", "markers_summary", "export_script",
          "save_workflow", "load_workflow"}
@@ -46,11 +48,11 @@ def studio(tmp_path, stub_bin):  # noqa: F811
     env = dict(os.environ, PATH=f"{stub_bin}{os.pathsep}{os.environ['PATH']}")
     servers = []
 
-    def start(**extra):
+    def start(landing=False, **extra):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(create_app(wf, runner=JobRunner(env=dict(env, **extra))),
+        server = uvicorn.Server(uvicorn.Config(create_app(None if landing else wf, outdir=tmp_path / "out", runner=JobRunner(env=dict(env, **extra))),
                                                host="127.0.0.1", port=port, log_level="error"))
         threading.Thread(target=server.run, daemon=True).start()
         while not server.started:
@@ -81,9 +83,26 @@ def drive(url, fn):
     return asyncio.run(main())
 
 
+def test_session_tools_start_a_cellstudio_without_input(studio, tmp_path):
+    url, _ = studio(landing=True)
+    h5 = tmp_path / "in.h5"
+
+    async def go(call):
+        info = await call("get_session")
+        assert info["modality"] is None and info["modalities"][0]["name"] == "rna"
+        with pytest.raises(AssertionError, match="no session yet"):
+            await call("get_state")
+        started = await call("start_session", modality="rna", input=str(h5))
+        assert started["modality"] == "rna" and "workflow" not in started
+        assert (await call("get_state"))["phases"]
+        with pytest.raises(AssertionError, match="already runs"):
+            await call("start_session", modality="rna", input=str(h5))
+    drive(url, go)
+
+
 # ---- the tool surface ---------------------------------------------------------------------------
 def test_tools_phases_and_compact_schema(studio):
-    assert PHASES == WORKFLOW_PHASES
+    assert set(PHASES) == set(RNA_PHASES) | set(ATAC_PHASES) | set(MULTIOME_PHASES) | {"markers"}
     url, _ = studio()
 
     async def go(call):

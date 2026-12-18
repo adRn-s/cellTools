@@ -4,10 +4,10 @@ import { state } from '../store.js';
 import { api } from '../api.js';
 import { useData, Empty } from '../ui.js';
 
-export function GraphScreen() {
-  const has = !!state.wf.runs.graph;
-  const dec = { data: state.wf.tool_decisions.graph };
-  if (!has) return html`<${Empty}><h3>Run the graph</h3><p>The nearest-neighbour graph uses the PCs chosen on the scree of the features phase (<code>features.use_pcs</code>: ${String(state.wf.parameters.features.use_pcs ?? 'all')}).</p></${Empty}>`;
+export function GraphScreen({ phase, spectral = false } = {}) {
+  const has = !!state.wf.runs[phase];
+  const dec = { data: state.wf.tool_decisions[phase] };
+  if (!has) return html`<${Empty}><h3>Run the graph</h3>${spectral ? html`<p>The nearest-neighbour graph uses the spectral components of the features phase.</p>` : html`<p>The nearest-neighbour graph uses the PCs chosen on the scree of the features phase (<code>features.use_pcs</code>: ${String(state.wf.parameters.features.use_pcs ?? 'all')}).</p>`}</${Empty}>`;
   if (!dec.data) return html`<${Empty}>The graph was built, but its decisions.json is missing.</${Empty}>`;
   const d = dec.data;
   return html`<section class="plotbox"><header><b>Graph</b></header>

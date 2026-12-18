@@ -7,6 +7,7 @@ import { Chip, Note, useData, Empty } from './ui.js';
 import { splitWarnings } from './lib/markers.js';
 import { ParamsForm } from './form.js';
 import { DocPanel } from './docs.js';
+import { Landing } from './landing.js';
 import { QcScreen } from './screens/qc.js';
 import { FeaturesScreen } from './screens/features.js';
 import { DoubletsScreen } from './screens/doublets.js';
@@ -14,20 +15,24 @@ import { GraphScreen } from './screens/graph.js';
 import { UmapScreen } from './screens/umap.js';
 import { ClusterScreen } from './screens/cluster.js';
 import { MarkersScreen, RuntimeEstimate } from './screens/markers.js';
+import { AtacCountsScreen, AtacQcScreen, AtacFeaturesScreen, ClusterFactsScreen } from './screens/atac.js';
+import { kindOf, hasSwitch, branchOf } from './lib/phase.js';
+const prevPhase = (p) => state.phases[state.phases.indexOf(p) - 1];
 
-const SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen, markers: MarkersScreen };
-const TITLES = { qc: 'QC', features: 'Features', doublets: 'Doublets', graph: 'Graph', umap: 'UMAP', cluster: 'Cluster', markers: 'Markers' };
-const BLURB = {
-  qc: 'Per-cell gates. Nothing is removed here: cells failing a gate are flagged.',
-  features: 'Gene filter, normalisation, highly variable genes and PCA.',
-  doublets: 'Optional. Scrublet-style doublet detection; removes the flagged cells.',
-  graph: 'Nearest-neighbour graph on the PCs chosen in features.',
-  umap: '2-D layout for display only.',
-  cluster: 'Leiden clustering.',
-  markers: 'Differential expression per cluster: markers of each group against the rest or against another group.',
-};
+// Screens and copy per modality. The phases come from the schema; a phase without an entry has no screen.
+// Every screen takes its phase as a prop, so the same screen serves each branch of the multiome.
+const RNA_SCREENS = { qc: QcScreen, features: FeaturesScreen, doublets: DoubletsScreen, graph: GraphScreen, umap: UmapScreen, cluster: ClusterScreen, markers: MarkersScreen };
+const ATAC_SCREENS = { counts: AtacCountsScreen, qc: AtacQcScreen, features: AtacFeaturesScreen, doublets: DoubletsScreen,
+  graph: (p) => GraphScreen({ ...p, spectral: true }), umap: UmapScreen, cluster: ClusterFactsScreen };
+// multiome: the RNA and ATAC phases reuse their modality's screen; the joint phases take the shared screens.
+const JOINT_SCREENS = { doublets: DoubletsScreen, wnn: (p) => GraphScreen({ ...p, spectral: true }), umap: UmapScreen, cluster: ClusterFactsScreen };
+const prefixed = (prefix, screens) => Object.fromEntries(Object.entries(screens).map(([k, v]) => [prefix + k, v]));
+const SCREENS = { rna: RNA_SCREENS, atac: ATAC_SCREENS,
+  multiome: { ...prefixed('rna_', RNA_SCREENS), ...prefixed('atac_', ATAC_SCREENS), ...JOINT_SCREENS } };
+// The phase of the modality's QC screen: the Continue button and the first screen.
+const qcScreenPhase = () => state.phases.find((p) => kindOf(p) === 'qc');
 
-const isActive = (p) => p !== "doublets" || state.wf.parameters.doublets.enabled;
+const isActive = (p) => !hasSwitch(state.wf, p) || state.wf.parameters[p].enabled;
 const jobRunning = () => state.job && ['queued', 'running'].includes(state.job.state);
 
 function statusChips(phase) {
@@ -49,13 +54,13 @@ function Rail() {
       <span class="rail-name">Input</span>
       <span class="chips">${fp ? html`<${Chip} kind=${wf.input_ok ? 'locked' : 'error'}>${wf.input_ok ? 'fingerprinted' : 'changed!'}</${Chip}>` : html`<${Chip} kind="run">no fingerprint</${Chip}>`}</span>
     </button>
-    ${state.phases.map((p) => html`<div class=${'rail-row' + (state.screen === p ? ' on' : '')} key=${p}>
+    ${state.phases.map((p) => html`${wf.modality === 'multiome' && branchOf(p) !== branchOf(prevPhase(p)) && html`<div class="rail-group" role="presentation">${({ rna: 'RNA', atac: 'ATAC', joint: 'Joint' })[branchOf(p)]}</div>`}<div class=${'rail-row' + (state.screen === p ? ' on' : '')} key=${p}>
       <button type="button" class=${'rail-item' + (state.screen === p ? ' on' : '')} aria-current=${state.screen === p ? 'page' : null} onClick=${() => go(p)}>
-        <span class="rail-name">${TITLES[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
+        <span class="rail-name">${state.titles[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
         <span class="chips">${statusChips(p).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}</span>
       </button>
-      ${p === 'doublets' && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.parameters.doublets.enabled} disabled=${wf.status.doublets === 'locked'}
-        onChange=${(e) => { setParam('doublets', 'enabled', e.target.checked, { immediate: true }); }} /> use</label>`}
+      ${hasSwitch(wf, p) && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.parameters[p].enabled} disabled=${wf.status[p] === 'locked'}
+        onChange=${(e) => { setParam(p, 'enabled', e.target.checked, { immediate: true }); }} /> use</label>`}
     </div>`)}
   </nav>`;
 }
@@ -66,7 +71,7 @@ function PhaseBar({ phase }) {
   const mine = busy && state.job.phase === phase;
   const st = wf.status[phase];
   return html`<header class="phase-head">
-    <div><h2>${TITLES[phase]}</h2><p class="muted">${BLURB[phase]}</p></div>
+    <div><h2>${state.titles[phase]}</h2><p class="muted">${state.blurbs[phase]}</p></div>
     <div class="buttons">
       ${statusChips(phase).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}
       <button type="button" class="primary" disabled=${busy || st === 'locked' || !isActive(phase) || !!state.runBlock[phase]} title=${state.runBlock[phase] || ''} onClick=${() => startJob(phase, 'run')}>${state.wf.cache.hit[phase] && !state.wf.is_current[phase] ? 'Load cached result' : 'Run'}</button>
@@ -93,7 +98,7 @@ function RunBar() {
   useEffect(() => { sessionStorage.setItem(BAR_KEY, open ? 'open' : 'closed'); }, [open]);
   // follow new lines only while the reader is at the bottom; scrolling up to read stays put
   useEffect(() => { if (ref.current && atBottom.current) ref.current.scrollTop = ref.current.scrollHeight; }, [j && j.id, j && j.lines.length]);
-  const title = !j ? '' : j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (j.phase === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : TITLES[j.phase] + ' run';
+  const title = !j ? '' : j.kind === 'fingerprint' ? 'fingerprint' : j.kind === 'explore' ? (kindOf(j.phase) === 'qc' ? 'QC layout of all cells' : 'cluster sweep') : state.titles[j.phase] + ' run';
   const cmd = j ? (j.lines.find((l) => l.startsWith('$ ')) || j.lines[0] || '') : '';
   const onScroll = (e) => { const p = e.target; atBottom.current = p.scrollHeight - p.scrollTop - p.clientHeight < 24; };
   return html`<section class="log" aria-label="run log">
@@ -115,18 +120,18 @@ function RunBar() {
 
 
 function PhaseScreen({ phase }) {
-  const Screen = SCREENS[phase];
+  const Screen = SCREENS[state.session.modality][phase];
   // the tools' decisions.json come with the workflow state: rules of each auto, warnings of the run
   const td = state.wf.tool_decisions, rules = (td[phase] || {}).rules;
-  const warnings = (state.wf.warnings[phase] || []).filter((w) => !(phase === 'umap' && w.includes('wrote no decisions.json')));  // the umap stage writes none by design
+  const warnings = (state.wf.warnings[phase] || []).filter((w) => !(kindOf(phase) === 'umap' && w.includes('wrote no decisions.json')));  // the umap stage writes none by design
   const { small, other } = splitWarnings(warnings);
   // use_pcs is resolved by the graph tool: its rule belongs to the features form
-  const g = phase === 'features' && td.graph ? td.graph : null;
+  const g = kindOf(phase) === 'features' && td.graph ? td.graph : null;
   return html`<div class="phase">
     <${PhaseBar} phase=${phase} />
     ${other.map((w) => html`<div class="note note-warn">${w}</div>`)}
     ${small.length ? html`<details class="note note-warn"><summary>${small.length} contrasts have a small side</summary>${small.map((w) => html`<p>${w}</p>`)}</details>` : null}
-    <div class="phase-body"><div class="viz"><${Screen} /></div>
+    <div class="phase-body"><div class="viz"><${Screen} phase=${phase} /></div>
       <aside><${ParamsForm} phase=${phase} rules=${{ ...(rules || {}), ...(g && g.rules.use_pcs ? { use_pcs: g.rules.use_pcs } : {}) }} /></aside></div>
   </div>`;
 }
@@ -157,7 +162,7 @@ function InputScreen() {
         <dt>output directory</dt><dd><code>${st.outdir}</code></dd></dl>
       ${!wf.input_ok && html`<div class="note note-error">The file's contents differ from the saved fingerprint.</div>`}
       <div class="buttons"><button type="button" class="primary" disabled=${busy} onClick=${() => startJob('input', 'fingerprint')}>${st.input_sha256 ? 'Take it again' : 'Take fingerprint'}</button>
-        ${st.input_sha256 && html`<button type="button" onClick=${() => { location.hash = 'qc'; }}>Continue to QC</button>`}</div>
+        ${st.input_sha256 && html`<button type="button" onClick=${() => { location.hash = qcScreenPhase(); }}>Continue to QC</button>`}</div>
       <${Note} n=${state.notes.input} />
     </section>
     <${CacheCard} />
@@ -205,10 +210,11 @@ function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  if (state.session && !state.session.modality) return html`<${Landing} onStart=${init} />`;
   if (!state.wf || !state.schema || !state.screen) return html`<div class="empty">Loading...</div>`;
   const screen = state.screen;
   return html`<div class="shell">
-    <header class="top"><h1>cellStudio</h1><span class="muted">RNA workflow</span>
+    <header class="top"><h1>cellStudio</h1><span class="muted">${state.session.modalities.find((m) => m.name === state.session.modality).label} workflow</span>
       <div class="spacer"></div>
       <button type="button" disabled=${jobRunning()} title=${OPT_IN_TEXT + '. Edits the forms of every open or stale phase; runs nothing.'} onClick=${applyEverywhere}>Use auto rules everywhere (opt-in, not the defaults)</button>
       <button type="button" onClick=${() => saveFile('yaml')} title="download the shareable workflow file">Save .yaml</button>
@@ -233,13 +239,18 @@ function route() {
 
 async function init() {
   const s = await api.schema();
-  update({ schema: s.schema, phases: s.phases, statusLabels: s.status_labels });
+  update({ schema: s.schema, phases: s.phases, titles: s.titles, blurbs: s.blurbs, statusLabels: s.status_labels });
   await refresh();
-  update({ screen: state.wf.settings.input_sha256 ? 'qc' : 'input' });
+  update({ screen: state.wf.settings.input_sha256 ? qcScreenPhase() : 'input' });
   route();
   window.addEventListener('hashchange', route);
   startSync();
 }
 
+async function boot() {
+  update({ session: await api.session() });
+  if (state.session.modality) await init();
+}
+
 render(html`<${App} />`, document.getElementById('app'));
-init().catch((e) => { document.getElementById('app').textContent = 'Cannot reach the cellStudio server: ' + e.message; });
+boot().catch((e) => { document.getElementById('app').textContent = 'Cannot reach the cellStudio server: ' + e.message; });

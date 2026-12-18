@@ -24,6 +24,8 @@ const json = async (m, u, b) => (await call(m, u, b)).json();
 const text = async (m, u, b) => (await call(m, u, b)).text();
 
 export const api = {
+  session: () => json('GET', '/api/session'),
+  startSession: (body) => json('POST', '/api/session', body),
   schema: () => json('GET', '/api/schema'),
   workflow: () => json('GET', '/api/workflow'),
   setParams: (phase, values) => json('PUT', '/api/workflow/params', { phase, values }),

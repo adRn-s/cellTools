@@ -36,6 +36,7 @@ DEV_SCRIPT = '<script src="js/dev-reload.js"></script>'
 DEV_POLL = 0.3
 PROXY_TOKEN_ENV = "CELLSTUDIO_PROXY_TOKEN"
 PROXY_HEADER = b"x-proxy-token"
+OPEN_PATHS = ("/api/session", "/api/docs", "/api/openapi.json", "/api/dev/events")
 
 
 class NoCacheStatic(StaticFiles):
@@ -92,7 +93,13 @@ class LoadBody(BaseModel):
     outdir: str | None = None
 
 
-def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, autosave: bool = True,
+class SessionBody(BaseModel):
+    modality: str
+    input: str
+
+
+def create_app(workflow: Workflow | None, *, outdir: str | Path | None = None, threads: int | None = None,
+               static_dir: str | Path | None = None, autosave: bool = True,
                runner: JobRunner | None = None, dev: bool = False,
                cache_size_gb: float = DEFAULT_LIMIT_GB) -> FastAPI:
     """The cellStudio API for ``workflow``; ``static_dir`` (default ``cellTools/ui/static``) is served at /.
@@ -100,12 +107,26 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
     ``dev``: no-cache static files, a reload script in index.html and the SSE endpoint
     ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise.
     Env ``CELLSTUDIO_PROXY_TOKEN`` set: every request needs the header ``X-Proxy-Token`` with that value."""
-    session = core.Session(workflow, runner, autosave, cache_size_gb)
+    session = core.Session(workflow, runner, autosave, cache_size_gb, outdir, threads)
     app = FastAPI(title="cellStudio", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.session = session
     token = os.environ.get(PROXY_TOKEN_ENV)
     if token:
         app.add_middleware(ProxyTokenGuard, token=token)
+
+    @app.middleware("http")
+    async def need_session(request: Request, call_next):
+        if session.workflow is None and request.url.path.startswith("/api/") and request.url.path not in OPEN_PATHS:
+            return JSONResponse(status_code=409, content=dict(detail="no session yet: choose a modality (POST /api/session)"))
+        return await call_next(request)
+
+    @app.get("/api/session")
+    def get_session():
+        return core.session_info(session)
+
+    @app.post("/api/session")
+    def post_session(body: SessionBody):
+        return core.start_session(session, body.modality, body.input)
 
     @app.exception_handler(core.ApiError)
     async def api_error(_: Request, e: core.ApiError):
@@ -113,7 +134,7 @@ def create_app(workflow: Workflow, *, static_dir: str | Path | None = None, auto
 
     @app.get("/api/schema")
     def schema():
-        return core.schema_info()
+        return core.schema_info(session.workflow)
 
     @app.get("/api/workflow")
     def get_workflow():

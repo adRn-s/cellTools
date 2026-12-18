@@ -20,7 +20,7 @@ through the maintainer; every package reads it. The model it sits on is `cellToo
 - `auto` stays `auto` in the parameters; the number a tool chose is shown next to it and kept in
   `runs[phase].resolved`. An auto is re-derived when something upstream changes (run hash).
 - Local only: binds `127.0.0.1`, no auth, no data transfer. Another `--host` prints a warning.
-- RNA only. UMAP: `umap.engine` is `umap-learn` (default) or `umapx` (Rust binary).
+- One modality per session (`rna`, `atac`, `multiome`), set by `modality` in the saved file (default `rna`); see `modalities_design.md`. The phases below are the RNA ones; the ATAC phases (counts, qc, features, doublets, graph, umap, cluster) and the multiome phases (`rna_*`, `atac_*`, `doublets`, `wnn`, `umap`, `cluster`) are in `modalities_design.md`. UMAP: `umap.engine` is `umap-learn` (default) or `umapx` (Rust binary).
 
 ## 1. decisions.json (written by the Rust tools)
 
@@ -79,6 +79,8 @@ passes) stays.
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /api/session` | `{modality: null\|name, outdir, modalities: [{name, label, summary, input_label, input_suffixes}]}`. `modality` is null until the pick |
+| `POST /api/session` | `{modality, input}`: starts the workflow once (the landing screen). 422 unknown modality, missing file or wrong suffix; 409 if a workflow exists already, or if `<outdir>/workflow.yaml` is of another modality. Returns the session info plus the workflow state |
 | `GET /api/schema` | JSON schema of `Workflow` with the field metadata (`flag`, `guide`, `recommend.label`, `advanced`, `pending`), the phase order, `STATUS_LABELS` |
 | `GET /api/workflow` | state: parameters, `status`, `runs`, `decisions`, `is_current` per phase, `input_ok`, `cache` (`enabled`, `limit_bytes`, `entries`, `bytes`, `in_use_bytes`, `hit` per phase and `explore`) |
 | `PUT /api/workflow/params` | `{phase, values}`; 409 if the phase is locked, 422 if a value is invalid |
@@ -98,8 +100,8 @@ passes) stays.
 | `GET /api/export/script` | `text/x-shellscript` of the commands |
 
 One job at a time (a second `run` returns 409). The workflow autosaves to `<outdir>/workflow.yaml`
-after every state change. The server starts from `cellStudio --input FILE --outdir DIR
-[--workflow FILE] [--port N] [--host H] [--no-browser]` and serves the frontend from
+after every state change. Until a workflow exists, every `/api/*` route except `/api/session` answers 409. The server starts from `cellStudio --outdir DIR [--input FILE
+[--workflow FILE]] [--port N] [--host H] [--no-browser]` and serves the frontend from
 `cellTools/ui/static/` at `/`. Every endpoint is an MCP tool candidate (`cellTools/ui/mcp`, `docs/cellstudio/mcp.md`): keep handlers thin and
 put the logic in plain functions that take and return the workflow models.
 

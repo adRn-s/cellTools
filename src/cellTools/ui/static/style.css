@@ -37,6 +37,7 @@ button.link { border: 0; background: none; color: var(--accent); padding: 6px 0;
 .rail-item { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; }
 .rail-item.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 .rail-name { font-weight: 600; }
+.rail-group { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #4b5563); padding: 10px 10px 2px; }
 .rail-toggle { position: absolute; top: 8px; right: 8px; font-size: 12px; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
 main { padding: var(--gap); min-width: 0; min-height: 0; overflow: auto; }
@@ -195,3 +196,9 @@ table.grid td, table.grid th { white-space: nowrap; }
   .sets { grid-template-columns: 1fr; }
   .filters label, .filters > div { width: 100%; }
 }
+
+.landing { max-width: 640px; margin: 8vh auto; padding: 0 16px; }
+.landing form { display: flex; flex-direction: column; gap: 16px; }
+.landing fieldset { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; }
+.landing .card { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.landing input[type=text] { width: 100%; }

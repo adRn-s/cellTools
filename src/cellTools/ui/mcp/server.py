@@ -21,10 +21,13 @@ from cellTools.ui.mcp import summaries
 from cellTools.ui.mcp.client import DEFAULT_URL, TERMINAL, Studio, StudioError
 from cellTools.ui.mcp.guide import INSTRUCTIONS, PROMPT
 
-# Kept in step with cellTools.workflow.PHASES by a test (this package does not import the workflow models).
-PHASES = ("qc", "features", "doublets", "graph", "umap", "cluster", "markers")
-Phase = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers"]
-ParamTarget = Literal["qc", "features", "doublets", "graph", "umap", "cluster", "markers", "explore", "settings"]
+# Kept in step with the phases of every modality (cellTools.workflow.modalities.*.PHASES) by a test; this package
+# does not import the workflow models. A phase name may belong to several modalities.
+PHASES = ("counts", "qc", "features", "doublets", "graph", "umap", "cluster", "markers",
+          "rna_qc", "rna_features", "rna_doublets", "rna_graph", "rna_umap", "rna_cluster", "atac_counts",
+          "atac_qc", "atac_features", "atac_doublets", "atac_graph", "atac_umap", "atac_cluster", "wnn")
+Phase = Literal[PHASES]
+ParamTarget = Literal[PHASES + ("explore", "settings")]
 Wait = Annotated[int, Field(ge=0, le=3600, description="seconds to wait for the job to finish")]
 
 READ = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
@@ -124,7 +127,7 @@ def state_view(st: dict[str, Any], phase: str | None = None, parameters: bool = 
 def _next_step(st: dict[str, Any]) -> str:
     if st["running_job"]:
         return f"job {st['running_job']} is running: get_job(wait_seconds=...)"
-    for p in PHASES:
+    for p in st["status"]:
         if p == "umap" or not st["active"][p] or st["status"][p] == "locked":
             continue
         if p not in st["runs"]:
@@ -192,6 +195,20 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
         return PROMPT
 
     # ---- reading the app ----
+    @mcp.tool(annotations=READ)
+    async def get_session() -> dict[str, Any]:
+        """The modality of the running cellStudio (null until someone picks it on the landing screen) and the
+        modalities on offer, each with the kind of input file it takes. Use start_session when it is null."""
+        return await studio.json("GET", "/api/session")
+
+    @mcp.tool(annotations=WRITE)
+    async def start_session(modality: str, input: str) -> dict[str, Any]:
+        """Pick the modality and the input file (a path on the server) of a cellStudio that started without
+        --input. Works once per cellStudio run: it is an error when a workflow exists already."""
+        info = await studio.json("POST", "/api/session", json=dict(modality=modality, input=input))
+        info.pop("workflow", None)
+        return info
+
     @mcp.tool(annotations=READ)
     async def get_schema(phase: ParamTarget | None = None, advanced: bool = False) -> dict[str, Any]:
         """The parameters you can set: per field its type, default, guide text, the recommendation label

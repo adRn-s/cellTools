@@ -1,13 +1,13 @@
 """The workflow document: parameters of every phase, runs, phase status and the decision log.
 
-Phases run in order (``PHASES``); what a phase needs locked, and what goes stale when it is
-reopened, follows the dependencies (``DEPS``), so ``umap`` (display only) never blocks ``cluster``. A phase is ``open`` (editable), ``locked`` (read-only; its
+Phases run in the order of the modality's profile (``profile.phases``); what a phase needs locked, and what goes
+stale when it is reopened, follows ``profile.deps``, so ``umap`` (display only) never blocks ``cluster``. A phase is ``open`` (editable), ``locked`` (read-only; its
 output is the input of what follows) or ``stale`` (an earlier phase was reopened, so it was
 computed from different input). A phase can only be locked after a run with its current
 parameters (``mark_run`` stores a hash of them and of everything upstream). Reopening is allowed
 but explicit: later phases become stale and the action goes to the decision log, so a saved file
-shows the path taken. ``doublets`` is optional: while ``doublets.enabled`` is false it is skipped
-and does not have to be locked.
+shows the path taken. An optional phase (``profile.optional``, for RNA ``doublets``) is skipped while its ``enabled`` is false
+and does not have to be locked. A saved file without ``modality`` is an RNA workflow.
 
 ``auto`` values stay as the user's intent in the parameters, and the run hash is made of that
 intent plus everything upstream: an auto is re-derived exactly when something it depends on
@@ -17,36 +17,22 @@ tools resolved it to is kept per run in ``runs[phase].resolved``.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from cellTools.workflow import profile as profiles
 from cellTools.workflow.fingerprint import file_fingerprint
-from cellTools.workflow.schema import (
-    PHASE_MODELS,
-    PHASES,
-    QC,
-    Cluster,
-    Doublets,
-    Explore,
-    Features,
-    Graph,
-    Markers,
-    Settings,
-    Umap,
-    field_meta,
-)
+from cellTools.workflow.schema import Explore, Settings, field_meta
 
 Status = Literal["open", "locked", "stale"]
 FORMAT_VERSION = 2
-# What each phase reads (doublets is left out of the chain while it is disabled).
-DEPS = {"qc": (), "features": ("qc",), "doublets": ("features",), "graph": ("doublets",),
-        "umap": ("graph",), "cluster": ("graph",), "markers": ("cluster",)}
 
 
 def _plain(value: Any) -> Any:
@@ -88,8 +74,16 @@ def _file_state(path: str | None) -> dict[str, Any] | None:
     p = os.path.abspath(path)
     if not os.path.isfile(p):
         return {"path": p, "missing": True}
-    sha, size = file_fingerprint(p)
+    st = os.stat(p)
+    sha, size = _fingerprint_cached(p, st.st_mtime_ns, st.st_size)
     return {"path": p, "sha256": sha, "bytes": size}
+
+
+@functools.lru_cache(maxsize=64)
+def _fingerprint_cached(path: str, mtime_ns: int, size: int) -> tuple[str, int]:
+    """Hash a file once per (path, mtime, size): the run hash is asked for on every state read, and the
+    files are multi-GB fragments. Same staleness rule as the input check in ui/server/core.py."""
+    return file_fingerprint(path)
 
 
 def _now() -> str:
@@ -97,40 +91,53 @@ def _now() -> str:
 
 
 class Workflow(BaseModel):
+    """The document every modality shares; a modality subclass adds one field per phase and sets ``profile``.
+
+    ``Workflow(...)`` itself builds the subclass named by ``modality`` (default ``rna``), so ``Workflow()`` is an
+    RNA workflow and ``Workflow(modality="atac")`` an ATAC one.
+    """
+
     model_config = ConfigDict(extra="forbid")
+    profile: ClassVar[profiles.Profile]
 
     format: int = FORMAT_VERSION
+    modality: str = "rna"
     settings: Settings = Field(default_factory=Settings)
-    qc: QC = Field(default_factory=QC)
-    features: Features = Field(default_factory=Features)
-    doublets: Doublets = Field(default_factory=Doublets)
-    graph: Graph = Field(default_factory=Graph)
-    umap: Umap = Field(default_factory=Umap)
-    cluster: Cluster = Field(default_factory=Cluster)
-    markers: Markers = Field(default_factory=Markers)
     explore: Explore = Field(default_factory=Explore)
-    status: dict[str, Status] = Field(default_factory=lambda: {p: "open" for p in PHASES})
+    status: dict[str, Status] = Field(default_factory=dict)
     runs: dict[str, RunRecord] = Field(default_factory=dict)
     decisions: list[Decision] = Field(default_factory=list)
     tool_versions: dict[str, str] = Field(default_factory=dict)
 
+    def __new__(cls, *args: Any, **kwargs: Any) -> Workflow:
+        if cls is Workflow:
+            cls = profiles.get(kwargs.get("modality", "rna")).workflow
+        return super().__new__(cls)
+
+    @model_validator(mode="after")
+    def _fill_status(self) -> Workflow:
+        for p in self.profile.phases:
+            self.status.setdefault(p, "open")
+        return self
+
     # ---- phases and their parameters ----------------------------------------------------
     def active(self, phase: str) -> bool:
-        """False only for ``doublets`` while it is switched off."""
+        """False only for an optional phase (``profile.optional``) while it is switched off."""
         self._check(phase)
-        return phase != "doublets" or self.doublets.enabled
+        return phase not in self.profile.optional or getattr(self, phase).enabled
 
     def upstream(self, phase: str) -> list[str]:
         """Active phases whose output ``phase`` reads, nearest first, through skipped ones."""
         self._check(phase)
+        deps = self.profile.deps
         out: list[str] = []
-        todo = list(DEPS[phase])
+        todo = list(deps[phase])
         while todo:
             p = todo.pop(0)
             if self.active(p):
                 out.append(p)
             else:
-                todo = list(DEPS[p]) + todo
+                todo = list(deps[p]) + todo
         return out
 
     def ancestors(self, phase: str) -> list[str]:
@@ -142,13 +149,13 @@ class Workflow(BaseModel):
             if p not in seen:
                 seen.add(p)
                 todo += self.upstream(p)
-        return [p for p in PHASES if p in seen]
+        return [p for p in self.profile.phases if p in seen]
 
     def tool_fields(self, phase: str) -> list[tuple[type, str, Any]]:
         """(model class, field name, value) of every parameter the tool of ``phase`` receives. A field with
         ``when=(other, value)`` is passed (and hashed) only while its sibling field equals ``value``."""
         out = []
-        for owner, model_cls in PHASE_MODELS.items():
+        for owner, model_cls in self.profile.phase_models.items():
             model = getattr(self, owner)
             for name in model_cls.model_fields:
                 meta = field_meta(model_cls, name)
@@ -227,15 +234,15 @@ class Workflow(BaseModel):
         """Unlock a phase; later phases that were locked become stale. Returns those phases."""
         self._check(phase)
         self.status[phase] = "open"
-        stale = [p for p in PHASES if phase in self.ancestors(p) and self.status[p] == "locked"]
+        stale = [p for p in self.profile.phases if phase in self.ancestors(p) and self.status[p] == "locked"]
         for p in stale:
             self.status[p] = "stale"
         self._log(phase, "reopen", made_stale=stale)
         return stale
 
     def _check(self, phase: str) -> None:
-        if phase not in PHASES:
-            raise ValueError(f"unknown phase {phase!r}; phases are {', '.join(PHASES)}")
+        if phase not in self.profile.phases:
+            raise ValueError(f"unknown phase {phase!r}; phases are {', '.join(self.profile.phases)}")
 
     # ---- files --------------------------------------------------------------------------
     def to_dict(self, shared: bool = False) -> dict:
@@ -280,7 +287,7 @@ class Workflow(BaseModel):
         if data.get("format", FORMAT_VERSION) != FORMAT_VERSION:
             raise ValueError(
                 f"{source}: format {data.get('format')} is not supported (want {FORMAT_VERSION})")
-        wf = cls.model_validate(data)
+        wf = profiles.get(data.get("modality", "rna")).workflow.model_validate(data)
         if input is not None:
             wf.settings.input = input
             if not wf.verify_input():

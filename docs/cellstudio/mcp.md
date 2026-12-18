@@ -55,10 +55,10 @@ If cellStudio is not running, every tool returns "cannot reach cellStudio at URL
 
 ## Tools
 
-Read: `get_schema(phase?, advanced?)`, `get_state(phase?)`, `get_decisions(phase)`, `get_log(phase, lines)`,
+Read: `get_session()` (the modality and the choices; modality is null before the landing pick), `get_schema(phase?, advanced?)`, `get_state(phase?)`, `get_decisions(phase)`, `get_log(phase, lines)`,
 `get_job(job_id, wait_seconds, log_lines)`, `export_script()`, `save_workflow(fmt)`.
 
-Change: `set_params(phase, values)` (phase is a phase, `explore` or `settings`), `run_phase(phase,
+Change: `start_session(modality, input)` (once, for a cellStudio started without `--input`), `set_params(phase, values)` (phase is a phase, `explore` or `settings`), `run_phase(phase,
 wait_seconds=900)`, `explore_cluster(wait_seconds)`, `fingerprint_input(wait_seconds)`, `cancel_job(job_id)`,
 `lock_phase(phase)`, `reopen_phase(phase)`, `load_workflow(path, input?, outdir?)`.
 
@@ -72,7 +72,7 @@ Also: the resource `cellstudio://guide`, the prompt `operate_cellstudio` and the
 `instructions` (phase order, the loop, that locking is deliberate, that the opt-in auto rules did not beat
 the defaults, no raw plot data).
 
-Not exposed, on purpose: the raw data endpoints (`/api/data/.../cells`, `embedding`, `scores`), the SSE
+Not exposed, on purpose: the raw data endpoints (`/api/data/.../cells`, `embedding`, `scores`, and the ATAC `qc/metrics`), the SSE
 event stream (jobs are waited on by polling), editing `input`/`outdir`, `/api/dev/events`, and any tool that
 reads or writes a file other than `load_workflow`. `save_workflow` returns the text; it does not take a path.
 

@@ -15,6 +15,7 @@ use celltools_graph::npcs::PcsRule;
 use celltools_graph::spectral::select_features;
 use clap::Parser;
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
+use celltools_graph::decisions::Decisions;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
@@ -264,5 +265,20 @@ fn run() -> Result<()> {
         features.len()
     );
     v.lap("threshold");
+    let mut dec = Decisions::new("cellDoublet-atac", "doublets");
+    if matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {
+        dec.resolve("threshold", threshold, &rule);
+    }
+    if sim_spec == SimRatio::Auto {
+        dec.resolve("sim_ratio", n_sim as f64 / nf as f64, &format!("smallest ratio from 1 to 4 (steps of 0.5) whose split-half reliability reaches {}", a.sim_reliability));
+    }
+    if matches!(nb_spec, celltools_graph::doublet_io::Neighbors::Auto) {
+        dec.resolve("n_neighbors", k, &format!("best of a grid around round(0.5 sqrt(n_cells)) by --k-criterion {}", a.k_criterion));
+    }
+    dec.count("cells_in", nf);
+    dec.count("flagged", n_dbl);
+    dec.diagnostic("n_pcs", k_pc);
+    dec.diagnostic("n_neighbors_adjusted", k_adj);
+    dec.write(&a.output)?;
     write_outputs(&ad, &a.output, &names, &score, &sim_score, threshold, "cellDoublet-atac")
 }

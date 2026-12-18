@@ -25,8 +25,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from cellTools.ui.server import create_app  # noqa: E402
 from cellTools.ui.server.jobs import JobRunner  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
-from cellTools.workflow.commands import STORES, build  # noqa: E402
-from cellTools.workflow.schema import PHASES, Contrast, Within  # noqa: E402
+from cellTools.workflow.commands import build  # noqa: E402
+from cellTools.workflow.modalities.rna import PHASES, STORES, Contrast, Within  # noqa: E402
 
 GENES = [("GeneA", "ENSG1"), ("GeneB", "ENSG2"), ("GeneC", "ENSG3"), ("GeneD", "ENSG4")]
 HEADER = ["contrast", "group_a", "group_b", "gene", "gene_id", "n_a", "n_b", "pct_a", "pct_b", "mean_a",

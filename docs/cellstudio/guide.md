@@ -33,6 +33,12 @@ pip install "cellTools[ui,umap]"
 cellStudio --input filtered_feature_bc_matrix.h5 --outdir my_analysis
 ```
 
+`--input` also resumes a saved `atac` or `multiome` outdir: the modality comes from its `workflow.yaml`.
+
+Or leave out `--input`: `cellStudio --outdir my_analysis` opens a landing screen. Pick the modality, give the
+path of its input file on the server, press Start. A session runs one modality; restart cellStudio to change it.
+(`--workflow` needs `--input`.)
+
 The `ui` extra is the server, `umap` adds umap-learn for the UMAP phase, `mcp` adds `cellStudio-mcp`, the
 MCP server that lets an agent operate a running cellStudio (see [mcp.md](mcp.md)). The Rust tools
 (`cellQC-rna`, `cellRNA`, ...) must be on `PATH` or found as described in the README ("Build").
@@ -41,7 +47,7 @@ Flags, as printed by `cellStudio --help`:
 
 | Flag | Meaning |
 |---|---|
-| `--input INPUT` | 10x `filtered_feature_bc_matrix.h5` (required) |
+| `--input INPUT` | input file of the RNA workflow, a 10x `filtered_feature_bc_matrix.h5`. Without it the app opens a landing screen where you pick the modality and the input file |
 | `--outdir OUTDIR` | directory for the stage outputs and `workflow.yaml` (required) |
 | `--workflow WORKFLOW` | saved workflow file to start from (default: `<outdir>/workflow.yaml` if present) |
 | `--port PORT` | port (default 8765) |
@@ -219,7 +225,7 @@ Export writes the run or one contrast as TSV or CSV.
 phase, settings (input path, fingerprint, output directory, seed), explore settings, the status of each
 phase, the run records (parameter hash, output path, time, resolved values), the decision log (`set`, `run`,
 `lock`, `reopen`, `fingerprint`) and a `tool_versions` field. `threads` is machine-specific and is left
-out. Format version is 2; other versions are refused.
+out. Format version is 2; other versions are refused. The file also has a `modality` field (`rna`, `atac` or `multiome`). A file without it loads as `rna`.
 
 To load it on another machine:
 

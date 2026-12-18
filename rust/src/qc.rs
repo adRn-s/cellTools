@@ -16,6 +16,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
+use celltools_graph::decisions::Decisions;
 use celltools_graph::metrics::{gate_log_count_threshold, gate_log_threshold};
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use clap::Parser;
@@ -406,8 +407,29 @@ fn main() -> Result<()> {
     }
     out.flush()?;
     v.lap("write output");
+    let mut dec = Decisions::new("cellQC-atac", "qc");
+    dec.count("n_cells", names.len());
+    dec.resolve("min_fragments", min_nf.exp_m1(),
+        match a.min_fragments.as_str() {
+            "auto" => "auto: MAD lower bound (k=3) on log1p n_fragments over the rows written",
+            "droplet" => "droplet: barcode-rank knee (steepest drop of the log-log rank curve)",
+            _ => "given",
+        });
+    if let Some((_, t)) = &tsse_gate {
+        dec.resolve("min_tsse", t.exp_m1(),
+            if a.min_tsse.as_deref().unwrap_or("5") == "auto" { "auto: MAD lower bound (k=3) on log1p TSS_enrichment" } else { "given" });
+    }
+    let mut hist = vec![0u64; 101];  // fragment lengths in 10 bp bins below 1000; the last bin holds 1000 and longer
+    for c in cells.values() {
+        for &l in &c.lens {
+            hist[(l as usize / 10).min(100)] += 1;
+        }
+    }
+    dec.diagnostic("fragment_length_hist", hist);
     let n_pass = pass.iter().filter(|&&p| p).count();
     eprintln!("cellQC-atac: {n_pass} of {} cells pass (min_fragments={:.1})", names.len(), min_nf.exp_m1());
+    dec.count("n_pass", n_pass);
+    dec.write(Path::new(&a.output))?;
     if n_pass == 0 {
         eprintln!("cellQC-atac: no cells pass QC");
         std::process::exit(2);
