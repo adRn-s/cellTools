@@ -62,7 +62,7 @@ struct Args {
     n_multineighbors: usize,
     #[arg(long, default_value_t = 0, help = "Seed for the kernel bandwidth RNG")]
     seed: u64,
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
     #[command(flatten)]
     verbose: VerbosityArg,

@@ -120,7 +120,7 @@ _ENGINES = {"umap-learn": _fit_umap_learn, "umapx": _fit_umapx}
 
 
 def compute_umap(store, out_store=None, *, n_pcs=None, rep="X_pca", n_neighbors=15, min_dist=0.5, spread=1.0,
-                 metric="euclidean", seed=0, threads=4, precomputed_knn=False, knn_key="neighbors",
+                 metric="euclidean", seed=0, threads=16, precomputed_knn=False, knn_key="neighbors",
                  engine="umap-learn", progress=None):
     """Compute obsm/X_umap (float32, n_cells x 2) and uns/umap from obsm/X_pca; return a summary dict.
 
@@ -224,7 +224,7 @@ def main(argv=None):
     ap.add_argument("--spread", type=float, default=1.0)
     ap.add_argument("--metric", default="euclidean")
     ap.add_argument("--seed", type=int, default=0, help="-1 = no seed (parallel, not reproducible)")
-    ap.add_argument("-p", "--threads", type=int, default=4)
+    ap.add_argument("-p", "--threads", type=int, default=16)
     ap.add_argument("--precomputed-knn", action="store_true", help="use the cellNeighbors graph")
     ap.add_argument("--knn-key", default="neighbors")
     ap.add_argument("--engine", default="umap-learn", choices=ENGINES)

@@ -52,7 +52,7 @@ struct Args {
     #[arg(long)]
     center_reads: bool,
     /// Threads: one shared htslib pool for the BAM reader and writer
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: u32,
     #[command(flatten)]
     verbose: VerbosityArg,

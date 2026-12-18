@@ -69,7 +69,7 @@ struct Args {
     jackstraw_alpha: f64,
     #[arg(long, default_value_t = 0)]
     seed: u64,
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
     /// Also write `<output stem>.removed.zarr` with the cells that fail the QC gate: raw counts
     /// (in `X` and `layers/counts`), the kept-gene `var`, and `obs` QC metrics with `pass_qc` = false.

@@ -269,8 +269,10 @@ default are written, plus `--seed` and `-p`. `auto` is written as `auto`. The gr
 stages first `cp -r` the previous store, so each phase keeps its own.
 
 Run it into an empty output directory: `cp -r` onto a store that already exists copies into it instead
-of replacing it. The UMAP command is `python3 -m cellTools.ui.umap`, so the interpreter on `PATH` needs the
-`umap` extra.
+of replacing it. The UMAP command runs `cellTools.ui.umap` with a Python that the script picks itself: the first
+of `$CELLTOOLS_PYTHON`, the active pixi env, the active venv (`uv run` sets `VIRTUAL_ENV`), the interpreter of the app
+that exported the script, the active conda env and `python3` that can `import cellTools`. That Python needs the `umap`
+extra. `-p` defaults to 16 in the app and in every tool.
 
 ## Files on disk
 

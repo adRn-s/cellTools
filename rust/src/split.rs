@@ -233,7 +233,7 @@ struct Args {
     tag: String,
     #[arg(long, help = "fail if any output file already exists (default: overwrite)")]
     no_overwrite: bool,
-    #[arg(short = 'p', long = "threads", default_value_t = 4, help = "htslib threads: one shared pool for the reader and all writers")]
+    #[arg(short = 'p', long = "threads", default_value_t = 16, help = "htslib threads: one shared pool for the reader and all writers")]
     threads: u32,
     #[command(flatten)]
     verbose: VerbosityArg,

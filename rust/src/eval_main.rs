@@ -32,7 +32,7 @@ struct Args {
     graph: String,
     #[arg(short, long, help = "Output TSV (default: stdout)")]
     output: Option<PathBuf>,
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
     #[command(flatten)]
     verbose: VerbosityArg,

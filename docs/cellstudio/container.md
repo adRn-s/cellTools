@@ -114,7 +114,7 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
      update turns the stores in `/work` into symlinks into `cache/`.
    - Limits: `--memory=64g --memory-swap=64g --pids-limit=4096`. No `--cpus`: the user cgroup
      delegates only the `memory` and `pids` controllers, so crun refuses it. The CPU cap is
-     `--threads 16` on the command line (soft cap per tool run; `settings.threads` defaults to 4 and is editable in the UI).
+     `--threads 16` on the command line (soft cap per tool run; `settings.threads` defaults to 16 and is editable in the UI).
 3. **Headscale ACL.** Add port `8088` to the `gw@` to `deep19:` rule in
    `flights/headscale/policy.hujson` and apply it on `hscl`. Without it the gateway returns 502.
 4. **tinyauth.** Nothing to add: any tinyauth user, including `guest`, may open the app, because `fly.toml` has no

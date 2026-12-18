@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,9 +38,15 @@ class Stage:
     extra_outputs: list[str] = field(default_factory=list)
     pre: list[list[str]] = field(default_factory=list)  # commands run first: mkdir, a file the tool reads
 
-    def shell(self) -> str:
-        cmd = shlex.join(self.argv)
-        parts = [shlex.join(p) for p in self.pre]
+    def shell(self, python: str = "python3") -> str:
+        """One shell line. ``python`` replaces the leading ``python3`` of a Python step (shell syntax, not quoted)."""
+        def join(argv: list[str]) -> str:
+            if argv and argv[0] == "python3":
+                return " ".join([python, *(shlex.quote(a) for a in argv[1:])])
+            return shlex.join(argv)
+
+        cmd = join(self.argv)
+        parts = [join(p) for p in self.pre]
         if self.copy_from:
             # replace the stage's own store: cp -r onto an existing directory would nest the copy in it
             out = shlex.quote(self.output)
@@ -110,8 +117,25 @@ def build_qc_view(wf: Workflow) -> list[Stage]:
     return wf.profile.build_qc_view(wf)
 
 
+# Picks the Python that runs the script's Python steps. First one that imports cellTools wins: $CELLTOOLS_PYTHON, then the
+# active pixi env, the active venv (uv run sets VIRTUAL_ENV), the interpreter of the app that exported the script, the
+# active conda env, the system python3. ``{exporter}`` is filled in at export time.
+_PYTHON_PICK = """\
+cands=("${{CELLTOOLS_PYTHON:-}}")
+if [ -n "${{PIXI_ENVIRONMENT_NAME:-}}" ]; then cands+=("${{CONDA_PREFIX:+$CONDA_PREFIX/bin/python}}"); fi
+cands+=("${{VIRTUAL_ENV:+$VIRTUAL_ENV/bin/python}}" {exporter} "${{CONDA_PREFIX:+$CONDA_PREFIX/bin/python}}" python3)
+PY=
+for c in "${{cands[@]}}"; do
+  if [ -n "$c" ] && "$c" -c 'import cellTools' 2>/dev/null; then PY=$c; break; fi
+done
+[ -n "$PY" ] || {{ echo "no python with cellTools found; set CELLTOOLS_PYTHON" >&2; exit 1; }}"""
+
+
 def script(wf: Workflow) -> str:
     """A shell script with the commands, for the export button and for colleagues."""
-    lines = ["#!/usr/bin/env bash", "set -euo pipefail", f"mkdir -p {shlex.quote(wf.settings.outdir)}"]
-    lines += [st.shell() for st in build(wf)]
+    stages = build(wf)
+    lines = ["#!/usr/bin/env bash", "set -euo pipefail"]
+    lines.append(_PYTHON_PICK.format(exporter=shlex.quote(sys.executable)))
+    lines.append(f"mkdir -p {shlex.quote(wf.settings.outdir)}")
+    lines += [st.shell('"$PY"') for st in stages]
     return "\n".join(lines) + "\n"

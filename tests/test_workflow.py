@@ -356,7 +356,7 @@ def test_saved_file_keeps_auto_and_resolved_but_not_machine_settings(tmp_path):
     assert "threads" not in data["settings"] and "verbosity" not in data["settings"]
     assert data["qc"]["min_genes"] == "auto" and data["runs"]["qc"]["resolved"] == {"min_genes": 851.6}
     other = Workflow.load(p, input="/elsewhere/x.h5", outdir="/elsewhere/out")
-    assert other.settings.input == "/elsewhere/x.h5" and other.settings.threads == 4
+    assert other.settings.input == "/elsewhere/x.h5" and other.settings.threads == 16
     assert other.settings.verbosity == "medium"
     assert not other.is_current("qc")  # a different input: the saved run does not carry over
 
@@ -523,3 +523,25 @@ def test_pseudobulk_needs_sample(tmp_path):
     wf = _wf(tmp_path)
     with pytest.raises(ValueError, match="pseudobulk needs sample"):
         wf.set("markers", test="pseudobulk")
+
+
+def test_script_runs_python_steps_with_the_picked_interpreter(tmp_path):
+    """The export finds a python with cellTools itself: CELLTOOLS_PYTHON wins, a bad candidate is skipped."""
+    wf = Workflow()
+    wf.settings.input, wf.settings.outdir = "/x/in.h5", str(tmp_path / "out")
+    text = script(wf)
+    assert '"$PY" -m cellTools.ui.umap' in text and "python3 -m" not in text
+    head = text[: text.index("mkdir -p")]
+    fake = tmp_path / "fakepy"
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    run = lambda env: subprocess.run(  # noqa: E731
+        ["bash", "-c", head + 'echo "$PY"'], capture_output=True, text=True, check=False,
+        env={"PATH": "/usr/bin:/bin", **env})
+    assert run({"CELLTOOLS_PYTHON": str(fake)}).stdout.strip() == str(fake)
+    # a venv without cellTools is skipped; the exporter's interpreter (this one) imports it
+    bad = tmp_path / "venv" / "bin"
+    bad.mkdir(parents=True)
+    (bad / "python").write_text("#!/bin/sh\nexit 1\n")
+    (bad / "python").chmod(0o755)
+    assert run({"VIRTUAL_ENV": str(tmp_path / "venv")}).stdout.strip() == sys.executable

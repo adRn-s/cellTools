@@ -46,7 +46,7 @@ struct Args {
     resolution_step: f64,
     #[arg(long, help = "Ignore edge weights (every stored edge counts 1), like Seurat's leidenalg path; default uses the weights, like scanpy")]
     unweighted: bool,
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
     #[command(flatten)]
     verbose: VerbosityArg,

@@ -160,7 +160,7 @@ struct Args {
         help = "pseudobulk only: auto = ~sample+group when every kept sample has a profile on both sides, else ~group"
     )]
     design: String,
-    #[arg(short = 'p', long, default_value_t = 4, help = "Threads")]
+    #[arg(short = 'p', long, default_value_t = 16, help = "Threads")]
     threads: usize,
     #[command(flatten)]
     verbose: VerbosityArg,

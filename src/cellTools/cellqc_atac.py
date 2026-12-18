@@ -99,7 +99,7 @@ def main(argv=None):
         help="Write a diagnostic PNG: barcode-rank curve, n_fragments histogram and (with --tss) TSS enrichment vs "
         "n_fragments, cells coloured by pass_qc. Needs matplotlib (pip install 'cellTools[plot]')",
     )
-    p.add_argument("-n", "--threads", type=int, default=4, help="Threads (one contig per thread)")
+    p.add_argument("-n", "--threads", type=int, default=16, help="Threads (one contig per thread)")
     p.add_argument("-v", action="count", default=0, help="More stderr: -v adds checkpoints and stage times, -vv adds all progress details (stdout and files are unchanged)")
     args = p.parse_args(argv)
 

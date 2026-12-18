@@ -62,7 +62,7 @@ class MockWorkflow:
         self.doc = defaults
         self.doc["settings"]["input"] = input_path
         self.doc["settings"]["outdir"] = outdir
-        self.doc["settings"]["threads"] = 4
+        self.doc["settings"]["threads"] = 16
         self.doc["settings"]["verbosity"] = "medium"
         self.doc["tool_versions"] = {}
         self.cached: set = set()   # (phase, params_hash) of results the real server would hold in its cache

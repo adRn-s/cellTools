@@ -125,7 +125,7 @@ class Settings(_Model):
     input_bytes: int = P(0, None, "Size of the input file when the fingerprint was taken.")
     outdir: str = P("", None, "Directory for the stage outputs (one Zarr store per phase).")
     seed: int = P(0, "--seed", "Random seed for PCA, HVG, doublet simulation and Leiden.")
-    threads: int = P(4, "-p", "Threads for each tool.")
+    threads: int = P(16, "-p", "Threads for each tool.")
     verbosity: Literal["low", "medium", "high"] = P(
         "medium", None, "How much the tools write to the run log. low: only what a tool always prints; "
         "medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; "

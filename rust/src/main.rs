@@ -94,7 +94,7 @@ struct Args {
     #[arg(long)]
     binarize: bool,
     /// Threads
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
     #[command(flatten)]
     verbose: VerbosityArg,

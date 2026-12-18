@@ -41,7 +41,7 @@ struct Args {
     hnsw_ef_construction: usize,
     #[arg(long, default_value_t = 64)]
     hnsw_ef_search: usize,
-    #[arg(short = 'p', long, default_value_t = 4)]
+    #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
     #[arg(long, help = "Also run exact kNN and report hnsw recall (hnsw only)")]
     compare_exact: bool,

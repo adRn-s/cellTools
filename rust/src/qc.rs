@@ -47,7 +47,7 @@ struct Args {
     tss: Option<String>,
     #[arg(long, default_value = "transcript", help = "GTF record type used as TSS: gene | transcript")]
     tss_feature: String,
-    #[arg(short = 'p', long, default_value_t = 4, help = "threads")]
+    #[arg(short = 'p', long, default_value_t = 16, help = "threads")]
     threads: usize,
     #[arg(long, help = "barcodes to report, one per line (.gz ok), e.g. the cells of the count matrix. Each gets a row in this order, all zeros when it has no fragment. Default: every barcode of the fragments file")]
     barcodes: Option<String>,
