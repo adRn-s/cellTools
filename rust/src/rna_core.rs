@@ -1,6 +1,6 @@
 //! RNA scaling and PCA shared by cellRNA-rs and cellDoublet-rna-rs.
 
-use crate::h5::read_10x_h5;
+use crate::matrix_io::read_matrix;
 use anyhow::Result;
 use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
@@ -96,7 +96,7 @@ pub struct Gex {
 }
 
 pub fn read_gex(path: &Path) -> Result<Gex> {
-    let m = read_10x_h5(path)?;
+    let m = read_matrix(path)?;
     let keep: Vec<bool> = m.feature_types.iter().map(|t| t == "Gene Expression").collect();
     let pick = |v: &[String]| -> Vec<String> { v.iter().zip(&keep).filter(|(_, k)| **k).map(|(g, _)| g.clone()).collect() };
     Ok(Gex { counts: filter_genes_by_mask(&m.counts, &keep), gene_ids: pick(&m.gene_ids), gene_names: pick(&m.gene_names), barcodes: m.barcodes })

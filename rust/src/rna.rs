@@ -18,14 +18,14 @@ use celltools_graph::decisions::Decisions;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
-#[command(name = "cellRNA", about = "Gene filter, normalization, HVG and PCA on a 10x h5 (run cellQC-rna first)")]
+#[command(name = "cellRNA", about = "Gene filter, normalization, HVG and PCA on a count matrix (run cellQC-rna first)")]
 struct Args {
-    #[arg(short, long, help = "the zarr store that cellQC-rna wrote (counts + pass_qc), or a 10x filtered_feature_bc_matrix.h5 with --qc")]
+    #[arg(short, long, help = "the zarr store that cellQC-rna wrote (counts + pass_qc), or a count matrix (10x .h5, h5ad, loom, MTX, dense csv/tsv) with --qc")]
     input: PathBuf,
     #[arg(short, long, help = "output AnnData zarr")]
     output: PathBuf,
-    /// Only with a 10x .h5 input: the TSV of cellQC-rna --table for that h5 (columns barcode, pct_counts_mt,
-    /// pass_qc). Every barcode of the h5 must be in it. A cellQC-rna store carries its own gate instead.
+    /// Only with a count matrix input: the TSV of cellQC-rna --table for that matrix (columns barcode, pct_counts_mt,
+    /// pass_qc). Every barcode of the matrix must be in it. A cellQC-rna store carries its own gate instead.
     #[arg(long)]
     qc: Option<PathBuf>,
     #[arg(long, default_value_t = 3)]
@@ -95,16 +95,12 @@ fn run() -> Result<()> {
     if a.output == a.input {
         bail!("--output must differ from --input");
     }
-    // 1. Counts (Gene Expression only) and the cell gate: from the cellQC-rna store, or from a 10x h5 plus a TSV.
-    let (m, pct_mt, pass_cell) = if a.input.extension().is_some_and(|e| e == "h5") {
-        let qc = a.qc.as_ref().context("a 10x .h5 needs --qc <table> (cellQC-rna --table); or give the store cellQC-rna wrote")?;
+    // 1. Counts (Gene Expression only) and the cell gate: from a count matrix plus a cellQC-rna TSV (--qc), or from the cellQC-rna store.
+    let (m, pct_mt, pass_cell) = if let Some(qc) = &a.qc {
         let m = read_gex(&a.input)?;
         let (pct_mt, pass) = read_qc_table(qc, &m.barcodes)?;
         (m, pct_mt, pass)
     } else {
-        if a.qc.is_some() {
-            bail!("--qc goes with a 10x .h5 input; a cellQC-rna store carries its own pass_qc");
-        }
         read_qc_store(&a.input)?
     };
     v.high(format_args!("input: {} cells x {} genes", m.counts.nrows(), m.gene_names.len()));

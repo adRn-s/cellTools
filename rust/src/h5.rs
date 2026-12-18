@@ -1,10 +1,13 @@
-//! Reader for 10x `filtered_feature_bc_matrix.h5`.
+//! Readers for the 10x HDF5 layouts: v3 `filtered_feature_bc_matrix.h5` (`matrix/`) and
+//! Cell Ranger v2 (`<genome>/`).
 //!
-//! 10x stores the matrix as CSC genes×cells. Reading `indptr` over barcodes gives
-//! CSR cells×genes directly.
+//! 10x stores the matrix as CSC genes×cells. Its column pointers are per cell, so the same
+//! arrays read as CSR cells×genes without any reordering.
 
 use anyhow::{Context, Result};
-use hdf5::types::FixedAscii;
+use hdf5::types::{FixedAscii, VarLenAscii, VarLenUnicode};
+use hdf5::types::TypeDescriptor as TD;
+use hdf5::Group;
 use nalgebra_sparse::csr::CsrMatrix;
 use std::path::Path;
 
@@ -17,70 +20,85 @@ pub struct TenxMatrix {
     pub feature_types: Vec<String>,
 }
 
+pub(crate) fn open(path: &Path) -> Result<hdf5::File> {
+    hdf5::File::open(path).with_context(|| format!("open {}", path.display()))
+}
+
+/// v3 layout: `matrix/{shape,data,indices,indptr,barcodes,features/{id,name,feature_type}}`.
 pub fn read_10x_h5(path: &Path) -> Result<TenxMatrix> {
-    let f = hdf5::File::open(path).with_context(|| format!("open {}", path.display()))?;
-    let shape: Vec<i32> = f.dataset("matrix/shape")?.read_raw()?;
-    let (n_genes, n_cells) = (shape[0] as usize, shape[1] as usize);
-    let data: Vec<i32> = f.dataset("matrix/data")?.read_raw()?;
-    let indices: Vec<i64> = f.dataset("matrix/indices")?.read_raw()?;
-    let indptr: Vec<i64> = f.dataset("matrix/indptr")?.read_raw()?;
-    let barcodes = barcode_column(&f, "matrix/barcodes")?;
-    let gene_ids = ascii_column::<64>(&f, "matrix/features/id")?;
-    let gene_names = ascii_column::<256>(&f, "matrix/features/name")?;
-    let feature_types = ascii_column::<64>(&f, "matrix/features/feature_type")?;
+    let f = open(path)?;
+    let g = f.group("matrix")?;
+    let counts = csc_genes_by_cells(&g)?;
+    let barcodes = read_strings(&g.dataset("barcodes")?)?;
+    let gene_ids = read_strings(&g.dataset("features/id")?)?;
+    let gene_names = read_strings(&g.dataset("features/name")?)?;
+    let feature_types = read_strings(&g.dataset("features/feature_type")?)?;
+    tenx_checked(counts, barcodes, gene_ids, gene_names, feature_types, path)
+}
+
+/// Cell Ranger v2 layout: `<genome>/{shape,data,indices,indptr,barcodes,genes,gene_names}`.
+/// Has no feature types, so every feature is Gene Expression.
+pub fn read_10x_v2_h5(path: &Path, genome: &str) -> Result<TenxMatrix> {
+    let f = open(path)?;
+    let g = f.group(genome)?;
+    let counts = csc_genes_by_cells(&g)?;
+    let barcodes = read_strings(&g.dataset("barcodes")?)?;
+    let gene_ids = read_strings(&g.dataset("genes")?)?;
+    let gene_names = read_strings(&g.dataset("gene_names")?)?;
+    let feature_types = vec!["Gene Expression".to_string(); gene_ids.len()];
+    tenx_checked(counts, barcodes, gene_ids, gene_names, feature_types, path)
+}
+
+fn tenx_checked(
+    counts: CsrMatrix<u32>,
+    barcodes: Vec<String>,
+    gene_ids: Vec<String>,
+    gene_names: Vec<String>,
+    feature_types: Vec<String>,
+    path: &Path,
+) -> Result<TenxMatrix> {
     anyhow::ensure!(
-        indptr.len() == n_cells + 1 && barcodes.len() == n_cells && gene_ids.len() == n_genes,
-        "matrix/shape {n_genes}x{n_cells} inconsistent with indptr/barcodes/features"
+        barcodes.len() == counts.nrows() && gene_ids.len() == counts.ncols(),
+        "{}: shape {}x{} inconsistent with barcodes ({}) / features ({})",
+        path.display(),
+        counts.nrows(),
+        counts.ncols(),
+        barcodes.len(),
+        gene_ids.len()
     );
+    Ok(TenxMatrix { counts, barcodes, gene_ids, gene_names, feature_types })
+}
 
-    // CSC genes×cells → CSR cells×genes: count per barcode, then scatter.
-    let mut row_counts = vec![0usize; n_cells];
-    for c in 0..n_cells {
-        row_counts[c] = (indptr[c + 1] - indptr[c]) as usize;
-    }
-    let nnz = data.len();
-    let mut csr_offsets = vec![0usize; n_cells + 1];
-    for c in 0..n_cells {
-        csr_offsets[c + 1] = csr_offsets[c] + row_counts[c];
-    }
-    let _ = nnz;
-    // `indices` in CSC are gene indices for each cell column c; barcode index = column.
-    let mut cols = Vec::with_capacity(data.len());
-    let mut vals = Vec::with_capacity(data.len());
-    for c in 0..n_cells {
-        for p in indptr[c] as usize..indptr[c + 1] as usize {
-            cols.push(indices[p] as usize);
-            vals.push(data[p] as u32);
-        }
-    }
-    let counts = CsrMatrix::try_from_csr_data(n_cells, n_genes, csr_offsets, cols, vals)
-        .map_err(|e| anyhow::anyhow!("invalid CSR from h5: {e:?}"))?;
+/// Counts cells×genes from a 10x CSC genes×cells group (`shape`, `data`, `indices`, `indptr`).
+pub(crate) fn csc_genes_by_cells(g: &Group) -> Result<CsrMatrix<u32>> {
+    let shape: Vec<i32> = g.dataset("shape")?.read_raw()?;
+    let (n_genes, n_cells) = (shape[0] as usize, shape[1] as usize);
+    let data: Vec<i32> = g.dataset("data")?.read_raw()?;
+    let indices: Vec<i64> = g.dataset("indices")?.read_raw()?;
+    let indptr: Vec<i64> = g.dataset("indptr")?.read_raw()?;
+    anyhow::ensure!(indptr.len() == n_cells + 1, "indptr length {} != cells + 1 ({})", indptr.len(), n_cells + 1);
+    let vals = data
+        .into_iter()
+        .map(|v| u32::try_from(v).map_err(|_| anyhow::anyhow!("negative count {v} in 10x matrix")))
+        .collect::<Result<Vec<u32>>>()?;
+    let indices = indices.into_iter().map(|v| v as usize).collect();
+    let indptr = indptr.into_iter().map(|v| v as usize).collect();
+    crate::matrix_io::csr_sorted(n_cells, n_genes, indptr, indices, vals, "10x matrix")
+}
 
-    Ok(TenxMatrix {
-        counts,
-        barcodes,
-        gene_ids,
-        gene_names,
-        feature_types,
+/// Reads a string dataset: fixed-width ASCII (up to 256 bytes), variable-length ASCII or UTF-8.
+/// Barcodes keep their stored width (`-10` aggr suffixes survive). Other dtypes are errors.
+pub(crate) fn read_strings(ds: &hdf5::Dataset) -> Result<Vec<String>> {
+    let name = ds.name();
+    Ok(match ds.dtype()?.to_descriptor()? {
+        TD::FixedAscii(n) if n <= 32 => fixed_ascii_dyn::<32>(ds)?,
+        TD::FixedAscii(n) if n <= 64 => fixed_ascii_dyn::<64>(ds)?,
+        TD::FixedAscii(n) if n <= 256 => fixed_ascii_dyn::<256>(ds)?,
+        TD::FixedAscii(n) => anyhow::bail!("{name}: string width {n} exceeds 256 bytes"),
+        TD::VarLenAscii => ds.read_raw::<VarLenAscii>()?.into_iter().map(|s| s.as_str().to_string()).collect(),
+        TD::VarLenUnicode => ds.read_raw::<VarLenUnicode>()?.into_iter().map(|s| s.as_str().to_string()).collect(),
+        other => anyhow::bail!("{name}: dtype {other:?} is not a string dataset"),
     })
-}
-
-fn ascii_column<const N: usize>(f: &hdf5::File, name: &str) -> Result<Vec<String>> {
-    let raw: Vec<FixedAscii<N>> = f.dataset(name)?.read_raw()?;
-    Ok(raw.into_iter().map(|s| s.as_str().trim_end_matches('\0').to_string()).collect())
-}
-
-/// Barcodes read at their stored fixed width (`-10` aggr suffixes survive). Errors on any dtype
-/// that is not a supported ASCII string instead of truncating.
-fn barcode_column(f: &hdf5::File, name: &str) -> Result<Vec<String>> {
-    use hdf5::types::TypeDescriptor as TD;
-    let ds = f.dataset(name)?;
-    match ds.dtype()?.to_descriptor()? {
-        TD::FixedAscii(n) if n <= 32 => fixed_ascii_dyn::<32>(&ds),
-        TD::FixedAscii(n) if n <= 64 => fixed_ascii_dyn::<64>(&ds),
-        TD::FixedAscii(n) => anyhow::bail!("{name}: barcode width {n} exceeds 64 bytes"),
-        other => anyhow::bail!("{name}: barcode dtype {other:?} is not a fixed ASCII string"),
-    }
 }
 
 fn fixed_ascii_dyn<const N: usize>(ds: &hdf5::Dataset) -> Result<Vec<String>> {

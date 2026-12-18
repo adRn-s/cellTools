@@ -1,4 +1,4 @@
-//! cellQC-rna-rs: per-cell RNA QC from a 10x h5, written as an AnnData zarr with the raw counts, the metrics and
+//! cellQC-rna-rs: per-cell RNA QC from a count matrix (10x h5, Cell Ranger v2 h5, h5ad, loom, MTX, dense csv/tsv), written as an AnnData zarr with the raw counts, the metrics and
 //! the `pass_qc` gate of every cell (see `rna_core::write_qc_store`).
 //!
 //! Filters nothing: cellRNA-rs reads this store on its own, so the thresholds are settled here and counts and
@@ -18,9 +18,9 @@ const RULE_LOWER: &str = "MAD lower bound (3 x 1.4826 x MAD) on log1p ";
 const RULE_UPPER: &str = "MAD upper bound (3 x 1.4826 x MAD) on log1p ";
 
 #[derive(Parser, Debug)]
-#[command(name = "cellQC-rna", about = "Per-cell RNA QC (total counts, genes, % mito) and pass/fail gate from a 10x h5")]
+#[command(name = "cellQC-rna", about = "Per-cell RNA QC (total counts, genes, % mito) and pass/fail gate from a count matrix")]
 struct Args {
-    #[arg(short, long, help = "10x filtered_feature_bc_matrix.h5")]
+    #[arg(short, long, help = "count matrix: 10x .h5, Cell Ranger v2 .h5, .h5ad, .loom, MTX directory or matrix.mtx[.gz], dense .csv/.tsv/.txt[.gz]")]
     input: PathBuf,
     #[arg(short, long, help = "output AnnData zarr: raw counts, QC metrics and pass_qc of every cell; the input of cellRNA")]
     output: PathBuf,
