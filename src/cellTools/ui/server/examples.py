@@ -6,8 +6,13 @@ never queries the CELLxGENE API itself. A dataset is listed when the portal ship
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
+import re
+import shutil
+import struct
+import subprocess
 import sys
 import urllib.request
 from collections.abc import Callable
@@ -19,6 +24,8 @@ CATALOG = Path(__file__).with_name("cxg_catalog.json")
 ASSETS = ("H5AD", "ATAC_FRAGMENT", "ATAC_INDEX")
 FILE_NAMES = {"H5AD": "rna.h5ad", "ATAC_FRAGMENT": "fragments.tsv.gz", "ATAC_INDEX": "fragments.tsv.gz.tbi"}
 CHUNK = 1 << 20
+GENOMES = {"GRCh38": "hg38", "GRCm38": "mm10", "GRCm39": "mm39"}  # CELLxGENE obs.reference_genome -> UCSC name
+UCSC_SIZES = "https://hgdownload.soe.ucsc.edu/goldenPath/{0}/bigZips/{0}.chrom.sizes"
 
 
 def _get_json(url: str) -> object:
@@ -97,6 +104,88 @@ def download(outdir: str | Path, entry: dict, progress: Callable[[int, int], Non
             raise OSError(f"{target.name}: got {part.stat().st_size} bytes, expected {info['bytes']}")
         os.replace(part, target)
     return d
+
+
+def paths(outdir: str | Path, entry: dict) -> dict[str, str]:
+    """The files a multiome session needs, once the example is downloaded and its peaks are called."""
+    d = folder(outdir, entry["id"])
+    return dict(rna=str(d / FILE_NAMES["H5AD"]), fragments=str(d / FILE_NAMES["ATAC_FRAGMENT"]),
+                peaks=str(d / "peaks" / "union.bed"), chrom_sizes=str(d / "chrom.sizes"))
+
+
+def prepared(outdir: str | Path, entry: dict) -> bool:
+    p = paths(outdir, entry)
+    return Path(p["peaks"]).is_file() and Path(p["chrom_sizes"]).is_file()
+
+
+def tbi_contigs(tbi: str | Path) -> list[str]:
+    """Contig names of a tabix index (BGZF-compressed; names follow a 36-byte header)."""
+    with gzip.open(tbi, "rb") as f:
+        head = f.read(36)
+        if head[:4] != b"TBI\x01":
+            raise ValueError(f"{tbi}: not a tabix index")
+        return f.read(struct.unpack("<i", head[32:36])[0]).decode().split("\0")[:-1]
+
+
+def _column(g, name: str) -> list[str | None]:
+    node = g[name]
+    if hasattr(node, "keys"):  # categorical: a group of categories and codes
+        cats = node["categories"].asstr()[:]
+        return [None if c < 0 else str(cats[c]) for c in node["codes"][:]]
+    return [str(v) for v in node.asstr()[:]]
+
+
+def read_obs(h5ad: str | Path) -> tuple[list[str], list[str | None], str]:
+    """Cell names, ``cell_type`` labels (None = unlabelled) and the one ``reference_genome`` of an h5ad."""
+    import h5py
+    with h5py.File(h5ad, "r") as f:
+        obs = f["obs"]
+        genomes = {g for g in _column(obs, "reference_genome") if g}
+        if len(genomes) != 1:
+            raise ValueError(f"{h5ad}: expected one reference_genome, found {sorted(genomes) or 'none'}")
+        return _column(obs, obs.attrs["_index"]), _column(obs, "cell_type"), genomes.pop()
+
+
+def write_clusters(path: Path, barcodes: list[str], labels: list[str | None]) -> int:
+    """barcode<TAB>label for the labelled cells, labels reduced to ``[A-Za-z0-9_]``; returns the cell count."""
+    rows = [(b, re.sub(r"[^A-Za-z0-9]+", "_", lab).strip("_")) for b, lab in zip(barcodes, labels) if lab]
+    path.write_text("".join(f"{b}\t{lab}\n" for b, lab in rows))
+    return len(rows)
+
+
+def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None:
+    """Chromosome sizes (UCSC, by the dataset's genome) and a union peak set: MACS3 per ``cell_type`` over the
+    fragments, through ``cellPeakCall-atac``. Skipped when ``peaks/union.bed`` exists."""
+    from cellTools._bin import find_binary
+    d, p = folder(outdir, entry["id"]), paths(outdir, entry)
+    if prepared(outdir, entry):
+        return
+    if not shutil.which("macs3"):
+        raise OSError("macs3 is not on PATH (pip install macs3)")
+    barcodes, labels, genome = read_obs(p["rna"])
+    if genome not in GENOMES:
+        raise ValueError(f"reference genome {genome!r} has no chromosome sizes here (known: {', '.join(GENOMES)})")
+    sizes = Path(p["chrom_sizes"])
+    if not sizes.is_file():
+        with urllib.request.urlopen(UCSC_SIZES.format(GENOMES[genome]), timeout=60) as r:  # noqa: S310
+            sizes.with_name(sizes.name + ".part").write_bytes(r.read())
+        os.replace(sizes.with_name(sizes.name + ".part"), sizes)
+    known = {line.split("\t")[0] for line in sizes.read_text().splitlines()}
+    contigs = tbi_contigs(d / FILE_NAMES["ATAC_INDEX"])
+    if not known.intersection(contigs):
+        raise ValueError(f"the fragments use chromosome names like {contigs[:3]}, {GENOMES[genome]} has {sorted(known)[:3]}")
+    clusters = d / "clusters.tsv"
+    write_clusters(clusters, barcodes, labels)
+    out, log = d / "peaks", d / "peakcall.log"
+    shutil.rmtree(out, ignore_errors=True)
+    cmd = [find_binary("cellPeakCall-atac-rs"), "--fragments", p["fragments"], "--clusters", str(clusters),
+           "--chrom-sizes", p["chrom_sizes"], "--outdir", str(out), "--min-cells", "auto",
+           "-p", str(threads or min(16, os.cpu_count() or 1))]
+    with open(log, "w") as lg:
+        code = subprocess.run(cmd, stdout=lg, stderr=subprocess.STDOUT, check=False).returncode
+    if code or not Path(p["peaks"]).is_file():
+        tail = " | ".join(log.read_text().splitlines()[-3:])
+        raise OSError(f"cellPeakCall-atac exited {code} without {Path(p['peaks']).name}: {tail}")
 
 
 if __name__ == "__main__":

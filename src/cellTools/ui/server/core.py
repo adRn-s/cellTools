@@ -182,35 +182,36 @@ def start_session(session: Session, modality: str, input: str) -> dict[str, Any]
 
 
 def example_list(session: Session) -> list[dict[str, Any]]:
-    """The CELLxGENE catalog with, per dataset, the bytes on disk and the state of its download."""
+    """The CELLxGENE catalog with, per dataset, the bytes on disk, the state of its download and its file paths."""
     out = []
     for e in examples.catalog():
-        have = examples.status(session.outdir, e)
         total = sum(f["bytes"] for f in e["files"].values())
-        state = session.downloads.get(e["id"], {})
-        done = state["done_bytes"] if state.get("state") == "downloading" and "done_bytes" in state else sum(have.values())
-        out.append(dict(e, total_bytes=total, done_bytes=done,
-                        state=state.get("state", "ready" if sum(have.values()) == total else "idle"),
-                        error=state.get("error"), folder=str(examples.folder(session.outdir, e["id"]))))
+        have = sum(examples.status(session.outdir, e).values())
+        cur = session.downloads.get(e["id"])
+        state = cur["state"] if cur else ("ready" if examples.prepared(session.outdir, e) else "idle")
+        out.append(dict(e, total_bytes=total, done_bytes=cur.get("done_bytes", have) if state == "downloading" else have,
+                        state=state, error=cur and cur.get("error"), paths=examples.paths(session.outdir, e)))
     return out
 
 
 def example_download(session: Session, dataset_id: str) -> dict[str, Any]:
-    """Start the download of one example in a thread; a running one is left alone."""
+    """Download one example and call its peaks, in a thread. Running ones are left alone; finished steps are skipped."""
     entry = examples.find(dataset_id)
     if entry is None:
         raise ApiError(404, f"unknown example {dataset_id!r}")
     with session.lock:
         cur = session.downloads.get(dataset_id)
-        if cur and cur["state"] == "downloading":
+        if cur and cur["state"] in ("downloading", "peaks"):
             return cur
         state = session.downloads[dataset_id] = dict(state="downloading", error=None)
 
     def work():
         try:
             examples.download(session.outdir, entry, lambda done, total: state.update(done_bytes=done))
+            state["state"] = "peaks"
+            examples.prepare(session.outdir, entry, session.start_threads)
             state["state"] = "ready"
-        except Exception as e:  # noqa: BLE001 (any failure is shown to the user; the .part files allow a retry)
+        except Exception as e:  # noqa: BLE001 (any failure is shown to the user; finished steps are kept for a retry)
             state.update(state="error", error=f"{type(e).__name__}: {e}")
 
     threading.Thread(target=work, daemon=True, name=f"example-{dataset_id}").start()
