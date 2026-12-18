@@ -19,23 +19,29 @@ MARTZLOFF = (Path.home() / "bioinfo/scdeeptools/data/martzloff/resources/raw_dat
              "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
 
 
-def _synthetic_store(path, n=300, d=20, k=14):
-    """Three gaussian blobs in 20 'PCs' plus an exact scanpy-style kNN graph (self first)."""
+def _synthetic_store(path, n=300, d=20, k=14, nan_rows=()):
+    """Three gaussian blobs in 20 'PCs' plus an exact scanpy-style kNN graph (self first).
+
+    ``nan_rows``: cells without an embedding, as ATAC cells failing QC: NaN in X_pca, empty rows in the graph.
+    """
     rng = np.random.default_rng(1)
     x = np.vstack([rng.normal(c * 6, 1, size=(n // 3, d)) for c in range(3)]).astype(np.float32)
+    keep = np.setdiff1d(np.arange(x.shape[0]), nan_rows)
+    dist, idx = sklearn_nn.NearestNeighbors(n_neighbors=k + 1).fit(x[keep]).kneighbors(x[keep])
+    graph = scipy_sparse.csr_matrix((dist.ravel(), (np.repeat(keep, k + 1), keep[idx].ravel())),
+                                    shape=(x.shape[0],) * 2)
     ad = anndata.AnnData(X=np.zeros((x.shape[0], 5), dtype=np.float32))
-    ad.obsm["X_pca"] = x
-    dist, idx = sklearn_nn.NearestNeighbors(n_neighbors=k + 1).fit(x).kneighbors(x)
-    indptr = np.arange(0, idx.size + 1, k + 1)
-    ad.obsp["neighbors_distances"] = scipy_sparse.csr_matrix(
-        (dist.ravel(), idx.ravel(), indptr), shape=(x.shape[0],) * 2)
+    ad.obsm["X_pca"] = x.copy()
+    ad.obsm["X_pca"][list(nan_rows)] = np.nan
+    ad.obsp["neighbors_distances"] = graph
     ad.write_zarr(path)
     return x
 
 
 def test_synthetic_shapes_dtype_params_and_determinism(tmp_path):
     x = _synthetic_store(tmp_path / "a.zarr")
-    res = compute_umap(tmp_path / "a.zarr", tmp_path / "b.zarr", n_pcs=10, n_neighbors=10, min_dist=0.3, seed=7)
+    res = compute_umap(tmp_path / "a.zarr", tmp_path / "b.zarr", n_pcs=10, n_neighbors=10, min_dist=0.3, seed=7,
+                       engine="umap-learn")
     assert res["engine"] == "umap-learn" and res["n_cells"] == x.shape[0] and res["path"] == str(tmp_path / "b.zarr")
     assert res["params"]["n_pcs"] == 10 and res["params"]["threads"] == 1  # seeded: single-threaded
     b = anndata.read_zarr(tmp_path / "b.zarr")
@@ -46,9 +52,11 @@ def test_synthetic_shapes_dtype_params_and_determinism(tmp_path):
     assert u["params"]["n_neighbors"] == 10 and u["version"]
     assert "X_umap" not in anndata.read_zarr(tmp_path / "a.zarr").obsm  # the input is untouched
     # same seed -> same layout; other seed -> another
-    compute_umap(tmp_path / "a.zarr", tmp_path / "c.zarr", n_pcs=10, n_neighbors=10, min_dist=0.3, seed=7)
+    compute_umap(tmp_path / "a.zarr", tmp_path / "c.zarr", n_pcs=10, n_neighbors=10, min_dist=0.3, seed=7,
+                 engine="umap-learn")
     assert np.array_equal(anndata.read_zarr(tmp_path / "c.zarr").obsm["X_umap"], b.obsm["X_umap"])
-    compute_umap(tmp_path / "a.zarr", tmp_path / "d.zarr", n_pcs=10, n_neighbors=10, min_dist=0.3, seed=8)
+    compute_umap(tmp_path / "a.zarr", tmp_path / "d.zarr", n_pcs=10, n_neighbors=10, min_dist=0.3, seed=8,
+                 engine="umap-learn")
     assert not np.array_equal(anndata.read_zarr(tmp_path / "d.zarr").obsm["X_umap"], b.obsm["X_umap"])
 
 
@@ -64,12 +72,14 @@ def test_in_place_overwrites_and_blobs_separate(tmp_path):
 
 def test_precomputed_knn_runs_and_is_close(tmp_path):
     _synthetic_store(tmp_path / "a.zarr")
-    res = compute_umap(tmp_path / "a.zarr", tmp_path / "p.zarr", n_neighbors=15, precomputed_knn=True)
+    res = compute_umap(tmp_path / "a.zarr", tmp_path / "p.zarr", n_neighbors=15, precomputed_knn=True,
+                       engine="umap-learn")
     assert res["params"]["precomputed_knn"] is True
     e = anndata.read_zarr(tmp_path / "p.zarr").obsm["X_umap"]
     assert e.shape == (300, 2) and np.isfinite(e).all()
     with pytest.raises(ValueError, match="rerun cellNeighbors"):
-        compute_umap(tmp_path / "a.zarr", tmp_path / "q.zarr", n_neighbors=40, precomputed_knn=True)
+        compute_umap(tmp_path / "a.zarr", tmp_path / "q.zarr", n_neighbors=40, precomputed_knn=True,
+                     engine="umap-learn")
 
 
 def test_errors(tmp_path):
@@ -127,7 +137,7 @@ def test_martzloff_timings_and_knn_equivalence(martzloff, capsys):
                      ("no seed, 1 thread", dict(seed=None, threads=1)),
                      ("seed0, precomputed knn", dict(seed=0, threads=4, precomputed_knn=True))):
         out = d / "u.zarr"
-        res = compute_umap(d / "nb.zarr", out, n_pcs=30, n_neighbors=15, min_dist=0.4, **kw)
+        res = compute_umap(d / "nb.zarr", out, n_pcs=30, n_neighbors=15, min_dist=0.4, engine="umap-learn", **kw)
         rows.append((name, res["seconds"], res["params"]["threads"]))
         e = anndata.read_zarr(out).obsm["X_umap"]
         assert e.shape == (n, 2) and e.dtype == np.float32 and np.isfinite(e).all()
@@ -146,12 +156,7 @@ def test_martzloff_timings_and_knn_equivalence(martzloff, capsys):
             print("  ", *r)
 
 
-def test_umapx_engine_deterministic_and_thread_independent(tmp_path, monkeypatch):
-    import shutil
-
-    if not (os.environ.get("CELLTOOLS_BIN_DIR") and (Path(os.environ["CELLTOOLS_BIN_DIR"]) / "umapx").is_file()) \
-            and not shutil.which("umapx"):
-        pytest.skip("umapx binary not found (CELLTOOLS_BIN_DIR or PATH)")
+def test_umapx_engine_deterministic_and_thread_independent(tmp_path):
     x = _synthetic_store(tmp_path / "a.zarr")
     outs = []
     for t in (1, 3):
@@ -165,3 +170,14 @@ def test_umapx_engine_deterministic_and_thread_independent(tmp_path, monkeypatch
     cen = np.array([outs[0][blob == c].mean(0) for c in range(3)])
     within = np.mean([np.linalg.norm(outs[0][blob == c] - cen[c], axis=1).mean() for c in range(3)])
     assert min(np.linalg.norm(cen[i] - cen[j]) for i in range(3) for j in range(i)) > 2 * within
+
+
+@pytest.mark.parametrize("engine", ["umapx", "umap-learn"])
+def test_cells_without_embedding_are_left_out_of_the_graph_fit(tmp_path, engine):
+    bad = [3, 40, 41, 250]
+    _synthetic_store(tmp_path / "a.zarr", nan_rows=bad)
+    res = compute_umap(tmp_path / "a.zarr", tmp_path / "o.zarr", n_neighbors=10, seed=1, engine=engine,
+                       precomputed_knn=True)
+    e = anndata.read_zarr(tmp_path / "o.zarr").obsm["X_umap"]
+    assert res["n_cells"] == 300 - len(bad) and e.shape == (300, 2)
+    assert np.isnan(e).all(axis=1).tolist() == [i in bad for i in range(300)]

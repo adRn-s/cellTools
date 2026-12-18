@@ -4,21 +4,49 @@ on:
   push:
   pull_request:
 
+# umapx is a private repo until it goes public with cellTools: secrets.UMAPX_TOKEN is a fine-grained token (or a
+# deploy key checkout) with read access to omics-dev/umapx. Remove `token:` from the two checkouts when it is public.
 jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: omics-dev/umapx
+          token: ${{ secrets.UMAPX_TOKEN }}
+          path: umapx
       - uses: astral-sh/setup-uv@v10.3.2
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust
+          workspaces: |
+            rust
+            umapx
       - name: Lint
         run: uvx ruff@0.17.4 check src tests
       - name: Build Rust binaries
         run: cargo build --release --manifest-path rust/Cargo.toml
+      - name: Build umapx
+        run: cargo build --release --locked --manifest-path umapx/Cargo.toml
       - name: Rust unit tests
         run: cargo test --release --manifest-path rust/Cargo.toml
       - name: Fast tests
-        run: uv run --extra test pytest -q
+        run: |
+          # the *-rs tools are found in rust/target/release, umapx through PATH
+          export PATH="$PWD/umapx/target/release:$PATH"
+          uv run --extra test --extra umap pytest -q
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: omics-dev/umapx
+          token: ${{ secrets.UMAPX_TOKEN }}
+          path: umapx
+      - name: Build the cellStudio image
+        run: docker build --build-context umapx=./umapx -t cellstudio -f Containerfile .
+      - name: The image has umapx and the Rust tools
+        run: docker run --rm --entrypoint sh cellstudio -c 'command -v umapx cellNeighbors-rs && umapx --version'

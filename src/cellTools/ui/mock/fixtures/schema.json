@@ -1241,7 +1241,7 @@
      "properties": {
       "engine": {
        "advanced": false,
-       "default": "umap-learn",
+       "default": "umapx",
        "description": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
        "enum": [
         "umap-learn",
@@ -1342,29 +1342,14 @@
      "title": "Format",
      "type": "integer"
     },
+    "modality": {
+     "const": "rna",
+     "default": "rna",
+     "title": "Modality",
+     "type": "string"
+    },
     "settings": {
      "$ref": "#/$defs/Settings"
-    },
-    "qc": {
-     "$ref": "#/$defs/QC"
-    },
-    "features": {
-     "$ref": "#/$defs/Features"
-    },
-    "doublets": {
-     "$ref": "#/$defs/Doublets"
-    },
-    "graph": {
-     "$ref": "#/$defs/Graph"
-    },
-    "umap": {
-     "$ref": "#/$defs/Umap"
-    },
-    "cluster": {
-     "$ref": "#/$defs/Cluster"
-    },
-    "markers": {
-     "$ref": "#/$defs/Markers"
     },
     "explore": {
      "$ref": "#/$defs/Explore"
@@ -1401,9 +1386,30 @@
      },
      "title": "Tool Versions",
      "type": "object"
+    },
+    "qc": {
+     "$ref": "#/$defs/QC"
+    },
+    "features": {
+     "$ref": "#/$defs/Features"
+    },
+    "doublets": {
+     "$ref": "#/$defs/Doublets"
+    },
+    "graph": {
+     "$ref": "#/$defs/Graph"
+    },
+    "umap": {
+     "$ref": "#/$defs/Umap"
+    },
+    "cluster": {
+     "$ref": "#/$defs/Cluster"
+    },
+    "markers": {
+     "$ref": "#/$defs/Markers"
     }
    },
-   "title": "Workflow",
+   "title": "RnaWorkflow",
    "type": "object"
   },
   "fields": {
@@ -1755,7 +1761,7 @@
    "umap": [
     {
      "name": "engine",
-     "default": "umap-learn",
+     "default": "umapx",
      "flag": "--engine",
      "guide": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
      "pending": false,
@@ -2174,6 +2180,25 @@
    "cluster",
    "markers"
   ],
+  "titles": {
+   "qc": "QC",
+   "features": "Features",
+   "doublets": "Doublets",
+   "graph": "Graph",
+   "umap": "UMAP",
+   "cluster": "Cluster",
+   "markers": "Markers"
+  },
+  "blurbs": {
+   "qc": "Per-cell gates. Nothing is removed here: cells failing a gate are flagged.",
+   "features": "Gene filter, normalisation, highly variable genes and PCA.",
+   "doublets": "Optional. Scrublet-style doublet detection; removes the flagged cells.",
+   "graph": "Nearest-neighbour graph on the PCs chosen in features.",
+   "umap": "2-D layout for display only.",
+   "cluster": "Leiden clustering.",
+   "markers": "Differential expression per cluster: markers of each group against the rest or against another group."
+  },
+  "modality": "rna",
   "status_labels": {
    "default": "tool default",
    "studio-default": "default in cellStudio, off in the tool",
@@ -2190,6 +2215,7 @@
  },
  "defaults": {
   "format": 2,
+  "modality": "rna",
   "settings": {
    "input": "",
    "input_sha256": "",
@@ -2197,6 +2223,26 @@
    "outdir": "",
    "seed": 0
   },
+  "explore": {
+   "cluster": {
+    "resolution_min": 0.2,
+    "resolution_max": 2.0,
+    "resolution_step": 0.2,
+    "seeds": 5
+   }
+  },
+  "status": {
+   "qc": "open",
+   "features": "open",
+   "doublets": "open",
+   "graph": "open",
+   "umap": "open",
+   "cluster": "open",
+   "markers": "open"
+  },
+  "runs": {},
+  "decisions": [],
+  "tool_versions": {},
   "qc": {
    "mt_prefix": "MT-",
    "min_genes": 200,
@@ -2238,7 +2284,7 @@
    "weights": "umap"
   },
   "umap": {
-   "engine": "umap-learn",
+   "engine": "umapx",
    "n_neighbors": 15,
    "min_dist": 0.5,
    "spread": 1.0,
@@ -2268,26 +2314,6 @@
    "max_cells_per_group": null,
    "p_adjust": "bh",
    "write_all": false
-  },
-  "explore": {
-   "cluster": {
-    "resolution_min": 0.2,
-    "resolution_max": 2.0,
-    "resolution_step": 0.2,
-    "seeds": 5
-   }
-  },
-  "status": {
-   "qc": "open",
-   "features": "open",
-   "doublets": "open",
-   "graph": "open",
-   "umap": "open",
-   "cluster": "open",
-   "markers": "open"
-  },
-  "runs": {},
-  "decisions": [],
-  "tool_versions": {}
+  }
  }
 }

@@ -443,6 +443,7 @@ def test_martzloff_runs_end_to_end(tmp_path):
     wf.set("features", n_pcs=30, select_pcs="asymptote")
     wf.set("features", use_pcs="auto-asymptote")
     wf.set("graph", n_neighbors=12)
+    wf.set("umap", n_neighbors=12)  # umapx lays out the graph: k=12 non-self neighbours cannot feed UMAP's default 15
     wf.set("cluster", resolution=0.15)
     for st in build(wf):
         r = subprocess.run(["bash", "-c", st.shell()], check=False, capture_output=True, text=True)

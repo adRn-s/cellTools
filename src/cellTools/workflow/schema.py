@@ -87,7 +87,7 @@ class Umap(_Model):
     nothing downstream depends on it."""
 
     engine: Literal["umap-learn", "umapx"] = P(
-        "umap-learn", "--engine", "Implementation that computes the layout. umapx (Rust, needs the umapx binary "
+        "umapx", "--engine", "Implementation that computes the layout. umapx (Rust, needs the umapx binary "
         "next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour "
         "search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new "
         "process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).")

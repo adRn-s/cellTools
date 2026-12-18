@@ -97,21 +97,18 @@ When there is no valley between the two score modes, `threshold = auto` flags th
 **Graph** (`cellNeighbors`). kNN graph on the PCs chosen in Features. Shows cells, k, PCs used and method.
 Decide `n_neighbors` (default 15), `method` (`exact` or `hnsw`) and `weights`.
 
-**UMAP** (display only). A 2-D layout from umap-learn, coloured by QC metrics or cluster. Nothing
-downstream reads it, so it never blocks clustering. Only cells that passed QC (and doublet removal, when
-used) are in the embedding. It is the slowest phase to start: every Run pays the start-up, not only the
-first, because umap-learn begins a new process each time, spends about 10 s importing and then compiles its
-numba functions before the fit. A layout of a few thousand cells takes from half a minute to a minute
-(longer on a busy machine), although the fit itself takes seconds. The advanced option `precomputed_knn`
-(off by default) feeds umap-learn the graph of the graph phase instead of its own neighbour search; that
-saves about 15 s of each Run and changes the layout no more than a different seed does
-([measurements](../benchmarks/umap_precomputed_knn.md)). It needs the graph phase's `n_neighbors` to be at
-least UMAP's minus one. The layout engine is the `umap.engine` field: `umap-learn` (default) or `umapx`, a Rust
-implementation that needs the `umapx` binary next to the other tools (`CELLTOOLS_BIN_DIR` or `PATH`; the container
-image has it). `umapx` always lays out the graph of the graph phase (`precomputed_knn` is implied), starts without
-import or compile time, and gives the same layout for the same seed whatever the thread count. A Run takes 4-7 s
-with it against 34-40 s with umap-learn, and its layouts differ from umap-learn's no more than two seeds do
-([measurements](../benchmarks/umap_engine_cold_start.md)).
+**UMAP** (display only). A 2-D layout coloured by QC metrics or cluster. Nothing downstream reads it, so it
+never blocks clustering. Only cells that passed QC (and doublet removal, when used) are in the embedding. The
+layout engine is the `umap.engine` field. `umapx` (default) is a Rust implementation that needs the `umapx`
+binary next to the other tools (`CELLTOOLS_BIN_DIR` or `PATH`; the container image has it). It lays out the
+graph of the graph phase (`precomputed_knn` is implied, so the graph's `n_neighbors` must be at least UMAP's
+minus one), starts without import or compile time, and gives the same layout for the same seed whatever the
+thread count. A Run takes 4-7 s, and its layouts differ from umap-learn's no more than two seeds do
+([measurements](../benchmarks/umap_engine_cold_start.md)). `umap-learn` (needs the `umap` extra) begins a new
+process on every Run, spends about 10 s importing and compiling its numba functions, and a Run takes 34-40 s.
+Its advanced option `precomputed_knn` (off by default) feeds it the graph of the graph phase instead of its own
+neighbour search; that saves about 15 s of each Run and changes the layout no more than a different seed does
+([measurements](../benchmarks/umap_precomputed_knn.md)).
 
 ![Cluster phase](img/07-cluster.png)
 
