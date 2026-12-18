@@ -69,6 +69,7 @@ def test_key_changes_with_the_rust_binary(tmp_path):
 
 def test_umap_key_follows_the_engine_binary(tmp_path):
     wf = _wf(tmp_path)
+    wf.umap.engine = "umap-learn"
     exe = tmp_path / "bin" / "umapx"
     exe.parent.mkdir()
     exe.write_text("#!/bin/sh\n")

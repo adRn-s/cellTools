@@ -1,4 +1,4 @@
-"""UMAP stage of cellStudio: a 2-D layout of obsm/X_pca with umap-learn (default) or umapx.
+"""UMAP stage of cellStudio: a 2-D layout of obsm/X_pca with umapx (default) or umap-learn.
 
 ``engine`` is a field (``cellTools.workflow.schema.Umap.engine``); engines are in ``_ENGINES``.
 ``umapx`` (Rust, ``umapx`` binary found like the ``*-rs`` tools) lays out the cellNeighbors graph
@@ -47,16 +47,20 @@ def _read_pca(store, n_pcs, rep="X_pca"):
     return np.ascontiguousarray(x)
 
 
-def read_knn(store, n_neighbors, key="neighbors"):
+def read_knn(store, n_neighbors, key="neighbors", ok=None):
     """The cellNeighbors graph as umap-learn's ``(indices, distances)``, ``n_neighbors`` columns, self first.
 
     cellNeighbors stores obsp/<key>_distances as CSR with the cell itself (distance 0) plus k
     neighbours per row, so umap's ``n_neighbors`` (which counts the cell) is at most k + 1.
+    ``ok`` (bool per cell) keeps only those cells: the cells without an embedding are empty rows of the graph, and
+    the indices of the result refer to the kept cells, in order.
     """
     import anndata
     import zarr
 
     g = anndata.io.read_elem(zarr.open_group(str(store), mode="r")["obsp"][f"{key}_distances"]).tocsr()
+    if ok is not None:
+        g = g[ok][:, ok].tocsr()
     n = g.shape[0]
     counts = np.diff(g.indptr)
     have = int(counts.min())
@@ -121,7 +125,7 @@ _ENGINES = {"umap-learn": _fit_umap_learn, "umapx": _fit_umapx}
 
 def compute_umap(store, out_store=None, *, n_pcs=None, rep="X_pca", n_neighbors=15, min_dist=0.5, spread=1.0,
                  metric="euclidean", seed=0, threads=4, precomputed_knn=False, knn_key="neighbors",
-                 engine="umap-learn", progress=None):
+                 engine="umapx", progress=None):
     """Compute obsm/X_umap (float32, n_cells x 2) and uns/umap from obsm/X_pca; return a summary dict.
 
     ``store`` is a cellRNA/cellNeighbors AnnData zarr store. With ``out_store`` the store is copied
@@ -164,10 +168,8 @@ def compute_umap(store, out_store=None, *, n_pcs=None, rep="X_pca", n_neighbors=
         precomputed_knn = True
         if metric != "euclidean":
             raise ValueError("precomputed_knn needs metric='euclidean' (cellNeighbors distances)")
-        if not ok.all():
-            raise ValueError("precomputed_knn needs an embedding row for every cell")
         say("reading the cellNeighbors graph")
-        knn = read_knn(store, n_neighbors, knn_key)
+        knn = read_knn(store, n_neighbors, knn_key, None if ok.all() else ok)
     say(f"{engine} on {n} cells x {x.shape[1]} PCs")
     emb, n_jobs, version = _ENGINES[engine](
         x[ok] if n < n_all else x, n_neighbors=n_neighbors, min_dist=min_dist, spread=spread, metric=metric,
@@ -227,7 +229,7 @@ def main(argv=None):
     ap.add_argument("-p", "--threads", type=int, default=4)
     ap.add_argument("--precomputed-knn", action="store_true", help="use the cellNeighbors graph")
     ap.add_argument("--knn-key", default="neighbors")
-    ap.add_argument("--engine", default="umap-learn", choices=ENGINES)
+    ap.add_argument("--engine", default="umapx", choices=ENGINES)
     a = ap.parse_args(argv)
     try:
         res = compute_umap(

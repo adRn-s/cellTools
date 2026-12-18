@@ -20,7 +20,7 @@ through the maintainer; every package reads it. The model it sits on is `cellToo
 - `auto` stays `auto` in the parameters; the number a tool chose is shown next to it and kept in
   `runs[phase].resolved`. An auto is re-derived when something upstream changes (run hash).
 - Local only: binds `127.0.0.1`, no auth, no data transfer. Another `--host` prints a warning.
-- One modality per session (`rna`, `atac`, `multiome`), set by `modality` in the saved file (default `rna`); see `modalities_design.md`. The phases below are the RNA ones; the ATAC phases (counts, qc, features, doublets, graph, umap, cluster) and the multiome phases (`rna_*`, `atac_*`, `doublets`, `wnn`, `umap`, `cluster`) are in `modalities_design.md`. UMAP: `umap.engine` is `umap-learn` (default) or `umapx` (Rust binary).
+- One modality per session (`rna`, `atac`, `multiome`), set by `modality` in the saved file (default `rna`); see `modalities_design.md`. The phases below are the RNA ones; the ATAC phases (counts, qc, features, doublets, graph, umap, cluster) and the multiome phases (`rna_*`, `atac_*`, `doublets`, `wnn`, `umap`, `cluster`) are in `modalities_design.md`. UMAP: `umap.engine` is `umapx` (default, Rust binary) or `umap-learn`.
 
 ## 1. decisions.json (written by the Rust tools)
 
@@ -209,7 +209,6 @@ and `GET /api/export/markers?fmt=tsv|csv&contrast=`; the export file is `markers
 file) and `markers_<slug>.tsv|csv` for one contrast. Choices the code makes where the plan is silent:
 `tested` query default is all rows (`tested=false` means no filter); dotplot `genes=` works without a table
 (the cluster store alone is enough, contrast null); the whole-file CSV is named `markers.csv`.
-Still not built: the Rust UMAP engine.
 Built since the first version: the apply-recommended buttons and suggested-threshold overlay, the
 all-cells UMAP in the QC phase, the result cache ([cache.md](cache.md)) and the MCP server
 ([mcp.md](mcp.md)). `tool_versions` holds the cellTools (and umap-learn) version of every run; the Rust tools have

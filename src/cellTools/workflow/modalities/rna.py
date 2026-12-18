@@ -388,7 +388,8 @@ def build_explore(wf: Workflow, phase: str) -> Stage:
 
 
 # The QC screen's "all cells on a UMAP" (never part of the analysis): QC with every gate off, a fixed PCA,
-# umap-learn. The layout depends on the input and the seed only, so editing a gate never invalidates it.
+# umap-learn (umapx needs the cellNeighbors graph, which this view does not compute). The layout depends on
+# the input and the seed only, so editing a gate never invalidates it.
 QC_VIEW_QC, QC_VIEW_TABLE, QC_VIEW_STORE, QC_VIEW_PCS = "qc_all.zarr", "qc_all.tsv", "qc_view.zarr", 30
 
 
@@ -405,7 +406,7 @@ def build_qc_view(wf: Workflow) -> list[Stage]:
                      *_verbose(wf)], qc, extra_outputs=[tsv]),
         Stage("features", ["cellRNA", "-i", qc, "-o", view, "-p", threads, "--seed", seed,
                            "--n-pcs", str(QC_VIEW_PCS), *_verbose(wf)], view),
-        Stage("umap", [*commands.UMAP_MODULE, view, "-p", threads, "--seed", seed], view),
+        Stage("umap", [*commands.UMAP_MODULE, view, "-p", threads, "--seed", seed, "--engine", "umap-learn"], view),
     ]
 
 
