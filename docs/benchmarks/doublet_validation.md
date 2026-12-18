@@ -11,11 +11,11 @@ uses 500 bp tile stores and its own cell sets, so cell counts, AUC and AP differ
 
 | tool | validated on | result | missing |
 |---|---|---|---|
-| `scDoublet-atac` | ArchR cell-line mixes (hg19, 10x scATAC, genotype labels), HAEC lanes (weak labels) | AUC 0.83-0.88 on ArchR | one tissue with unambiguous labels |
-| `scDoublet-rna` | HAEC lane 3 RNA and six more HAEC lanes (see `doublet_auto_params.md`) | AUC about 0.55 on lane 3, precision 0.85 at the 6% rate | labels that separate cell types, not only donors |
-| `scDoublet-amulet` | ArchR (5-7k fragments per cell), HAEC lane 3 | AUC 0.53-0.58, near chance | **not tested on deep libraries**: "works on deep data" is a hypothesis; needs a genotype-labelled ATAC set with high fragment depth |
-| `scDoublet-multiome` | HAEC lane 3 only | AUC about 0.55 per modality | **no trustworthy ground truth**; needs a multiome set with genotype or species-mix labels |
-| `--threshold estimate` | ArchR (6 configurations), HAEC RNA | F1 0.60 against 0.30-0.37 at 6% | unlabelled stores cannot be checked (skin 25%, brain10k RNA 16.6%) |
+| `scDoublet-atac` | ArchR cell-line mixes (hg19, 10x scATAC, genotype labels), HAEC lanes 1-7 (weak labels) | AUC 0.83-0.88 on ArchR; 0.53-0.66 on HAEC lanes 1-7 (`doublet_haec_lanes.md`) | one tissue with unambiguous labels |
+| `scDoublet-rna` | HAEC lanes 1-7 RNA | AUC 0.49-0.65 (0.55 on lane 3, precision 0.86 at the 6% rate); chance on lane 4 (`doublet_haec_lanes.md`) | labels that separate cell types, not only donors: **not closable with the local data** (`doublet_rna_celltype_labels.md`); a PBMC set with cell-type annotation and demuxlet or hashtag doublet calls (Kang 2018, GSE96583) would close it |
+| `scDoublet-amulet` | ArchR (5-7k fragments per cell, then >= 10000 and >= 20000), HAEC lanes 1-7 (all, >= 10000, >= 20000 fragments) | AUC 0.49-0.58 on all cells; at >= 20000 fragments 0.52-0.63 (best ArchR High 0.627, 638 cells); 0-20 calls per run (`doublet_amulet_depth.md`) | "works on deep data" is not supported by these two sets; untested on another chemistry or on hashtag truth |
+| `scDoublet-multiome` | HAEC lanes 1-7 | AUC 0.50-0.66, between the two modalities on every lane (`doublet_haec_lanes.md`) | **no trustworthy ground truth** (demuxlet only; DBL fractions of 61% and 67% on lanes 2 and 1 unexplained); needs a multiome set with genotype or species-mix labels |
+| `--threshold estimate` | ArchR (6 configurations), HAEC RNA and ATAC lanes 1-7 | F1 0.60 against 0.30-0.37 at 6% on ArchR; HAEC lanes 1-7: F1 PASS and recall PASS, precision FAIL by `tuning_gain_check.py` (`doublet_haec_lanes.md`) | unlabelled stores cannot be checked (skin 25%, brain10k RNA 16.6%) |
 
 Limits that no further analysis here removes:
 - Genotype labels miss same-donor and same-genotype doublets, so recall is a lower bound and precision is only a lower bound too where such doublets are among the "singlets".
