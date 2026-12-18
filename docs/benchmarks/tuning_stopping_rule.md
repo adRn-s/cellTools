@@ -32,22 +32,20 @@ file fixes the rule so the next one stops earlier.
 
 ## Applied to the December results
 
-| Parameter | Outcome | Why (rule) | Doc |
-|---|---|---|---|
-| `scNeighbors -k auto` | opt-in, default 15 | purity lower on every set, slower; ARI gains within noise (2) | `neighbors_k_auto.md` |
-| `scCluster --resolution auto` | opt-in diagnostic, default 1.0 | shows stability, not type match (2) | `cluster_resolution_auto.md` |
-| `scRNA --select-pcs asymptote` | opt-in, default 50 PCs | ARI -0.014 / -0.031 / -0.053 (2) | `scrna_pcs_hvg_auto.md` |
-| `scRNA --n-hvg auto` | not implemented | opposite directions per set (3) | `scrna_pcs_hvg_auto.md` |
-| `scSpectral --n-features auto` | opt-in, default 50000 | 4-6x time, kNN accuracy within 0.0005 (3) | `spectral_n_features.md` |
-| `scSpectral --iters` | default 100 | ARI flat within seed noise beyond it (3) | `spectral_iters.md` |
-| `scSpectral` auto n-comps | archived | loses up to 0.04 ARI, 2-6 seed sd (2) | `spectral_auto_ncomps.md` |
-| `scSpectral` drop component 1 | archived | ATAC ARI -0.016 to -0.040, Azimuth unchanged (2) | `spectral_drop_comp1.md` |
-| `scDoublet-amulet --min-fragments auto` | opt-in, default 500 | moves 0-5 calls, no labelled gain (3) | `doublet_auto_params.md` |
-| `scDoublet --threshold estimate` | opt-in | unlabelled stores cannot be checked (3) | `doublet_validation.md` |
+| Parameter | Outcome | Why (rule) | Per-seed check (`tuning_gain_check.py`, baseline -> candidate) | Doc |
+|---|---|---|---|---|
+| `scNeighbors -k auto` | opt-in, default 15 | purity lower on every set, slower; ARI gains within noise (2) | no per-seed rows: `neighbors_k_auto.tsv` has one row per dataset and k (seed_ari column only); not re-run, no outcome would change | `neighbors_k_auto.md` |
+| `scCluster --resolution auto` | opt-in diagnostic, default 1.0 | shows stability, not type match (2) | no per-seed rows: `cluster_resolution_auto.tsv` holds means over 3 seeds; not re-run | `cluster_resolution_auto.md` |
+| `scRNA --select-pcs asymptote` | opt-in, default 50 PCs | ARI -0.014 / -0.031 / -0.053 (2) | no per-seed rows: `scrna_pcs_hvg_auto.tsv` holds means over 3 seeds; not re-run (all three differences are losses, the verdict could only get worse) | `scrna_pcs_hvg_auto.md` |
+| `scRNA --n-hvg auto` | not implemented | opposite directions per set (3) | no per-seed rows (same TSV); not re-run | `scrna_pcs_hvg_auto.md` |
+| `scSpectral --n-features auto` | opt-in, default 50000 | 4-6x time (4) | `spectral_n_features_cap.tsv`, 50000 -> `auto`, 3 seeds, 6 sets: ARI PASS (brain10k +0.193, shareseq brain +0.046, skin +0.040 gain; ArchR noise), kNN accuracy FAIL (ArchR High -0.0025, Low -0.0022, brain10k -0.0009 loss; SHARE brain +0.103, skin +0.049 gain). Outcome rests on the cost rule, not on rule 2. `auto,max=100000`: ARI PASS at 1.3-1.4x time, kNN accuracy FAIL (ArchR -0.0003 / -0.0004 loss at sd 0.0000-0.0002) | `spectral_n_features.md` |
+| `scSpectral --iters` | default 100 | ARI flat within seed noise beyond it (3) | `spectral_iters.tsv`, `--setting-col key --where stage=quality --where metric=leiden_ari_labels`, 100 -> 400, 3 seeds, 4 sets: FAIL (ArchR High and brain10k peaks noise; SHARE brain -0.012 and skin -0.004 loss) | `spectral_iters.md` |
+| `scSpectral` auto n-comps | archived | loses on 5 of 6 sets (2) | `tuning_stopping_rule_check.tsv` (made by `tuning_stopping_rule_check.py` from `spectral_auto_ncomps.tsv`), 50 comps -> asymptote 0.1 k, Leiden ARI, 5 seeds: FAIL (ArchR High -0.111, Low -0.312, brain10k -0.037, peaks -0.063, skin -0.040 loss; SHARE brain +0.021 noise). The doc's "up to 0.04" is the skin figure only | `spectral_auto_ncomps.md` |
+| `scSpectral` drop component 1 | archived | ATAC ARI -0.016 to -0.040, Azimuth unchanged (2) | `spectral_drop_comp1.tsv`, `--dataset-col metric --setting-col variant --where path=atac`, `spectral` -> `spectral_2_50`, 5 seeds, `ari_*` metrics as the "datasets": FAIL (`ari_r10k` -0.038 loss; `ari_sc10k` -0.011 and `ari_vi10k` -0.016 noise; `ari_azimuth` +0.019 noise) | `spectral_drop_comp1.md` |
+| `scDoublet-amulet --min-fragments auto` | opt-in, default 500 | moves 0-5 calls, no labelled gain (3) | no per-seed rows: `doublet_auto_params.md` reports calls per dataset from one run, no TSV; not re-run | `doublet_auto_params.md` |
+| `scDoublet --threshold estimate` | opt-in | precision falls on every lane where it changes the calls; unlabelled stores cannot be checked (3) | `doublet_haec_lanes.tsv`, `auto` -> `estimate`, 3 seeds, HAEC lanes 1-7 x RNA, ATAC, multiome (21 rows): F1 PASS (17 gain, 4 noise: ATAC lanes 1-4 give the same calls), recall PASS, precision FAIL (17 loss, 4 noise; -0.08 to -0.36). The ArchR runs in `doublet_validation.md` have one seed each, no per-seed rows | `doublet_haec_lanes.md` |
 
-## Open items
+## State of cards #39 and #40
 
-- **#39 spectral branches:** already decided on 2026-12-18 (archive all four, merge nothing). Consistent with rules 3 and 4.
-- **#40 doublet validation gaps:** by rule 6 there is no tuning left to do. The four gaps (amulet on deep libraries, multiome with
-  truth labels, `-rna` labels that separate cell types, `--threshold estimate` on labelled data) need new labelled sets, which
-  is card #10. Until those exist, `cellDoublet-*` settings stay as documented and no new auto-parameter is added.
+- **#39 spectral branches:** the four branches are archived and nothing is merged (rules 3 and 4): `analysis/spectral-auto-ncomps` (203cec8), `analysis/spectral-drop-comp1` (a272070), `analysis/spectral-iters` (a32db34, the commit `spectral_iters.md` cites) and `analysis/spectral-skin-seed` (16e6948). `adRn-s/spectral-n-features-cap` (42011f6) holds the n-features cap.
+- **#40 doublet validation gaps:** amulet on deep libraries is closed with a negative result (`doublet_amulet_depth.md`), multiome on seven HAEC lanes (`doublet_haec_lanes.md`) and `--threshold estimate` on HAEC lanes 1-7 are run with 3 seeds, and `-rna` with cell-type labels cannot be closed with the local data (`doublet_rna_celltype_labels.md`). No `cellDoublet-*` default changed.
