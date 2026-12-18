@@ -4,7 +4,7 @@
 > `--iters` (default 100, chosen from this table); the per-iteration trace and the stopping rule were not merged. `spectral_iters.py` needs those hooks
 > to re-run (its `curve` stage needs the trace; the other stages work with `--iters`).
 
-Branch `analysis/spectral-iters`. Script `spectral_iters.py`, data `spectral_iters.tsv` (long: dataset, stage, key, seed, metric, value) and
+Archived branch `analysis/spectral-iters` (commit a32db34) keeps the hooks; docs and TSVs are on master. Script `spectral_iters.py`, data `spectral_iters.tsv` (long: dataset, stage, key, seed, metric, value) and
 `spectral_iters_curve.tsv` (per-iteration change, seeds 0-2, 400 iterations). Experiment-only Rust in `rust/src/spectral.rs`:
 env `CELLSPECTRAL_ITERS` (default 30) and `CELLSPECTRAL_TRACE=1` (prints `TRACE iter m ang res` per iteration). Not a final interface.
 
