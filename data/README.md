@@ -14,8 +14,14 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `shareseq/` | SHARE-seq | Mouse skin, brain, lung; human and mouse cell lines | Plate-based split-pool indexing (not droplet) | RNA + ATAC | GEO GSE140203 | only via human/mouse species mixes | yes |
 | `bmmc/` | NeurIPS 2021 BMMC multiome | Human, bone marrow mononuclear cells | 10x Genomics Multiome, 4 sites, 10 donors | RNA + ATAC (processed) | GEO GSE194122 | no | yes (conference paper) |
 | `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
-| `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype) | yes |
-| `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype) | yes |
+| `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype); #40 candidate (ATAC) | yes |
+| `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype); #40 candidate (multiome) | yes |
+| `hgmm_atac10k/` | 10k 1:1 GM12878 + EL4, ATAC v2 | Human + mouse cell lines (nuclei) | 10x scATAC v2, Chromium X | ATAC | none (10x public dataset) | yes, species-mix; #40 candidate (deep ATAC) | no |
+| `pbmc_atac10k/` | 10k human PBMC, ATAC v2 | Human, PBMC (nuclei) | 10x scATAC v2, Chromium X | ATAC only | none (10x public dataset) | no | no |
+| `pbmc_rna10k/` | 10k human PBMC, 3' v3 | Human, PBMC (cells) | 10x 3' v3 | RNA only | none (10x public dataset) | no | no |
+| `tabula_muris_ss2/` | Tabula Muris, FACS / Smart-seq2, 18 tissues | Mouse | Smart-seq2 | RNA only | GEO GSE109774 | no | yes (Nature 2018) |
+| `lung_snrna/` | Human lung snRNA (3 age groups) | Human, lung | snRNA-seq | RNA only (pairs with `lung_snatac/`) | GEO GSE161382 | no | yes |
+| `lung_snatac/` | Human lung snATAC (3 age groups) | Human, lung | snATAC-seq | ATAC only, per-donor matrices (no fragments) | GEO GSE161381 | no | yes |
 | `auto_qc_runs/` | Outputs of `cellDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## brain10k/
@@ -24,6 +30,7 @@ Cell counts below were counted locally from the downloaded files, except where m
 - `md5sums.txt` lists the 19 files of the 10x release (checksums).
 - Formats: `filtered_feature_bc_matrix.h5` (RNA), `atac_fragments.tsv.gz` + `.tbi` (tabix-indexed fragments), `atac_peaks.bed`, `per_barcode_metrics.csv`, BAMs, cloupe.
 - Not published in a paper.
+- Cells or nuclei: **nuclei (SN)**. The 10x dataset page lists "Cells or Nuclei: Nuclei" (snap-frozen brain from Avaden BioSciences, nuclei isolated with protocol CG000375 Rev D, GEM-X Epi Multiome, about 80k ATAC and 50k GEX read pairs per cell, CC BY 4.0, published 2026-04-20). Expect lower RNA quality than whole cells. Page: `https://www.10xgenomics.com/datasets/multiome-gemx-10k-human-brain`.
 
 ## shareseq/
 
@@ -132,3 +139,44 @@ Output of `cellDoublet` threshold and AMULET test runs (folder `scDoublet/`, nam
 - BMMC has no fragments (see above).
 - Genotype (demuxlet) labels cover every barcode in the library, mostly empty or low-coverage `AMB`; restrict to cells before computing doublet rates.
 - GEO delivers some indexes unusably: GSE162690 has no `.tbi`, DOGMA has none, GSE228428's are `.tbi.gz` (double-compressed).
+
+## hgmm_atac10k/
+
+- Source: 10x Genomics public dataset "10k 1:1 Mixture of Human GM12878 and Mouse EL4 Cells, ATAC v2, Chromium X" (Cell Ranger ATAC 2.1.0, published 2022-03-29, CC BY 4.0), `https://cf.10xgenomics.com/samples/cell-atac/2.1.0/10k_hgmm_ATACv2_nextgem_Chromium_X/`. Nuclei, about 100k read pairs per cell. Not published in a paper. Downloaded 2026-12-18.
+- Files (about 3.5 GB; `md5sums.txt` is ours, computed after download): `fragments.tsv.gz` (3.24 GB, `gzip -t` ok) + `.tbi`, `singlecell.csv`, `peaks.bed`, `filtered_peak_bc_matrix.h5` (174 MB), `summary.json`, `web_summary.html`.
+- Labels: `singlecell.csv` has `is_GRCh38_cell_barcode` and `is_mm10_cell_barcode`. 10x annotates 5,064 human and 5,545 mouse nuclei. Counted locally: 4,595 barcodes flagged human only, 5,076 mouse only, 469 flagged as both (species-mix doublets; the flags are per-genome cell calls, so the counts differ from 10x's annotated numbers). Candidate for #40 (deep ATAC doublet labels).
+- Genomes: GRCh38 + mm10 combined reference.
+
+## pbmc_atac10k/
+
+- Source: 10x Genomics public dataset "10k Human PBMCs, ATAC v2, Chromium X" (Cell Ranger ATAC 2.1.0, CC BY 4.0), `https://cf.10xgenomics.com/samples/cell-atac/2.1.0/10k_pbmc_ATACv2_nextgem_Chromium_X/`. Healthy male donor, nuclei. Not published in a paper. Downloaded 2026-12-18.
+- Files (about 2.5 GB, same file set as `hgmm_atac10k/`): `fragments.tsv.gz` (2.34 GB, `gzip -t` ok) + `.tbi`, `singlecell.csv`, `peaks.bed`, `filtered_peak_bc_matrix.h5` (157 MB), `summary.json`, `web_summary.html`. `md5sums.txt` computed after download.
+- Purpose: ATAC-only gap, and the ATAC half of a pairing test against `pbmc_rna10k/`. Both are PBMC, but different donors, preparations and chemistries, so they are NOT paired cells: use them only for tests that need an unpaired RNA and ATAC set.
+- No doublet labels.
+
+## pbmc_rna10k/
+
+- Source: 10x Genomics public dataset `pbmc_10k_v3` (Single Cell 3' v3, Cell Ranger 3.0.0), `https://cf.10xgenomics.com/samples/cell-exp/3.0.0/pbmc_10k_v3/`. Whole cells (not nuclei). Downloaded 2026-12-18.
+- Files (about 46 MB): `filtered_feature_bc_matrix.h5` (37 MB), `metrics_summary.csv`, `web_summary.html`; `md5sums.txt` computed after download.
+- 11,769 estimated cells, median 1,906 genes and 6,521 UMIs per cell (`metrics_summary.csv`). No doublet labels. RNA-only gap.
+
+## tabula_muris_ss2/
+
+- Source: GEO GSE109774 (Tabula Muris Consortium, Nature 2018, PMID 30283141), mouse. Downloaded 2026-12-18, 3.6 GB.
+- Files: the 18 per-tissue `GSE109774_<Tissue>.tar.gz` (Bladder, Brain_Microglia, Brain_Neurons, Colon, Fat, Heart, Kidney, Liver, Lung, Mammary, Marrow, Muscle, Pancreas, Skin, Spleen, Thymus, Tongue, Trachea) plus `GSE109774_list_of_SRR_accessions_and_raw_filenames.txt.gz`. `GSE109774_RAW.tar` (10x samples) is NOT downloaded. All `.gz` pass `gzip -t`; `md5sums.txt` computed after download.
+- Layout: one CSV per cell inside each tarball (`<Tissue>/<well>-<plate>.csv`, gene,count rows; about 23.4k genes per file). Cell counts per tissue (CSV members): Bladder 1638, Brain_Microglia 4762, Brain_Neurons 5799, Colon 4149, Fat 5862, Heart 7115, Kidney 865, Liver 981, Lung 1923, Mammary 2663, Marrow 5355, Muscle 2102, Pancreas 1961, Skin 2464, Spleen 1718, Thymus 1580, Tongue 1432, Trachea 1391. Cell-type labels are not in these files.
+- Not on CELLxGENE in this form (Tabula Muris Senis is, but is not the original; not used).
+
+## lung_snrna/ and lung_snatac/
+
+- Source: GEO SuperSeries GSE161383 (PMID 33164753), human lung, 3 age groups. `lung_snrna/` = GSE161382, `lung_snatac/` = GSE161381. Downloaded 2026-12-18 (473 MB and 1.6 GB). Raw reads are controlled access (dbGaP phs001961).
+- `lung_snrna/`: `counts.mtx.gz` (216 MB), `data.mtx.gz` (254 MB), `features`, `barcodes`, `metadata.txt.gz` (Seurat columns incl. `donor`, `age`, `sex`, `batch`, `celltype`, `lineage`), `UMAP_coord`. Donors in metadata: D032 D046 D062 D088 D122 D139 D150 D175 D231.
+- `lung_snatac/`: `GSE161381_RAW.tar` (33 files, per-sample `.mtx.gz` + `.barcodes.tsv.gz` + `.regions.tsv.gz`: peak-by-cell matrices, NO fragments), cluster labels with UMAP, `filelist.txt`. Samples D032, D046, D062, D088, D110, D122, D139, D150, D175, D231 (D032 also has a `-2` library, GSM6509438). D110 has ATAC but no RNA in the metadata, so it is a natural "ATAC only" sample. snATAC barcodes carry the donor prefix (`D062_<barcode>`).
+- Use: pairing test with one modality missing, from same-donor RNA and ATAC (not multiome, cells are not barcode-matched). Matrices only, so fragment-based tools cannot run on it.
+- `GSE161381_RAW.tar` stays packed (not extracted).
+
+## Gaps from card #10 still open
+
+- Granja 2019, GEO GSE139369 (`RAW.tar` 20 GB): not downloaded. The lung pair covers the same-donor RNA + ATAC need; fetch it only if a test needs fragments.
+- A real library where one modality failed: nothing found. D110 in `lung_snatac/` is the closest natural case (ATAC present, RNA absent).
+- Multiome with doublet labels: `haec_multiome/` (demuxlet). No other found.
