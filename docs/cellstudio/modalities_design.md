@@ -70,6 +70,7 @@ modality (protein, spatial) only registers a new profile.
   - brain10k, tool defaults, `atac_qc.tss_gtf` set to the GENCODE GTF: RNA 10045 cells after QC (31 clusters), ATAC 9716 pass QC,
     WNN on 9509 cells, 29 `wnn_leiden` clusters. These equal the tool-chain notebook outputs. `brain10k_reference.tsv` (26 clusters)
     comes from another pipeline. Without `tss_gtf` the TSS gate is off: 9979 ATAC cells pass and WNN gives 9763 cells, 28 clusters.
+  - Cluster counts can differ by one between runs. The PCA, and so the graph, depends on `--threads`; Leiden depends on `--seed`. On brain10k the RNA branch gives 31 clusters with 16 threads and 30 with 4 threads (seed 0; the app and the exported script agree). With 16 threads, seeds 1 to 5 give 32.
 
 ## 5. Decisions
 
