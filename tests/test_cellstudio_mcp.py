@@ -114,7 +114,7 @@ def test_tools_phases_and_compact_schema(studio):
         schema = await call("get_schema")
         qc = {f["name"]: f for f in schema["fields"]["qc"]}
         assert "auto" in qc["min_genes"]["type"] and qc["min_genes"]["guide"] and qc["min_genes"]["default"] == 200
-        assert "settings" in schema["fields"] and [f["name"] for f in schema["fields"]["settings"]] == ["seed", "threads"]
+        assert "settings" in schema["fields"] and [f["name"] for f in schema["fields"]["settings"]] == ["seed", "threads", "verbosity"]
         flags = [f for fs in schema["fields"].values() for f in fs if f.get("opt_in")]
         assert flags and all(f["recommendation"]["status"] in ("opt-in", "unvalidated", "diagnostic") for f in flags)
         assert set(await call("get_schema", phase="explore") and (await call("get_schema", phase="explore"))["fields"]) == {"explore"}

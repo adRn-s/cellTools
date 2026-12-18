@@ -99,7 +99,7 @@ def compact_schema(raw: dict[str, Any], phase: str | None = None, advanced: bool
     res: dict[str, Any] = dict(phases=raw["phases"], fields=out, status_labels=labels)
     if hidden:
         res["advanced_hidden"] = f"{hidden} advanced fields not listed; pass advanced=true"
-    res["notes"] = ["set_params target 'explore' = the diagnostic resolution sweep parameters; 'settings' = seed, threads",
+    res["notes"] = ["set_params target 'explore' = the diagnostic resolution sweep parameters; 'settings' = seed, threads, verbosity",
                     "opt_in: an auto rule exists but is not the default (opt-in, unvalidated or diagnostic status)"]
     return res
 
@@ -119,7 +119,7 @@ def state_view(st: dict[str, Any], phase: str | None = None, parameters: bool = 
     return dict(
         input=dict(path=s["input"], readable_and_matches_fingerprint=st["input_ok"],
                    sha256=s["input_sha256"] or None, bytes=s["input_bytes"] or None),
-        outdir=s["outdir"], settings=dict(seed=s["seed"], threads=s["threads"]), explore=st["explore"],
+        outdir=s["outdir"], settings=dict(seed=s["seed"], threads=s["threads"], verbosity=s["verbosity"]), explore=st["explore"],
         running_job=st["running_job"], next=_next_step(st), phases=phases,
         recent_decisions=st["decisions"][-5:])
 
@@ -213,7 +213,7 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
     async def get_schema(phase: ParamTarget | None = None, advanced: bool = False) -> dict[str, Any]:
         """The parameters you can set: per field its type, default, guide text, the recommendation label
         (what the benchmarks say about its auto rule) and opt_in (an auto rule exists but is not the default).
-        phase narrows to one target ('explore' = the resolution sweep, 'settings' = seed/threads);
+        phase narrows to one target ('explore' = the resolution sweep, 'settings' = seed/threads/verbosity);
         advanced=true lists the advanced fields too."""
         return compact_schema(await studio.json("GET", "/api/schema"), phase, advanced)
 

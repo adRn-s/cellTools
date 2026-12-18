@@ -36,7 +36,7 @@ If cellStudio is not running, every tool returns "cannot reach cellStudio at URL
   a missing upstream run, a changed input and invalid values come back as tool errors that carry the HTTP
   status and the reason (for example `HTTP 409: phase 'qc' is locked`, and for a busy runner
   `(running job: <id>)`). There is no tool to change `input` or `outdir` (`set_params` target `settings`
-  accepts `seed` and `threads` only). The only path argument is `load_workflow(path, input, outdir)`, the
+  accepts `seed`, `threads` and `verbosity` only). The only path argument is `load_workflow(path, input, outdir)`, the
   same fields as the UI's Load. The guide tells the agent not to work around a 409.
 - **No raw plot data.** The data endpoints return one value per cell (100k rows). The summary tools read
   them from the API and reduce them in the MCP process (`ui/mcp/summaries.py`), so the backend and the mock
