@@ -24,8 +24,10 @@ CATALOG = Path(__file__).with_name("cxg_catalog.json")
 ASSETS = ("H5AD", "ATAC_FRAGMENT", "ATAC_INDEX")
 FILE_NAMES = {"H5AD": "rna.h5ad", "ATAC_FRAGMENT": "fragments.tsv.gz", "ATAC_INDEX": "fragments.tsv.gz.tbi"}
 CHUNK = 1 << 20
-GENOMES = {"GRCh38": "hg38", "GRCm38": "mm10", "GRCm39": "mm39"}  # CELLxGENE obs.reference_genome -> UCSC name
-UCSC_SIZES = "https://hgdownload.soe.ucsc.edu/goldenPath/{0}/bigZips/{0}.chrom.sizes"
+GENOMES = {"GRCh38": "GRCh38_gencode_50", "GRCm38": "mm10_ucsc", "GRCm39": "mm39_ucsc"}  # obs.reference_genome -> directory
+ORGANISMS = Path("/data/repository/organisms")  # chromosome names must match the fragments: GENCODE-style and UCSC
+BLACKLISTS = {"GRCh38_gencode_50": "akundaje/blacklist.bed", "mm10_ucsc": "annotation/blacklist.bed",
+              "mm39_ucsc": "annotation/blacklist.bed"}
 
 
 def _get_json(url: str) -> object:
@@ -154,8 +156,8 @@ def write_clusters(path: Path, barcodes: list[str], labels: list[str | None]) ->
 
 
 def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None:
-    """Chromosome sizes (UCSC, by the dataset's genome) and a union peak set: MACS3 per ``cell_type`` over the
-    fragments, through ``cellPeakCall-atac``. Skipped when ``peaks/union.bed`` exists."""
+    """Chromosome sizes and blacklist of the dataset's genome (from ``ORGANISMS``) and a union peak set: MACS3 per
+    ``cell_type`` over the fragments, through ``cellPeakCall-atac``. Skipped when ``peaks/union.bed`` exists."""
     from cellTools._bin import find_binary
     d, p = folder(outdir, entry["id"]), paths(outdir, entry)
     if prepared(outdir, entry):
@@ -164,12 +166,13 @@ def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None
         raise OSError("macs3 is not on PATH (pip install macs3)")
     barcodes, labels, genome = read_obs(p["rna"])
     if genome not in GENOMES:
-        raise ValueError(f"reference genome {genome!r} has no chromosome sizes here (known: {', '.join(GENOMES)})")
+        raise ValueError(f"reference genome {genome!r} is not mapped to a local genome (known: {', '.join(GENOMES)})")
+    ref, blacklist = ORGANISMS / GENOMES[genome], ORGANISMS / GENOMES[genome] / BLACKLISTS[GENOMES[genome]]
+    fai = ref / "genome_fasta" / "genome.fa.fai"
+    if not fai.is_file() or not blacklist.is_file():
+        raise OSError(f"{fai if not fai.is_file() else blacklist} not found (the genomes live in {ORGANISMS})")
     sizes = Path(p["chrom_sizes"])
-    if not sizes.is_file():
-        with urllib.request.urlopen(UCSC_SIZES.format(GENOMES[genome]), timeout=60) as r:  # noqa: S310
-            sizes.with_name(sizes.name + ".part").write_bytes(r.read())
-        os.replace(sizes.with_name(sizes.name + ".part"), sizes)
+    sizes.write_text("".join("\t".join(line.split("\t")[:2]) + "\n" for line in fai.read_text().splitlines()))
     known = {line.split("\t")[0] for line in sizes.read_text().splitlines()}
     contigs = tbi_contigs(d / FILE_NAMES["ATAC_INDEX"])
     if not known.intersection(contigs):
@@ -179,7 +182,7 @@ def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None
     out, log = d / "peaks", d / "peakcall.log"
     shutil.rmtree(out, ignore_errors=True)
     cmd = [find_binary("cellPeakCall-atac-rs"), "--fragments", p["fragments"], "--clusters", str(clusters),
-           "--chrom-sizes", p["chrom_sizes"], "--outdir", str(out), "--min-cells", "auto",
+           "--chrom-sizes", p["chrom_sizes"], "--blacklist", str(blacklist), "--outdir", str(out), "--min-cells", "auto",
            "-p", str(threads or min(16, os.cpu_count() or 1))]
     with open(log, "w") as lg:
         code = subprocess.run(cmd, stdout=lg, stderr=subprocess.STDOUT, check=False).returncode
