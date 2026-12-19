@@ -12,6 +12,7 @@ use anyhow::{bail, Context, Result};
 use celltools_graph::decisions::Decisions;
 use celltools_graph::verbosity::{Verbosity, VerbosityArg};
 use celltools_graph::doublet_io::read_csr;
+use celltools_graph::seed::mix;
 use clap::Parser;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, DataType};
@@ -1388,9 +1389,7 @@ fn run(a: &Args) -> Result<()> {
         let count = |s: &[u8], w: u8| s.iter().filter(|&&v| v == w).count();
         let (from_a, from_b) = (count(&side, 1), count(&side, 2));
         if let Some(cap) = a.max_cells_per_group {
-            let mut rng = ChaCha8Rng::seed_from_u64(
-                a.seed ^ (ci as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15),
-            );
+            let mut rng = ChaCha8Rng::seed_from_u64(mix(a.seed, ci as u64));
             downsample(&mut side, 1, cap, &mut rng);
             downsample(&mut side, 2, cap, &mut rng);
         }

@@ -13,6 +13,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use faer::Mat;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
+use crate::seed::mix;
 use rayon::prelude::*;
 
 /// Number of PCs before the elbow of the scree curve (the corner PC, where the curve turns flat,
@@ -168,7 +169,7 @@ pub fn jackstraw(x: &Mat<f32>, k: usize, replicates: usize, prop: f64, seed: u64
     let nulls: Vec<Vec<Vec<f64>>> = (0..replicates)
         .into_par_iter()
         .map(|r| -> Result<Vec<Vec<f64>>> {
-            let mut rng = ChaCha8Rng::seed_from_u64(seed ^ (r as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let mut rng = ChaCha8Rng::seed_from_u64(mix(seed, r as u64));
             // partial Fisher-Yates: first m of a permutation of the genes
             let mut genes: Vec<usize> = (0..g).collect();
             for i in 0..m {
