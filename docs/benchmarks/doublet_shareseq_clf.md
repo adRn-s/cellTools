@@ -116,6 +116,15 @@ The classifier does not hold up on these data. Do not flip the default on this e
 
 Conclusion: on SHARE-seq RNA the classifier is worse or no better than knn. The one dataset with a usable mixed-species label shows the classifier below chance. Keep `--score knn` as the default.
 
+## Why the classifier is below chance on GM12878+3T3
+
+Diagnosis, seed 0 (knn AUC 0.869, classifier 0.289, 17 labelled positives): the positives are low-depth barcodes. Median UMI is 343 for the 17
+positives against 1510 for the 3730 negatives, and the AUC of log UMI against the label is 0.139. The classifier has a log library-size feature
+(a simulated doublet has the summed depth of its parents), so it scores shallow cells as observed and deep cells as doublets, which inverts the
+ranking on a label that marks shallow cells. This is a property of the label (mixed-species fraction at 200 to 400 UMI is noisy), not a wiring error
+in the feature code; it does show the classifier ranks partly by depth. The knn AUC on this label may also reflect depth, which was not tested.
+Not tested: the classifier without the library-size feature.
+
 ## Not verified
 
 - Truth is species-mixture fraction only. A cross-species doublet is an easy case: the two genomes separate the cells. Same-species or same-donor doublets are not tested here.
