@@ -75,6 +75,8 @@ struct Args {
     seed: u64,
     #[arg(long, default_value = "random", help = "simulated doublet pairs: random (any two observed cells) or cross-cluster (two cells of different clusters; Leiden on the observed kNN graph in the kNN PC space, resolution 1)")]
     sim_mode: String,
+    #[arg(long, default_value = "knn", help = "cell score: knn (Bayes-adjusted simulated-neighbour fraction) or classifier (gradient-boosted trees separating simulated from observed cells on neighbour fractions at several k, library size and the first PCs; out-of-fold 3-fold scores)")]
+    score: String,
     /// Re-select this many HVGs from layers/counts instead of using the store's var/highly_variable
     /// (setting this or any --hvg-* flag; default method loess_variance, 2000 genes).
     #[arg(long)]
@@ -111,6 +113,11 @@ fn run() -> Result<()> {
         "random" => false,
         "cross-cluster" => true,
         s => bail!("--sim-mode must be random or cross-cluster (got {s})"),
+    };
+    let use_classifier = match a.score.as_str() {
+        "knn" => false,
+        "classifier" => true,
+        s => bail!("--score must be knn or classifier (got {s})"),
     };
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
@@ -353,6 +360,41 @@ fn run() -> Result<()> {
         let m = pc_sets.len() as f64;
         obs_score.iter_mut().for_each(|x| *x /= m);
         sim_score.iter_mut().for_each(|x| *x /= m);
+    }
+
+    // ---- classifier score: simulated vs observed on neighbour fractions, library size and leading PCs -------------
+    if use_classifier {
+        let rows = n + n_sim;
+        let ks = [5usize, 10, 20, 40];
+        let kmax = ks[ks.len() - 1].min(rows - 1);
+        let knn = knn_exact(&emb, kmax, a.threads);
+        let pairs = sim_pairs(n_sim)?;
+        let n_pc = k_pc.min(5);
+        let d = ks.len() + 1 + n_pc;
+        let mut x = vec![0f32; rows * d];
+        for r in 0..rows {
+            let nb = &knn.idx[r * knn.k..(r + 1) * knn.k];
+            let mut sims = 0usize;
+            let mut at = 0;
+            for (j, &q) in nb.iter().enumerate() {
+                sims += usize::from(q as usize >= n);
+                if at < ks.len() && j + 1 == ks[at].min(kmax) {
+                    x[r * d + at] = sims as f32 / (j + 1) as f32;
+                    at += 1;
+                }
+            }
+            let lib = if r < n { total[r] } else { total[pairs[r - n].0 as usize] + total[pairs[r - n].1 as usize] };
+            x[r * d + ks.len()] = (lib.max(1.0)).ln() as f32;
+            for p in 0..n_pc {
+                x[r * d + ks.len() + 1 + p] = emb[(r, p)];
+            }
+        }
+        let y: Vec<bool> = (0..rows).map(|r| r >= n).collect();
+        let prob = celltools_graph::gbm::out_of_fold(&x, d, &y, &celltools_graph::gbm::Params { seed: a.seed, ..Default::default() }, a.threads);
+        obs_score = prob[..n].to_vec();
+        sim_score = prob[n..].to_vec();
+        eprintln!("cellDoublet-rna: --score classifier: {d} features, 3-fold out-of-fold scores");
+        v.lap("classifier scores");
     }
 
     // ---- threshold ---------------------------------------------------------------------------
