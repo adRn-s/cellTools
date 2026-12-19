@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import re
+import secrets
 import sys
 import threading
 from pathlib import Path
@@ -289,6 +290,8 @@ def set_params(session: Session, phase: str, values: dict[str, Any]) -> dict[str
             bad = [k for k in values if k not in EDITABLE_SETTINGS]
             if bad:
                 raise ApiError(422, f"settings {bad} cannot be changed here (editable: {', '.join(EDITABLE_SETTINGS)})")
+            if values.get("seed") == "random":   # draw here: the workflow keeps a concrete, replayable integer
+                values = {**values, "seed": secrets.randbits(32)}
             _validate(wf.settings, values)
             for k, v in values.items():
                 setattr(wf.settings, k, v)

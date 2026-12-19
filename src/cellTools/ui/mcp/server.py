@@ -99,7 +99,7 @@ def compact_schema(raw: dict[str, Any], phase: str | None = None, advanced: bool
     res: dict[str, Any] = dict(phases=raw["phases"], fields=out, status_labels=labels)
     if hidden:
         res["advanced_hidden"] = f"{hidden} advanced fields not listed; pass advanced=true"
-    res["notes"] = ["set_params target 'explore' = the diagnostic resolution sweep parameters; 'settings' = seed, threads, verbosity",
+    res["notes"] = ["set_params target 'explore' = the diagnostic resolution sweep parameters; 'settings' = seed (an integer, or 'random' to draw one; the integer drawn is stored), threads, verbosity",
                     "opt_in: an auto rule exists but is not the default (opt-in, unvalidated or diagnostic status)"]
     return res
 

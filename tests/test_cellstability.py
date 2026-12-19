@@ -75,3 +75,24 @@ def test_rejects_bad_seed_env(monkeypatch):
     monkeypatch.setenv("CELLTOOLS_SEED", "abc")
     with pytest.raises(SystemExit):
         parse_args(["-i", "s.zarr", "--stage", "cluster"])
+
+
+def test_cluster_stage_works_on_a_copy(tmp_path, monkeypatch):
+    pytest.importorskip("sklearn.metrics")
+    ad = pytest.importorskip("anndata")
+    from cellTools import cellstability as cs
+
+    store = tmp_path / "in.zarr"
+    ad.AnnData(np.zeros((6, 2), dtype=np.float32)).write_zarr(store)
+
+    def fake_run(tool, args):  # stands in for cellCluster-rs: writes the --key-added labels into the -i store
+        work, key = args[1], args[args.index("--key-added") + 1]
+        a = ad.read_zarr(work)
+        a.obs[key] = ["a", "a", "b", "b", "c", "c"]
+        a.write_zarr(work)
+
+    monkeypatch.setattr(cs, "_run", fake_run)
+    counts, pairs = cs._cluster_stage(store, [1, 2], "g", 1, tmp_path / "wd")
+    assert counts == [3, 3] and pairs == pytest.approx([1.0])
+    assert not [c for c in ad.read_zarr(store).obs.columns if c.startswith("stability_")]
+    assert (tmp_path / "wd" / "cluster.zarr").is_dir()

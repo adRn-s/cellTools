@@ -3,16 +3,16 @@
 Seeds: seed_i = mix(master, i) (SplitMix64, SEED CONTRACT b); index 0 is not the master seed.
 Stages:
 
-* ``cluster``: cellCluster on an obsp graph, one run per seed, each with its own key
-  ``obs/stability_cluster_<i>`` written into ``-i`` (the only change to that store). Reports
-  the number of clusters per run and the pairwise ARI of the label sets (mean and min).
+* ``cluster``: cellCluster on an obsp graph, one run per seed on one working copy of ``-i``, each
+  with its own key ``obs/stability_cluster_<i>``. Reports the number of clusters per run and the
+  pairwise ARI of the label sets (mean and min). ``-i`` and its decisions sidecar are not touched.
 * ``spectral``: cellSpectral-atac, one run per seed on a copy of the store (the tool has no
   key option). Reports, per run, the mean kNN-set overlap (k=15) with the other runs, and the
   pairwise overlap (mean and min). Nothing is written to ``-i``.
 
 Binaries are found like the other Python wrappers (``CELLTOOLS_BIN_DIR``, ``PATH``, source tree).
 
-    cellStability -i STORE --stage cluster --seed 0 --seeds 5 [--graph neighbors_connectivities]
+    cellStability -i STORE --stage cluster --seed 0 --seeds 5 [--graph neighbors_connectivities] [--workdir DIR]
     cellStability -i STORE --stage spectral --seeds 5 [--workdir DIR] [--tsv PATH]
 """
 
@@ -98,7 +98,7 @@ def parse_args(argv=None):
         description="Run one stage at N derived seeds and report agreement (ARI or kNN overlap).",
     )
     ap.add_argument("-i", "--input", required=True, type=Path,
-                    help="AnnData Zarr store (cluster writes obs/stability_cluster_<i> into it)")
+                    help="AnnData Zarr store (never modified: every run uses a copy)")
     ap.add_argument("--stage", required=True, choices=STAGES)
     ap.add_argument("--seed", type=_seed, default=os.environ.get("CELLTOOLS_SEED") or "0",
                     help="master seed, or `random` for one from OS entropy, printed (default $CELLTOOLS_SEED, else 0)")
@@ -108,7 +108,8 @@ def parse_args(argv=None):
                     help="cluster: obsp graph to cluster (default neighbors_connectivities)")
     ap.add_argument("-p", "--threads", type=int, default=16)
     ap.add_argument("--workdir", type=Path,
-                    help="spectral: directory for the per-run store copies (default: temporary, removed)")
+                    help="directory for the store copies (default: temporary, removed); keep it to inspect "
+                         "the per-seed keys")
     ap.add_argument("--tsv", type=Path, help="also write the table to this file")
     a = ap.parse_args(argv)
     if not 0 <= a.seed <= MASK64:
@@ -124,16 +125,20 @@ def _run(name, args):
         sys.exit(f"Error: {name} failed: {r.stderr[-500:]}")
 
 
-def _cluster_stage(store, seeds, graph, threads):
-    """Per-run cluster counts and the pairwise ARI list."""
+def _cluster_stage(store, seeds, graph, threads, workdir):
+    """Per-run cluster counts and the pairwise ARI list, on one working copy of the store."""
     import zarr
     from anndata.io import read_elem
 
+    work = workdir / "cluster.zarr"
+    if work.exists():
+        shutil.rmtree(work)
+    shutil.copytree(store, work)
     labels, counts = [], []
     for i, s in enumerate(seeds):
         key = f"stability_cluster_{i}"
-        _run("cellCluster-rs", ["-i", store, "--graph", graph, "--key-added", key, "--seed", s, "-p", threads])
-        lab = read_elem(zarr.open_group(str(store), mode="r")["obs"])[key].to_numpy()
+        _run("cellCluster-rs", ["-i", work, "--graph", graph, "--key-added", key, "--seed", s, "-p", threads])
+        lab = read_elem(zarr.open_group(str(work), mode="r")["obs"])[key].to_numpy()
         labels.append(lab)
         counts.append(len(np.unique(lab)))
     return counts, ari_pairs(labels)
@@ -176,8 +181,9 @@ def main(argv=None):
           file=sys.stderr)
 
     if a.stage == "cluster":
-        per_run, pairs = _cluster_stage(a.input, seeds, a.graph, a.threads)
         header, label, fmt = "n_clusters", "ARI", str
+        with _workdir(a.workdir) as wd:
+            per_run, pairs = _cluster_stage(a.input, seeds, a.graph, a.threads, wd)
     else:
         header, label, fmt = f"knn_overlap_k{K}", f"spectral kNN overlap k={K}", lambda v: f"{v:.4f}"
         with _workdir(a.workdir) as wd:

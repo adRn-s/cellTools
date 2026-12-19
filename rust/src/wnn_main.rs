@@ -21,6 +21,7 @@ use faer::Mat;
 use nalgebra_sparse::csr::CsrMatrix;
 use polars::prelude::{DataFrame, NamedFrom, Series};
 use rayon::prelude::*;
+use celltools_graph::decisions::Decisions;
 use celltools_graph::graph::{auto_k, knn_exact, parse_k, umap_fuzzy, Knn, KSpec};
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 use std::collections::HashMap;
@@ -378,6 +379,11 @@ fn run() -> Result<()> {
     out.obsp().add("wnn_connectivities", ArrayData::from(DynCsrMatrix::F32(conn)))?;
     out.obsp().add("wnn_distances", ArrayData::from(DynCsrMatrix::F32(dist_csr)))?;
     v.lap("write output");
+
+    let mut dec = Decisions::new("cellWNN", "graph");
+    dec.diagnostic("seed", a.seed);
+    dec.count("cells", n);
+    dec.write(&a.output)?;
 
     eprintln!(
         "cellWNN: {} cells, k={}, l2_norm={}, total {:.1}s",

@@ -125,7 +125,8 @@ class Settings(_Model):
                           "colleague can check they start from the same data. Empty = not taken.")
     input_bytes: int = P(0, None, "Size of the input file when the fingerprint was taken.")
     outdir: str = P("", None, "Directory for the stage outputs (one Zarr store per phase).")
-    seed: int = P(0, "--seed", "Random seed for PCA, HVG, doublet simulation and Leiden.")
+    seed: int = P(0, "--seed", "Random seed for PCA, HVG, doublet simulation and Leiden. Setting it to 'random' "
+                  "draws one; the integer drawn is what the workflow stores.")
     threads: int = P(16, "-p", "Threads for each tool.")
     verbosity: Literal["low", "medium", "high"] = P(
         "medium", None, "How much the tools write to the run log. low: only what a tool always prints; "

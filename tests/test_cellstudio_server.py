@@ -147,6 +147,11 @@ def test_set_params_errors(make_client):
     assert c.put("/api/workflow/params", json=dict(phase="zzz", values={})).status_code == 404
     assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(seed=7))).status_code == 200
     assert wf.settings.seed == 7
+    r = c.put("/api/workflow/params", json=dict(phase="settings", values=dict(seed="random")))
+    assert r.status_code == 200 and isinstance(wf.settings.seed, int) and 0 <= wf.settings.seed < 2**32
+    drawn = wf.settings.seed
+    assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(seed="abc"))).status_code == 422
+    assert wf.settings.seed == drawn
     assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(verbosity="low"))).status_code == 200
     assert wf.settings.verbosity == "low"
     assert c.put("/api/workflow/params", json=dict(phase="settings", values=dict(verbosity="loud"))).status_code == 422
