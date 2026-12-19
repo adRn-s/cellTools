@@ -8,7 +8,7 @@ From this release, cellCluster derives its restart and sub-seeds with SplitMix64
 
 Not re-run, or only partly:
 
-- `cluster_resolution_auto.py`: SHARE-seq brain and skin graphs cannot be rebuilt (stores gone, original scSpectral settings not recorded); BMMC ATAC ran on 33,102 of 69,249 cells. The committed `.md`/`.tsv` are unchanged.
+- `cluster_resolution_auto.py`: SHARE-seq rows re-run on rebuilt stores; BMMC ATAC cannot be repeated on all 69,249 cells and the BMMC and brain10k rows in the committed `.tsv` are from the earlier run (BMMC RNA re-run reported in `seed_rerun_summary.md`).
 - The notebooks `brain10k_pipeline_vs_scverse`, `brain10k_vs_seurat`, `brain10k_vs_vi10k` (old numbers) were removed; their results live in `pipeline_*.tsv` and `vi10k_compare.tsv`.
 - `ref10k_compare.md` prose (gates from `stage_parity.py`, not run).
 - `atac_embedding_diag.py`, `bench_neighbors_k.py`, `spectral_seed_skin.py` use `--restarts 1`: they changed too (see above) and were not re-run.

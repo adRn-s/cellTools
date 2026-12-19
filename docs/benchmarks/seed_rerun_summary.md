@@ -47,13 +47,17 @@ Conclusion: own-embedding floors dropped (old floor optimistic); A-embedding flo
 
 Conclusion: dropping component 1 still lowers ATAC agreement with the references, but by about one seed SD (0.01 to 0.03), so the "moves away from references" claim is weaker (`spectral_drop_comp1.md` rewritten). The WNN gain and the Azimuth drop still hold.
 
-## cluster_resolution_auto.py: partial, committed files unchanged
+## cluster_resolution_auto.py
 
-Only BMMC could run (BMMC ATAC on 33,102 of 69,249 cells, so not comparable to the old table); the b10k stores differ from the old ones.
+SHARE-seq stores rebuilt from `data/shareseq/zarr` (default `scSpectral` embedding, QC gates off, exact k=15 graph, labels from `rna.bc`) and re-run; the committed `.tsv`/`.md` have the new rows. BMMC and brain10k rows stay from the earlier run (BMMC ATAC cannot be repeated on all cells, `ATAC_lsi_red` is NaN for 36,147 of 69,249).
 
 | dataset | setting | ARI old -> new | stability old -> new |
 |---|---|---|---|
-| bmmc_rna | 1.0 | 0.1938 -> 0.1865 | 0.9559 -> 0.9796 |
-| bmmc_rna | auto | 0.1946 -> 0.2057 | 0.7125 -> 0.7231 |
+| ss_brain | 1.0 | 0.1952 -> 0.1940 | 0.8546 -> 0.8402 |
+| ss_brain | auto | 0.1359 -> 0.1505 | 0.8003 -> 0.7782 |
+| ss_skin | 1.0 | 0.3409 -> 0.3412 | 0.9133 -> 0.9195 |
+| ss_skin | auto | 0.3419 -> 0.3412 | 0.9144 -> 0.9195 |
+| bmmc_rna (re-run, not committed) | 1.0 | 0.1938 -> 0.1865 | 0.9559 -> 0.9796 |
+| bmmc_rna (re-run, not committed) | auto | 0.1946 -> 0.2057 | 0.7125 -> 0.7231 |
 
-Auto is still less stable than a fixed 1.0 on BMMC RNA (0.72 vs 0.98). Its ARI gain against labels moved from +0.001 to +0.019, but the chosen resolution differs across seeds, so this is not read as a gain. README line 41 and the SHARE-seq / BMMC ATAC conclusions were not re-checked.
+Conclusion unchanged: auto does not beat 1.0 against labels (worse on brain, equal on skin), is less stable on brain and BMMC RNA, and is 2.6-5.5x slower. It stays an opt-in diagnostic.
