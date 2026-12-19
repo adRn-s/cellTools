@@ -208,7 +208,7 @@ def _join_stages(wf: Workflow, phases: tuple[str, ...]) -> list[Stage]:
                 "-p", str(s.threads), "--seed", str(s.seed), *_verbose(wf), *_flags(wf, "wnn")]
         stages.append(Stage("wnn", argv, str(wnn)))
     if "umap" in phases:
-        stages.append(atac._umap_stage(wf, {"umap": str(umap), "graph": str(wnn)}))
+        stages.append(atac._umap_stage(wf, {"umap": str(umap), "graph": str(wnn), "knn_key": "wnn"}))
     if "cluster" in phases:
         argv = ["cellCluster", "-i", str(cluster), "--graph", "wnn_connectivities", "--key-added", "wnn_leiden",
                 "-p", str(s.threads), "--seed", str(s.seed), *_verbose(wf), *_flags(wf, "cluster")]

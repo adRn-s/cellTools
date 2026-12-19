@@ -182,6 +182,12 @@ def test_cluster_is_the_wnn_leiden_on_a_copy_of_the_wnn_store(tmp_path):
     assert cl.argv[cl.argv.index("--key-added") + 1] == "wnn_leiden"
 
 
+def test_join_umap_reads_the_wnn_graph_not_the_cellneighbors_default(tmp_path):
+    # the display UMAP reads the WNN graph's obsp/wnn_distances; the default key is absent from that store
+    um = _stages(_wf(tmp_path), ("umap",))["umap"]
+    assert um.argv[um.argv.index("--knn-key") + 1] == "wnn"
+
+
 def test_joint_call_needs_both_branch_doublet_phases_for_wnn_too(tmp_path):
     # the WNN input depends on the joint call; a stale flag must not silently fall back to the features
     with pytest.raises(ValueError):
