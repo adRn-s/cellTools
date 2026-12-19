@@ -106,7 +106,7 @@ fn run() -> Result<()> {
     if !(a.expected_doublet_rate > 0.0 && a.expected_doublet_rate < 1.0) {
         bail!("--expected-doublet-rate must be in (0, 1) (got {})", a.expected_doublet_rate);
     }
-    let thr_mode = parse_threshold(&a.threshold)?;
+    let mut thr_mode = parse_threshold(&a.threshold)?;
     let nb_spec = parse_neighbors(a.n_neighbors.as_deref())?;
     let k_crit = celltools_graph::doublet::parse_k_criterion(&a.k_criterion)?;
     let cross_cluster = match a.sim_mode.as_str() {
@@ -119,6 +119,12 @@ fn run() -> Result<()> {
         "classifier" => true,
         s => bail!("--score must be knn or classifier (got {s})"),
     };
+    // The valley rule is built for the kNN scores. Classifier scores are probabilities, and their histogram has a low
+    // valley on some seeds (Kang B 480 calls, stim 3182 of 14345) and none on others, so auto uses the expected rate.
+    if use_classifier && matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {
+        eprintln!("cellDoublet-rna: NOTE --score classifier with --threshold auto: using the expected-doublet-rate rule (the histogram valley is unstable on classifier probabilities)");
+        thr_mode = celltools_graph::doublet_io::Threshold::Expected;
+    }
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
         bail!("--input must differ from the output stores");
