@@ -1,6 +1,6 @@
 //! cellDoublet-rna-rs: Scrublet-style doublet detection on an cellRNA-rs AnnData Zarr.
 //!
-//! Simulates doublets by summing raw counts of random cell pairs, normalises them like the store
+//! Simulates doublets by summing raw counts of random cell pairs (`--sim-mode cross-cluster`: pairs of different clusters), normalises them like the store
 //! (log1p(counts / total * target_sum)), scales with the observed cells' HVG statistics, projects
 //! them into a PCA fitted on the observed cells, and scores every observed cell by the fraction of
 //! simulated neighbours (Scrublet's Bayesian adjustment). Cells above the threshold are written to
@@ -9,7 +9,9 @@
 use anndata::{AnnData, AnnDataOp, AxisArraysOp, Backend};
 use anndata_zarr::Zarr;
 use anyhow::{bail, Context, Result};
-use celltools_graph::doublet::simulate_pairs;
+use celltools_graph::cluster::{leiden, LeidenParams, Quality};
+use celltools_graph::doublet::{default_n_neighbors, simulate_pairs, simulate_pairs_cross};
+use celltools_graph::graph::{knn_exact, knn_graph_unweighted};
 use celltools_graph::doublet_io::{auto_sim_ratio, neighbor_scores, parse_sim_ratio, SimRatio, parse_neighbors, parse_threshold, read_csr, resolve_threshold, sidecar, write_outputs};
 use celltools_graph::hvg;
 use celltools_graph::rna_core::{column_mean_sd, pca_fit, scale_columns, scale_value};
@@ -19,6 +21,7 @@ use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
 use celltools_graph::decisions::Decisions;
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -68,8 +71,10 @@ struct Args {
     target_sum: Option<f64>,
     #[arg(long, default_value_t = 10.0)]
     scale_max: f64,
-    #[arg(long, default_value_t = 0, help = "seed for the doublet pair simulation")]
+    #[arg(long, default_value_t = 0, help = "seed for the doublet pair simulation and the --sim-mode cross-cluster Leiden clustering")]
     seed: u64,
+    #[arg(long, default_value = "random", help = "simulated doublet pairs: random (any two observed cells) or cross-cluster (two cells of different clusters; Leiden on the observed kNN graph in the kNN PC space, resolution 1)")]
+    sim_mode: String,
     /// Re-select this many HVGs from layers/counts instead of using the store's var/highly_variable
     /// (setting this or any --hvg-* flag; default method loess_variance, 2000 genes).
     #[arg(long)]
@@ -102,6 +107,11 @@ fn run() -> Result<()> {
     let thr_mode = parse_threshold(&a.threshold)?;
     let nb_spec = parse_neighbors(a.n_neighbors.as_deref())?;
     let k_crit = celltools_graph::doublet::parse_k_criterion(&a.k_criterion)?;
+    let cross_cluster = match a.sim_mode.as_str() {
+        "random" => false,
+        "cross-cluster" => true,
+        s => bail!("--sim-mode must be random or cross-cluster (got {s})"),
+    };
     let doublets_out = sidecar(&a.output, "doublets.zarr");
     if [&a.output, &doublets_out].iter().any(|p| p.as_path() == a.input.as_path()) {
         bail!("--input must differ from the output stores");
@@ -291,11 +301,30 @@ fn run() -> Result<()> {
         }
         emb
     };
+    // ---- cross-cluster simulation: clusters of the observed cells (Leiden on their kNN graph, same PCs as the scores)
+    let clusters: Option<Vec<u32>> = if cross_cluster {
+        let kc = default_n_neighbors(n);
+        let obs = build(&[], k_pc);
+        let knn = knn_exact(&obs, kc, a.threads);
+        let params = LeidenParams { resolution: 1.0, quality: Quality::Modularity, seed: a.seed, restarts: 1, min_cluster_size: 0 };
+        let labels = leiden(&knn_graph_unweighted(&knn), &params);
+        let n_clusters = labels.iter().collect::<HashSet<_>>().len();
+        eprintln!("cellDoublet-rna: --sim-mode cross-cluster: {n_clusters} Leiden clusters of the observed cells (kNN k={kc})");
+        Some(labels)
+    } else {
+        None
+    };
+    let sim_pairs = |m: usize| -> Result<Vec<(u32, u32)>> {
+        match &clusters {
+            Some(l) => simulate_pairs_cross(l, m, a.seed),
+            None => Ok(simulate_pairs(n, m, a.seed)),
+        }
+    };
     let mut n_sim = match sim_spec {
         SimRatio::Fixed(r) => ((r * n as f64).round() as usize).max(1),
         SimRatio::Auto => n.max(4),
     };
-    let mut sim_pc = project(&simulate_pairs(n, n_sim, a.seed));
+    let mut sim_pc = project(&sim_pairs(n_sim)?);
     let mut emb = build(&sim_pc, k_pc);
     v.lap("simulate and project");
     if sim_spec == SimRatio::Auto {
@@ -304,7 +333,7 @@ fn run() -> Result<()> {
         eprintln!("cellDoublet-rna: --sim-ratio auto: split-half Spearman {rel:.4} at ratio 0.5 each; ratio {r} reaches reliability {}", a.sim_reliability);
         if want > n_sim {
             // pair streams are prefixes of each other, so only the new pairs are projected
-            sim_pc.extend(project(&simulate_pairs(n, want, a.seed)[n_sim..]));
+            sim_pc.extend(project(&sim_pairs(want)?[n_sim..]));
             n_sim = want;
             emb = build(&sim_pc, k_pc);
         }

@@ -23,6 +23,46 @@ pub fn simulate_pairs(n_obs: usize, n_sim: usize, seed: u64) -> Vec<(u32, u32)> 
         .collect()
 }
 
+/// `n_sim` pairs `(a, b)` of observed cells in different clusters (`labels[i]` is the cluster of cell `i`), deterministic
+/// for a seed. `a` is a uniform cell; `b` is uniform over the cells outside `a`'s cluster, so no simulated doublet is a
+/// homotypic pair. A longer request extends a shorter one. Errors with fewer than two clusters.
+pub fn simulate_pairs_cross(labels: &[u32], n_sim: usize, seed: u64) -> Result<Vec<(u32, u32)>> {
+    let n = labels.len();
+    if n < 2 {
+        bail!("need at least two cells to simulate doublets");
+    }
+    // cells sorted by cluster: group g is order[start..start + len]
+    let mut order: Vec<u32> = (0..n as u32).collect();
+    order.sort_by_key(|&i| labels[i as usize]);
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    let mut group_of = vec![0usize; n];
+    for (p, &cell) in order.iter().enumerate() {
+        if p == 0 || labels[order[p - 1] as usize] != labels[cell as usize] {
+            groups.push((p, 0));
+        }
+        let g = groups.len() - 1;
+        groups[g].1 += 1;
+        group_of[cell as usize] = g;
+    }
+    if groups.len() < 2 {
+        bail!(
+            "cross-cluster doublet simulation needs at least two clusters (got {})",
+            groups.len()
+        );
+    }
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    Ok((0..n_sim)
+        .map(|_| {
+            let a = rng.random_range(0..n);
+            let (start, len) = groups[group_of[a]];
+            // positions outside the group: [0, start) then [start + len, n)
+            let r = rng.random_range(0..n - len);
+            let p = if r < start { r } else { r + len };
+            (a as u32, order[p])
+        })
+        .collect())
+}
+
 /// Scrublet's neighbour count for the combined (observed + simulated) kNN:
 /// `round(k * (1 + n_sim / n_obs))`.
 pub fn adjusted_k(k: usize, n_obs: usize, n_sim: usize) -> usize {
@@ -541,5 +581,40 @@ mod tests {
         assert!((bayes_score(30, 150, 2.0, 0.06) - want).abs() < 1e-15);
         // more simulated neighbours -> higher score
         assert!(bayes_score(100, 150, 2.0, 0.06) > bayes_score(10, 150, 2.0, 0.06));
+    }
+
+    #[test]
+    fn random_pairs_fixed_seed() {
+        // stream of --sim-mode random: pinned so the default cannot change silently
+        assert_eq!(
+            simulate_pairs(100, 6, 7),
+            vec![(14, 16), (18, 16), (27, 70), (3, 72), (7, 60), (81, 35)]
+        );
+    }
+
+    #[test]
+    fn cross_cluster_pairs_cross_clusters() {
+        // one big cluster, three small ones and a singleton
+        let labels: Vec<u32> = (0..400)
+            .map(|i| match i {
+                0..250 => 0,
+                250..399 => 1 + (i % 3) as u32,
+                _ => 9,
+            })
+            .collect();
+        let pairs = simulate_pairs_cross(&labels, 5000, 3).unwrap();
+        assert_eq!(pairs.len(), 5000);
+        for &(a, b) in &pairs {
+            assert_ne!(labels[a as usize], labels[b as usize], "homotypic pair {a} {b}");
+        }
+        // same seed, same pairs; a longer request extends the shorter one
+        assert_eq!(simulate_pairs_cross(&labels, 5000, 3).unwrap(), pairs);
+        assert_eq!(simulate_pairs_cross(&labels, 100, 3).unwrap(), pairs[..100]);
+        assert_ne!(simulate_pairs_cross(&labels, 100, 4).unwrap(), pairs[..100]);
+    }
+
+    #[test]
+    fn cross_cluster_needs_two_clusters() {
+        assert!(simulate_pairs_cross(&[5; 10], 3, 0).is_err());
     }
 }
