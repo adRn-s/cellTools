@@ -25,6 +25,13 @@ impl Knn {
             self.idx.len() / self.k
         }
     }
+
+    /// The `k` nearest neighbours of every row (`k <= self.k`); equal to a fresh search with `k`.
+    pub fn prefix(&self, k: usize) -> Knn {
+        assert!(k <= self.k, "Knn::prefix: {k} > {}", self.k);
+        let take = |v: &[u32]| v.chunks(self.k).flat_map(|r| r[..k].iter().copied()).collect();
+        Knn { idx: take(&self.idx), dist: self.dist.chunks(self.k).flat_map(|r| r[..k].iter().copied()).collect(), k }
+    }
 }
 
 /// Heap entry ordered by distance; heap top is the current worst neighbour.
@@ -56,9 +63,15 @@ fn pool(threads: usize) -> rayon::ThreadPool {
 pub fn knn_exact(x: &Mat<f32>, k: usize, threads: usize) -> Knn {
     let n = x.nrows();
     let d = x.ncols();
-    let norms: Vec<f32> = (0..n)
-        .map(|i| (0..d).map(|c| x[(i, c)] * x[(i, c)]).sum())
-        .collect();
+    // Column-major copy: for a fixed query row, a tile of candidates is updated one feature at a
+    // time over contiguous memory, so the loop vectorises across candidates. Each candidate still
+    // sums its products in feature order, so results match a scalar dot product bit for bit.
+    let mut cm = Vec::with_capacity(n * d);
+    for c in 0..d {
+        cm.extend((0..n).map(|i| x[(i, c)]));
+    }
+    let norms: Vec<f32> = (0..n).map(|i| (0..d).map(|c| cm[c * n + i] * cm[c * n + i]).sum()).collect();
+    const TILE: usize = 512;
     const BLOCK: usize = 1024;
     let blocks: Vec<(Vec<u32>, Vec<f32>)> = pool(threads).install(|| {
         (0..n.div_ceil(BLOCK))
@@ -68,22 +81,33 @@ pub fn knn_exact(x: &Mat<f32>, k: usize, threads: usize) -> Knn {
                 let hi = (lo + BLOCK).min(n);
                 let mut idx = Vec::with_capacity((hi - lo) * k);
                 let mut dist = Vec::with_capacity((hi - lo) * k);
+                let mut acc = [0f32; TILE];
+                let mut xi = vec![0f32; d];
                 for i in lo..hi {
                     let mut heap: BinaryHeap<Cand> = BinaryHeap::with_capacity(k + 1);
-                    for j in 0..n {
-                        if j == i {
-                            continue;
+                    for (c, v) in xi.iter_mut().enumerate() {
+                        *v = cm[c * n + i];
+                    }
+                    for t0 in (0..n).step_by(TILE) {
+                        let t1 = (t0 + TILE).min(n);
+                        let acc = &mut acc[..t1 - t0];
+                        acc.fill(0.0);
+                        for (c, &q) in xi.iter().enumerate() {
+                            for (a, v) in acc.iter_mut().zip(&cm[c * n + t0..c * n + t1]) {
+                                *a += q * v;
+                            }
                         }
-                        let mut dot = 0f32;
-                        for c in 0..d {
-                            dot += x[(i, c)] * x[(j, c)];
-                        }
-                        let sq = (norms[i] + norms[j] - 2.0 * dot).max(0.0);
-                        if heap.len() < k {
-                            heap.push(Cand(sq, j as u32));
-                        } else if heap.peek().is_some_and(|top| sq < top.0) {
-                            heap.pop();
-                            heap.push(Cand(sq, j as u32));
+                        for (j, &dot) in (t0..t1).zip(acc.iter()) {
+                            if j == i {
+                                continue;
+                            }
+                            let sq = (norms[i] + norms[j] - 2.0 * dot).max(0.0);
+                            if heap.len() < k {
+                                heap.push(Cand(sq, j as u32));
+                            } else if heap.peek().is_some_and(|top| sq < top.0) {
+                                heap.pop();
+                                heap.push(Cand(sq, j as u32));
+                            }
                         }
                     }
                     for Cand(s, j) in heap.into_sorted_vec() {
@@ -336,6 +360,14 @@ mod tests {
 
     fn pts(rows: &[[f32; 2]]) -> Mat<f32> {
         Mat::from_fn(rows.len(), 2, |i, j| rows[i][j])
+    }
+
+    #[test]
+    fn prefix_equals_a_fresh_search() {
+        let x = Mat::from_fn(40, 3, |i, j| ((i * 7 + j * 13) % 17) as f32 + 0.01 * (i * j) as f32);
+        let (big, small) = (knn_exact(&x, 10, 2), knn_exact(&x, 4, 2));
+        let p = big.prefix(4);
+        assert_eq!((p.k, &p.idx, &p.dist), (4, &small.idx, &small.dist));
     }
 
     #[test]
