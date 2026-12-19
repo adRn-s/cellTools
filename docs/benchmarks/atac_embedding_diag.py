@@ -34,7 +34,8 @@ import zarr
 from sklearn.cluster import KMeans
 from sklearn.decomposition import TruncatedSVD
 from sklearn.metrics import adjusted_rand_score, silhouette_score
-from sklearn.neighbors import NearestNeighbors
+
+from cellTools.cellstability import knn_sets, overlap
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -58,16 +59,6 @@ def tfidf_signac(x):
 def lsi(x, features, seed, n=50):
     t = tfidf_signac(x[:, features])
     return TruncatedSVD(n_components=n, algorithm="randomized", n_iter=5, random_state=seed).fit_transform(t)
-
-
-def knn_sets(emb):
-    idx = NearestNeighbors(n_neighbors=K + 1).fit(emb).kneighbors(emb, return_distance=False)[:, 1:]
-    return idx
-
-
-def overlap(a, b):
-    """Mean over cells of |kNN_a and kNN_b| / K, rows aligned."""
-    return float(np.mean([len(set(x) & set(y)) / K for x, y in zip(a, b)]))
 
 
 def label_metrics(emb, y_codes, n_lab, idx):
