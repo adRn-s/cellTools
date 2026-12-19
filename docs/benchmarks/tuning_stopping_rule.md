@@ -7,7 +7,7 @@ file fixes the rule so the next one stops earlier.
 
 1. **Measure the floor first.** Before comparing settings, run the default with at least 3 seeds on the same input and record the
    spread of the metric (seed sd of ARI, kNN accuracy, calls). `seed_floor.py` does this for `cellCluster`
-   (`seed_floor_cellTools.tsv`: pairwise Leiden ARI between seeds is 0.69-0.91, so ARI-vs-label differences of a few
+   (`seed_floor_cellTools.tsv`: mean pairwise Leiden ARI between seeds is 0.67-0.85 after the SplitMix64 change, so ARI-vs-label differences of a few
    hundredths are noise). One run per setting is not evidence.
 2. **A gain counts only above the floor.** The change must beat the default by more than 2 seed sd on at least 2 labelled sets,
    and no labelled set may lose more than 1 seed sd. Gains on some sets and losses of the same size on others
