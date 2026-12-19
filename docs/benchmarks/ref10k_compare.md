@@ -25,7 +25,7 @@ cellTools numbers are from the build with `cellSpectral-atac --iters 100` (the d
 
 ## What was re-run for this note
 
-- `bench_pipeline.py --threads 16 --repeats 2` on the `cell*` binaries with `cellSpectral-atac --iters 100` (default): cells and clusters RNA 10045 / 30, ATAC 9716 / 22,
+- `bench_pipeline.py --threads 16 --repeats 2` on the `cell*` binaries with `cellSpectral-atac --iters 100` (default): cells and clusters RNA 10045 / 31, ATAC 9716 / 22,
   WNN 9509 / 29. Matched-step totals: 5.4x faster than Seurat/Signac, 6.4x faster than scverse (`brain10k_vs_seurat.ipynb`, `brain10k_pipeline_vs_scverse.ipynb`, both
   re-executed). The speedups were 7.1x and 11.0x with the fixed 30 iterations: `cellSpectral-atac` now takes 42 s instead of 15 s (ATAC embedding 2.9x faster than Signac and
   3.8x faster than scverse, was 8.2x and 10.9x). Per step: RNA load + preprocess is `cellQC-rna` + `cellRNA` (17.9 s, scverse 15.2 s).
