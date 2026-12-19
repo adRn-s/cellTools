@@ -6,7 +6,7 @@ Native format: AnnData (Zarr), MuData for multiome.
 Design notes, test-data notes and release timings (SPEC, DATA, GATE_C) are kept in a separate private docs repo.
 Tutorial: [`docs/tutorials/pbmc_qc.ipynb`](docs/tutorials/pbmc_qc.ipynb) (PBMC chr21: counts -> QC -> filter -> Scanpy clusters -> per-cluster bigWigs). Install the extra with `uv pip install -e ".[docs]"`; the chr21 slice is downloaded from 10x Genomics by `docs/tutorials/make_tutorial_data.py`.
 
-Threads: most commands take `-p/--threads` (default 16); `cellFragCoverage-atac` is single-threaded and takes no `-p`. The tutorial and the benchmarks pass 16, the same as the sc10k (scverse) and r10k (Seurat/Signac) reference runs.
+Threads: most commands take `-p/--threads` (default 16); `cellFragCoverage-atac` is single-threaded and takes no `-p`. The tutorial and the benchmarks pass 16, the same as the sc10k (scverse) and r10k (Seurat/Signac) reference runs. Seed: every stochastic command takes `--seed` (default 0, or `$CELLTOOLS_SEED`; an explicit `--seed` wins).
 
 Verbosity: every Rust tool takes `-v` and `-vv` (stderr only; stdout and the output files are the same at every level). The default prints a one-line summary. `-v` adds checkpoints (counts kept and removed, thresholds, chosen values) and the time of each stage; `-vv` adds input sizes and all progress details. There are no exceptions.
 

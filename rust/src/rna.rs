@@ -67,7 +67,7 @@ struct Args {
     /// JackStraw: per-PC significance cut-off.
     #[arg(long, default_value_t = 0.05)]
     jackstraw_alpha: f64,
-    #[arg(long, default_value_t = 0)]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0)]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
@@ -124,6 +124,7 @@ fn run() -> Result<()> {
         std::process::exit(2);
     }
     v.medium(format_args!("cells: {} in, {} pass QC", counts.nrows(), kept_cells.len()));
+    v.medium(format_args!("seed = {}", a.seed));
 
     // Gene filter: cells expressing the gene among passing cells.
     let mut gene_ncells = vec![0usize; gene_ids.len()];
