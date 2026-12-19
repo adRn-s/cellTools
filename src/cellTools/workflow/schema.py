@@ -21,6 +21,7 @@ diagnostic sweeps, apart from the parameters that define the analysis.
 """
 from __future__ import annotations
 
+import os
 from typing import Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -132,6 +133,17 @@ class Settings(_Model):
         "high (-vv): all progress details. It changes the log only, never a result.")
 
 
+def _sweep_seeds_default() -> int:
+    """cellCluster's CELLTOOLS_SEED_SWEEPS when set (the same default as --sweep-seeds), else 5."""
+    raw = os.environ.get("CELLTOOLS_SEED_SWEEPS", "")
+    if not raw:
+        return 5
+    try:
+        return int(raw)
+    except ValueError:
+        raise ValueError(f"CELLTOOLS_SEED_SWEEPS must be an integer (got {raw!r})") from None
+
+
 class ClusterExplore(_Model):
     """Diagnostic resolution sweep (``cellCluster --mode sweep``): never changes the analysis."""
 
@@ -139,7 +151,7 @@ class ClusterExplore(_Model):
     resolution_max: float = P(2.0, "--resolution-max", "Highest resolution of the sweep.")
     resolution_step: float = P(0.2, "--resolution-step", "Step of the sweep.")
     seeds: int = P(
-        5, "--sweep-seeds",
+        _sweep_seeds_default(), "--sweep-seeds",
         "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs "
         "agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this "
         "many times the time of a single run per resolution (1 = one run, no stability). The stability "

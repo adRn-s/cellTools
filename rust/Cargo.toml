@@ -67,7 +67,7 @@ polars = { version = "0.53", default-features = false }
 nalgebra-sparse = "0.11"
 hp = { package = "deeptools-core", git = "https://github.com/adRn-s/deepTools", tag = "celltools-pin-1510", default-features = false, features = ["io"] }
 rayon = "1"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"
 num_cpus = "1.16"
 flate2 = "1"
