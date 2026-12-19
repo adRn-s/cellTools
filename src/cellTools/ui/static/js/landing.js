@@ -61,6 +61,7 @@ export function Landing({ onStart }) {
     try {
       await api.startSession({ modality: 'multiome', input: e.paths.rna });
       await api.setParams('atac_counts', { fragments: e.paths.fragments, peaks: e.paths.peaks, chrom_sizes: e.paths.chrom_sizes });
+      if (e.organism.includes('Mus musculus')) await api.setParams('rna_qc', { mt_prefix: 'mt-' });
       update({ session: await api.session() });
       await onStart();
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
