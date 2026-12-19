@@ -104,10 +104,9 @@ pub fn knn_exact(x: &Mat<f32>, k: usize, threads: usize) -> Knn {
     Knn { idx, dist, k }
 }
 
-/// HNSW approximate kNN (L2). Queries k+1 and drops self.
-///
-/// `hnsw_rs` takes no seed and `parallel_insert` is not deterministic across
-/// thread schedules, so the graph may differ between runs.
+/// HNSW approximate kNN (L2). Queries k+1 and drops self. Not reproducible: `hnsw_rs` takes no
+/// seed and `parallel_insert` is not deterministic across thread schedules, so the graph and the
+/// neighbour lists may differ between runs. Exact kNN (`knn_exact`) is reproducible.
 pub fn knn_hnsw(
     x: &Mat<f32>,
     k: usize,

@@ -29,7 +29,7 @@ struct Args {
     n_dims: Option<String>,
     #[arg(short = 'k', long, default_value = "15", help = "Non-self neighbours per cell, or auto (Scrublet's rule round(0.5 sqrt(n_cells)), at least 5; the chosen k goes to stderr). scanpy n_neighbors=N counts the cell itself, so scanpy n_neighbors=15 equals -k 14")]
     n_neighbors: String,
-    #[arg(long, default_value = "exact", help = "exact or hnsw")]
+    #[arg(long, default_value = "exact", help = "exact (reproducible, default) or hnsw (approximate, NOT reproducible across runs: results may vary with thread scheduling)")]
     method: String,
     #[arg(long, default_value = "umap", help = "Edge weights: umap or binary")]
     weights: String,
@@ -148,7 +148,10 @@ fn run() -> Result<()> {
     let t0 = Instant::now();
     let knn = match a.method.as_str() {
         "exact" => knn_exact(&mat, k, a.threads),
-        "hnsw" => knn_hnsw(&mat, k, a.hnsw_m, a.hnsw_ef_construction, a.hnsw_ef_search, a.threads),
+        "hnsw" => {
+            eprintln!("cellNeighbors: --method hnsw is approximate and not reproducible across runs; use --method exact for reproducible kNN");
+            knn_hnsw(&mat, k, a.hnsw_m, a.hnsw_ef_construction, a.hnsw_ef_search, a.threads)
+        }
         m => bail!("--method must be exact or hnsw, got '{m}'"),
     };
     let build_s = t0.elapsed().as_secs_f64();
