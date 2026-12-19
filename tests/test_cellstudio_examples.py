@@ -118,12 +118,42 @@ def test_failed_peak_calling_is_reported_and_the_download_is_kept(server, tmp_pa
     assert now["done_bytes"] == now["total_bytes"]  # the retry button says "Call peaks", not "Download"
 
 
-def test_tabix_contigs_are_read_from_the_index(tmp_path):
+def write_tbi(path, extents):
     import gzip
     import struct
-    names = b"chr1\0chrUn_x\0"
-    (tmp_path / "f.tbi").write_bytes(gzip.compress(b"TBI\x01" + struct.pack("<8i", 2, 2, 1, 2, 3, 35, 0, len(names)) + names))
-    assert examples.tbi_contigs(tmp_path / "f.tbi") == ["chr1", "chrUn_x"]
+    names = b"".join(c.encode() + b"\0" for c in extents)
+    body = b"TBI\x01" + struct.pack("<8i", len(extents), 2, 1, 2, 3, 35, 0, len(names)) + names
+    for slots in extents.values():  # one bin with two chunks, then the linear index
+        body += struct.pack("<iii", 1, 4681, 2) + bytes(32) + struct.pack("<i", slots) + bytes(8 * slots)
+    path.write_bytes(gzip.compress(body))
+
+
+def test_tabix_extents_are_read_past_bins_and_pick_the_mouse_genome(tmp_path, monkeypatch):
+    for genome, size in (("mm39_ucsc", 100_000_000), ("mm10_ucsc", 95_000_000)):
+        (tmp_path / genome / "genome_fasta").mkdir(parents=True)
+        (tmp_path / genome / "genome_fasta" / "genome.fa.fai").write_text(f"chr1\t{size}\t0\t60\t61\nchr2\t5000\t0\t60\t61\n")
+    monkeypatch.setattr(examples, "ORGANISMS", tmp_path)
+    write_tbi(tmp_path / "f.tbi", {"chr1": 6100, "chr2": 1})
+    assert examples.tbi_extents(tmp_path / "f.tbi") == {"chr1": 6100 * 16384, "chr2": 16384}
+    assert examples.tbi_contigs(tmp_path / "f.tbi") == ["chr1", "chr2"]
+    assert examples.pick_genome("NCBITaxon:10090", tmp_path / "f.tbi") == "GRCm39"  # 99.9 Mb: too long for mm10
+    write_tbi(tmp_path / "g.tbi", {"chr1": 5700, "chr2": 1})
+    assert examples.pick_genome("NCBITaxon:10090", tmp_path / "g.tbi") == "GRCm39"  # fits both: first candidate
+    write_tbi(tmp_path / "h.tbi", {"chr1": 7000})
+    with pytest.raises(ValueError, match="fits"):
+        examples.pick_genome("NCBITaxon:10090", tmp_path / "h.tbi")
+    assert examples.pick_genome("GRCm38", tmp_path / "h.tbi") == "GRCm38"  # a stated genome is taken as is
+
+
+def test_h5ad_without_reference_genome_gives_the_organism(tmp_path):
+    import h5py
+    with h5py.File(tmp_path / "a.h5ad", "w") as f:
+        obs = f.create_group("obs")
+        obs.attrs["_index"] = "_index"
+        obs.create_dataset("_index", data=["AAA-1"], dtype=h5py.string_dtype())
+        obs.create_dataset("cell_type", data=["T cell"], dtype=h5py.string_dtype())
+        f.create_group("uns").create_dataset("organism_ontology_term_id", data="NCBITaxon:10090", dtype=h5py.string_dtype())
+    assert examples.read_obs(tmp_path / "a.h5ad")[2] == "NCBITaxon:10090"
 
 
 def test_cell_type_labels_become_clusters_and_unlabelled_cells_are_dropped(tmp_path):
@@ -144,3 +174,9 @@ def test_cell_type_labels_become_clusters_and_unlabelled_cells_are_dropped(tmp_p
     assert genome == "GRCh38"
     assert examples.write_clusters(tmp_path / "c.tsv", barcodes, labels) == 2
     assert (tmp_path / "c.tsv").read_text() == "AAA-1\tT_cell\nGGG-1\tkidney_loop_of_Henle\n"
+
+
+def test_blacklist_gets_the_chromosome_names_of_the_genome(tmp_path):
+    (tmp_path / "bl.bed").write_text("1\t5\t9\t.\t0\t.\nchrX\t1\t2\nMT\t1\t2\n")
+    out = examples.named_like(tmp_path / "bl.bed", tmp_path / "out.bed", {"chr1", "chrX"})
+    assert out.read_text() == "chr1\t5\t9\t.\t0\t.\nchrX\t1\t2\n"

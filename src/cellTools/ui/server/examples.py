@@ -25,6 +25,9 @@ ASSETS = ("H5AD", "ATAC_FRAGMENT", "ATAC_INDEX")
 FILE_NAMES = {"H5AD": "rna.h5ad", "ATAC_FRAGMENT": "fragments.tsv.gz", "ATAC_INDEX": "fragments.tsv.gz.tbi"}
 CHUNK = 1 << 20
 GENOMES = {"GRCh38": "GRCh38_gencode_50", "GRCm38": "mm10_ucsc", "GRCm39": "mm39_ucsc"}  # obs.reference_genome -> directory
+# h5ads without obs.reference_genome (the mouse kidney one) only name the organism: the candidates, in order of
+# preference; the extent of the fragments decides (``pick_genome``).
+TAXA = {"NCBITaxon:9606": ["GRCh38"], "NCBITaxon:10090": ["GRCm39", "GRCm38"]}
 ORGANISMS = Path("/data/repository/organisms")  # chromosome names must match the fragments: GENCODE-style and UCSC
 BLACKLISTS = {"GRCh38_gencode_50": "akundaje/blacklist.bed", "mm10_ucsc": "annotation/blacklist.bed",
               "mm39_ucsc": "annotation/blacklist.bed"}
@@ -120,13 +123,46 @@ def prepared(outdir: str | Path, entry: dict) -> bool:
     return Path(p["peaks"]).is_file() and Path(p["chrom_sizes"]).is_file()
 
 
-def tbi_contigs(tbi: str | Path) -> list[str]:
-    """Contig names of a tabix index (BGZF-compressed; names follow a 36-byte header)."""
+def tbi_extents(tbi: str | Path) -> dict[str, int]:
+    """Contig -> upper bound of the last position the tabix index covers (its linear index has one 16 kb slot per
+    window up to the last fragment). Names follow a 36-byte header; the file is BGZF-compressed."""
     with gzip.open(tbi, "rb") as f:
         head = f.read(36)
         if head[:4] != b"TBI\x01":
             raise ValueError(f"{tbi}: not a tabix index")
-        return f.read(struct.unpack("<i", head[32:36])[0]).decode().split("\0")[:-1]
+        names = f.read(struct.unpack("<i", head[32:36])[0]).decode().split("\0")[:-1]
+        extents = {}
+        for name in names:
+            for _ in range(struct.unpack("<i", f.read(4))[0]):  # bins: id, then chunks of two 8-byte offsets
+                f.seek(4, 1)
+                f.seek(16 * struct.unpack("<i", f.read(4))[0], 1)
+            extents[name] = struct.unpack("<i", f.read(4))[0] * 16384
+            f.seek(8 * (extents[name] // 16384), 1)
+        return extents
+
+
+def tbi_contigs(tbi: str | Path) -> list[str]:
+    return list(tbi_extents(tbi))
+
+
+def _chrom_sizes(genome: str) -> dict[str, int]:
+    fai = ORGANISMS / GENOMES[genome] / "genome_fasta" / "genome.fa.fai"
+    return {(c := line.split("\t"))[0]: int(c[1]) for line in fai.read_text().splitlines()}
+
+
+def pick_genome(label: str, tbi: str | Path) -> str:
+    """A ``GENOMES`` key from ``obs.reference_genome``, or from the organism (``TAXA``): the first candidate whose
+    chromosomes are all long enough for the fragments."""
+    if label in GENOMES:
+        return label
+    if label not in TAXA:
+        raise ValueError(f"reference genome {label!r} is not mapped to a local genome (known: {', '.join(GENOMES)})")
+    extents = tbi_extents(tbi)
+    for genome in TAXA[label]:
+        sizes = _chrom_sizes(genome)
+        if set(extents) & set(sizes) and all(n - 16384 < sizes[c] for c, n in extents.items() if c in sizes):  # n is rounded up to a slot
+            return genome
+    raise ValueError(f"no local genome of {label} fits the fragments (contigs {list(extents)[:3]}, extents {list(extents.values())[:3]})")
 
 
 def _column(g, name: str) -> list[str | None]:
@@ -138,14 +174,19 @@ def _column(g, name: str) -> list[str | None]:
 
 
 def read_obs(h5ad: str | Path) -> tuple[list[str], list[str | None], str]:
-    """Cell names, ``cell_type`` labels (None = unlabelled) and the one ``reference_genome`` of an h5ad."""
+    """Cell names, ``cell_type`` labels (None = unlabelled) and the genome label of an h5ad: the one
+    ``obs.reference_genome``, else the organism (``uns.organism_ontology_term_id``)."""
     import h5py
     with h5py.File(h5ad, "r") as f:
         obs = f["obs"]
-        genomes = {g for g in _column(obs, "reference_genome") if g}
-        if len(genomes) != 1:
-            raise ValueError(f"{h5ad}: expected one reference_genome, found {sorted(genomes) or 'none'}")
-        return _column(obs, obs.attrs["_index"]), _column(obs, "cell_type"), genomes.pop()
+        if "reference_genome" in obs:
+            genomes = {g for g in _column(obs, "reference_genome") if g}
+            if len(genomes) != 1:
+                raise ValueError(f"{h5ad}: expected one reference_genome, found {sorted(genomes) or 'none'}")
+            label = genomes.pop()
+        else:
+            label = f["uns"]["organism_ontology_term_id"].asstr()[()]
+        return _column(obs, obs.attrs["_index"]), _column(obs, "cell_type"), label
 
 
 def write_clusters(path: Path, barcodes: list[str], labels: list[str | None]) -> int:
@@ -153,6 +194,18 @@ def write_clusters(path: Path, barcodes: list[str], labels: list[str | None]) ->
     rows = [(b, re.sub(r"[^A-Za-z0-9]+", "_", lab).strip("_")) for b, lab in zip(barcodes, labels) if lab]
     path.write_text("".join(f"{b}\t{lab}\n" for b, lab in rows))
     return len(rows)
+
+
+def named_like(blacklist: Path, dest: Path, contigs: set[str]) -> Path:
+    """Copy of a BED with its chromosome names as in ``contigs``: the mouse blacklists say ``1``, the genomes and the
+    fragments ``chr1``, and MACS3 and the union step match names exactly. Intervals on other contigs are dropped."""
+    with open(blacklist) as src, open(dest, "w") as out:
+        for line in src:
+            name, _, rest = line.partition("\t")
+            name = next((n for n in (name, "chr" + name) if n in contigs), None)
+            if name:
+                out.write(f"{name}\t{rest}")
+    return dest
 
 
 def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None:
@@ -164,9 +217,8 @@ def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None
         return
     if not shutil.which("macs3"):
         raise OSError("macs3 is not on PATH (pip install macs3)")
-    barcodes, labels, genome = read_obs(p["rna"])
-    if genome not in GENOMES:
-        raise ValueError(f"reference genome {genome!r} is not mapped to a local genome (known: {', '.join(GENOMES)})")
+    barcodes, labels, label = read_obs(p["rna"])
+    genome = pick_genome(label, d / FILE_NAMES["ATAC_INDEX"])
     ref, blacklist = ORGANISMS / GENOMES[genome], ORGANISMS / GENOMES[genome] / BLACKLISTS[GENOMES[genome]]
     fai = ref / "genome_fasta" / "genome.fa.fai"
     if not fai.is_file() or not blacklist.is_file():
@@ -179,6 +231,7 @@ def prepare(outdir: str | Path, entry: dict, threads: int | None = None) -> None
         raise ValueError(f"the fragments use chromosome names like {contigs[:3]}, {GENOMES[genome]} has {sorted(known)[:3]}")
     clusters = d / "clusters.tsv"
     write_clusters(clusters, barcodes, labels)
+    blacklist = named_like(blacklist, d / "blacklist.bed", known)
     out, log = d / "peaks", d / "peakcall.log"
     shutil.rmtree(out, ignore_errors=True)
     cmd = [find_binary("cellPeakCall-atac-rs"), "--fragments", p["fragments"], "--clusters", str(clusters),
