@@ -260,6 +260,17 @@ mod tests {
     }
 
     #[test]
+    fn fit_is_identical_for_a_seed_and_differs_across_seeds() {
+        let m = toy();
+        let rows: Vec<usize> = (0..m.nrows()).collect();
+        let feats: Vec<usize> = (0..m.ncols()).collect();
+        let same = |a: &Lsi, b: &Lsi| (0..m.nrows()).all(|i| (0..2).all(|c| a.scores[(i, c)] == b.scores[(i, c)]));
+        let a = Lsi::fit(&m, &rows, &feats, 2, 1);
+        assert!(same(&a, &Lsi::fit(&m, &rows, &feats, 2, 1)), "same seed must give identical scores");
+        assert!(!same(&a, &Lsi::fit(&m, &rows, &feats, 2, 2)), "seeds 1 and 2 gave identical scores");
+    }
+
+    #[test]
     fn first_kept_component_separates_the_two_profiles() {
         let m = toy();
         let rows: Vec<usize> = (0..m.nrows()).collect();
