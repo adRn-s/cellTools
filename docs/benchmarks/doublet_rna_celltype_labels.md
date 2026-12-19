@@ -1,7 +1,8 @@
 # `scDoublet-rna`: is there a local set with cell-type labels and doublet truth?
 
-Outcome: no. Gap c of `doublet_validation.md` (does `scDoublet-rna` hold up when the cells differ by type, not only by donor) stays open
-with the local data. Nothing was run through `scDoublet-rna` for this question and no label was constructed.
+Outcome: no. Gap c of `doublet_validation.md` (does `scDoublet-rna` hold up when the cells differ by type, not only by donor) could not be
+closed with the data that was local on 2026-12-18. Nothing was run through `scDoublet-rna` for this question and no label was constructed.
+It was closed afterwards with the Kang 2018 PBMC set that the last section names: see `doublet_kang_pbmc.md`.
 
 Checked, by `data/README.md` and by reading the files:
 

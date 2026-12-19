@@ -16,6 +16,7 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
 | `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype); #40 candidate (ATAC) | yes |
 | `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype); #40 candidate (multiome) | yes |
+| `kang2018_pbmc/` | Kang 2018 PBMC, 8 donors, control and IFN-beta (batch 1: lanes A-C, batch 2: ctrl, stim) | Human, PBMC | 10x Chromium v1/v2 | RNA only | GEO GSE96583 | yes, demuxlet (genotype) and cell types; used by `doublet_kang_pbmc.md` | yes (Nat Biotechnol 2018) |
 | `hgmm_atac10k/` | 10k 1:1 GM12878 + EL4, ATAC v2 | Human + mouse cell lines (nuclei) | 10x scATAC v2, Chromium X | ATAC | none (10x public dataset) | yes, species-mix; #40 candidate (deep ATAC) | no |
 | `pbmc_atac10k/` | 10k human PBMC, ATAC v2 | Human, PBMC (nuclei) | 10x scATAC v2, Chromium X | ATAC only | none (10x public dataset) | no | no |
 | `pbmc_rna10k/` | 10k human PBMC, 3' v3 | Human, PBMC (cells) | 10x 3' v3 | RNA only | none (10x public dataset) | no | no |
