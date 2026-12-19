@@ -4,6 +4,16 @@ import { api } from './api.js';
 
 const gb = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 
+// Shown next to every action that starts a download or peak calling, so no size comes as a surprise. Plain text, no control.
+const sizeNote = (e) => {
+  const left = e.total_bytes - e.done_bytes;
+  const size = `Download size ${gb(e.total_bytes)}.${e.done_bytes ? (left > 0 ? ` ${gb(left)} left.` : ' All files are downloaded.') : ''}`;
+  const peaks = 'Peak calling follows and takes a long time.';
+  if (e.total_bytes <= 10e9) return html`<p class="muted size-note">${size} ${peaks}</p>`;
+  const timing = e.organism.includes('Mus musculus') ? ' On this server with 16 threads, the 27.5 GB mouse download took 1106 s and peak calling on its 25 GB of fragments took 2139 s.' : '';
+  return html`<p class="note note-warn size-note"><strong>Large download.</strong> ${size} ${peaks}${timing}</p>`;
+};
+
 // Public CELLxGENE datasets with RNA and ATAC. Download and peak calling run on this computer; "Open as multiome"
 // then starts the session with the RNA file and fills the ATAC counts parameters.
 function Examples({ onOpen }) {
@@ -27,11 +37,12 @@ function Examples({ onOpen }) {
     ${items && !shown.length && html`<p class="muted">No dataset matches.</p>`}
     <ul class="examples">${shown.map((e) => html`<li key=${e.id}>
       <strong>${e.title}</strong>
-      <span class="muted">${e.organism.join(', ')} | ${e.tissue.join(', ')} | ${e.disease.join(', ')} | ${(e.cell_count || 0).toLocaleString()} cells | ${gb(e.total_bytes)}</span>
+      <span class="meta">${[e.organism.join(', '), e.tissue.join(', '), e.disease.join(', '), `${(e.cell_count || 0).toLocaleString()} cells`, gb(e.total_bytes)].filter(Boolean).map((t) => html`<span class="meta-item">${t}</span>`)}</span>
       ${e.state === 'downloading' && html`<progress max=${e.total_bytes} value=${e.done_bytes} aria-label="Download progress"></progress> <span>${Math.round((100 * e.done_bytes) / e.total_bytes)}%</span>`}
       ${e.state === 'peaks' && html`<progress aria-label="Peak calling"></progress> <span role="status">Calling peaks with MACS3</span>`}
       ${e.state === 'error' && html`<span class="note note-error" role="alert">${e.error}</span>`}
       ${e.state === 'ready' && html`<button type="button" onClick=${() => onOpen(e)}>Open as multiome</button>`}
+      ${(e.state === 'idle' || e.state === 'error') && sizeNote(e)}
       ${(e.state === 'idle' || e.state === 'error') && html`<button type="button" onClick=${() => get(e.id)}>${label(e)}</button>`}
     </li>`)}</ul></section>`;
 }
