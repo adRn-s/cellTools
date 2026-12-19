@@ -132,6 +132,7 @@ struct Args {
     )]
     write_all: bool,
     #[arg(
+        env = "CELLTOOLS_SEED",
         long,
         default_value_t = 0,
         help = "Seed of the downsampling (--max-cells-per-group)"
@@ -1120,6 +1121,7 @@ fn run(a: &Args) -> Result<()> {
         return Err(usage("the store has no cells or no genes"));
     }
     v.medium(format_args!("{g} genes, {n} cells, groupby {}, test {}", a.groupby, a.test));
+    v.medium(format_args!("seed = {}", a.seed));
     let obs = ad.read_obs().context("read obs")?;
     let var = ad.read_var().context("read var")?;
     let gene_names = ad.var_names().into_vec();

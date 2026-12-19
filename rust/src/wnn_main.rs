@@ -60,7 +60,7 @@ struct Args {
     n_bandwidth_neighbors: usize,
     #[arg(long, default_value_t = 200)]
     n_multineighbors: usize,
-    #[arg(long, default_value_t = 0, help = "Seed for the kernel bandwidth RNG")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "Seed for the kernel bandwidth RNG")]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
@@ -252,6 +252,7 @@ fn run() -> Result<()> {
     }
     let l2 = !a.no_l2_norm;
     v.medium(format_args!("k={nk}, {} multineighbors, mode {}, L2 norm {}", a.n_multineighbors, if seurat { "seurat" } else { "muon" }, if l2 { "on" } else { "off" }));
+    v.medium(format_args!("seed = {}", a.seed));
 
     let subset = |m: &Mat<f32>, rows: &[usize]| {
         let mut o = Mat::<f32>::zeros(rows.len(), m.ncols());

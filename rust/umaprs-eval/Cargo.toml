@@ -16,7 +16,7 @@ anndata-zarr = "0.2.0"
 zarrs = "0.23"
 ndarray = "0.17"
 rayon = "1"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"
 rand = "0.9"
 rand_chacha = "0.9"

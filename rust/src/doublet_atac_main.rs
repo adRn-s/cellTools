@@ -66,7 +66,7 @@ struct Args {
     n_features: String,
     #[arg(long, default_value_t = 0.005, help = "drop this fraction of the least and most accessible features")]
     filter_quantile: f64,
-    #[arg(long, default_value_t = 0, help = "seed for the doublet pair simulation and the randomised SVD")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "seed for the doublet pair simulation and the randomised SVD")]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
@@ -249,6 +249,7 @@ fn run() -> Result<()> {
     let (threshold, rule) = resolve_threshold(&thr_mode, &fit_score, &sim_score, a.expected_doublet_rate, "cellDoublet-atac")?;
     let n_dbl = fit_score.iter().filter(|&&s| s > threshold).count();
     v.medium(format_args!("threshold {threshold:.4} ({rule}), k={k} (adjusted {k_adj}), {n_sim} simulated, {k_pc} LSI components"));
+    v.medium(format_args!("seed = {}", a.seed));
     eprintln!(
         "cellDoublet-atac: threshold = {:.4} ({}); {} predicted doublets of {} scored cells ({:.2}%, expected {:.2}%); {} cells below --min-counts not scored; k={} (adjusted {}), {} simulated, {} LSI components, {} features",
         threshold,

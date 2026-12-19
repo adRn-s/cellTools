@@ -47,7 +47,7 @@ struct Args {
     negative_sample_rate: usize,
     #[arg(long, default_value = "random", help = "random | pca | npy:<file> (float32/64 n x 2, C order)")]
     init: String,
-    #[arg(long, default_value_t = 0, help = "seed of --init random (the SGD itself cannot be seeded)")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "seed of --init random (the SGD itself cannot be seeded)")]
     seed: u64,
     #[arg(long, help = "seed of the SGD (serial, reproducible); needs a umap-rs with OptimizationParams.random_seed, built with --features sgd-seed")]
     sgd_seed: Option<u64>,

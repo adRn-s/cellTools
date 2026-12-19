@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -225,7 +226,7 @@ def main(argv=None):
     ap.add_argument("--min-dist", type=float, default=0.5)
     ap.add_argument("--spread", type=float, default=1.0)
     ap.add_argument("--metric", default="euclidean")
-    ap.add_argument("--seed", type=int, default=0, help="-1 = no seed (parallel, not reproducible)")
+    ap.add_argument("--seed", type=int, default=os.environ.get("CELLTOOLS_SEED", "0"), help="-1 = no seed (parallel, not reproducible); default $CELLTOOLS_SEED or 0")
     ap.add_argument("-p", "--threads", type=int, default=16)
     ap.add_argument("--precomputed-knn", action="store_true", help="use the cellNeighbors graph")
     ap.add_argument("--knn-key", default="neighbors")

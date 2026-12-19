@@ -71,7 +71,7 @@ struct Args {
     target_sum: Option<f64>,
     #[arg(long, default_value_t = 10.0)]
     scale_max: f64,
-    #[arg(long, default_value_t = 0, help = "seed for the doublet pair simulation and the --sim-mode cross-cluster Leiden clustering")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "seed for the doublet pair simulation and the --sim-mode cross-cluster Leiden clustering")]
     seed: u64,
     #[arg(long, default_value = "random", help = "simulated doublet pairs: random (any two observed cells) or cross-cluster (two cells of different clusters; Leiden on the observed kNN graph in the kNN PC space, resolution 1)")]
     sim_mode: String,
@@ -186,6 +186,7 @@ fn run() -> Result<()> {
     let hv_idx: Vec<usize> = (0..g).filter(|&j| hvg[j]).collect();
     let h = hv_idx.len();
     v.medium(format_args!("{n} cells, {g} genes, {h} HVGs, target_sum {target}"));
+    v.medium(format_args!("seed = {}", a.seed));
     // `auto-asymptote[:TAU]` is the elbow path with the plateau rule
     let (asymptote, is_ensemble) = match celltools_graph::npcs::parse_pcs_rule(&a.n_pcs) {
         Ok(celltools_graph::npcs::PcsRule::Asymptote(t)) => (Some(t), false),
