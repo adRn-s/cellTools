@@ -2,6 +2,7 @@
   --bg: #f5f6f8; --panel: #ffffff; --fg: #1b1f24; --muted: #5b6470; --grid: #e3e6ea; --line: #cfd4da;
   --accent: #0b5cad; --kept: #0072B2; --removed: #D55E00; --ghost: #c3c8ce; --suggest: #007a5a; --warn: #8a5a00;
   --chip-bg: #eceff3; --err-bg: #fdeceb; --warn-bg: #fff4dc; --info-bg: #e8f1fb;
+  --control: #7b848f;
   --gap: 16px;
 }
 @media (prefers-color-scheme: dark) {
@@ -9,6 +10,7 @@
     --bg: #14171b; --panel: #1d2127; --fg: #e8eaed; --muted: #a0a8b3; --grid: #2d333b; --line: #3a424c;
     --accent: #6cb4f5; --kept: #56B4E9; --removed: #F08A3C; --ghost: #4a525c; --suggest: #3ddc97; --warn: #f0c060;
     --chip-bg: #2a3038; --err-bg: #3a1f1d; --warn-bg: #3a2f14; --info-bg: #1b2b3d;
+    --control: #6b7480;
   }
 }
 * { box-sizing: border-box; }
@@ -18,7 +20,8 @@ h1 { font-size: 18px; margin: 0; } h2 { font-size: 20px; margin: 0; } h3 { font-
 p { margin: 4px 0 8px; }
 code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--chip-bg); padding: 1px 4px; border-radius: 3px; }
 .muted { color: var(--muted); }
-button, select, input[type=text], input[type=number] { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+button, select, input[type=text], input[type=number] { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--control); border-radius: 6px; padding: 5px 10px; }
+input::placeholder { color: var(--muted); }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: not-allowed; }
@@ -200,7 +203,7 @@ table.grid td, table.grid th { white-space: nowrap; }
 .landing { max-width: 640px; margin: 8vh auto; padding: 0 16px; }
 .landing form { display: flex; flex-direction: column; gap: 16px; }
 .landing fieldset { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; }
-.landing .card { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.landing .card { display: flex; gap: 8px; align-items: baseline; cursor: pointer; border-color: var(--control); }
 .landing input[type=text] { width: 100%; }
 
 .landing .examples { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 12px; }
