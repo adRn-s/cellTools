@@ -136,16 +136,17 @@ def entries(outdir: Path) -> list[Path]:
     return [e for e in sorted(root.iterdir()) if not e.name.startswith(".") and (e / MANIFEST).is_file()]
 
 
-def _visible_dir(outdir: Path, entry: Path) -> Path:
-    return outdir / EXPLORE if entry.name.startswith(EXPLORE + "-") else outdir
+def _visible_dirs(outdir: Path) -> list[Path]:
+    """Where results are shown: the outdir and each folder directly in it (``explore``, ``rna``, ``atac``, ``wnn``...)."""
+    if not outdir.is_dir():
+        return []
+    return [outdir, *(d for d in sorted(outdir.iterdir()) if d.is_dir() and not d.is_symlink() and d.name != CACHE_DIR)]
 
 
 def in_use(outdir: Path) -> set[str]:
     """Names of the entries a visible symlink points into (the current results): never evicted."""
     used: set[str] = set()
-    for d in (outdir, outdir / EXPLORE):
-        if not d.is_dir():
-            continue
+    for d in _visible_dirs(outdir):
         for p in d.iterdir():
             if p.is_symlink():
                 target = Path(os.path.realpath(p))
@@ -294,12 +295,13 @@ def clear(outdir: Path) -> int:
     place as plain files. Returns the bytes the cache held."""
     freed = 0
     for e in entries(outdir):
-        dest = _visible_dir(outdir, e)
         freed += _size(e)
         for n in (_manifest(e) or {}).get("names", []):
-            vis = dest / n
-            if vis.is_symlink() and os.path.realpath(vis) == os.path.realpath(e / n):
-                vis.unlink()
-                os.rename(e / n, vis)
+            for d in _visible_dirs(outdir):
+                vis = d / n
+                if vis.is_symlink() and os.path.realpath(vis) == os.path.realpath(e / n):
+                    vis.unlink()
+                    os.rename(e / n, vis)
+                    break
         shutil.rmtree(e)
     return freed
