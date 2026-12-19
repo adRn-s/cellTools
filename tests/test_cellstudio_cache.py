@@ -162,6 +162,20 @@ def test_eviction_drops_least_recently_used_unlinked_entries(tmp_path):
     assert cache.info(out, 0)["in_use_bytes"] == size
 
 
+def test_results_shown_in_a_subfolder_are_in_use_and_survive_eviction_and_clear(tmp_path):
+    """Multiome results live in <outdir>/rna, <outdir>/atac...: the cap must not delete what they link to."""
+    out = tmp_path / "out"
+    (out / "rna").mkdir(parents=True)
+    rna = cache.store(out, "rna_features", "a", _result(out / "rna", payload=b"p" * 1000), limit=10**9)
+    atac = cache.store(out, "atac_features", "b", _result(out / "atac", payload=b"q" * 1000), limit=1)
+    assert rna.exists() and atac.exists()
+    assert cache.in_use(out) == {"rna_features-a", "atac_features-b"}
+    assert (out / "rna" / "05_cluster.zarr" / "obs" / "c0").read_bytes() == b"p" * 1000
+    cache.clear(out)
+    assert (out / "rna" / "05_cluster.zarr" / "obs" / "c0").read_bytes() == b"p" * 1000
+    assert (out / "atac" / "05_cluster.zarr" / "obs" / "c0").read_bytes() == b"q" * 1000
+
+
 def test_store_evicts_down_to_the_cap(tmp_path):
     out = tmp_path / "out"
     first = cache.store(out, "cluster", "a", _result(out, payload=b"p" * 1000), limit=10**9)
