@@ -26,8 +26,7 @@ cellTools numbers are from the build with `cellSpectral-atac --iters 100` (the d
 ## What was re-run for this note
 
 - `bench_pipeline.py --threads 16 --repeats 2` on the `cell*` binaries with `cellSpectral-atac --iters 100` (default): cells and clusters RNA 10045 / 31, ATAC 9716 / 22,
-  WNN 9509 / 29. Matched-step totals: 5.4x faster than Seurat/Signac, 6.4x faster than scverse (`brain10k_vs_seurat.ipynb`, `brain10k_pipeline_vs_scverse.ipynb`, both
-  re-executed). The speedups were 7.1x and 11.0x with the fixed 30 iterations: `cellSpectral-atac` now takes 42 s instead of 15 s (ATAC embedding 2.9x faster than Signac and
+  WNN 9509 / 29. Matched-step totals: 5.4x faster than Seurat/Signac, 6.4x faster than scverse. The speedups were 7.1x and 11.0x with the fixed 30 iterations: `cellSpectral-atac` now takes 42 s instead of 15 s (ATAC embedding 2.9x faster than Signac and
   3.8x faster than scverse, was 8.2x and 10.9x). Per step: RNA load + preprocess is `cellQC-rna` + `cellRNA` (17.9 s, scverse 15.2 s).
 - Label agreement with Azimuth moved slightly with the new default (ATAC AMI 0.381 -> 0.377, WNN ARI 0.217 -> 0.199, WNN AMI 0.427 -> 0.419; ATAC silhouette in the spectral
   space 0.174 -> 0.140): small, mostly lower, and about the size of the seed noise, consistent with `spectral_iters.md` (brain10k peaks Leiden ARI 0.173, 0.166, 0.157 at 30, 100, 400
@@ -35,5 +34,4 @@ cellTools numbers are from the build with `cellSpectral-atac --iters 100` (the d
 - Tutorials re-run into a scratch folder (not stored): `pbmc_qc` keeps 2236 of 3638 barcodes, `brain10k_multiome` 9716 ATAC cells and 9509 shared cells, 0 errors in both.
 - `like_for_like.py` (`like_for_like_cellTools.tsv`) and `stage_parity.py --scverse ../sc10k/results`: RNA gates pass; the three WNN gates that
   depend on the ATAC embedding fail with the known reason (spectral vs LSI).
-- The full `vi10k` comparison (graph level, cellTools on vi10k's embeddings, WNN weights, scVI/MultiVI) is in `brain10k_vs_vi10k.ipynb` and `vi10k_compare.tsv`; all six notebooks
-  (two tutorials, SnapATAC2 timing, scverse, Seurat, vi10k) were re-executed in place on this build, `bench.py` included.
+- The full `vi10k` comparison (graph level, cellTools on vi10k's embeddings, WNN weights, scVI/MultiVI) is in `vi10k_compare.tsv` (`vi10k_compare.py`).
