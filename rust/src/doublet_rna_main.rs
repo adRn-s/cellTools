@@ -77,6 +77,8 @@ struct Args {
     sim_mode: String,
     #[arg(long, default_value = "knn", help = "cell score: knn (Bayes-adjusted simulated-neighbour fraction) or classifier (gradient-boosted trees separating simulated from observed cells on neighbour fractions at several k, library size and the first PCs; out-of-fold 3-fold scores)")]
     score: String,
+    #[arg(long, help = "--score classifier: leave the library-size feature out (diagnostic; opt-in)")]
+    classifier_no_lib: bool,
     /// Re-select this many HVGs from layers/counts instead of using the store's var/highly_variable
     /// (setting this or any --hvg-* flag; default method loess_variance, 2000 genes).
     #[arg(long)]
@@ -119,6 +121,9 @@ fn run() -> Result<()> {
         "classifier" => true,
         s => bail!("--score must be knn or classifier (got {s})"),
     };
+    if a.classifier_no_lib && !use_classifier {
+        bail!("--classifier-no-lib needs --score classifier");
+    }
     // The valley rule is built for the kNN scores. Classifier scores are probabilities, and their histogram has a low
     // valley on some seeds (Kang B 480 calls, stim 3182 of 14345) and none on others, so auto uses the expected rate.
     if use_classifier && matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {
@@ -377,25 +382,8 @@ fn run() -> Result<()> {
         let knn = knn_exact(&emb, kmax, a.threads);
         let pairs = sim_pairs(n_sim)?;
         let n_pc = k_pc.min(5);
-        let d = ks.len() + 1 + n_pc;
-        let mut x = vec![0f32; rows * d];
-        for r in 0..rows {
-            let nb = &knn.idx[r * knn.k..(r + 1) * knn.k];
-            let mut sims = 0usize;
-            let mut at = 0;
-            for (j, &q) in nb.iter().enumerate() {
-                sims += usize::from(q as usize >= n);
-                if at < ks.len() && j + 1 == ks[at].min(kmax) {
-                    x[r * d + at] = sims as f32 / (j + 1) as f32;
-                    at += 1;
-                }
-            }
-            let lib = if r < n { total[r] } else { total[pairs[r - n].0 as usize] + total[pairs[r - n].1 as usize] };
-            x[r * d + ks.len()] = (lib.max(1.0)).ln() as f32;
-            for p in 0..n_pc {
-                x[r * d + ks.len() + 1 + p] = emb[(r, p)];
-            }
-        }
+        let lib: Vec<f64> = (0..rows).map(|r| if r < n { total[r] } else { total[pairs[r - n].0 as usize] + total[pairs[r - n].1 as usize] }).collect();
+        let (x, d) = celltools_graph::doublet_io::classifier_features(&knn, n, &ks, &lib, &emb, n_pc, !a.classifier_no_lib);
         let y: Vec<bool> = (0..rows).map(|r| r >= n).collect();
         let prob = celltools_graph::gbm::out_of_fold(&x, d, &y, &celltools_graph::gbm::Params { seed: a.seed, ..Default::default() }, a.threads);
         obs_score = prob[..n].to_vec();
