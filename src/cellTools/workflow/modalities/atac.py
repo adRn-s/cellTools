@@ -103,9 +103,12 @@ STORES = {"counts": "01_counts.zarr", "qc": "02_qc.zarr", "features": "03_featur
 
 
 def _umap_stage(wf: Workflow, store: dict[str, str]) -> Stage:
-    """The umap module on a copy of the graph store (display only)."""
+    """The umap module on a copy of the graph store (display only). ``store["knn_key"]``: the obsp key of the graph
+    when it is not the cellNeighbors default (the WNN graph)."""
     s = wf.settings
     argv = [*commands.UMAP_MODULE, store["umap"], "-p", str(s.threads), "--seed", str(s.seed), "--rep", "X_spectral"]
+    if "knn_key" in store:
+        argv += ["--knn-key", store["knn_key"]]
     argv += _flags(wf, "umap")
     return Stage("umap", argv, store["umap"], copy_from=store["graph"])
 
