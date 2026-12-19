@@ -135,7 +135,8 @@ struct Args {
     #[arg(
         env = "CELLTOOLS_SEED",
         long,
-        default_value_t = 0,
+        default_value = "0",
+        value_parser = celltools_graph::seed::parse,
         help = "Seed of the downsampling (--max-cells-per-group)"
     )]
     seed: u64,
@@ -1588,6 +1589,7 @@ fn run(a: &Args) -> Result<()> {
         warnings.push(format!("--write-all wrote {rows_total} rows; above 1e6 rows the tables are large, consider a higher --min-pct"));
     }
     let mut dec = Decisions::new("cellMarkers", "markers");
+    dec.diagnostic("seed", a.seed);
     dec.count("cells", n);
     dec.count("groups", groups.len());
     dec.count("contrasts", contrasts.len());

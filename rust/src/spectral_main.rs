@@ -27,7 +27,7 @@ struct Args {
     #[arg(long, default_value_t = DEFAULT_ITERS as u64, value_parser = clap::value_parser!(u64).range(1..),
           help = "block power iterations. The leading ~10 components settle in 30, the trailing ones need more for the kNN graph to stop depending on --seed (SHARE-seq skin, overlap between seeds: 30 -> 0.37, 100 -> 0.70, 400 -> 0.99). Time is linear in this; agreement of the clusters with labels changed by 0.02 or less in our tests (slightly lower with more iterations on brain10k)")]
     iters: u64,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0)]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = celltools_graph::seed::parse)]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
@@ -106,6 +106,7 @@ fn run() -> Result<()> {
         eprintln!("{msg}");
     }
     let mut dec = Decisions::new("cellSpectral-atac", "features");
+    dec.diagnostic("seed", a.seed);
     dec.count("n_cells_pass", passing_rows.len());
     dec.resolve("n_features", n_features, if a.n_features.starts_with("auto") { "auto: most variable features detected in cells passing QC, within the bounds of --n-features" } else { "given" });
     let features = select_features(&counts, &pass, n_features, a.filter_quantile);

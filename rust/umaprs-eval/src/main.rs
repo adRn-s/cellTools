@@ -47,7 +47,7 @@ struct Args {
     negative_sample_rate: usize,
     #[arg(long, default_value = "random", help = "random | pca | npy:<file> (float32/64 n x 2, C order)")]
     init: String,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "seed of --init random (the SGD itself cannot be seeded)")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = parse_seed, help = "seed of --init random, or `random` for an OS-entropy seed printed to stderr (the SGD itself cannot be seeded)")]
     seed: u64,
     #[arg(long, help = "seed of the SGD (serial, reproducible); needs a umap-rs with OptimizationParams.random_seed, built with --features sgd-seed")]
     sgd_seed: Option<u64>,
@@ -130,6 +130,16 @@ fn read_raw_csr(root: &PathBuf, group: &str) -> Result<(Vec<usize>, Vec<usize>, 
         t => bail!("{group}/data: unsupported dtype {t}"),
     };
     Ok((offs, cols, vals))
+}
+
+/// Same as `celltools_graph::seed::parse` (this crate has its own workspace).
+fn parse_seed(s: &str) -> Result<u64, String> {
+    if s == "random" {
+        let seed = rand::random::<u64>();
+        eprintln!("seed = {seed} (random, from OS entropy)");
+        return Ok(seed);
+    }
+    s.parse::<u64>().map_err(|_| format!("`{s}` is not an integer or `random`"))
 }
 
 fn main() {

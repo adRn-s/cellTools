@@ -71,7 +71,7 @@ struct Args {
     target_sum: Option<f64>,
     #[arg(long, default_value_t = 10.0)]
     scale_max: f64,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "seed for the doublet pair simulation and the --sim-mode cross-cluster Leiden clustering")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = celltools_graph::seed::parse, help = "seed for the doublet pair simulation and the --sim-mode cross-cluster Leiden clustering")]
     seed: u64,
     #[arg(long, default_value = "random", help = "simulated doublet pairs: random (any two observed cells) or cross-cluster (two cells of different clusters; Leiden on the observed kNN graph in the kNN PC space, resolution 1)")]
     sim_mode: String,
@@ -422,6 +422,7 @@ fn run() -> Result<()> {
     v.lap("write outputs");
 
     let mut dec = Decisions::new("cellDoublet-rna", "doublets");
+    dec.diagnostic("seed", a.seed);
     if matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {
         dec.resolve("threshold", threshold, &format!("--threshold auto: {}", if rule.contains("fallback") { "no valley in the simulated scores; flag the top expected-doublet-rate fraction of observed scores" } else { "histogram minimum between the two modes of the simulated scores" }));
     }

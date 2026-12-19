@@ -67,7 +67,7 @@ struct Args {
     /// JackStraw: per-PC significance cut-off.
     #[arg(long, default_value_t = 0.05)]
     jackstraw_alpha: f64,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0)]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = celltools_graph::seed::parse)]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
@@ -299,6 +299,7 @@ fn run() -> Result<()> {
         ad.uns().add("hvg", hvg::params_mapping(&hvg_spec.spec, a.n_hvg, batch.as_ref().map(|b| b.1.len())))?;
     }
     let mut dec = Decisions::new("cellRNA", "features");
+    dec.diagnostic("seed", a.seed);
     dec.count("cells_in", n_cells_in);
     dec.count("cells_kept", n);
     dec.count("genes_in", gene_ids.len());

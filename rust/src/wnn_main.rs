@@ -60,7 +60,7 @@ struct Args {
     n_bandwidth_neighbors: usize,
     #[arg(long, default_value_t = 200)]
     n_multineighbors: usize,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "Seed for the kernel bandwidth RNG")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = celltools_graph::seed::parse, help = "Seed for the kernel bandwidth RNG")]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,

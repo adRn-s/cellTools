@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -214,6 +215,18 @@ def _write(path, emb, meta):
         zarr.consolidate_metadata(str(path))
 
 
+def _seed(s):
+    """--seed value: an integer (-1 = unseeded) or `random` (32 bits from OS entropy, printed)."""
+    if s == "random":
+        seed = secrets.randbits(32)
+        print(f"seed = {seed} (random, from OS entropy)", file=sys.stderr, flush=True)
+        return seed
+    try:
+        return int(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"`{s}` is not an integer or `random`") from None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m cellTools.ui.umap", description=__doc__.split("\n")[0])
     ap.add_argument("store", help="AnnData zarr store with obsm/X_pca")
@@ -226,7 +239,7 @@ def main(argv=None):
     ap.add_argument("--min-dist", type=float, default=0.5)
     ap.add_argument("--spread", type=float, default=1.0)
     ap.add_argument("--metric", default="euclidean")
-    ap.add_argument("--seed", type=int, default=os.environ.get("CELLTOOLS_SEED", "0"), help="-1 = no seed (parallel, not reproducible); default $CELLTOOLS_SEED or 0")
+    ap.add_argument("--seed", type=_seed, default=os.environ.get("CELLTOOLS_SEED", "0"), help="-1 = no seed (parallel, not reproducible); random = a 32-bit seed from OS entropy, printed to stderr; default $CELLTOOLS_SEED or 0")
     ap.add_argument("-p", "--threads", type=int, default=16)
     ap.add_argument("--precomputed-knn", action="store_true", help="use the cellNeighbors graph")
     ap.add_argument("--knn-key", default="neighbors")

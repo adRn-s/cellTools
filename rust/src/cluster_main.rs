@@ -28,7 +28,7 @@ struct Args {
     auto_min_ari: f64,
     #[arg(long, env = "CELLTOOLS_SEED_SWEEPS", default_value_t = 1, help = "--mode sweep: seeded single Leiden runs per resolution (sub-seeds mix(seed, 0..N-1)); 1 = one run as before, N >= 2 also reports the seed-to-seed pairwise ARI (N times the time); default from env CELLTOOLS_SEED_SWEEPS")]
     sweep_seeds: usize,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0)]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = celltools_graph::seed::parse)]
     seed: u64,
     #[arg(long, default_value = "flat", help = "Cluster mode: flat | hierarchical | sweep")]
     mode: String,
@@ -105,6 +105,7 @@ fn run() -> Result<()> {
         }
 
         let mut dec = Decisions::new("cellCluster", "cluster");
+        dec.diagnostic("seed", a.seed);
         dec.count("cells", ad.n_obs());
         let mut criterion = Vec::new();
         if a.sweep_seeds >= 2 {
@@ -151,6 +152,7 @@ fn run() -> Result<()> {
     v.lap("load graph");
 
     let mut dec = Decisions::new("cellCluster", "cluster");
+    dec.diagnostic("seed", a.seed);
     if auto {
         let t0 = std::time::Instant::now();
         let grid = resolution_grid(a.resolution_min, a.resolution_max, a.resolution_step);

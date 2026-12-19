@@ -66,7 +66,7 @@ struct Args {
     n_features: String,
     #[arg(long, default_value_t = 0.005, help = "drop this fraction of the least and most accessible features")]
     filter_quantile: f64,
-    #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0, help = "seed for the doublet pair simulation and the randomised SVD")]
+    #[arg(long, env = "CELLTOOLS_SEED", default_value = "0", value_parser = celltools_graph::seed::parse, help = "seed for the doublet pair simulation and the randomised SVD")]
     seed: u64,
     #[arg(short = 'p', long, default_value_t = 16)]
     threads: usize,
@@ -267,6 +267,7 @@ fn run() -> Result<()> {
     );
     v.lap("threshold");
     let mut dec = Decisions::new("cellDoublet-atac", "doublets");
+    dec.diagnostic("seed", a.seed);
     if matches!(thr_mode, celltools_graph::doublet_io::Threshold::Auto) {
         dec.resolve("threshold", threshold, &rule);
     }
