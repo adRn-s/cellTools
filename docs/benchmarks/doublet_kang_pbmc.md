@@ -125,9 +125,11 @@ Cell types with fewer than 20 labelled doublets in a sample are left out.
 ## What scDblFinder does that ours does not
 
 `doublet.rs` is Scrublet-style: random pairs of all observed cells (so also same-type pairs), neighbour fraction in the observed plus simulated
-kNN, a Bayes score, and a histogram valley for the cut-off. scDblFinder simulates doublets between clusters only, trains a boosted classifier on
-neighbour and library-size features over several iterations, and sets the rate from the cell count. Which of these explains its AP gain here
-was not isolated: no ablation was run.
+kNN, a Bayes score, and a histogram valley for the cut-off. scDblFinder at its defaults (`clusters = NULL`) also makes random artificial
+doublets (an earlier version of this paragraph said between clusters only; that needs `clusters = TRUE`). It differs by training a boosted
+classifier on neighbour and library-size features over `iter = 3` rounds and by setting the rate from the cell count. The ablation in
+`doublet_kang_ablation.md` shows the classifier carries most of its AP gain, and `doublet_kang_xclust.md` and the `clusters = TRUE` variant show
+that cross-cluster simulation does not improve ranking.
 
 ## Not verified
 
