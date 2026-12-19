@@ -271,8 +271,9 @@ fn run() -> Result<()> {
                 if l2 {
                     l2_normalize_rows(&mut x);
                 }
-                let knn = knn_exact(&x, if seurat { nk - 1 } else { nk }, a.threads);
+                // One search; the nk-neighbour list is the prefix of the sorted multineighbor list.
                 let multi = knn_exact(&x, a.n_multineighbors, a.threads);
+                let knn = multi.prefix(if seurat { nk - 1 } else { nk });
                 let nn: Vec<f64> = (0..x.nrows())
                     .map(|i| {
                         knn.dist[i * knn.k..(i + 1) * knn.k].iter().map(|&d| d as f64).filter(|&d| d > 0.0).fold(f64::INFINITY, f64::min)
