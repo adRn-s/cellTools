@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -79,6 +80,18 @@ def _env_int(name, default):
         sys.exit(f"Error: {name}={raw!r} is not an integer")
 
 
+def _seed(s):
+    """--seed value: an integer, or `random` (64 bits from OS entropy, printed so the run can be replayed)."""
+    if s == "random":
+        seed = secrets.randbits(64)
+        print(f"cellStability: master seed = {seed} (random, from OS entropy)", file=sys.stderr, flush=True)
+        return seed
+    try:
+        return int(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"`{s}` is not an integer or `random`") from None
+
+
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(
         prog="cellStability",
@@ -87,8 +100,8 @@ def parse_args(argv=None):
     ap.add_argument("-i", "--input", required=True, type=Path,
                     help="AnnData Zarr store (cluster writes obs/stability_cluster_<i> into it)")
     ap.add_argument("--stage", required=True, choices=STAGES)
-    ap.add_argument("--seed", type=int, default=_env_int("CELLTOOLS_SEED", 0),
-                    help="master seed (default $CELLTOOLS_SEED, else 0)")
+    ap.add_argument("--seed", type=_seed, default=os.environ.get("CELLTOOLS_SEED") or "0",
+                    help="master seed, or `random` for one from OS entropy, printed (default $CELLTOOLS_SEED, else 0)")
     ap.add_argument("--seeds", type=int, default=_env_int("CELLTOOLS_SEED_SWEEPS", 5),
                     help="number of derived seeds, >= 2 (default $CELLTOOLS_SEED_SWEEPS, else 5)")
     ap.add_argument("--graph", default="neighbors_connectivities",

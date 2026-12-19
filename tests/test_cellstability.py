@@ -58,3 +58,20 @@ def test_rejects_non_integer_env(monkeypatch):
     monkeypatch.setenv("CELLTOOLS_SEED_SWEEPS", "five")
     with pytest.raises(SystemExit):
         parse_args(["-i", "s.zarr", "--stage", "cluster"])
+
+
+def test_random_seed_from_flag_and_env(monkeypatch, capsys):
+    a = parse_args(["-i", "s.zarr", "--stage", "cluster", "--seed", "random"])
+    assert 0 <= a.seed < 2**64
+    assert f"master seed = {a.seed} (random" in capsys.readouterr().err
+    monkeypatch.setenv("CELLTOOLS_SEED", "random")
+    b = parse_args(["-i", "s.zarr", "--stage", "cluster"])
+    assert 0 <= b.seed < 2**64
+    c = parse_args(["-i", "s.zarr", "--stage", "cluster", "--seed", "3"])
+    assert c.seed == 3
+
+
+def test_rejects_bad_seed_env(monkeypatch):
+    monkeypatch.setenv("CELLTOOLS_SEED", "abc")
+    with pytest.raises(SystemExit):
+        parse_args(["-i", "s.zarr", "--stage", "cluster"])
