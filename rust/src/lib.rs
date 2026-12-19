@@ -15,6 +15,7 @@ pub mod hvg;
 pub mod metrics;
 pub mod npcs;
 pub mod rna_core;
+pub mod seed;
 pub mod spectral;
 pub mod store;
 pub mod verbosity;

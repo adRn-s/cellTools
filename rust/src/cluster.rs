@@ -1,7 +1,7 @@
 //! Leiden community detection on a symmetric CSR graph via `single-clustering`.
 //!
-//! Every run is repeated `restarts` times with seeds `seed..seed+restarts`; the labelling
-//! with the highest modularity wins (ties go to the lowest seed).
+//! Every run is repeated `restarts` times with seeds `mix(seed, 0..restarts)` (SplitMix64, see `seed.rs`); the
+//! labelling with the highest modularity wins (ties go to the lowest seed).
 
 use nalgebra_sparse::csr::CsrMatrix;
 use rayon::prelude::*;
@@ -10,6 +10,7 @@ use single_clustering::community_search::leiden::{
     leiden as run_leiden, modularity, Cpm, LeidenConfig, Objective, ObjectiveKind, Partition,
 };
 use single_clustering::network::CSRNetwork;
+use crate::seed::mix;
 
 /// Passes per Leiden run; each continues from the previous partition (10 was within noise
 /// of 50 on brain10k RNA, 2 left modularity ~0.003 lower).
@@ -81,7 +82,7 @@ fn best_labels(g: &CSRNetwork, p: &LeidenParams) -> Result<Vec<usize>, anyhow::E
         .map(|r| {
             let cfg = LeidenConfig {
                 objective,
-                seed: Some(p.seed.wrapping_add(r)),
+                seed: Some(mix(p.seed, r)),
                 n_iterations: N_ITERATIONS,
                 ..LeidenConfig::default()
             };
@@ -145,7 +146,7 @@ pub struct AutoRow {
 
 /// Label-free choice of the Leiden resolution.
 ///
-/// At each grid resolution, `n_seeds` single Leiden runs (seeds `seed..seed+n_seeds`) are
+/// At each grid resolution, `n_seeds` single Leiden runs (seeds `mix(seed, 0..n_seeds)`) are
 /// compared pairwise by ARI. Walking up from the lowest resolution, the choice is the last
 /// grid point before the mean ARI first drops below `min_ari`: the finest resolution whose
 /// clustering is still reproducible. If even the lowest resolution is below `min_ari`, the
@@ -166,7 +167,7 @@ pub fn auto_resolution(
     let runs: Vec<Vec<u32>> = jobs
         .par_iter()
         .map(|&(g, s)| {
-            let q = LeidenParams { resolution: grid[g], restarts: 1, seed: p.seed.wrapping_add(s), ..*p };
+            let q = LeidenParams { resolution: grid[g], restarts: 1, seed: mix(p.seed, s), ..*p };
             best_labels(&graph, &q).map(|l| relabel_by_size(&l, p.min_cluster_size))
         })
         .collect::<Result<_, _>>()?;
@@ -389,6 +390,15 @@ mod tests {
         assert!(labels[10..].iter().all(|&l| l == labels[10]), "labels {labels:?}");
         assert_ne!(labels[0], labels[10]);
     }
+
+    #[test]
+    fn restart_seeds_of_base_seeds_0_and_1_are_disjoint() {
+        let s0: std::collections::HashSet<u64> = (0..10u64).map(|r| mix(0, r)).collect();
+        let s1: std::collections::HashSet<u64> = (0..10u64).map(|r| mix(1, r)).collect();
+        assert_eq!(s0.len(), 10);
+        assert!(s0.is_disjoint(&s1));
+    }
+
     fn row(res: f64, ari: f64, modq: f64) -> AutoRow {
         AutoRow { resolution: res, n_clusters_mean: 0.0, n_clusters_sd: 0.0, ari_mean: ari, ari_min: ari, modularity: modq }
     }

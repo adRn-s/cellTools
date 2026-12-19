@@ -22,11 +22,11 @@ struct Args {
     key_added: String,
     #[arg(long, default_value = "1.0", help = "Leiden resolution (a number), or auto: pick it label-free from the --resolution-min/max/step grid by seed stability (see --auto-seeds, --auto-min-ari); flat and hierarchical modes")]
     resolution: String,
-    #[arg(long, default_value_t = 5, help = "--resolution auto: seeded single Leiden runs per grid resolution (seeds seed..seed+N-1, at least 2)")]
+    #[arg(long, default_value_t = 5, help = "--resolution auto: seeded single Leiden runs per grid resolution (sub-seeds mix(seed, 0..N-1), at least 2)")]
     auto_seeds: usize,
     #[arg(long, default_value_t = 0.9, help = "--resolution auto: a resolution is stable when the mean pairwise ARI of its seeded runs is at least this; the finest stable one (before the first drop) is chosen")]
     auto_min_ari: f64,
-    #[arg(long, default_value_t = 1, help = "--mode sweep: seeded single Leiden runs per resolution (seeds seed..seed+N-1); 1 = one run as before, N >= 2 also reports the seed-to-seed pairwise ARI (N times the time)")]
+    #[arg(long, default_value_t = 1, help = "--mode sweep: seeded single Leiden runs per resolution (sub-seeds mix(seed, 0..N-1)); 1 = one run as before, N >= 2 also reports the seed-to-seed pairwise ARI (N times the time)")]
     sweep_seeds: usize,
     #[arg(long, default_value_t = 0)]
     seed: u64,
@@ -34,7 +34,7 @@ struct Args {
     mode: String,
     #[arg(long, default_value = "modularity", help = "Quality type: modularity | cpm")]
     quality: String,
-    #[arg(long, default_value_t = 10, help = "Seeded Leiden runs (seed..seed+N-1); the highest-modularity labelling is kept")]
+    #[arg(long, default_value_t = 10, help = "Seeded Leiden runs (sub-seeds mix(seed, 0..N-1)); the highest-modularity labelling is kept")]
     restarts: usize,
     #[arg(long, default_value_t = 10, help = "Minimum cluster size (0 = disable)")]
     min_cluster_size: usize,
