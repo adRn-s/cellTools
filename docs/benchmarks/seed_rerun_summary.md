@@ -1,0 +1,59 @@
+# Seed-affected benchmarks, re-run after the SplitMix64 derivation
+
+Master release binaries of 2026-12-19, shared node (timings noisy, not compared). Old = committed results before the change. Mean pairwise ARI between seeds unless stated. Details and caveats: `seed_derivation_note.md`.
+
+## seed_floor.py (`seed_floor_cellTools.tsv`)
+
+| modality | setting | old | new |
+|---|---|---|---|
+| rna | default (restarts 10, seeds 0,10..40) | 0.9069 | 0.8517 |
+| rna | single (restarts 1, seeds 0..4) | 0.7103 | 0.7146 |
+| atac | default | 0.7283 | 0.7133 |
+| atac | single | 0.6881 | 0.6695 |
+| wnn | default | 0.7607 | 0.7350 |
+| wnn | single | 0.6903 | 0.6840 |
+
+Contiguous seeds 0..4 at restarts 10 (not committed): rna 0.8448, atac 0.7692, wnn 0.6979. The old binary was not re-run, so the old contiguous inflation is not shown directly. RNA default 0.85 sits between A (0.64) and R (0.97); ATAC default 0.71 is above A (0.54) and R (0.69). Conclusion: the old default floor was optimistic for RNA (-0.055); the others moved less than 0.03.
+
+## like_for_like.py (`like_for_like_cellTools.tsv`, "def" setting)
+
+| row | old | new |
+|---|---|---|
+| A-emb rna k20 seed mean | 0.8722 | 0.8900 |
+| A-emb atac k20 seed mean | 0.7708 | 0.7956 |
+| A-emb wnn k20 seed mean (min) | 0.6417 (0.4932) | 0.6914 (0.5660) |
+| own-emb rna k20 seed mean | 0.8972 | 0.8429 |
+| own-emb rna k15 seed min | 0.8228 | 0.6927 |
+| own-emb atac k20 seed mean (min) | 0.8218 (0.7756) | 0.7528 (0.6255) |
+| own-emb wnn k20 seed mean | 0.8774 | 0.8905 |
+| k20 vs k15, own rna / atac | 0.9015 / 0.8401 | 0.8908 / 0.8690 |
+
+Conclusion: own-embedding floors dropped (old floor optimistic); A-embedding floors rose slightly, so there is no uniform direction. ARI vs R/A moves both ways within about 0.08. Graph-overlap and reference rows are identical. The `single` (restarts 1) rows changed as well.
+
+## bench_pipeline.py, vi10k_compare.py, spectral_drop_comp1.py
+
+| metric | old | new |
+|---|---|---|
+| pipeline RNA clusters | 30 | 31 |
+| pipeline RNA ARI vs Azimuth | 0.1902 | 0.1795 |
+| pipeline multiome ARI | 0.1987 | 0.2099 |
+| vi10k_compare RNA k15 seed ARI | 0.8923 | 0.8575 |
+| vi10k_compare RNA k20 seed ARI | 0.8722 | 0.8900 |
+| vi10k_compare ATAC k15 / k20 seed ARI | 0.7764 / 0.7708 | 0.7801 / 0.7956 |
+| vi10k_compare RNA ARI vs vi10k | 0.5712 | 0.5846 |
+| spectral_drop_comp1 ATAC depth eta2 | 0.586 | 0.623 |
+| spectral_drop_comp1 ATAC ARI vs references (spectral 2_30) | -0.016..-0.040 | -0.001..-0.029 |
+| spectral_drop_comp1 WNN ARI gain vs references | +0.06..+0.11 | +0.05..+0.12 |
+
+Conclusion: dropping component 1 still lowers ATAC agreement with the references, but by about one seed SD (0.01 to 0.03), so the "moves away from references" claim is weaker (`spectral_drop_comp1.md` rewritten). The WNN gain and the Azimuth drop still hold.
+
+## cluster_resolution_auto.py: partial, committed files unchanged
+
+Only BMMC could run (BMMC ATAC on 33,102 of 69,249 cells, so not comparable to the old table); the b10k stores differ from the old ones.
+
+| dataset | setting | ARI old -> new | stability old -> new |
+|---|---|---|---|
+| bmmc_rna | 1.0 | 0.1938 -> 0.1865 | 0.9559 -> 0.9796 |
+| bmmc_rna | auto | 0.1946 -> 0.2057 | 0.7125 -> 0.7231 |
+
+Auto is still less stable than a fixed 1.0 on BMMC RNA (0.72 vs 0.98). Its ARI gain against labels moved from +0.001 to +0.019, but the chosen resolution differs across seeds, so this is not read as a gain. README line 41 and the SHARE-seq / BMMC ATAC conclusions were not re-checked.
