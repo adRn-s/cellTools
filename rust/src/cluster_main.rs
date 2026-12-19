@@ -22,11 +22,11 @@ struct Args {
     key_added: String,
     #[arg(long, default_value = "1.0", help = "Leiden resolution (a number), or auto: pick it label-free from the --resolution-min/max/step grid by seed stability (see --auto-seeds, --auto-min-ari); flat and hierarchical modes")]
     resolution: String,
-    #[arg(long, default_value_t = 5, help = "--resolution auto: seeded single Leiden runs per grid resolution (sub-seeds mix(seed, 0..N-1), at least 2)")]
+    #[arg(long, env = "CELLTOOLS_SEED_SWEEPS", default_value_t = 5, help = "--resolution auto: seeded single Leiden runs per grid resolution (sub-seeds mix(seed, 0..N-1), at least 2; default from env CELLTOOLS_SEED_SWEEPS)")]
     auto_seeds: usize,
     #[arg(long, default_value_t = 0.9, help = "--resolution auto: a resolution is stable when the mean pairwise ARI of its seeded runs is at least this; the finest stable one (before the first drop) is chosen")]
     auto_min_ari: f64,
-    #[arg(long, default_value_t = 1, help = "--mode sweep: seeded single Leiden runs per resolution (sub-seeds mix(seed, 0..N-1)); 1 = one run as before, N >= 2 also reports the seed-to-seed pairwise ARI (N times the time)")]
+    #[arg(long, env = "CELLTOOLS_SEED_SWEEPS", default_value_t = 1, help = "--mode sweep: seeded single Leiden runs per resolution (sub-seeds mix(seed, 0..N-1)); 1 = one run as before, N >= 2 also reports the seed-to-seed pairwise ARI (N times the time); default from env CELLTOOLS_SEED_SWEEPS")]
     sweep_seeds: usize,
     #[arg(long, env = "CELLTOOLS_SEED", default_value_t = 0)]
     seed: u64,
@@ -71,15 +71,10 @@ fn run() -> Result<()> {
     if auto && a.mode == "sweep" {
         bail!("--resolution auto does not combine with --mode sweep (the sweep already lists every resolution)");
     }
-    if a.sweep_seeds == 0 {
-        bail!("--sweep-seeds must be >= 1");
-    }
+    check_seed_counts(&a, auto)?;
     if auto {
         if a.resolution_step <= 0.0 || a.resolution_min > a.resolution_max {
             bail!("--resolution auto needs --resolution-min <= --resolution-max and --resolution-step > 0");
-        }
-        if a.auto_seeds < 2 {
-            bail!("--auto-seeds must be >= 2");
         }
     }
     let mut params = LeidenParams {
@@ -243,4 +238,62 @@ fn run() -> Result<()> {
     celltools_graph::store::drop_consolidated(&a.input)?;
     dec.write(&a.input)?;
     Ok(())
+}
+
+/// The seed counts of the diagnostic modes. Only the mode that reads a count checks it, so
+/// a CELLTOOLS_SEED_SWEEPS value never fails a flat or hierarchical run.
+fn check_seed_counts(a: &Args, auto: bool) -> Result<()> {
+    if a.mode == "sweep" && a.sweep_seeds == 0 {
+        bail!("--sweep-seeds must be >= 1 (set it, or CELLTOOLS_SEED_SWEEPS)");
+    }
+    if auto && a.auto_seeds < 2 {
+        bail!("--auto-seeds must be >= 2 (set it, or CELLTOOLS_SEED_SWEEPS)");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(extra: &[&str]) -> std::result::Result<Args, clap::Error> {
+        let mut argv = vec!["cellCluster", "-i", "x.zarr"];
+        argv.extend_from_slice(extra);
+        Args::try_parse_from(argv)
+    }
+
+    // One test: the environment is process-wide, so the cases run in sequence.
+    #[test]
+    fn cluster_seed_sweeps_env_defaults() {
+        std::env::remove_var("CELLTOOLS_SEED_SWEEPS");
+        let a = parse(&[]).unwrap();
+        assert_eq!((a.sweep_seeds, a.auto_seeds), (1, 5));
+
+        std::env::set_var("CELLTOOLS_SEED_SWEEPS", "3");
+        let a = parse(&[]).unwrap();
+        assert_eq!((a.sweep_seeds, a.auto_seeds), (3, 3));
+        let a = parse(&["--sweep-seeds", "7"]).unwrap();
+        assert_eq!((a.sweep_seeds, a.auto_seeds), (7, 3));
+
+        std::env::set_var("CELLTOOLS_SEED_SWEEPS", "abc");
+        assert!(parse(&[]).is_err());
+        std::env::set_var("CELLTOOLS_SEED_SWEEPS", "-1");
+        assert!(parse(&[]).is_err());
+
+        std::env::set_var("CELLTOOLS_SEED_SWEEPS", "0");
+        let a = parse(&["--mode", "sweep"]).unwrap();
+        let err = check_seed_counts(&a, false).unwrap_err().to_string();
+        assert!(err.contains("--sweep-seeds must be >= 1"), "{err}");
+        let a = parse(&[]).unwrap();
+        assert!(check_seed_counts(&a, false).is_ok(), "flat run must ignore the env");
+
+        std::env::set_var("CELLTOOLS_SEED_SWEEPS", "1");
+        let a = parse(&["--resolution", "auto"]).unwrap();
+        let err = check_seed_counts(&a, true).unwrap_err().to_string();
+        assert!(err.contains("--auto-seeds must be >= 2"), "{err}");
+        let a = parse(&["--resolution", "auto", "--auto-seeds", "4"]).unwrap();
+        assert!(check_seed_counts(&a, true).is_ok());
+
+        std::env::remove_var("CELLTOOLS_SEED_SWEEPS");
+    }
 }
