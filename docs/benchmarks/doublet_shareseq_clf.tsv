@@ -1,0 +1,613 @@
+dataset	setting	seed	value	metric
+GM12878_3T3	knn	0	0.8685696262419177	auc
+GM12878_3T3	knn	0	0.11915707152403894	ap
+GM12878_3T3	knn	0	225	called
+GM12878_3T3	knn	0	3747	n_cells
+GM12878_3T3	knn	0	17	n_pos
+GM12878_3T3	classifier	0	0.28900804289544235	auc
+GM12878_3T3	classifier	0	0.12080421678689955	ap
+GM12878_3T3	classifier	0	225	called
+GM12878_3T3	classifier	0	3747	n_cells
+GM12878_3T3	classifier	0	17	n_pos
+GM12878_3T3	knn-classifier	0	0.3532911459349822	spearman
+GM12878_3T3	knn-classifier	0	0.04888888888888889	topN_overlap
+GM12878_3T3	knn	1	0.8800346948430847	auc
+GM12878_3T3	knn	1	0.14733439152785524	ap
+GM12878_3T3	knn	1	225	called
+GM12878_3T3	knn	1	3747	n_cells
+GM12878_3T3	knn	1	17	n_pos
+GM12878_3T3	classifier	1	0.33210850023655575	auc
+GM12878_3T3	classifier	1	0.12192862806571278	ap
+GM12878_3T3	classifier	1	225	called
+GM12878_3T3	classifier	1	3747	n_cells
+GM12878_3T3	classifier	1	17	n_pos
+GM12878_3T3	knn-classifier	1	0.3397457298586356	spearman
+GM12878_3T3	knn-classifier	1	0.07111111111111111	topN_overlap
+GM12878_3T3	knn	2	0.8428717867844189	auc
+GM12878_3T3	knn	2	0.12160028832474176	ap
+GM12878_3T3	knn	2	225	called
+GM12878_3T3	knn	2	3747	n_cells
+GM12878_3T3	knn	2	17	n_pos
+GM12878_3T3	classifier	2	0.35680492035956474	auc
+GM12878_3T3	classifier	2	0.12114807993545702	ap
+GM12878_3T3	classifier	2	224	called
+GM12878_3T3	classifier	2	3747	n_cells
+GM12878_3T3	classifier	2	17	n_pos
+GM12878_3T3	knn-classifier	2	0.3318532157706143	spearman
+GM12878_3T3	knn-classifier	2	0.04888888888888889	topN_overlap
+K562_Raw264.7	knn	0	0.4711206071535813	auc
+K562_Raw264.7	knn	0	0.06300306280075779	ap
+K562_Raw264.7	knn	0	594	called
+K562_Raw264.7	knn	0	9903	n_cells
+K562_Raw264.7	knn	0	613	n_pos
+K562_Raw264.7	classifier	0	0.5209245500696252	auc
+K562_Raw264.7	classifier	0	0.07552168617768468	ap
+K562_Raw264.7	classifier	0	69	called
+K562_Raw264.7	classifier	0	9903	n_cells
+K562_Raw264.7	classifier	0	613	n_pos
+K562_Raw264.7	knn-classifier	0	0.7382309955995778	spearman
+K562_Raw264.7	knn-classifier	0	0.3888888888888889	topN_overlap
+K562_Raw264.7	knn	1	0.4634475141226072	auc
+K562_Raw264.7	knn	1	0.06320221645181921	ap
+K562_Raw264.7	knn	1	592	called
+K562_Raw264.7	knn	1	9903	n_cells
+K562_Raw264.7	knn	1	613	n_pos
+K562_Raw264.7	classifier	1	0.5105364220152877	auc
+K562_Raw264.7	classifier	1	0.07251838032188636	ap
+K562_Raw264.7	classifier	1	68	called
+K562_Raw264.7	classifier	1	9903	n_cells
+K562_Raw264.7	classifier	1	613	n_pos
+K562_Raw264.7	knn-classifier	1	0.7359968464972719	spearman
+K562_Raw264.7	knn-classifier	1	0.36317567567567566	topN_overlap
+K562_Raw264.7	knn	2	0.4901729130412642	auc
+K562_Raw264.7	knn	2	0.06579258836675785	ap
+K562_Raw264.7	knn	2	594	called
+K562_Raw264.7	knn	2	9903	n_cells
+K562_Raw264.7	knn	2	613	n_pos
+K562_Raw264.7	classifier	2	0.5216434553107501	auc
+K562_Raw264.7	classifier	2	0.07628977501963799	ap
+K562_Raw264.7	classifier	2	65	called
+K562_Raw264.7	classifier	2	9903	n_cells
+K562_Raw264.7	classifier	2	613	n_pos
+K562_Raw264.7	knn-classifier	2	0.7535516515509384	spearman
+K562_Raw264.7	knn-classifier	2	0.40235690235690236	topN_overlap
+brain	knn	0	240	called
+brain	knn	0	3998	n_cells
+brain	knn	0	0.14728682170542637	called_frac:A1.E1
+brain	knn	0	0.01529051987767584	called_frac:EN01
+brain	knn	0	0.02092050209205021	called_frac:EN02
+brain	knn	0	0.03418803418803419	called_frac:EN03
+brain	knn	0	0.018518518518518517	called_frac:EN04
+brain	knn	0	0.05235602094240838	called_frac:EN05
+brain	knn	0	0.045454545454545456	called_frac:EN06
+brain	knn	0	0.021505376344086023	called_frac:EN07
+brain	knn	0	0.012658227848101266	called_frac:EN08
+brain	knn	0	0.0	called_frac:EN09
+brain	knn	0	0.021996615905245348	called_frac:IN01
+brain	knn	0	0.038461538461538464	called_frac:IN02
+brain	knn	0	0.07964601769911504	called_frac:IN03
+brain	knn	0	0.015151515151515152	called_frac:IN04
+brain	knn	0	0.0	called_frac:IN05
+brain	knn	0	0.4594594594594595	called_frac:MX
+brain	knn	0	0.0	called_frac:NSC
+brain	knn	0	0.023255813953488372	called_frac:OG1
+brain	knn	0	0.18543046357615894	called_frac:P1
+brain	knn	0	129	n_cells:A1.E1
+brain	knn	0	327	n_cells:EN01
+brain	knn	0	239	n_cells:EN02
+brain	knn	0	234	n_cells:EN03
+brain	knn	0	216	n_cells:EN04
+brain	knn	0	191	n_cells:EN05
+brain	knn	0	132	n_cells:EN06
+brain	knn	0	93	n_cells:EN07
+brain	knn	0	79	n_cells:EN08
+brain	knn	0	67	n_cells:EN09
+brain	knn	0	591	n_cells:IN01
+brain	knn	0	182	n_cells:IN02
+brain	knn	0	113	n_cells:IN03
+brain	knn	0	66	n_cells:IN04
+brain	knn	0	51	n_cells:IN05
+brain	knn	0	185	n_cells:MX
+brain	knn	0	89	n_cells:NSC
+brain	knn	0	129	n_cells:OG1
+brain	knn	0	151	n_cells:P1
+brain	classifier	0	240	called
+brain	classifier	0	3998	n_cells
+brain	classifier	0	0.06976744186046512	called_frac:A1.E1
+brain	classifier	0	0.012232415902140673	called_frac:EN01
+brain	classifier	0	0.04184100418410042	called_frac:EN02
+brain	classifier	0	0.042735042735042736	called_frac:EN03
+brain	classifier	0	0.018518518518518517	called_frac:EN04
+brain	classifier	0	0.08376963350785341	called_frac:EN05
+brain	classifier	0	0.09090909090909091	called_frac:EN06
+brain	classifier	0	0.021505376344086023	called_frac:EN07
+brain	classifier	0	0.0379746835443038	called_frac:EN08
+brain	classifier	0	0.0	called_frac:EN09
+brain	classifier	0	0.018612521150592216	called_frac:IN01
+brain	classifier	0	0.08241758241758242	called_frac:IN02
+brain	classifier	0	0.035398230088495575	called_frac:IN03
+brain	classifier	0	0.030303030303030304	called_frac:IN04
+brain	classifier	0	0.0	called_frac:IN05
+brain	classifier	0	0.34054054054054056	called_frac:MX
+brain	classifier	0	0.0	called_frac:NSC
+brain	classifier	0	0.015503875968992248	called_frac:OG1
+brain	classifier	0	0.1986754966887417	called_frac:P1
+brain	classifier	0	129	n_cells:A1.E1
+brain	classifier	0	327	n_cells:EN01
+brain	classifier	0	239	n_cells:EN02
+brain	classifier	0	234	n_cells:EN03
+brain	classifier	0	216	n_cells:EN04
+brain	classifier	0	191	n_cells:EN05
+brain	classifier	0	132	n_cells:EN06
+brain	classifier	0	93	n_cells:EN07
+brain	classifier	0	79	n_cells:EN08
+brain	classifier	0	67	n_cells:EN09
+brain	classifier	0	591	n_cells:IN01
+brain	classifier	0	182	n_cells:IN02
+brain	classifier	0	113	n_cells:IN03
+brain	classifier	0	66	n_cells:IN04
+brain	classifier	0	51	n_cells:IN05
+brain	classifier	0	185	n_cells:MX
+brain	classifier	0	89	n_cells:NSC
+brain	classifier	0	129	n_cells:OG1
+brain	classifier	0	151	n_cells:P1
+brain	knn-classifier	0	0.9317600219372068	spearman
+brain	knn-classifier	0	0.32083333333333336	topN_overlap
+brain	knn	1	238	called
+brain	knn	1	3998	n_cells
+brain	knn	1	0.12403100775193798	called_frac:A1.E1
+brain	knn	1	0.01529051987767584	called_frac:EN01
+brain	knn	1	0.02510460251046025	called_frac:EN02
+brain	knn	1	0.029914529914529916	called_frac:EN03
+brain	knn	1	0.013888888888888888	called_frac:EN04
+brain	knn	1	0.05759162303664921	called_frac:EN05
+brain	knn	1	0.03787878787878788	called_frac:EN06
+brain	knn	1	0.010752688172043012	called_frac:EN07
+brain	knn	1	0.012658227848101266	called_frac:EN08
+brain	knn	1	0.0	called_frac:EN09
+brain	knn	1	0.02707275803722504	called_frac:IN01
+brain	knn	1	0.07142857142857142	called_frac:IN02
+brain	knn	1	0.05309734513274336	called_frac:IN03
+brain	knn	1	0.015151515151515152	called_frac:IN04
+brain	knn	1	0.0	called_frac:IN05
+brain	knn	1	0.4594594594594595	called_frac:MX
+brain	knn	1	0.0	called_frac:NSC
+brain	knn	1	0.0	called_frac:OG1
+brain	knn	1	0.1986754966887417	called_frac:P1
+brain	knn	1	129	n_cells:A1.E1
+brain	knn	1	327	n_cells:EN01
+brain	knn	1	239	n_cells:EN02
+brain	knn	1	234	n_cells:EN03
+brain	knn	1	216	n_cells:EN04
+brain	knn	1	191	n_cells:EN05
+brain	knn	1	132	n_cells:EN06
+brain	knn	1	93	n_cells:EN07
+brain	knn	1	79	n_cells:EN08
+brain	knn	1	67	n_cells:EN09
+brain	knn	1	591	n_cells:IN01
+brain	knn	1	182	n_cells:IN02
+brain	knn	1	113	n_cells:IN03
+brain	knn	1	66	n_cells:IN04
+brain	knn	1	51	n_cells:IN05
+brain	knn	1	185	n_cells:MX
+brain	knn	1	89	n_cells:NSC
+brain	knn	1	129	n_cells:OG1
+brain	knn	1	151	n_cells:P1
+brain	classifier	1	240	called
+brain	classifier	1	3998	n_cells
+brain	classifier	1	0.08527131782945736	called_frac:A1.E1
+brain	classifier	1	0.01834862385321101	called_frac:EN01
+brain	classifier	1	0.03347280334728033	called_frac:EN02
+brain	classifier	1	0.07264957264957266	called_frac:EN03
+brain	classifier	1	0.037037037037037035	called_frac:EN04
+brain	classifier	1	0.07329842931937172	called_frac:EN05
+brain	classifier	1	0.09090909090909091	called_frac:EN06
+brain	classifier	1	0.021505376344086023	called_frac:EN07
+brain	classifier	1	0.08860759493670886	called_frac:EN08
+brain	classifier	1	0.0	called_frac:EN09
+brain	classifier	1	0.01015228426395939	called_frac:IN01
+brain	classifier	1	0.06593406593406594	called_frac:IN02
+brain	classifier	1	0.017699115044247787	called_frac:IN03
+brain	classifier	1	0.045454545454545456	called_frac:IN04
+brain	classifier	1	0.0	called_frac:IN05
+brain	classifier	1	0.3891891891891892	called_frac:MX
+brain	classifier	1	0.0	called_frac:NSC
+brain	classifier	1	0.0	called_frac:OG1
+brain	classifier	1	0.16556291390728478	called_frac:P1
+brain	classifier	1	129	n_cells:A1.E1
+brain	classifier	1	327	n_cells:EN01
+brain	classifier	1	239	n_cells:EN02
+brain	classifier	1	234	n_cells:EN03
+brain	classifier	1	216	n_cells:EN04
+brain	classifier	1	191	n_cells:EN05
+brain	classifier	1	132	n_cells:EN06
+brain	classifier	1	93	n_cells:EN07
+brain	classifier	1	79	n_cells:EN08
+brain	classifier	1	67	n_cells:EN09
+brain	classifier	1	591	n_cells:IN01
+brain	classifier	1	182	n_cells:IN02
+brain	classifier	1	113	n_cells:IN03
+brain	classifier	1	66	n_cells:IN04
+brain	classifier	1	51	n_cells:IN05
+brain	classifier	1	185	n_cells:MX
+brain	classifier	1	89	n_cells:NSC
+brain	classifier	1	129	n_cells:OG1
+brain	classifier	1	151	n_cells:P1
+brain	knn-classifier	1	0.9283699686784705	spearman
+brain	knn-classifier	1	0.3445378151260504	topN_overlap
+brain	knn	2	239	called
+brain	knn	2	3998	n_cells
+brain	knn	2	0.08527131782945736	called_frac:A1.E1
+brain	knn	2	0.0061162079510703364	called_frac:EN01
+brain	knn	2	0.02092050209205021	called_frac:EN02
+brain	knn	2	0.038461538461538464	called_frac:EN03
+brain	knn	2	0.018518518518518517	called_frac:EN04
+brain	knn	2	0.041884816753926704	called_frac:EN05
+brain	knn	2	0.05303030303030303	called_frac:EN06
+brain	knn	2	0.021505376344086023	called_frac:EN07
+brain	knn	2	0.012658227848101266	called_frac:EN08
+brain	knn	2	0.0	called_frac:EN09
+brain	knn	2	0.018612521150592216	called_frac:IN01
+brain	knn	2	0.06593406593406594	called_frac:IN02
+brain	knn	2	0.07964601769911504	called_frac:IN03
+brain	knn	2	0.0	called_frac:IN04
+brain	knn	2	0.0	called_frac:IN05
+brain	knn	2	0.42702702702702705	called_frac:MX
+brain	knn	2	0.0	called_frac:NSC
+brain	knn	2	0.023255813953488372	called_frac:OG1
+brain	knn	2	0.2582781456953642	called_frac:P1
+brain	knn	2	129	n_cells:A1.E1
+brain	knn	2	327	n_cells:EN01
+brain	knn	2	239	n_cells:EN02
+brain	knn	2	234	n_cells:EN03
+brain	knn	2	216	n_cells:EN04
+brain	knn	2	191	n_cells:EN05
+brain	knn	2	132	n_cells:EN06
+brain	knn	2	93	n_cells:EN07
+brain	knn	2	79	n_cells:EN08
+brain	knn	2	67	n_cells:EN09
+brain	knn	2	591	n_cells:IN01
+brain	knn	2	182	n_cells:IN02
+brain	knn	2	113	n_cells:IN03
+brain	knn	2	66	n_cells:IN04
+brain	knn	2	51	n_cells:IN05
+brain	knn	2	185	n_cells:MX
+brain	knn	2	89	n_cells:NSC
+brain	knn	2	129	n_cells:OG1
+brain	knn	2	151	n_cells:P1
+brain	classifier	2	1681	called
+brain	classifier	2	3998	n_cells
+brain	classifier	2	0.5116279069767442	called_frac:A1.E1
+brain	classifier	2	0.28134556574923547	called_frac:EN01
+brain	classifier	2	0.1506276150627615	called_frac:EN02
+brain	classifier	2	0.3504273504273504	called_frac:EN03
+brain	classifier	2	0.2638888888888889	called_frac:EN04
+brain	classifier	2	0.42408376963350786	called_frac:EN05
+brain	classifier	2	0.7348484848484849	called_frac:EN06
+brain	classifier	2	0.26881720430107525	called_frac:EN07
+brain	classifier	2	0.46835443037974683	called_frac:EN08
+brain	classifier	2	0.5671641791044776	called_frac:EN09
+brain	classifier	2	0.3824027072758037	called_frac:IN01
+brain	classifier	2	0.5989010989010989	called_frac:IN02
+brain	classifier	2	0.3008849557522124	called_frac:IN03
+brain	classifier	2	0.25757575757575757	called_frac:IN04
+brain	classifier	2	0.1568627450980392	called_frac:IN05
+brain	classifier	2	0.8756756756756757	called_frac:MX
+brain	classifier	2	0.07865168539325842	called_frac:NSC
+brain	classifier	2	0.40310077519379844	called_frac:OG1
+brain	classifier	2	0.8807947019867549	called_frac:P1
+brain	classifier	2	129	n_cells:A1.E1
+brain	classifier	2	327	n_cells:EN01
+brain	classifier	2	239	n_cells:EN02
+brain	classifier	2	234	n_cells:EN03
+brain	classifier	2	216	n_cells:EN04
+brain	classifier	2	191	n_cells:EN05
+brain	classifier	2	132	n_cells:EN06
+brain	classifier	2	93	n_cells:EN07
+brain	classifier	2	79	n_cells:EN08
+brain	classifier	2	67	n_cells:EN09
+brain	classifier	2	591	n_cells:IN01
+brain	classifier	2	182	n_cells:IN02
+brain	classifier	2	113	n_cells:IN03
+brain	classifier	2	66	n_cells:IN04
+brain	classifier	2	51	n_cells:IN05
+brain	classifier	2	185	n_cells:MX
+brain	classifier	2	89	n_cells:NSC
+brain	classifier	2	129	n_cells:OG1
+brain	classifier	2	151	n_cells:P1
+brain	knn-classifier	2	0.9378673899092692	spearman
+brain	knn-classifier	2	0.39748953974895396	topN_overlap
+skin	knn	0	2446	called
+skin	knn	0	40780	n_cells
+skin	knn	0	0.027866957750096313	called_frac:Basal
+skin	knn	0	0.07850133809099019	called_frac:Dermal Fibroblast
+skin	knn	0	0.13315926892950392	called_frac:Dermal Papilla
+skin	knn	0	0.07537688442211055	called_frac:Dermal Sheath
+skin	knn	0	0.10355987055016182	called_frac:Endothelial
+skin	knn	0	0.030927835051546393	called_frac:Granular
+skin	knn	0	0.06689536878216124	called_frac:Hair Shaft-cuticle.cortex
+skin	knn	0	0.05952380952380952	called_frac:IRS
+skin	knn	0	0.04783764194249819	called_frac:Infundibulum
+skin	knn	0	0.03918722786647315	called_frac:Isthmus
+skin	knn	0	0.04669260700389105	called_frac:K6+ Bulge Companion Layer
+skin	knn	0	0.049429657794676805	called_frac:Macrophage DC
+skin	knn	0	0.09887869520897044	called_frac:Medulla
+skin	knn	0	0.0748663101604278	called_frac:Melanocyte
+skin	knn	0	0.07235548564687377	called_frac:Mix
+skin	knn	0	0.10301263362487852	called_frac:ORS
+skin	knn	0	0.05521472392638037	called_frac:Schwann Cell
+skin	knn	0	0.03867403314917127	called_frac:Sebaceous Gland
+skin	knn	0	0.043865225683407505	called_frac:Spinous
+skin	knn	0	0.060237388724035605	called_frac:TAC-1
+skin	knn	0	0.07738095238095238	called_frac:TAC-2
+skin	knn	0	0.042416452442159386	called_frac:ahighCD34+ bulge
+skin	knn	0	0.09110282365476825	called_frac:alowCD34+ bulge
+skin	knn	0	7787	n_cells:Basal
+skin	knn	0	1121	n_cells:Dermal Fibroblast
+skin	knn	0	766	n_cells:Dermal Papilla
+skin	knn	0	398	n_cells:Dermal Sheath
+skin	knn	0	927	n_cells:Endothelial
+skin	knn	0	291	n_cells:Granular
+skin	knn	0	1166	n_cells:Hair Shaft-cuticle.cortex
+skin	knn	0	672	n_cells:IRS
+skin	knn	0	4139	n_cells:Infundibulum
+skin	knn	0	689	n_cells:Isthmus
+skin	knn	0	514	n_cells:K6+ Bulge Companion Layer
+skin	knn	0	263	n_cells:Macrophage DC
+skin	knn	0	981	n_cells:Medulla
+skin	knn	0	187	n_cells:Melanocyte
+skin	knn	0	2543	n_cells:Mix
+skin	knn	0	1029	n_cells:ORS
+skin	knn	0	163	n_cells:Schwann Cell
+skin	knn	0	181	n_cells:Sebaceous Gland
+skin	knn	0	3146	n_cells:Spinous
+skin	knn	0	3370	n_cells:TAC-1
+skin	knn	0	1008	n_cells:TAC-2
+skin	knn	0	1556	n_cells:ahighCD34+ bulge
+skin	knn	0	1877	n_cells:alowCD34+ bulge
+skin	classifier	0	2447	called
+skin	classifier	0	40780	n_cells
+skin	classifier	0	0.043790933607294205	called_frac:Basal
+skin	classifier	0	0.08385370205173952	called_frac:Dermal Fibroblast
+skin	classifier	0	0.12663185378590078	called_frac:Dermal Papilla
+skin	classifier	0	0.09296482412060302	called_frac:Dermal Sheath
+skin	classifier	0	0.10787486515641856	called_frac:Endothelial
+skin	classifier	0	0.07903780068728522	called_frac:Granular
+skin	classifier	0	0.06432246998284734	called_frac:Hair Shaft-cuticle.cortex
+skin	classifier	0	0.06101190476190476	called_frac:IRS
+skin	classifier	0	0.04687122493355883	called_frac:Infundibulum
+skin	classifier	0	0.05079825834542816	called_frac:Isthmus
+skin	classifier	0	0.042801556420233464	called_frac:K6+ Bulge Companion Layer
+skin	classifier	0	0.03802281368821293	called_frac:Macrophage DC
+skin	classifier	0	0.11213047910295616	called_frac:Medulla
+skin	classifier	0	0.053475935828877004	called_frac:Melanocyte
+skin	classifier	0	0.06291781360597719	called_frac:Mix
+skin	classifier	0	0.0826044703595724	called_frac:ORS
+skin	classifier	0	0.06134969325153374	called_frac:Schwann Cell
+skin	classifier	0	0.0718232044198895	called_frac:Sebaceous Gland
+skin	classifier	0	0.050222504767959315	called_frac:Spinous
+skin	classifier	0	0.06884272997032641	called_frac:TAC-1
+skin	classifier	0	0.08432539682539683	called_frac:TAC-2
+skin	classifier	0	0.04177377892030849	called_frac:ahighCD34+ bulge
+skin	classifier	0	0.0687266915290357	called_frac:alowCD34+ bulge
+skin	classifier	0	7787	n_cells:Basal
+skin	classifier	0	1121	n_cells:Dermal Fibroblast
+skin	classifier	0	766	n_cells:Dermal Papilla
+skin	classifier	0	398	n_cells:Dermal Sheath
+skin	classifier	0	927	n_cells:Endothelial
+skin	classifier	0	291	n_cells:Granular
+skin	classifier	0	1166	n_cells:Hair Shaft-cuticle.cortex
+skin	classifier	0	672	n_cells:IRS
+skin	classifier	0	4139	n_cells:Infundibulum
+skin	classifier	0	689	n_cells:Isthmus
+skin	classifier	0	514	n_cells:K6+ Bulge Companion Layer
+skin	classifier	0	263	n_cells:Macrophage DC
+skin	classifier	0	981	n_cells:Medulla
+skin	classifier	0	187	n_cells:Melanocyte
+skin	classifier	0	2543	n_cells:Mix
+skin	classifier	0	1029	n_cells:ORS
+skin	classifier	0	163	n_cells:Schwann Cell
+skin	classifier	0	181	n_cells:Sebaceous Gland
+skin	classifier	0	3146	n_cells:Spinous
+skin	classifier	0	3370	n_cells:TAC-1
+skin	classifier	0	1008	n_cells:TAC-2
+skin	classifier	0	1556	n_cells:ahighCD34+ bulge
+skin	classifier	0	1877	n_cells:alowCD34+ bulge
+skin	knn-classifier	0	0.8783485781025077	spearman
+skin	knn-classifier	0	0.5596892886345053	topN_overlap
+skin	knn	1	2443	called
+skin	knn	1	40780	n_cells
+skin	knn	1	0.026839604468986773	called_frac:Basal
+skin	knn	1	0.08563782337198929	called_frac:Dermal Fibroblast
+skin	knn	1	0.13054830287206268	called_frac:Dermal Papilla
+skin	knn	1	0.08793969849246232	called_frac:Dermal Sheath
+skin	knn	1	0.10679611650485436	called_frac:Endothelial
+skin	knn	1	0.03436426116838488	called_frac:Granular
+skin	knn	1	0.057461406518010294	called_frac:Hair Shaft-cuticle.cortex
+skin	knn	1	0.05505952380952381	called_frac:IRS
+skin	knn	1	0.04735443343802851	called_frac:Infundibulum
+skin	knn	1	0.05224963715529753	called_frac:Isthmus
+skin	knn	1	0.05252918287937743	called_frac:K6+ Bulge Companion Layer
+skin	knn	1	0.03802281368821293	called_frac:Macrophage DC
+skin	knn	1	0.10295616717635066	called_frac:Medulla
+skin	knn	1	0.0748663101604278	called_frac:Melanocyte
+skin	knn	1	0.0656704679512387	called_frac:Mix
+skin	knn	1	0.119533527696793	called_frac:ORS
+skin	knn	1	0.05521472392638037	called_frac:Schwann Cell
+skin	knn	1	0.049723756906077346	called_frac:Sebaceous Gland
+skin	knn	1	0.04577240940877304	called_frac:Spinous
+skin	knn	1	0.06112759643916914	called_frac:TAC-1
+skin	knn	1	0.07341269841269842	called_frac:TAC-2
+skin	knn	1	0.043059125964010285	called_frac:ahighCD34+ bulge
+skin	knn	1	0.08897176345231753	called_frac:alowCD34+ bulge
+skin	knn	1	7787	n_cells:Basal
+skin	knn	1	1121	n_cells:Dermal Fibroblast
+skin	knn	1	766	n_cells:Dermal Papilla
+skin	knn	1	398	n_cells:Dermal Sheath
+skin	knn	1	927	n_cells:Endothelial
+skin	knn	1	291	n_cells:Granular
+skin	knn	1	1166	n_cells:Hair Shaft-cuticle.cortex
+skin	knn	1	672	n_cells:IRS
+skin	knn	1	4139	n_cells:Infundibulum
+skin	knn	1	689	n_cells:Isthmus
+skin	knn	1	514	n_cells:K6+ Bulge Companion Layer
+skin	knn	1	263	n_cells:Macrophage DC
+skin	knn	1	981	n_cells:Medulla
+skin	knn	1	187	n_cells:Melanocyte
+skin	knn	1	2543	n_cells:Mix
+skin	knn	1	1029	n_cells:ORS
+skin	knn	1	163	n_cells:Schwann Cell
+skin	knn	1	181	n_cells:Sebaceous Gland
+skin	knn	1	3146	n_cells:Spinous
+skin	knn	1	3370	n_cells:TAC-1
+skin	knn	1	1008	n_cells:TAC-2
+skin	knn	1	1556	n_cells:ahighCD34+ bulge
+skin	knn	1	1877	n_cells:alowCD34+ bulge
+skin	classifier	1	2447	called
+skin	classifier	1	40780	n_cells
+skin	classifier	1	0.04289199948632336	called_frac:Basal
+skin	classifier	1	0.08206958073148975	called_frac:Dermal Fibroblast
+skin	classifier	1	0.1122715404699739	called_frac:Dermal Papilla
+skin	classifier	1	0.10804020100502512	called_frac:Dermal Sheath
+skin	classifier	1	0.10571736785329018	called_frac:Endothelial
+skin	classifier	1	0.06529209621993128	called_frac:Granular
+skin	classifier	1	0.06775300171526587	called_frac:Hair Shaft-cuticle.cortex
+skin	classifier	1	0.06547619047619048	called_frac:IRS
+skin	classifier	1	0.04783764194249819	called_frac:Infundibulum
+skin	classifier	1	0.059506531204644414	called_frac:Isthmus
+skin	classifier	1	0.03696498054474708	called_frac:K6+ Bulge Companion Layer
+skin	classifier	1	0.045627376425855515	called_frac:Macrophage DC
+skin	classifier	1	0.09582059123343527	called_frac:Medulla
+skin	classifier	1	0.06951871657754011	called_frac:Melanocyte
+skin	classifier	1	0.0554463232402674	called_frac:Mix
+skin	classifier	1	0.09620991253644315	called_frac:ORS
+skin	classifier	1	0.05521472392638037	called_frac:Schwann Cell
+skin	classifier	1	0.08287292817679558	called_frac:Sebaceous Gland
+skin	classifier	1	0.04831532104259377	called_frac:Spinous
+skin	classifier	1	0.06587537091988131	called_frac:TAC-1
+skin	classifier	1	0.08134920634920635	called_frac:TAC-2
+skin	classifier	1	0.043059125964010285	called_frac:ahighCD34+ bulge
+skin	classifier	1	0.07671816728822589	called_frac:alowCD34+ bulge
+skin	classifier	1	7787	n_cells:Basal
+skin	classifier	1	1121	n_cells:Dermal Fibroblast
+skin	classifier	1	766	n_cells:Dermal Papilla
+skin	classifier	1	398	n_cells:Dermal Sheath
+skin	classifier	1	927	n_cells:Endothelial
+skin	classifier	1	291	n_cells:Granular
+skin	classifier	1	1166	n_cells:Hair Shaft-cuticle.cortex
+skin	classifier	1	672	n_cells:IRS
+skin	classifier	1	4139	n_cells:Infundibulum
+skin	classifier	1	689	n_cells:Isthmus
+skin	classifier	1	514	n_cells:K6+ Bulge Companion Layer
+skin	classifier	1	263	n_cells:Macrophage DC
+skin	classifier	1	981	n_cells:Medulla
+skin	classifier	1	187	n_cells:Melanocyte
+skin	classifier	1	2543	n_cells:Mix
+skin	classifier	1	1029	n_cells:ORS
+skin	classifier	1	163	n_cells:Schwann Cell
+skin	classifier	1	181	n_cells:Sebaceous Gland
+skin	classifier	1	3146	n_cells:Spinous
+skin	classifier	1	3370	n_cells:TAC-1
+skin	classifier	1	1008	n_cells:TAC-2
+skin	classifier	1	1556	n_cells:ahighCD34+ bulge
+skin	classifier	1	1877	n_cells:alowCD34+ bulge
+skin	knn-classifier	1	0.8755348279261199	spearman
+skin	knn-classifier	1	0.5640605812525583	topN_overlap
+skin	knn	2	2445	called
+skin	knn	2	40780	n_cells
+skin	knn	2	0.028380634390651086	called_frac:Basal
+skin	knn	2	0.07582515611061552	called_frac:Dermal Fibroblast
+skin	knn	2	0.13185378590078328	called_frac:Dermal Papilla
+skin	knn	2	0.07788944723618091	called_frac:Dermal Sheath
+skin	knn	2	0.11758360302049622	called_frac:Endothelial
+skin	knn	2	0.03436426116838488	called_frac:Granular
+skin	knn	2	0.06260720411663807	called_frac:Hair Shaft-cuticle.cortex
+skin	knn	2	0.05654761904761905	called_frac:IRS
+skin	knn	2	0.049287267455907224	called_frac:Infundibulum
+skin	knn	2	0.040638606676342524	called_frac:Isthmus
+skin	knn	2	0.05642023346303502	called_frac:K6+ Bulge Companion Layer
+skin	knn	2	0.049429657794676805	called_frac:Macrophage DC
+skin	knn	2	0.09480122324159021	called_frac:Medulla
+skin	knn	2	0.06417112299465241	called_frac:Melanocyte
+skin	knn	2	0.0637042862760519	called_frac:Mix
+skin	knn	2	0.09815354713313897	called_frac:ORS
+skin	knn	2	0.04294478527607362	called_frac:Schwann Cell
+skin	knn	2	0.049723756906077346	called_frac:Sebaceous Gland
+skin	knn	2	0.04704386522568341	called_frac:Spinous
+skin	knn	2	0.06409495548961425	called_frac:TAC-1
+skin	knn	2	0.07242063492063493	called_frac:TAC-2
+skin	knn	2	0.043059125964010285	called_frac:ahighCD34+ bulge
+skin	knn	2	0.09110282365476825	called_frac:alowCD34+ bulge
+skin	knn	2	7787	n_cells:Basal
+skin	knn	2	1121	n_cells:Dermal Fibroblast
+skin	knn	2	766	n_cells:Dermal Papilla
+skin	knn	2	398	n_cells:Dermal Sheath
+skin	knn	2	927	n_cells:Endothelial
+skin	knn	2	291	n_cells:Granular
+skin	knn	2	1166	n_cells:Hair Shaft-cuticle.cortex
+skin	knn	2	672	n_cells:IRS
+skin	knn	2	4139	n_cells:Infundibulum
+skin	knn	2	689	n_cells:Isthmus
+skin	knn	2	514	n_cells:K6+ Bulge Companion Layer
+skin	knn	2	263	n_cells:Macrophage DC
+skin	knn	2	981	n_cells:Medulla
+skin	knn	2	187	n_cells:Melanocyte
+skin	knn	2	2543	n_cells:Mix
+skin	knn	2	1029	n_cells:ORS
+skin	knn	2	163	n_cells:Schwann Cell
+skin	knn	2	181	n_cells:Sebaceous Gland
+skin	knn	2	3146	n_cells:Spinous
+skin	knn	2	3370	n_cells:TAC-1
+skin	knn	2	1008	n_cells:TAC-2
+skin	knn	2	1556	n_cells:ahighCD34+ bulge
+skin	knn	2	1877	n_cells:alowCD34+ bulge
+skin	classifier	2	2447	called
+skin	classifier	2	40780	n_cells
+skin	classifier	2	0.04558880184923591	called_frac:Basal
+skin	classifier	2	0.07314897413024085	called_frac:Dermal Fibroblast
+skin	classifier	2	0.09530026109660575	called_frac:Dermal Papilla
+skin	classifier	2	0.07537688442211055	called_frac:Dermal Sheath
+skin	classifier	2	0.09924487594390508	called_frac:Endothelial
+skin	classifier	2	0.07216494845360824	called_frac:Granular
+skin	classifier	2	0.06775300171526587	called_frac:Hair Shaft-cuticle.cortex
+skin	classifier	2	0.06994047619047619	called_frac:IRS
+skin	classifier	2	0.052428122734960135	called_frac:Infundibulum
+skin	classifier	2	0.0420899854862119	called_frac:Isthmus
+skin	classifier	2	0.048638132295719845	called_frac:K6+ Bulge Companion Layer
+skin	classifier	2	0.053231939163498096	called_frac:Macrophage DC
+skin	classifier	2	0.109072375127421	called_frac:Medulla
+skin	classifier	2	0.06417112299465241	called_frac:Melanocyte
+skin	classifier	2	0.05859221392056626	called_frac:Mix
+skin	classifier	2	0.08357628765792031	called_frac:ORS
+skin	classifier	2	0.06134969325153374	called_frac:Schwann Cell
+skin	classifier	2	0.06629834254143646	called_frac:Sebaceous Gland
+skin	classifier	2	0.05562619198982836	called_frac:Spinous
+skin	classifier	2	0.06528189910979229	called_frac:TAC-1
+skin	classifier	2	0.0873015873015873	called_frac:TAC-2
+skin	classifier	2	0.037275064267352186	called_frac:ahighCD34+ bulge
+skin	classifier	2	0.07565263718700053	called_frac:alowCD34+ bulge
+skin	classifier	2	7787	n_cells:Basal
+skin	classifier	2	1121	n_cells:Dermal Fibroblast
+skin	classifier	2	766	n_cells:Dermal Papilla
+skin	classifier	2	398	n_cells:Dermal Sheath
+skin	classifier	2	927	n_cells:Endothelial
+skin	classifier	2	291	n_cells:Granular
+skin	classifier	2	1166	n_cells:Hair Shaft-cuticle.cortex
+skin	classifier	2	672	n_cells:IRS
+skin	classifier	2	4139	n_cells:Infundibulum
+skin	classifier	2	689	n_cells:Isthmus
+skin	classifier	2	514	n_cells:K6+ Bulge Companion Layer
+skin	classifier	2	263	n_cells:Macrophage DC
+skin	classifier	2	981	n_cells:Medulla
+skin	classifier	2	187	n_cells:Melanocyte
+skin	classifier	2	2543	n_cells:Mix
+skin	classifier	2	1029	n_cells:ORS
+skin	classifier	2	163	n_cells:Schwann Cell
+skin	classifier	2	181	n_cells:Sebaceous Gland
+skin	classifier	2	3146	n_cells:Spinous
+skin	classifier	2	3370	n_cells:TAC-1
+skin	classifier	2	1008	n_cells:TAC-2
+skin	classifier	2	1556	n_cells:ahighCD34+ bulge
+skin	classifier	2	1877	n_cells:alowCD34+ bulge
+skin	knn-classifier	2	0.8777762894077437	spearman
+skin	knn-classifier	2	0.5730061349693252	topN_overlap
