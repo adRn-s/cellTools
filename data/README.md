@@ -25,6 +25,10 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `lung_snatac/` | Human lung snATAC (3 age groups) | Human, lung | snATAC-seq | ATAC only, per-donor matrices (no fragments) | GEO GSE161381 | no | yes |
 | `auto_qc_runs/` | Outputs of `cellDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
 
+## Reference genomes
+
+Genomes, annotations (GTF, BED), chromosome sizes, blacklists and aligner indices are not stored here. Use the shared collection `/data/repository/organisms/` (read-only, one directory per genome and annotation release). The index is [docs/reference_genomes.md](../docs/reference_genomes.md): layout of a directory, chromosome naming (`chr1` against `1`), and which directory has which genome, annotation and blacklist.
+
 ## brain10k/
 
 - Source: 10x Genomics public dataset `10k_Human_Brain_MO_gemx` (cell-arc 2.2.0), `https://cf.10xgenomics.com/samples/cell-arc/2.2.0/10k_Human_Brain_MO_gemx/`. Downloaded by `docs/tutorials/make_brain10k_data.py` (about 3.6 GB).

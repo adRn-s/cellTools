@@ -10,6 +10,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{mpsc, Mutex};
 
 use anndata::{AnnData, AnnDataOp, Backend};
 use anndata_zarr::Zarr;
@@ -56,7 +57,7 @@ struct Args {
     width: u64,
     #[arg(long, default_value = "macs3", help = "MACS3 executable")]
     macs3: String,
-    #[arg(short = 'p', long, default_value_t = 1, help = "threads; MACS3 runs on max(1, p-1) workers")]
+    #[arg(short = 'p', long, default_value_t = 1, help = "threads; the fragment split compresses and MACS3 runs on max(1, p-1) workers")]
     threads: usize,
     #[command(flatten)]
     verbose: VerbosityArg,
@@ -336,6 +337,7 @@ fn split_sites(
     barcode_cluster: &HashMap<String, String>,
     rule: &MinCells,
     tmp: &Path,
+    threads: usize,
 ) -> Result<Split> {
     let mut cells: HashMap<&str, usize> = HashMap::new();
     for c in barcode_cluster.values() {
@@ -359,9 +361,9 @@ fn split_sites(
         }
     }
     let idx: HashMap<&str, usize> = kept.iter().enumerate().map(|(i, (c, _))| (*c, i)).collect();
-    let bc_idx: HashMap<&str, usize> = barcode_cluster
+    let bc_idx: HashMap<&[u8], usize> = barcode_cluster
         .iter()
-        .filter_map(|(b, c)| idx.get(c.as_str()).map(|&i| (b.as_str(), i)))
+        .filter_map(|(b, c)| idx.get(c.as_str()).map(|&i| (b.as_bytes(), i)))
         .collect();
 
     let mut bed = Vec::new();
@@ -369,36 +371,91 @@ fn split_sites(
     for (c, _) in &kept {
         let p = tmp.join(format!("{}.sites.bed.gz", safe_name(c)));
         let f = File::create(&p).with_context(|| format!("create {}", p.display()))?;
-        writers.push(GzEncoder::new(BufWriter::new(f), Compression::fast()));
+        writers.push(Mutex::new(GzEncoder::new(BufWriter::new(f), Compression::fast())));
         bed.push(p);
     }
     let k = kept.len();
     let mut fragments_n = vec![0u64; k];
     let mut sites_n = vec![0u64; k];
     let f = File::open(fragments).with_context(|| format!("open {}", fragments.display()))?;
-    for (n, line) in BufReader::new(MultiGzDecoder::new(f)).lines().enumerate() {
-        let line = line?;
-        if line.is_empty() || line.starts_with('#') {
-            continue;
+
+    // One thread decodes and parses; the sites go in per-cluster text buffers, and `workers` threads compress
+    // the full buffers into the cluster files (deflate of the sites costs as much as the decode). A cluster file
+    // has its blocks in arrival order: MACS3 sorts the sites itself.
+    const FLUSH_AT: usize = 1 << 20;
+    let workers = threads.saturating_sub(1).max(1);
+    let (tx, rx) = mpsc::sync_channel::<(usize, Vec<u8>)>(4 * workers);
+    let rx = Mutex::new(rx);
+    let num = |b: &[u8]| std::str::from_utf8(b).ok().and_then(|t| t.parse::<u64>().ok());
+    std::thread::scope(|scope| -> Result<()> {
+        let compress: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| -> Option<std::io::Error> {
+                    let mut err = None;
+                    loop {
+                        let Ok((c, buf)) = rx.lock().unwrap().recv() else { return err };
+                        if err.is_none() {
+                            err = writers[c].lock().unwrap().write_all(&buf).err(); // keep draining after an error
+                        }
+                    }
+                })
+            })
+            .collect();
+        let read = (|| -> Result<()> {
+            let mut bufs: Vec<Vec<u8>> = (0..k).map(|_| Vec::with_capacity(FLUSH_AT + 512)).collect();
+            let mut rd = BufReader::with_capacity(1 << 20, MultiGzDecoder::new(f));
+            let mut raw = Vec::new();
+            let mut n = 0usize;
+            loop {
+                raw.clear();
+                if rd.read_until(b'\n', &mut raw)? == 0 {
+                    break;
+                }
+                n += 1;
+                let mut line = raw.strip_suffix(b"\n").unwrap_or(&raw);
+                line = line.strip_suffix(b"\r").unwrap_or(line);
+                if line.is_empty() || line[0] == b'#' {
+                    continue;
+                }
+                let mut it = line.split(|&b| b == b'\t');
+                let (Some(chrom), Some(s), Some(e), Some(bc)) = (it.next(), it.next(), it.next(), it.next()) else {
+                    bail!("{}:{n}: expected >=4 tab-separated columns", fragments.display());
+                };
+                let Some(&c) = bc_idx.get(bc) else { continue };
+                let s = num(s).ok_or_else(|| anyhow!("{}:{n}: bad start", fragments.display()))?;
+                let e = num(e).ok_or_else(|| anyhow!("{}:{n}: bad end", fragments.display()))?;
+                if e <= s {
+                    continue;
+                }
+                let b = &mut bufs[c];
+                b.extend_from_slice(chrom);
+                write!(b, "\t{s}\t{}\n", s + 1)?;
+                b.extend_from_slice(chrom);
+                write!(b, "\t{}\t{e}\n", e - 1)?;
+                fragments_n[c] += 1;
+                sites_n[c] += 2;
+                if b.len() >= FLUSH_AT {
+                    let full = std::mem::replace(b, Vec::with_capacity(FLUSH_AT + 512));
+                    tx.send((c, full)).map_err(|_| anyhow!("compression threads stopped"))?;
+                }
+            }
+            for (c, b) in bufs.into_iter().enumerate() {
+                if !b.is_empty() {
+                    tx.send((c, b)).map_err(|_| anyhow!("compression threads stopped"))?;
+                }
+            }
+            Ok(())
+        })();
+        drop(tx);
+        let mut failed = None;
+        for h in compress {
+            failed = failed.or(h.join().map_err(|_| anyhow!("compression thread panicked"))?);
         }
-        let mut it = line.split('\t');
-        let (Some(chrom), Some(s), Some(e), Some(bc)) = (it.next(), it.next(), it.next(), it.next()) else {
-            bail!("{}:{}: expected >=4 tab-separated columns", fragments.display(), n + 1);
-        };
-        let Some(&c) = bc_idx.get(bc) else { continue };
-        let s: u64 = s.parse().with_context(|| format!("{}:{}: bad start", fragments.display(), n + 1))?;
-        let e: u64 = e.parse().with_context(|| format!("{}:{}: bad end", fragments.display(), n + 1))?;
-        if e <= s {
-            continue;
-        }
-        let w = &mut writers[c];
-        writeln!(w, "{chrom}\t{s}\t{}", s + 1)?;
-        writeln!(w, "{chrom}\t{}\t{e}", e - 1)?;
-        fragments_n[c] += 1;
-        sites_n[c] += 2;
-    }
+        read?;
+        failed.map_or(Ok(()), |e| Err(anyhow!(e).context("write cluster sites")))
+    })?;
     for w in writers {
-        w.finish()?.flush()?;
+        w.into_inner().unwrap().finish()?.flush()?;
     }
     let keep = rule.keep_by_depth(&fragments_n);
     let mut sp = Split { labels: vec![], cells: vec![], fragments: vec![], sites: vec![], bed: vec![] };
@@ -549,7 +606,7 @@ fn run() -> Result<()> {
     fs::create_dir_all(&tmp)?;
 
     let rule = parse_min_cells(&a.min_cells, gsize)?;
-    let sp = split_sites(&a.fragments, &barcode_cluster, &rule, &tmp)?;
+    let sp = split_sites(&a.fragments, &barcode_cluster, &rule, &tmp, a.threads)?;
     v.lap("split fragments by cluster");
     let k = sp.labels.len();
     eprintln!("{k} clusters, {} fragments", sp.fragments.iter().sum::<u64>());

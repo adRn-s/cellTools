@@ -46,7 +46,7 @@ cellStudio-mcp = "cellTools.ui.mcp.server:main"
 
 [tool.setuptools.package-data]
 # the cellStudio web app (served by cellTools.ui.server) and the mock API fixtures
-"cellTools.ui" = ["static/**/*", "mock/fixtures/*"]
+"cellTools.ui" = ["static/**/*", "mock/fixtures/*", "server/cxg_catalog.json"]
 
 [tool.setuptools_scm]
 

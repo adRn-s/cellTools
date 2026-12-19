@@ -25,6 +25,8 @@ const text = async (m, u, b) => (await call(m, u, b)).text();
 
 export const api = {
   session: () => json('GET', '/api/session'),
+  examples: () => json('GET', '/api/examples'),
+  downloadExample: (id) => json('POST', `/api/examples/${id}/download`),
   startSession: (body) => json('POST', '/api/session', body),
   schema: () => json('GET', '/api/schema'),
   workflow: () => json('GET', '/api/workflow'),
