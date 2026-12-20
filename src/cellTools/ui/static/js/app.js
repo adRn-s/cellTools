@@ -109,7 +109,7 @@ function RunBar() {
           <option value="low">low</option><option value="medium">medium (-v)</option><option value="high">high (-vv)</option>
         </select></label>
       ${j ? html`<b class="log-title">${title}</b>
-        <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' || j.state === 'queued' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : j.state}</${Chip}>
+        <${Chip} kind=${j.state === 'done' ? 'locked' : j.state === 'running' || j.state === 'queued' ? 'run' : j.state === 'saved' ? 'open' : 'error'}>${j.state === 'saved' ? 'last run' : queuedLabel(j)}</${Chip}>
         ${jobRunning() && html`<span class="spin" aria-hidden="true"></span>`}
         <code class="log-cmd" title=${cmd}>${cmd}</code>`
         : html`<span class="muted">No run yet. The command and log of a run show here from any phase.</span>`}
@@ -136,10 +136,19 @@ function PhaseScreen({ phase }) {
   </div>`;
 }
 
+// A shared server runs one job at a time for everyone: a job may wait for those of other browsers.
+const queuedLabel = (j) => j.state === 'queued' && j.position > 0 ? `queued, position ${j.position}` : j.state;
+
 const mb = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(1)} MB`;
 
 function CacheCard() {
   const c = state.wf.cache, busy = jobRunning();
+  if (c.shared) return html`<section class="card">
+    <h3>Cache of earlier results</h3>
+    <p>Results computed on this server are kept for everyone who uses it. Going back to values you (or anyone else, on the same input) already tried loads the result in under a second instead of computing it again. A result unused for 30 days is dropped, and the least recently used ones go first once the cache is over its limit; the results shown in any open analysis are never dropped.</p>
+    ${c.enabled ? html`<dl class="facts"><dt>size</dt><dd>${mb(c.bytes)} in ${c.entries} results (${mb(c.in_use_bytes)} shown now), limit ${mb(c.limit_bytes)}</dd></dl>`
+      : html`<p class="muted">The cache is off (cellStudio was started with <code>--cache-size 0</code>).</p>`}
+  </section>`;
   return html`<section class="card">
     <h3>Cache of earlier results</h3>
     <p>A result computed for some parameter values stays in <code>${state.wf.settings.outdir}/cache</code>. Going back to values you already tried loads it in under a second instead of computing it again. Old results are dropped, least recently used first, once the cache is over its limit; the results shown now are never dropped.</p>

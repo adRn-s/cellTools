@@ -22,7 +22,7 @@ export async function refresh() {
   update({ wf });
   if (wf.running_job && (!state.job || state.job.id !== wf.running_job)) {
     const j = await api.job(wf.running_job);
-    attachJob(j.id, j.phase || 'input', j.kind);
+    attachJob(j.id, j.phase || 'input', j.kind, j);
   }
 }
 
@@ -65,15 +65,16 @@ export async function startJob(phase, kind) {
   note(phase, 'error', '');
   await flush();
   try {
-    const { id } = kind === 'fingerprint' ? await api.fingerprint() : kind === 'explore' ? await api.explore(phase) : await api.run(phase);
-    attachJob(id, phase, kind);
+    const info = kind === 'fingerprint' ? await api.fingerprint() : kind === 'explore' ? await api.explore(phase) : await api.run(phase);
+    attachJob(info.id, phase, kind, info);
   } catch (e) { note(phase, 'error', e.message); }
 }
 
 let source = null;
-export function attachJob(id, phase, kind) {
+// info: the job as the server returned it (state, and position while it waits in the server's queue)
+export function attachJob(id, phase, kind, info = {}) {
   if (source) source.close();
-  const job = { id, phase, kind, state: 'running', lines: [] };
+  const job = { id, phase, kind, state: info.state || 'running', position: info.position || 0, lines: [] };
   update({ job });
   const es = (source = api.events(id));
   const finish = async (st) => {
@@ -87,8 +88,10 @@ export function attachJob(id, phase, kind) {
   es.onmessage = (e) => {
     const ev = JSON.parse(e.data);
     if (ev.type === 'log') { job.lines.push(ev.line); if (job.lines.length > 2000) job.lines.splice(0, 500); update({}); }
+    else if (ev.type === 'position') { job.position = ev.position; update({}); }
     else if (ev.type === 'state') {
       job.state = ev.state;
+      if (ev.state !== 'queued') job.position = 0;
       if (['done', 'failed', 'cancelled'].includes(ev.state)) finish(ev.state); else update({});
     }
   };
