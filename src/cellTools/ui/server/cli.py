@@ -69,6 +69,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--cache-size", type=float, default=DEFAULT_LIMIT_GB, metavar="GB",
                     help="size cap of <outdir>/cache, where results of earlier parameters are kept for reuse "
                          f"(default: {DEFAULT_LIMIT_GB:g}; 0 switches the cache off)")
+    ap.add_argument("--sessions", action="store_true",
+                    help="shared server: each browser gets its own analysis (cookie, kept 30 days after the last "
+                         "visit) in <outdir>/sessions/, all starting from --input; the cache and the job queue "
+                         "are shared")
     ap.add_argument("--dev", action="store_true",
                     help="development: uncached static files, browser reload when they change, "
                          "restart on python source changes")
@@ -89,7 +93,12 @@ def main(argv: list[str] | None = None) -> None:
         print(f"cellStudio: WARNING: binding {a.host}, not loopback. There is no authentication: anyone who "
               "can reach this port can run commands and read files as you.", file=sys.stderr)
     wf = None
-    if a.input:
+    if a.sessions:
+        if a.workflow:
+            sys.exit("cellStudio: --workflow does not go with --sessions (each browser loads its own)")
+        if a.input and not Path(a.input).is_file():
+            sys.exit(f"cellStudio: {a.input}: no such file")
+    elif a.input:
         try:
             wf = make_workflow(a.input, a.outdir, a.workflow)
         except Exception as e:  # noqa: BLE001
@@ -102,7 +111,9 @@ def main(argv: list[str] | None = None) -> None:
     print(f"cellStudio: {url}", file=sys.stderr)
     if not a.no_browser and os.environ.get(CHILD_ENV) != "1":
         threading.Timer(1.0, webbrowser.open, (url,)).start()
-    uvicorn.run(create_app(wf, outdir=a.outdir, threads=a.threads, dev=a.dev, cache_size_gb=a.cache_size), host=a.host, port=a.port, log_level="warning")
+    app = create_app(wf, outdir=a.outdir, threads=a.threads, dev=a.dev, cache_size_gb=a.cache_size,
+                     sessions=a.sessions, default_input=a.input if a.sessions else None)
+    uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 
 
 if __name__ == "__main__":

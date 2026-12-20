@@ -1,8 +1,12 @@
-"""One-job-at-a-time runner: subprocesses in their own process group, output kept as SSE events."""
+"""One-job-at-a-time runner: subprocesses in their own process group, output kept as SSE events.
+
+Jobs wait in one queue for the whole server and run one after the other; each owner (a browser
+session) has at most one job queued or running."""
 from __future__ import annotations
 
 import datetime as dt
 import os
+import queue
 import shutil
 import signal
 import subprocess
@@ -44,8 +48,11 @@ def tool_env() -> dict[str, str]:
 
 class Job:
     def __init__(self, kind: str, phase: str | None, steps: list[Step],
-                 on_success: Callable[[Job], None] | None = None, logfile: Path | None = None):
+                 on_success: Callable[[Job], None] | None = None, logfile: Path | None = None,
+                 owner: str | None = None):
         self.id = uuid.uuid4().hex[:12]
+        self.owner = owner
+        self.position = 0  # place in the queue while queued (1 = next); 0 otherwise
         self.kind, self.phase, self.steps, self.on_success = kind, phase, steps, on_success
         self.state, self.exit = "queued", None
         self.started = self.finished = None
@@ -59,7 +66,18 @@ class Job:
 
     def info(self) -> dict[str, Any]:
         return dict(id=self.id, kind=self.kind, state=self.state, exit=self.exit, phase=self.phase,
-                    started=self.started, finished=self.finished)
+                    started=self.started, finished=self.finished,
+                    position=self.position if self.state == "queued" else 0)
+
+    def set_position(self, n: int) -> None:
+        """Place in the queue (1 = next, 0 = not waiting); a change is an event for the UI."""
+        with self.cond:
+            if n == self.position:
+                return
+            self.position = n
+            if self.state == "queued":
+                self.events.append(dict(type="position", position=n))
+                self.cond.notify_all()
 
     def log(self, line: str) -> None:
         with self.cond:
@@ -101,12 +119,18 @@ class Job:
         with self.cond:
             self.cancel_requested = True
             proc = self.proc
+            if self.state == "queued":  # never started: the worker skips it
+                self.exit = None
+                self.set_state("cancelled")
+                return
         if proc is not None and proc.poll() is None:
             _killpg(proc, signal.SIGTERM)
             threading.Timer(KILL_GRACE, _killpg, (proc, signal.SIGKILL)).start()
 
     # ---- the worker thread ------------------------------------------------------------------
     def run(self, env: dict[str, str]) -> None:
+        if self.state in TERMINAL:  # cancelled while queued
+            return
         if self.logfile:
             self.logfile.parent.mkdir(parents=True, exist_ok=True)
             self._fh = self.logfile.open("w", buffering=1)  # line-buffered: readable while the job runs
@@ -169,29 +193,80 @@ def _killpg(proc: subprocess.Popen, sig: int) -> None:
 
 
 class JobRunner:
+    """Runs jobs one at a time, first come first served, in a worker thread of its own.
+
+    ``submit`` refuses a second job of the same owner while one is queued or running (``BusyError``);
+    jobs of other owners wait in the queue (``Job.position``)."""
+
     def __init__(self, env: dict[str, str] | None = None):
         self.env = env or tool_env()
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
+        self._queue: queue.Queue[Job] = queue.Queue()
+        self._pending: list[Job] = []  # queued, in order
+        self._worker: threading.Thread | None = None
 
-    def busy(self) -> bool:
+    def busy(self, owner: str | None = None) -> bool:
+        """A job of ``owner`` is queued or running."""
+        return self.active(owner) is not None
+
+    def active(self, owner: str | None = None) -> Job | None:
+        """The queued or running job of ``owner``, if any."""
         with self._lock:
-            return any(j.state not in TERMINAL for j in self.jobs.values())
+            return next((j for j in self.jobs.values() if j.owner == owner and j.state not in TERMINAL), None)
 
     def running(self) -> int:
-        """How many jobs are queued or running (0 or 1: one job at a time)."""
+        """How many jobs are queued or running, of all owners."""
         with self._lock:
             return sum(j.state not in TERMINAL for j in self.jobs.values())
 
     def submit(self, kind: str, phase: str | None, steps: list[Step],
-               on_success: Callable[[Job], None] | None = None, logfile: Path | None = None) -> Job:
+               on_success: Callable[[Job], None] | None = None, logfile: Path | None = None,
+               owner: str | None = None) -> Job:
         with self._lock:
-            if any(j.state not in TERMINAL for j in self.jobs.values()):
+            if any(j.owner == owner and j.state not in TERMINAL for j in self.jobs.values()):
                 raise BusyError("a job is already running; wait for it or cancel it")
-            job = Job(kind, phase, steps, on_success, logfile)
+            job = Job(kind, phase, steps, on_success, logfile, owner)
             self.jobs[job.id] = job
-        threading.Thread(target=job.run, args=(self.env,), daemon=True, name=f"job-{job.id}").start()
+            self._pending.append(job)
+            self._renumber()
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._work, daemon=True, name="jobs")
+                self._worker.start()
+        self._queue.put(job)
         return job
 
-    def get(self, job_id: str) -> Job | None:
-        return self.jobs.get(job_id)
+    def _renumber(self) -> None:
+        self._pending = [j for j in self._pending if j.state == "queued"]
+        for i, j in enumerate(self._pending, 1):
+            j.set_position(i)
+
+    def _work(self) -> None:
+        while True:
+            job = self._queue.get()
+            with self._lock:
+                if job in self._pending:
+                    self._pending.remove(job)
+                self._renumber()
+            job.set_position(0)
+            try:
+                job.run(self.env)
+            except Exception as e:  # noqa: BLE001 - e.g. the log file cannot be opened; the queue goes on
+                job.log(f"error: {e}")
+                job.set_state("failed")
+
+    def get(self, job_id: str, owner: str | None = None) -> Job | None:
+        """The job ``job_id`` if it belongs to ``owner``."""
+        job = self.jobs.get(job_id)
+        return job if job is not None and job.owner == owner else None
+
+    def cancel(self, job: Job) -> None:
+        job.cancel()
+        with self._lock:
+            self._renumber()
+
+    def forget(self, owner: str) -> None:
+        """Drop the finished jobs of ``owner`` (a session that expired)."""
+        with self._lock:
+            for k in [k for k, j in self.jobs.items() if j.owner == owner and j.state in TERMINAL]:
+                del self.jobs[k]

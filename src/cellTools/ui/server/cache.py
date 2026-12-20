@@ -3,7 +3,11 @@
 A phase's outputs (its store, its sidecars and tables: every file ``<stem>`` or ``<stem>.*`` beside the
 store) are moved into one entry after a successful run, and the visible names become relative symlinks
 into the entry. Running the same parameters again relinks the entry instead of recomputing. See
-``docs/cellstudio/cache.md`` for the design. Not thread-safe by itself: callers hold ``Session.lock``.
+``docs/cellstudio/cache.md`` for the design. Not thread-safe by itself: callers hold ``LOCK`` (one cache
+may serve several browser sessions of a server, each with its own ``Session.lock``).
+
+With browser sessions (``cellStudio --sessions``) the results of each session are shown in
+``<outdir>/sessions/<sid>/<dataset>/``; those folders count as visible places too (``in_use``).
 """
 from __future__ import annotations
 
@@ -11,6 +15,7 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 import time
 import uuid
 from importlib import metadata
@@ -22,7 +27,9 @@ from cellTools.workflow import Workflow
 CACHE_DIR = "cache"
 MANIFEST = "entry.json"
 EXPLORE = "explore"  # entry name of the cluster sweep (the others are phase names)
+SESSIONS_DIR = "sessions"  # <outdir>/sessions/<sid>/<dataset>/: the visible results of browser sessions
 DEFAULT_LIMIT_GB = 10.0
+LOCK = threading.RLock()
 
 
 # ---- key ---------------------------------------------------------------------------------------
@@ -136,18 +143,39 @@ def entries(outdir: Path) -> list[Path]:
     return [e for e in sorted(root.iterdir()) if not e.name.startswith(".") and (e / MANIFEST).is_file()]
 
 
+def _subdirs(d: Path) -> list[Path]:
+    try:
+        return [c for c in sorted(d.iterdir()) if c.is_dir() and not c.is_symlink()]
+    except OSError:  # removed meanwhile (an expired session)
+        return []
+
+
+def _shown_in(d: Path) -> list[Path]:
+    """``d`` and each folder directly in it (``explore``, ``rna``, ``atac``, ``wnn``...)."""
+    return [d, *(c for c in _subdirs(d) if c.name not in (CACHE_DIR, SESSIONS_DIR))]
+
+
 def _visible_dirs(outdir: Path) -> list[Path]:
-    """Where results are shown: the outdir and each folder directly in it (``explore``, ``rna``, ``atac``, ``wnn``...)."""
+    """Where results are shown: the outdir and each folder directly in it, and the same for every
+    dataset folder of every browser session (``<outdir>/sessions/<sid>/<dataset>/``)."""
     if not outdir.is_dir():
         return []
-    return [outdir, *(d for d in sorted(outdir.iterdir()) if d.is_dir() and not d.is_symlink() and d.name != CACHE_DIR)]
+    out = _shown_in(outdir)
+    for sess in _subdirs(outdir / SESSIONS_DIR):
+        for ds in _subdirs(sess):
+            out += _shown_in(ds)
+    return out
 
 
 def in_use(outdir: Path) -> set[str]:
     """Names of the entries a visible symlink points into (the current results): never evicted."""
     used: set[str] = set()
     for d in _visible_dirs(outdir):
-        for p in d.iterdir():
+        try:
+            found = list(d.iterdir())
+        except OSError:
+            continue
+        for p in found:
             if p.is_symlink():
                 target = Path(os.path.realpath(p))
                 if target.parent.parent.name == CACHE_DIR:
@@ -274,18 +302,36 @@ def info(outdir: Path, limit: int) -> dict[str, Any]:
             "bytes": sum(_size(e) for e in es), "in_use_bytes": sum(_size(e) for e in es if e.name in used)}
 
 
-def evict(outdir: Path, limit: int) -> int:
-    """Delete least recently used entries that no visible result links to, until the cache fits in
-    ``limit`` bytes. Returns the bytes freed. Entries in use may exceed the cap."""
+def last_used(entry: Path) -> float:
+    """When the entry was last stored, served or refreshed (the manifest's mtime)."""
+    try:
+        return (entry / MANIFEST).stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def touch(entry: Path) -> None:
+    """Mark the entry as used now (its result is shown again)."""
+    try:
+        os.utime(entry / MANIFEST)
+    except OSError:
+        pass
+
+
+def evict(outdir: Path, limit: int, max_age: float | None = None, now: float | None = None) -> int:
+    """Delete entries that no visible result links to: first those unused for more than ``max_age``
+    seconds (if given), then the least recently used until the cache fits in ``limit`` bytes.
+    Returns the bytes freed. Entries in use are kept, even above the cap or the age."""
     es = entries(outdir)
     total = sum(_size(e) for e in es)
     used = in_use(outdir)
+    now = time.time() if now is None else now
     freed = 0
-    for e in sorted((e for e in es if e.name not in used), key=lambda e: (e / MANIFEST).stat().st_mtime):
-        if total <= limit:
-            break
+    for e in sorted((e for e in es if e.name not in used), key=last_used):
+        if total <= limit and (max_age is None or now - last_used(e) <= max_age):
+            continue
         s = _size(e)
-        shutil.rmtree(e)
+        shutil.rmtree(e, ignore_errors=True)
         total, freed = total - s, freed + s
     return freed
 

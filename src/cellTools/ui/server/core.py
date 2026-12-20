@@ -5,6 +5,7 @@ Functions raise ``ApiError(status, message)``; the FastAPI layer only turns that
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -48,12 +49,18 @@ class ApiError(Exception):
         self.status, self.message = status, message
 
 
+CURRENT_FILE = "current.json"  # shared sessions: the dataset in use (modality, input, folder)
+
+
 class Session:
-    """The workflow being edited, its job runner and the autosave target."""
+    """The workflow being edited, its job runner and the autosave target.
+
+    ``home`` set: one of several browser sessions of a server (``sessions.Registry``). The cache and the
+    example downloads then live in ``home``, shared by all sessions; ``sid`` owns this session's jobs."""
 
     def __init__(self, workflow: Workflow | None, runner: JobRunner | None = None, autosave: bool = True,
                  cache_limit_gb: float = cache.DEFAULT_LIMIT_GB, outdir: str | Path | None = None,
-                 threads: int | None = None):
+                 threads: int | None = None, *, sid: str | None = None, home: str | Path | None = None):
         # workflow None: no modality chosen yet (cellStudio started without --input); start_session sets it
         self.workflow = workflow
         self.start_outdir, self.start_threads = outdir, threads
@@ -63,10 +70,48 @@ class Session:
         self.lock = threading.RLock()
         self._input_cache: tuple[tuple, bool] | None = None
         self.downloads: dict[str, dict[str, Any]] = {}  # example id -> state of its download
+        self.sid = sid
+        self.home = Path(home) if home else None
+
+    @property
+    def shared(self) -> bool:
+        """One session among several: cache and examples are shared, paths come from the server."""
+        return self.home is not None
+
+    @property
+    def cache_home(self) -> Path:
+        """The directory whose ``cache/`` holds the results."""
+        return self.home or self.outdir
+
+    @property
+    def data_dir(self) -> Path:
+        """Where the examples are downloaded."""
+        return self.home or self.outdir
 
     @property
     def outdir(self) -> Path:
         return Path(self.workflow.settings.outdir if self.workflow else self.start_outdir)
+
+    def dataset_dir(self, modality: str, input: str) -> Path:
+        """Shared: the folder of one dataset in this session's folder (``start_outdir``). Named by the
+        modality and the input's path, so it needs no fingerprint of a large file; the cache keys hold
+        the input's contents."""
+        key = hashlib.sha256(f"{modality}\0{Path(input).resolve()}".encode()).hexdigest()[:16]
+        return Path(self.start_outdir) / key
+
+    def remember_dataset(self) -> None:
+        """Shared: write which dataset is current (``current.json``), read when the session is opened again."""
+        if not self.shared or self.workflow is None:
+            return
+        s = self.workflow.settings
+        path = Path(self.start_outdir) / CURRENT_FILE
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(modality=self.workflow.modality, input=s.input, dataset=Path(s.outdir).name)))
+            os.replace(tmp, path)
+        except OSError:
+            pass
 
     def autosave(self) -> str | None:
         """Write ``<outdir>/workflow.yaml``; returns an error message instead of raising."""
@@ -77,6 +122,8 @@ class Session:
             self.workflow.save(self.outdir / "workflow.yaml")
         except OSError as e:
             return f"autosave failed: {e}"
+        if self.shared and not (Path(self.start_outdir) / CURRENT_FILE).is_file():
+            self.remember_dataset()  # a session that started on the server's input: keep it even if --input changes
         return None
 
     def input_ok(self) -> bool:
@@ -150,6 +197,7 @@ def session_info(session: Session) -> dict[str, Any]:
     profiles = [get_profile(n) for n in modality_names()]
     return dict(
         modality=wf.modality if wf else None, outdir=str(session.outdir) if session.outdir else None,
+        shared=session.shared,
         modalities=[dict(name=p.name, label=p.label, summary=p.summary, input_label=p.input_label,
                          input_suffixes=list(p.input_suffixes)) for p in profiles])
 
@@ -157,9 +205,11 @@ def session_info(session: Session) -> dict[str, Any]:
 def start_session(session: Session, modality: str, input: str) -> dict[str, Any]:
     """Pick the modality and the input once; the workflow starts here. A second call is a 409."""
     with session.lock:
-        if session.workflow is not None:
+        if session.workflow is not None and not session.shared:
             raise ApiError(409, f"this session already runs a {session.workflow.modality} workflow: "
                                 "restart cellStudio to change the modality")
+        if session.workflow is not None:  # shared: switch datasets; the old folder stays as it is
+            _check_idle(session)
         if modality not in modality_names():
             raise ApiError(422, f"unknown modality {modality!r}; modalities are {', '.join(modality_names())}")
         profile = get_profile(modality)
@@ -169,7 +219,8 @@ def start_session(session: Session, modality: str, input: str) -> dict[str, Any]
         if not str(path).endswith(tuple(profile.input_suffixes)):
             raise ApiError(422, f"{path.name}: {profile.input_label} must end in {' or '.join(profile.input_suffixes)}")
         try:
-            wf = make_workflow(str(path), str(session.outdir), modality=modality)
+            outdir = session.dataset_dir(modality, str(path)) if session.shared else session.outdir
+            wf = make_workflow(str(path), str(outdir), modality=modality)
         except InputMismatchError as e:
             raise ApiError(409, str(e)) from e
         except ValueError as e:
@@ -179,6 +230,7 @@ def start_session(session: Session, modality: str, input: str) -> dict[str, Any]
         session.workflow = wf
         session._input_cache = None
         session.autosave()
+        session.remember_dataset()
         return dict(session_info(session), workflow=workflow_state(session))
 
 
@@ -187,11 +239,11 @@ def example_list(session: Session) -> list[dict[str, Any]]:
     out = []
     for e in examples.catalog():
         total = sum(f["bytes"] for f in e["files"].values())
-        have = sum(examples.status(session.outdir, e).values())
+        have = sum(examples.status(session.data_dir, e).values())
         cur = session.downloads.get(e["id"])
-        state = cur["state"] if cur else ("ready" if examples.prepared(session.outdir, e) else "idle")
+        state = cur["state"] if cur else ("ready" if examples.prepared(session.data_dir, e) else "idle")
         out.append(dict(e, total_bytes=total, done_bytes=cur.get("done_bytes", have) if state == "downloading" else have,
-                        state=state, error=cur and cur.get("error"), paths=examples.paths(session.outdir, e)))
+                        state=state, error=cur and cur.get("error"), paths=examples.paths(session.data_dir, e)))
     return out
 
 
@@ -208,9 +260,9 @@ def example_download(session: Session, dataset_id: str) -> dict[str, Any]:
 
     def work():
         try:
-            examples.download(session.outdir, entry, lambda done, total: state.update(done_bytes=done))
+            examples.download(session.data_dir, entry, lambda done, total: state.update(done_bytes=done))
             state["state"] = "peaks"
-            examples.prepare(session.outdir, entry, session.start_threads)
+            examples.prepare(session.data_dir, entry, session.start_threads)
             state["state"] = "ready"
         except Exception as e:  # noqa: BLE001 (any failure is shown to the user; finished steps are kept for a retry)
             state.update(state="error", error=f"{type(e).__name__}: {e}")
@@ -254,7 +306,7 @@ def workflow_state(session: Session) -> dict[str, Any]:
             is_current={p: wf.is_current(p) for p in PHASES}, active={p: wf.active(p) for p in PHASES},
             input_ok=session.input_ok(), tool_decisions=tool_decisions, warnings=warnings,
             tool_versions=doc["tool_versions"], cache=cache_state(session), qc_view=qc_view_state(session),
-            running_job=next((j.id for j in session.runner.jobs.values() if j.state in ("queued", "running")), None))
+            running_job=(j := session.runner.active(session.sid)) and j.id)
 
 
 def cache_state(session: Session) -> dict[str, Any]:
@@ -265,20 +317,25 @@ def cache_state(session: Session) -> dict[str, Any]:
         return dict(enabled=session.cache_limit > 0, limit_bytes=session.cache_limit, entries=0, bytes=0,
                     in_use_bytes=0, hit=dict.fromkeys(names, False))
     hit = {n: session.cache_limit > 0 and (n == cache.EXPLORE or wf.active(n)) and cache.usable(wf, n)
-           and cache.has(session.outdir, n, cache.key(wf, n, session.runner.env)) for n in names}
-    return dict(cache.info(session.outdir, session.cache_limit), hit=hit)
+           and cache.has(session.cache_home, n, cache.key(wf, n, session.runner.env)) for n in names}
+    with cache.LOCK:
+        return dict(cache.info(session.cache_home, session.cache_limit), hit=hit, shared=session.shared)
 
 
 def clear_cache(session: Session) -> dict[str, Any]:
     with session.lock:
         _check_idle(session)
+        if session.shared:
+            raise ApiError(409, "the cache is shared by everyone on this server; it empties itself "
+                                "(results unused for 30 days, oldest first above the size limit)")
         if session.workflow.settings.outdir:
-            cache.clear(session.outdir)
+            with cache.LOCK:
+                cache.clear(session.outdir)
         return workflow_state(session)
 
 
 def _check_idle(session: Session) -> None:
-    if session.runner.busy():
+    if session.runner.busy(session.sid):
         raise ApiError(409, "a job is running; wait for it or cancel it")
 
 
@@ -342,7 +399,14 @@ def load_workflow(session: Session, path: str | None = None, input: str | None =
         _check_idle(session)
         old = session.workflow.settings
         want = dict(input=input or old.input or None, outdir=outdir or old.outdir or None, check_outputs=True)
+        if session.shared and outdir:
+            raise ApiError(422, "on this server the results of each dataset have their own folder: leave outdir out")
         try:
+            if session.shared:  # the folder of the file's modality and the input
+                text = Path(path).read_text() if content is None else content
+                kind = ("json" if str(path).endswith(".json") else "yaml") if content is None else fmt
+                peek = Workflow.loads(text, kind, source=name)
+                want["outdir"] = str(session.dataset_dir(peek.modality, want["input"] or peek.settings.input))
             wf = Workflow.load(path, **want) if content is None else Workflow.loads(content, fmt, source=name, **want)
         except InputMismatchError as e:
             raise ApiError(409, str(e)) from e
@@ -354,6 +418,7 @@ def load_workflow(session: Session, path: str | None = None, input: str | None =
         session.workflow = wf
         session._input_cache = None
         session.autosave()
+        session.remember_dataset()
         return workflow_state(session)
 
 
@@ -380,7 +445,7 @@ def export_script(session: Session) -> str:
 def _check_not_running(session: Session, phase: str, *, upstream: bool) -> None:
     """Lock/reopen need not wait for an unrelated job. Refuse when the running job is ``phase`` itself,
     or, for a reopen (``upstream``), when it reads ``phase`` (``phase`` is one of its ancestors)."""
-    job = next((j for j in session.runner.jobs.values() if j.state not in TERMINAL), None)
+    job = session.runner.active(session.sid)
     if job is None:
         return
     if job.phase in session.workflow.profile.phases:
@@ -447,7 +512,8 @@ def phase_log(session: Session, phase: str) -> str:
 
 def _submit(session: Session, kind: str, phase: str | None, steps: list[Step], on_success=None) -> Job:
     try:
-        return session.runner.submit(kind, phase, steps, on_success, log_path(session, phase) if phase else None)
+        return session.runner.submit(kind, phase, steps, on_success, log_path(session, phase) if phase else None,
+                                     owner=session.sid)
     except BusyError as e:
         raise ApiError(409, str(e)) from e
 
@@ -475,12 +541,18 @@ def _cache_plan(session: Session, name: str) -> tuple[str | None, Path | None]:
     if session.cache_limit <= 0 or not cache.usable(wf, name):
         return None, None
     k = cache.key(wf, name, session.runner.env)
-    return k, cache.lookup(session.outdir, name, k)
+    with cache.LOCK:
+        return k, cache.lookup(session.cache_home, name, k)
 
 
-def _link_hit(job: Job, k: str | None, entry: Path, out: Path) -> None:
-    job.log(f"cache hit: {k} (computed {cache.created(entry)})")
-    cache.link(entry, out)
+def _link_hit(session: Session, job: Job, name: str, k: str | None, entry: Path, out: Path) -> None:
+    """Link the entry found when the job was submitted. A queued job may wait while other sessions' runs
+    evict entries, so it is looked up again."""
+    with cache.LOCK:
+        if cache.lookup(session.cache_home, name, k) is None:
+            raise RuntimeError(f"cache entry {k} was removed while the job waited; run the phase again")
+        job.log(f"cache hit: {k} (computed {cache.created(entry)})")
+        cache.link(entry, out)
 
 
 def _store(session: Session, job: Job, name: str, k: str | None, out: Path) -> None:
@@ -488,7 +560,8 @@ def _store(session: Session, job: Job, name: str, k: str | None, out: Path) -> N
     if not out.exists():
         return
     try:
-        cache.store(session.outdir, name, k, out, session.cache_limit)
+        with cache.LOCK:
+            cache.store(session.cache_home, name, k, out, session.cache_limit)
         job.log(f"cache: stored {k}")
     except OSError as e:
         job.log(f"warning: cache store failed: {e}")
@@ -613,7 +686,8 @@ def run_phase(session: Session, phase: str) -> Job:
             raise ApiError(501, f"phase {phase!r} has no command to run here")
         out = Path(stages[0].output)
         out.parent.mkdir(parents=True, exist_ok=True)
-        cache.sweep_tmp(session.outdir)
+        if not session.shared:  # shared: another session's job may be storing (swept at server start)
+            cache.sweep_tmp(session.outdir)
         k, entry = _cache_plan(session, phase)
         if entry is None:
             for st in stages:
@@ -623,7 +697,7 @@ def run_phase(session: Session, phase: str) -> Job:
         def finish(job: Job) -> None:
             with session.lock:
                 if entry is not None:
-                    _link_hit(job, k, entry, out)
+                    _link_hit(session, job, phase, k, entry, out)
                 for st in stages:
                     d = phase_decisions(session, st.phase, since=None if entry else job.started_ts)
                     if d is None and wf.profile.tools.get(st.phase):
@@ -656,7 +730,8 @@ def explore_cluster(session: Session) -> Job:
             raise ApiError(422, str(e)) from e
         out = Path(stage.output)
         out.parent.mkdir(parents=True, exist_ok=True)
-        cache.sweep_tmp(session.outdir)
+        if not session.shared:  # shared: another session's job may be storing (swept at server start)
+            cache.sweep_tmp(session.outdir)
         k, entry = _cache_plan(session, cache.EXPLORE)
         if entry is None:
             cache.detach(out)
@@ -664,7 +739,7 @@ def explore_cluster(session: Session) -> Job:
         def finish(job: Job) -> None:
             with session.lock:
                 if entry is not None:
-                    _link_hit(job, k, entry, out)
+                    _link_hit(session, job, cache.EXPLORE, k, entry, out)
                 else:
                     _store(session, job, cache.EXPLORE, k, out)
 
@@ -745,7 +820,7 @@ def fingerprint_job(session: Session) -> Job:
 
 
 def get_job(session: Session, job_id: str) -> Job:
-    job = session.runner.get(job_id)
+    job = session.runner.get(job_id, session.sid)
     if job is None:
         raise ApiError(404, f"no job {job_id!r}")
     return job
@@ -755,7 +830,7 @@ def cancel_job(session: Session, job_id: str) -> dict[str, Any]:
     job = get_job(session, job_id)
     if job.state in ("done", "failed", "cancelled"):
         raise ApiError(409, f"job already {job.state}")
-    job.cancel()
+    session.runner.cancel(job)
     return job.info()
 
 
