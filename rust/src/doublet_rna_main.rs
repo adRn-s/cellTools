@@ -79,6 +79,8 @@ struct Args {
     score: String,
     #[arg(long, help = "--score classifier: leave the library-size feature out (diagnostic; opt-in)")]
     classifier_no_lib: bool,
+    #[arg(long, default_value_t = 0, help = "--score classifier: refit N times without the top expected-rate fraction of observed cells as training examples of real cells (scDblFinder-style refinement; opt-in)")]
+    classifier_iter: usize,
     /// Re-select this many HVGs from layers/counts instead of using the store's var/highly_variable
     /// (setting this or any --hvg-* flag; default method loess_variance, 2000 genes).
     #[arg(long)]
@@ -121,8 +123,8 @@ fn run() -> Result<()> {
         "classifier" => true,
         s => bail!("--score must be knn or classifier (got {s})"),
     };
-    if a.classifier_no_lib && !use_classifier {
-        bail!("--classifier-no-lib needs --score classifier");
+    if (a.classifier_no_lib || a.classifier_iter > 0) && !use_classifier {
+        bail!("--classifier-no-lib and --classifier-iter need --score classifier");
     }
     // The valley rule is built for the kNN scores. Classifier scores are probabilities, and their histogram has a low
     // valley on some seeds (Kang B 480 calls, stim 3182 of 14345) and none on others, so auto uses the expected rate.
@@ -385,10 +387,24 @@ fn run() -> Result<()> {
         let lib: Vec<f64> = (0..rows).map(|r| if r < n { total[r] } else { total[pairs[r - n].0 as usize] + total[pairs[r - n].1 as usize] }).collect();
         let (x, d) = celltools_graph::doublet_io::classifier_features(&knn, n, &ks, &lib, &emb, n_pc, !a.classifier_no_lib);
         let y: Vec<bool> = (0..rows).map(|r| r >= n).collect();
-        let prob = celltools_graph::gbm::out_of_fold(&x, d, &y, &celltools_graph::gbm::Params { seed: a.seed, ..Default::default() }, a.threads);
+        let params = celltools_graph::gbm::Params { seed: a.seed, ..Default::default() };
+        let mut exclude = vec![false; rows];
+        let mut prob = celltools_graph::gbm::out_of_fold(&x, d, &y, &exclude, &params, a.threads);
+        // scDblFinder-style refinement: the top expected-rate fraction of observed cells are putative doublets, so
+        // they leave the training set (still scored) and the model is refit without them as "real" examples
+        let n_put = ((a.expected_doublet_rate * n as f64).ceil() as usize).min(n);
+        for _ in 0..a.classifier_iter {
+            let mut order: Vec<usize> = (0..n).collect();
+            order.sort_by(|&i, &j| prob[j].total_cmp(&prob[i]));
+            exclude[..n].fill(false);
+            for &i in &order[..n_put] {
+                exclude[i] = true;
+            }
+            prob = celltools_graph::gbm::out_of_fold(&x, d, &y, &exclude, &params, a.threads);
+        }
         obs_score = prob[..n].to_vec();
         sim_score = prob[n..].to_vec();
-        eprintln!("cellDoublet-rna: --score classifier: {d} features, 3-fold out-of-fold scores");
+        eprintln!("cellDoublet-rna: --score classifier: {d} features, 3-fold out-of-fold scores, {} refit(s) without the top {n_put} observed cells", a.classifier_iter);
         v.lap("classifier scores");
     }
 
