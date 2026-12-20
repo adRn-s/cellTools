@@ -336,36 +336,6 @@ pub fn expected_threshold(obs: &[f64], rate: f64) -> Result<f64> {
     Ok(s[m])
 }
 
-/// Feature matrix of the classifier score, row-major `rows x d`: the fraction of simulated cells among the first `ks[i]` neighbours (clamped
-/// to the `knn.k` neighbours available), ln of the library size `lib[r]` (left out when `use_lib` is false), and the first `n_pc` PCs of `emb`.
-/// Rows `>= n` are simulated cells.
-pub fn classifier_features(knn: &crate::graph::Knn, n: usize, ks: &[usize], lib: &[f64], emb: &faer::Mat<f32>, n_pc: usize, use_lib: bool) -> (Vec<f32>, usize) {
-    let rows = emb.nrows();
-    let d = ks.len() + usize::from(use_lib) + n_pc;
-    let mut x = vec![0f32; rows * d];
-    for r in 0..rows {
-        let nb = &knn.idx[r * knn.k..(r + 1) * knn.k];
-        let mut sims = 0usize;
-        let mut at = 0;
-        for (j, &q) in nb.iter().enumerate() {
-            sims += usize::from(q as usize >= n);
-            while at < ks.len() && j + 1 == ks[at].min(knn.k) {
-                x[r * d + at] = sims as f32 / (j + 1) as f32;
-                at += 1;
-            }
-        }
-        let mut c = ks.len();
-        if use_lib {
-            x[r * d + c] = lib[r].max(1.0).ln() as f32;
-            c += 1;
-        }
-        for p in 0..n_pc {
-            x[r * d + c + p] = emb[(r, p)];
-        }
-    }
-    (x, d)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,32 +409,5 @@ mod tests {
         for bad in ["0", "-1", "nan", "lots"] {
             assert!(parse_sim_ratio(bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn classifier_features_layout() {
-        // 3 observed cells (0..3), 2 simulated (3, 4); 4 neighbours per row; ks 8 and 9 both clamp to the 4 available
-        let idx: Vec<u32> = vec![3, 4, 1, 2, /**/ 0, 2, 3, 4, /**/ 3, 0, 1, 4, /**/ 4, 0, 1, 2, /**/ 3, 0, 1, 2];
-        let knn = crate::graph::Knn { idx, dist: vec![0.0; 20], k: 4 };
-        let lib = [100.0, 0.0, 10.0, 110.0, 10.0];
-        let emb = faer::Mat::<f32>::from_fn(5, 2, |r, c| (10 * r + c) as f32);
-        let ks = [2usize, 8, 9];
-        let (x, d) = classifier_features(&knn, 3, &ks, &lib, &emb, 2, true);
-        assert_eq!(d, 6);
-        let row = |r: usize| &x[r * d..(r + 1) * d];
-        // simulated share of the first 2 / first 4 neighbours; a clamped k fills every column that maps to it
-        assert_eq!(&row(0)[..3], &[1.0, 0.5, 0.5]);
-        assert_eq!(&row(1)[..3], &[0.0, 0.5, 0.5]);
-        assert_eq!(&row(3)[..3], &[0.5, 0.25, 0.25]);
-        // ln library size, floored at 1 count (ln 1 = 0); simulated rows use the lib passed for them
-        assert!((row(0)[3] - 100f32.ln()).abs() < 1e-6);
-        assert_eq!(row(1)[3], 0.0);
-        assert!((row(3)[3] - 110f32.ln()).abs() < 1e-6);
-        // PCs are copied from the embedding row
-        assert_eq!(&row(2)[4..], &[20.0, 21.0]);
-        // without the library size the column is gone and the PCs shift left
-        let (y, dy) = classifier_features(&knn, 3, &ks, &lib, &emb, 2, false);
-        assert_eq!(dy, 5);
-        assert_eq!(&y[2 * dy..3 * dy], &[0.5, 0.5, 0.5, 20.0, 21.0]);
     }
 }
