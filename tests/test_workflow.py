@@ -489,7 +489,10 @@ def test_metadata_hash_flips_on_content_only(tmp_path):
     assert wf.params_hash("markers") != h
 
 
-def test_metadata_hash_flips_when_mtime_is_restored(tmp_path):
+def test_metadata_hash_flips_when_mtime_is_restored(tmp_path, monkeypatch):
+    from cellTools.workflow import state
+
+    monkeypatch.setattr(state, "_HASH_ALWAYS_BYTES", 0)  # exercise the stat-keyed cache used for large files
     wf = _wf(tmp_path)
     meta = tmp_path / "meta.tsv"
     meta.write_text("barcode\tbatch\nc0\tb1\n")
@@ -500,6 +503,19 @@ def test_metadata_hash_flips_when_mtime_is_restored(tmp_path):
     os.utime(meta, ns=(st.st_atime_ns, st.st_mtime_ns))  # mtime restored (cp -p, rsync -t, tar x)
     while meta.stat().st_ctime_ns == st.st_ctime_ns:  # ctime must have moved past the first write's tick
         os.utime(meta, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert wf.params_hash("markers") != h
+
+
+def test_small_metadata_is_hashed_not_served_from_the_stat_cache(tmp_path, monkeypatch):
+    from cellTools.workflow import state
+
+    monkeypatch.setattr(state, "_fingerprint_cached", lambda *a: ("stale", 0))  # what a same-tick stat key serves after a rewrite
+    wf = _wf(tmp_path)
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("barcode\tbatch\nc0\tb1\n")
+    wf.set("markers", groupby="leiden", metadata=str(meta))
+    h = wf.params_hash("markers")
+    meta.write_text("barcode\tbatch\nc0\tb2\n")  # same size, different content
     assert wf.params_hash("markers") != h
 
 
