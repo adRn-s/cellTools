@@ -49,7 +49,7 @@ Conclusion: dropping component 1 still lowers ATAC agreement with the references
 
 ## cluster_resolution_auto.py
 
-SHARE-seq stores rebuilt from `data/shareseq/zarr` (default `scSpectral` embedding, QC gates off, exact k=15 graph, labels from `rna.bc`) and re-run; the committed `.tsv`/`.md` have the new rows. BMMC and brain10k rows stay from the earlier run (BMMC ATAC cannot be repeated on all cells, `ATAC_lsi_red` is NaN for 36,147 of 69,249).
+SHARE-seq stores rebuilt from `data/shareseq/zarr` (default `scSpectral` embedding, QC gates off, exact k=15 graph, labels from `rna.bc`). BMMC and brain10k stores rebuilt with fresh exact k=15 graphs; BMMC ATAC uses `ATAC_lsi_red[:, :37]` (columns 38 and 39 are NaN-padded) on all 69,249 cells, so its old numbers (embedding not documented) are only indicative. The committed `.tsv`/`.md` have all new rows.
 
 | dataset | setting | ARI old -> new | stability old -> new |
 |---|---|---|---|
@@ -57,7 +57,13 @@ SHARE-seq stores rebuilt from `data/shareseq/zarr` (default `scSpectral` embeddi
 | ss_brain | auto | 0.1359 -> 0.1505 | 0.8003 -> 0.7782 |
 | ss_skin | 1.0 | 0.3409 -> 0.3412 | 0.9133 -> 0.9195 |
 | ss_skin | auto | 0.3419 -> 0.3412 | 0.9144 -> 0.9195 |
-| bmmc_rna (re-run, not committed) | 1.0 | 0.1938 -> 0.1865 | 0.9559 -> 0.9796 |
-| bmmc_rna (re-run, not committed) | auto | 0.1946 -> 0.2057 | 0.7125 -> 0.7231 |
+| bmmc_rna | 1.0 | 0.1938 -> 0.1865 | 0.9559 -> 0.9796 |
+| bmmc_rna | auto | 0.1946 -> 0.2057 | 0.7125 -> 0.7231 |
+| bmmc_atac | 1.0 | 0.2759 -> 0.1672 | 0.9218 -> 0.9449 |
+| bmmc_atac | auto | 0.2330 -> 0.1770 | 0.9190 -> 0.6482 |
+| b10k_rna | 1.0 | - | 0.8587 -> 0.7748 |
+| b10k_rna | auto | - | 0.9011 -> 0.9871 |
+| b10k_atac | 1.0 | - | 0.6733 -> 0.6858 |
+| b10k_atac | auto | - | 0.9911 -> 0.9867 |
 
-Conclusion unchanged: auto does not beat 1.0 against labels (worse on brain, equal on skin), is less stable on brain and BMMC RNA, and is 2.6-5.5x slower. It stays an opt-in diagnostic.
+Conclusion unchanged: auto does not beat 1.0 against labels (worse on brain, equal on skin, +0.01 to +0.02 on BMMC with a different resolution per seed), is less stable on brain and BMMC, more stable only on unlabelled brain10k (it picks the coarse 0.2), and is 2.5-5.6x slower. It stays an opt-in diagnostic.
