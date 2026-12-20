@@ -89,10 +89,12 @@ only to the proxy's network (or `127.0.0.1` if the proxy runs on the host), neve
 host. Frontend requests use root-relative `/api/...`, so serve cellStudio at the root of its own
 (sub)domain, not under a path prefix.
 
-### Site setup: deep19, `cell.omics.dev` (dev mode, behind tinyauth)
+### Site setup: deep19, `cell.omics.dev` (latest master, behind tinyauth)
 
 Chain: browser, Fly gateway `gwy` (Caddy plus tinyauth forward-auth), tailnet, rootless quadlet on
-deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstudio.container`).
+deep19. The deploy files live in the `flights` repo (`cellstudio/`: the quadlet, `deploy.sh` and
+`cellstudio-deploy.service`). Prod serves a release directory built from master, not the checkout itself:
+agents and edits in worktrees never reach it, and it changes only when master moves and nobody uses the app.
 
 1. **Image.** `podman build --build-context umapx=../umapx --target dev -t cellstudio:dev .` in this repo (master). Measured 2026-12-15:
    1 min 27 s with the Rust layers cached, image 1.65 GB. The service keeps running on the old image until
@@ -106,8 +108,10 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
    - `EnvironmentFile=%h/.config/containers/systemd/cellstudio.env` (mode 600, not in git) holds
      `CELLSTUDIO_PROXY_TOKEN=<random>` (`openssl rand -hex 32`). With it set, the app answers 401 to
      every request without the matching `X-Proxy-Token` header, so the tailnet address alone is useless.
-   - Mounts: `src` read-only (live reload only reads it), `data` read-only, `/work` read-write
-     under `/scratch/local/nano/cellstudio-work/dev`.
+   - Mounts: the live release `~/cellstudio-release/current/{src,docs,bin}` read-only at `/app/src`,
+     `/app/docs` and `/opt/bin` (with `CELLTOOLS_BIN_DIR=/opt/bin`, so the Rust binaries and `umapx` come from
+     the release, not the image), `data` read-only, `/work` read-write under `/scratch/local/nano/cellstudio-work/dev`.
+     No `--dev`: nothing reloads; a deploy restarts the unit.
    - Result cache: on by default, in `/work/cache` (the path is `<outdir>/cache`, fixed), limit 10 GB
      (`--cache-size GB`, 0 = off; see [cache.md](cache.md)). Left at the default here: a full chain is about
      450 MB, so 10 GB keeps about 20 chains, and `/work` has terabytes free. The first run after the
@@ -134,16 +138,30 @@ deep19. The deploy files live in the `flights` repo (`cellstudio/quadlet/cellstu
    From deep19, `curl http://100.64.0.12:8088/api/workflow` (around the gateway) must return 401, also
    for `/docs/README.md` and `/api/docs`. With the header `X-Proxy-Token` they return 200.
 
+8. **Deploy.** `flights/cellstudio/deploy.sh`, run by `cellstudio-deploy.service` (user oneshot). The global
+   git hook `~/.config/git/hooks/reference-transaction` starts it (`--no-block`) whenever `refs/heads/master`
+   of `~/bioinfo/scdeeptools` moves: merge, fast-forward, pull or rebase, from any worktree. Steps:
+   - Build `~/cellstudio-release/<sha>/{src,docs,bin}` from `git archive <sha>`: `cargo build --release`
+     (shared target dir, so builds are incremental) plus `umapx` from the committed HEAD of `~/bioinfo/umapx`.
+     `src/cellTools/BUILD` holds the build id that the header, `/api/session` and `/api/activity` show.
+   - Smoke test: every `*-rs --help`, then a short pytest subset against these binaries. A failure keeps the
+     live release and sends an ntfy alert.
+   - Rebuild the image only when `pyproject.toml`, `uv.lock` or the `Containerfile` changed against the live release.
+   - Wait until `GET /api/activity` reports no running job and no active session (a session is active for
+     20 min after its last page load or write; an open idle tab does not count). If master moves meanwhile,
+     the newer sha replaces the pending one.
+   - Swap the `current` symlink, restart `cellstudio`, check the 401/200 probes; roll back if they fail.
+     The last 3 releases are kept.
+
 Day to day:
 
 ```sh
-podman logs -f cellstudio               # logs
-systemctl --user stop cellstudio        # stop
-systemctl --user restart cellstudio     # restart, e.g. after a rebuild
-# update after a git pull on master (dev mode reads src live; rebuild for dependency, Containerfile or
-# documentation changes: the docs are baked into the image)
-cd ~/bioinfo/scdeeptools && git pull && podman build --build-context umapx=../umapx --target dev -t cellstudio:dev . \
-  && systemctl --user restart cellstudio
+podman logs -f cellstudio                    # app logs
+tail -f ~/.cache/cellstudio-deploy.log       # deploy log
+systemctl --user start cellstudio-deploy     # deploy master by hand (no-op when it is already live)
+readlink ~/cellstudio-release/current        # live sha
+# roll back by hand: point `current` at an older release dir, then restart
+ln -sfn <sha> ~/cellstudio-release/current && systemctl --user restart cellstudio
 ```
 
 ## Podman on deep19
