@@ -96,12 +96,18 @@ fn run() -> Result<()> {
         bail!("--output must differ from --input");
     }
     // 1. Counts (Gene Expression only) and the cell gate: from a count matrix plus a cellQC-rna TSV (--qc), or from the cellQC-rna store.
+    let is_store = a.input.is_dir() && (a.input.join("zarr.json").exists() || a.input.join(".zgroup").exists());
     let (m, pct_mt, pass_cell) = if let Some(qc) = &a.qc {
+        if is_store {
+            bail!("--qc goes with a count matrix input; a cellQC-rna store carries its own pass_qc");
+        }
         let m = read_gex(&a.input)?;
         let (pct_mt, pass) = read_qc_table(qc, &m.barcodes)?;
         (m, pct_mt, pass)
-    } else {
+    } else if is_store {
         read_qc_store(&a.input)?
+    } else {
+        bail!("a count matrix input needs --qc <table> (cellQC-rna --table); or give the store cellQC-rna wrote");
     };
     v.high(format_args!("input: {} cells x {} genes", m.counts.nrows(), m.gene_names.len()));
     v.lap("read input and QC table");
