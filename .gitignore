@@ -11,3 +11,4 @@ docs/tutorials/tutorial_work/
 !docs/benchmarks/
 !docs/cellstudio/
 tutorial_work/
+src/cellTools/BUILD

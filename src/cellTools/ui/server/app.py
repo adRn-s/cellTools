@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from cellTools.ui.server import core, data, docs
+from cellTools.ui.server.build import COOKIE, Activity, build_id, is_user_request
 from cellTools.ui.server.cache import DEFAULT_LIMIT_GB
 from cellTools.ui.server.jobs import JobRunner
 from cellTools.workflow import Workflow
@@ -36,7 +37,7 @@ DEV_SCRIPT = '<script src="js/dev-reload.js"></script>'
 DEV_POLL = 0.3
 PROXY_TOKEN_ENV = "CELLSTUDIO_PROXY_TOKEN"
 PROXY_HEADER = b"x-proxy-token"
-OPEN_PATHS = ("/api/session", "/api/docs", "/api/openapi.json", "/api/dev/events")
+OPEN_PATHS = ("/api/session", "/api/activity", "/api/docs", "/api/openapi.json", "/api/dev/events")
 
 
 class NoCacheStatic(StaticFiles):
@@ -106,10 +107,12 @@ def create_app(workflow: Workflow | None, *, outdir: str | Path | None = None, t
 
     ``dev``: no-cache static files, a reload script in index.html and the SSE endpoint
     ``/api/dev/events`` that announces changes under the static dir. Nothing of it exists otherwise.
-    Env ``CELLSTUDIO_PROXY_TOKEN`` set: every request needs the header ``X-Proxy-Token`` with that value."""
+    Env ``CELLSTUDIO_PROXY_TOKEN`` set: every request needs the header ``X-Proxy-Token`` with that value.
+    ``GET /api/activity`` tells a deploy whether anyone is working (see ``build.Activity``)."""
     session = core.Session(workflow, runner, autosave, cache_size_gb, outdir, threads)
     app = FastAPI(title="cellStudio", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.state.session = session
+    activity = app.state.activity = Activity()
     token = os.environ.get(PROXY_TOKEN_ENV)
     if token:
         app.add_middleware(ProxyTokenGuard, token=token)
@@ -121,9 +124,28 @@ def create_app(workflow: Workflow | None, *, outdir: str | Path | None = None, t
             return JSONResponse(status_code=409, content=dict(detail="no session yet: choose a modality (POST /api/session)"))
         return await call_next(request)
 
+    @app.middleware("http")
+    async def track_activity(request: Request, call_next):
+        if not is_user_request(request.method, request.url.path):
+            return await call_next(request)
+        sid = request.cookies.get(COOKIE)
+        new = sid is None
+        if new:
+            sid = Activity.new_id()
+        activity.stamp(sid)
+        response = await call_next(request)
+        if new:
+            response.set_cookie(COOKIE, sid, max_age=30 * 24 * 3600, httponly=True, samesite="lax")
+        return response
+
     @app.get("/api/session")
     def get_session():
-        return core.session_info(session)
+        return dict(core.session_info(session), build=build_id())
+
+    @app.get("/api/activity")
+    def get_activity():
+        """Is anyone working? Jobs queued/running, browsers active in the last 20 min, the build."""
+        return activity.summary(session.runner.running())
 
     @app.post("/api/session")
     def post_session(body: SessionBody):

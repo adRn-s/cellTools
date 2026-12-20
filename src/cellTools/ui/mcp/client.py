@@ -19,12 +19,28 @@ class StudioError(ToolError):
 
 class Studio:
     def __init__(self, base_url: str = DEFAULT_URL, timeout: float = 120.0):
-        self.base_url = base_url.rstrip("/")
+        self.base_url = self.start_url = base_url.rstrip("/")
+        self.timeout = timeout
         # Shared secret for a gateway that checks X-Proxy-Token. Read once, kept private, sent on every
-        # request (the job polling goes through the same client), never logged or put in a message.
+        # request to the start address (the job polling goes through the same client), never logged or
+        # put in a message, and never sent to an address chosen later with connect().
         self._token = os.environ.get("CELLSTUDIO_PROXY_TOKEN") or None
-        headers = {"X-Proxy-Token": self._token} if self._token else None
-        self._http = httpx.AsyncClient(base_url=self.base_url, timeout=timeout, headers=headers)
+        self._http = self._client()
+
+    def _client(self) -> httpx.AsyncClient:
+        token = self._token if self.base_url == self.start_url else None
+        headers = {"X-Proxy-Token": token} if token else None
+        return httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout, headers=headers)
+
+    async def connect(self, url: str) -> None:
+        """Talk to the cellStudio at ``url`` from now on (an agent's own instance on a free port)."""
+        url = url.strip().rstrip("/")
+        if not url.startswith(("http://", "https://")):
+            raise StudioError(f"{url!r}: give the full address, e.g. http://127.0.0.1:8771")
+        old = self._http
+        self.base_url = url
+        self._http = self._client()
+        await old.aclose()
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -43,7 +59,9 @@ class Studio:
             if isinstance(detail, list):  # a 422 from request validation
                 detail = "; ".join(str(d.get("msg", d)) if isinstance(d, dict) else str(d) for d in detail)
             msg = f"HTTP {r.status_code}: {detail}"
-            if r.status_code == 401:
+            if r.status_code == 401 and self.base_url != self.start_url:
+                msg += "; this address wants a proxy token, which is only sent to the start address"
+            elif r.status_code == 401:
                 msg += ("; the proxy token was rejected, check CELLSTUDIO_PROXY_TOKEN in the MCP process"
                         if self._token else
                         "; cellStudio wants a proxy token, set CELLSTUDIO_PROXY_TOKEN in the MCP process")

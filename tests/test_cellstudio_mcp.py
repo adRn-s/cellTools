@@ -32,7 +32,7 @@ from cellTools.workflow.modalities.atac import PHASES as ATAC_PHASES  # noqa: E4
 from cellTools.workflow.modalities.multiome import PHASES as MULTIOME_PHASES  # noqa: E402
 from cellTools.workflow.modalities.rna import PHASES as RNA_PHASES  # noqa: E402
 
-TOOLS = {"get_session", "start_session", "get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
+TOOLS = {"get_session", "connect", "start_session", "get_schema", "get_state", "get_decisions", "get_log", "get_job", "set_params", "run_phase",
          "explore_cluster", "fingerprint_input", "cancel_job", "lock_phase", "reopen_phase", "qc_summary",
          "scree_summary", "cluster_sweep", "umap_summary", "doublet_summary", "markers_summary", "export_script",
          "save_workflow", "load_workflow"}
@@ -187,6 +187,34 @@ def test_unreachable_app_is_a_clear_error():
             await call("get_state")
     drive("http://127.0.0.1:9", go)
 
+
+
+def test_connect_switches_the_target_at_runtime(studio):
+    url, _ = studio(landing=True)
+
+    async def go(call):
+        with pytest.raises(AssertionError, match="cannot reach cellStudio"):
+            await call("get_session")
+        with pytest.raises(AssertionError, match="full address"):
+            await call("connect", url="127.0.0.1:1234")
+        info = await call("connect", url=url + "/")
+        assert info["url"] == url and info["modality"] is None and info["build"]
+        assert (await call("get_session"))["url"] == url
+    drive("http://127.0.0.1:9", go)
+
+
+def test_the_token_never_follows_connect(monkeypatch):
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+
+    async def go():
+        client = Studio("http://start")
+        assert client._http.headers["x-proxy-token"] == TOKEN
+        await client.connect("http://elsewhere:8771")
+        assert "x-proxy-token" not in client._http.headers
+        await client.connect("http://start/")
+        assert client._http.headers["x-proxy-token"] == TOKEN
+        await client.aclose()
+    asyncio.run(go())
 
 # ---- the proxy token ------------------------------------------------------------------------------
 TOKEN = "s3cret-proxy-token-for-tests"

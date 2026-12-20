@@ -198,8 +198,17 @@ def build_server(url: str = DEFAULT_URL, host: str = "127.0.0.1", port: int = 87
     @mcp.tool(annotations=READ)
     async def get_session() -> dict[str, Any]:
         """The modality of the running cellStudio (null until someone picks it on the landing screen) and the
-        modalities on offer, each with the kind of input file it takes. Use start_session when it is null."""
-        return await studio.json("GET", "/api/session")
+        modalities on offer, each with the kind of input file it takes, its build (git commit) and the
+        address this server talks to (url). Use start_session when the modality is null."""
+        return dict(await studio.json("GET", "/api/session"), url=studio.base_url)
+
+    @mcp.tool(annotations=WRITE)
+    async def connect(url: str) -> dict[str, Any]:
+        """Operate the cellStudio at url from now on, e.g. the one you started from your worktree with
+        `cellStudio --dev --port <free port> --outdir <dir>` (url http://127.0.0.1:<port>). Returns its
+        session, like get_session. The proxy token, if any, goes only to the address this server started with."""
+        await studio.connect(url)
+        return await get_session()
 
     @mcp.tool(annotations=WRITE)
     async def start_session(modality: str, input: str) -> dict[str, Any]:

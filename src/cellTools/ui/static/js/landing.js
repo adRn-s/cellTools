@@ -88,5 +88,6 @@ export function Landing({ onStart }) {
       <input type="text" value=${input} onInput=${(e) => setInput(e.target.value)} required placeholder="/path/to/${'file' + chosen.input_suffixes[0]}" /></label>
     ${err && html`<div class="note note-error" role="alert">${err}</div>`}
     <div class="buttons"><button type="submit" class="primary" disabled=${busy || !input.trim()}>Start</button></div>
+    ${state.session?.build && html`<p class="muted build" title="cellStudio build (git commit)">build ${state.session.build}</p>`}
   </form><${Examples} onOpen=${open} /></main>`;
 }

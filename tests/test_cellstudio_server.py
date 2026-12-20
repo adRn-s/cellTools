@@ -988,3 +988,67 @@ def test_real_qc_view_all_cells_on_martzloff(tmp_path):
     assert int((cols["removed_by"] == 0).sum()) == int(cells["pass_qc"].sum())
     assert 0 < (cols["removed_by"] != 0).sum() < 7022 and np.isfinite(cols["x"]).all()
     assert c.get("/api/workflow").json()["qc_view"]["current"] is True
+
+
+# ---- build id and user activity (card #90: deploy only when idle) ---------------------------------
+
+def test_build_id_order_env_then_file_then_git(tmp_path, monkeypatch):
+    from cellTools.ui.server import build
+    build.build_id.cache_clear()
+    monkeypatch.setenv("CELLSTUDIO_BUILD", "abc123")
+    assert build.build_id() == "abc123"
+    build.build_id.cache_clear()
+    monkeypatch.delenv("CELLSTUDIO_BUILD")
+    f = tmp_path / "BUILD"
+    f.write_text("deadbeef\n")
+    monkeypatch.setattr(build, "BUILD_FILE", f)
+    assert build.build_id() == "deadbeef"
+    build.build_id.cache_clear()
+    monkeypatch.setattr(build, "BUILD_FILE", tmp_path / "missing")
+    assert build.build_id() not in ("", "abc123", "deadbeef")  # git describe of this checkout, or "unknown"
+    build.build_id.cache_clear()
+
+
+def test_activity_counts_user_requests_not_polling(make_client, monkeypatch):
+    from cellTools.ui.server import build
+    monkeypatch.setenv("CELLSTUDIO_BUILD", "abc123")
+    build.build_id.cache_clear()
+    c, _ = make_client()
+    a = c.get("/api/activity").json()
+    assert a["build"] == "abc123" and c.get("/api/session").json()["build"] == "abc123"
+    assert (a["jobs_running"], a["active_sessions"], a["stalled_sessions"], a["last_activity"]) == (0, 0, 0, None)
+    for path in ("/api/workflow", "/api/schema", "/api/activity", "/api/session"):  # polling: not activity
+        c.get(path)
+    assert c.get("/api/activity").json()["active_sessions"] == 0
+    r = c.get("/")                                                        # a page load is
+    assert build.COOKIE in r.cookies
+    c.put("/api/workflow/params", json=dict(phase="qc", values={}))      # and so is a write, same browser
+    a = c.get("/api/activity").json()
+    assert a["active_sessions"] == 1 and a["last_activity"] is not None
+    other = TestClient(c.app)
+    other.get("/")
+    assert c.get("/api/activity").json()["active_sessions"] == 2
+    clock = [0.0]
+    c.app.state.activity.clock = lambda: clock[0]
+    c.app.state.activity.seen = {"a": 0.0, "b": -build.STALL_SECONDS - 1, "c": -build.FORGET_SECONDS - 1}
+    a = c.get("/api/activity").json()
+    assert (a["active_sessions"], a["stalled_sessions"]) == (1, 1)
+    build.build_id.cache_clear()
+
+
+def test_activity_reports_a_running_job(make_client):
+    c, _ = make_client(STUB_MODE="sleep")
+    job = c.post("/api/phases/qc/run").json()
+    assert c.get("/api/activity").json()["jobs_running"] == 1
+    c.post(f"/api/jobs/{job['id']}/cancel")
+    wait_job(c, job)
+    assert c.get("/api/activity").json()["jobs_running"] == 0
+
+
+def test_activity_answers_before_a_session_and_behind_the_token(tmp_path, monkeypatch):
+    c = TestClient(create_app(None, outdir=tmp_path / "o"))
+    assert c.get("/api/activity").status_code == 200
+    monkeypatch.setenv("CELLSTUDIO_PROXY_TOKEN", TOKEN)
+    c = TestClient(create_app(None, outdir=tmp_path / "o"))
+    assert c.get("/api/activity").status_code == 401
+    assert c.get("/api/activity", headers={"X-Proxy-Token": TOKEN}).status_code == 200

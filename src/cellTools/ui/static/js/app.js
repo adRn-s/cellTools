@@ -215,6 +215,7 @@ function App() {
   const screen = state.screen;
   return html`<div class="shell">
     <header class="top"><h1>cellStudio</h1><span class="muted">${state.session.modalities.find((m) => m.name === state.session.modality).label} workflow</span>
+      <span class="muted build" title="cellStudio build (git commit)">${state.session.build}</span>
       <div class="spacer"></div>
       <button type="button" disabled=${jobRunning()} title=${OPT_IN_TEXT + '. Edits the forms of every open or stale phase; runs nothing.'} onClick=${applyEverywhere}>Use auto rules everywhere (opt-in, not the defaults)</button>
       <button type="button" onClick=${() => saveFile('yaml')} title="download the shareable workflow file">Save .yaml</button>

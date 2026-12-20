@@ -26,6 +26,28 @@ claude mcp add --transport http cellstudio http://127.0.0.1:8766/mcp
 
 If cellStudio is not running, every tool returns "cannot reach cellStudio at URL" with the command to start it.
 
+### Change the target while the server runs
+
+The tool `connect(url)` points the server at another cellStudio until it is called again. `get_session` shows
+the address in use (`url`) and the build that runs there (`build`, the git commit). Use it when an agent
+starts its own cellStudio from its worktree on a free port, so the MCP configuration needs no fixed port:
+
+```bash
+CELLTOOLS_BIN_DIR=$PWD/rust/target/release cellStudio --dev --no-browser --port 8771 --outdir "$TMPDIR/cs-work"
+# then call the tool: connect(url="http://127.0.0.1:8771")
+```
+
+The proxy token (`CELLSTUDIO_PROXY_TOKEN`) goes only to the address the server started with (`--url` or
+`$CELLSTUDIO_URL`). An address that `connect` sets never gets it.
+
+### Is anyone working?
+
+`GET /api/activity` (no session needed, behind the proxy token like the rest) returns
+`{build, jobs_running, active_sessions, stalled_sessions, last_activity, idle_seconds, stall_seconds}`.
+A browser counts as active for 20 minutes after its last page load or write (POST/PUT/PATCH/DELETE), and as
+stalled after that. Polling GETs and event streams do not count. The production deploy uses this endpoint
+to wait until nobody works before it restarts the service.
+
 ## Decisions
 
 - **HTTP, not an import of `core.py`.** The MCP server is a client of the cellStudio API. The UI and the

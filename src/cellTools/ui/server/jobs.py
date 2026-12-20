@@ -178,6 +178,11 @@ class JobRunner:
         with self._lock:
             return any(j.state not in TERMINAL for j in self.jobs.values())
 
+    def running(self) -> int:
+        """How many jobs are queued or running (0 or 1: one job at a time)."""
+        with self._lock:
+            return sum(j.state not in TERMINAL for j in self.jobs.values())
+
     def submit(self, kind: str, phase: str | None, steps: list[Step],
                on_success: Callable[[Job], None] | None = None, logfile: Path | None = None) -> Job:
         with self._lock:

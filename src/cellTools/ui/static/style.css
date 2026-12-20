@@ -20,6 +20,7 @@ h1 { font-size: 18px; margin: 0; } h2 { font-size: 20px; margin: 0; } h3 { font-
 p { margin: 4px 0 8px; }
 code { font: 12.5px ui-monospace, Menlo, Consolas, monospace; background: var(--chip-bg); padding: 1px 4px; border-radius: 3px; }
 .muted { color: var(--muted); }
+.build { font-family: var(--mono, monospace); font-size: 0.8em; }
 button, select, input[type=text], input[type=number] { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--control); border-radius: 6px; padding: 5px 10px; }
 input::placeholder { color: var(--muted); }
 button { cursor: pointer; }
