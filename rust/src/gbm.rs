@@ -172,7 +172,8 @@ fn fit(bins: &[u8], d: usize, rows: &[usize], y: &[bool], p: &Params) -> (f64, V
 
 /// Out-of-fold probability of `y = true` for every row of the row-major `n x d` matrix `x`.
 /// Rows are assigned to `folds` random folds; each fold is predicted by a model trained on the others.
-pub fn out_of_fold(x: &[f32], d: usize, y: &[bool], p: &Params, threads: usize) -> Vec<f64> {
+/// Rows with `exclude[i]` are scored like any other but never used for training.
+pub fn out_of_fold(x: &[f32], d: usize, y: &[bool], exclude: &[bool], p: &Params, threads: usize) -> Vec<f64> {
     let n = y.len();
     assert_eq!(x.len(), n * d);
     let edges = bin_edges(x, n, d);
@@ -192,7 +193,7 @@ pub fn out_of_fold(x: &[f32], d: usize, y: &[bool], p: &Params, threads: usize) 
         (0..p.folds)
             .into_par_iter()
             .map(|k| {
-                let train: Vec<usize> = (0..n).filter(|&i| fold_of[i] != k).collect();
+                let train: Vec<usize> = (0..n).filter(|&i| fold_of[i] != k && !exclude[i]).collect();
                 let (base, trees) = fit(&bins, d, &train, y, p);
                 (0..n)
                     .filter(|&i| fold_of[i] == k)
@@ -244,13 +245,35 @@ mod tests {
             y.push((a > 0.0) ^ (b > 0.0));
         }
         let p = Params::default();
-        let pr = out_of_fold(&x, 3, &y, &p, 2);
+        let none = vec![false; n];
+        let pr = out_of_fold(&x, 3, &y, &none, &p, 2);
         let acc = pr.iter().zip(&y).filter(|(&q, &t)| (q > 0.5) == t).count() as f64 / n as f64;
         assert!(acc > 0.9, "out-of-fold accuracy {acc}");
         assert_eq!(
             pr,
-            out_of_fold(&x, 3, &y, &p, 4),
+            out_of_fold(&x, 3, &y, &none, &p, 4),
             "same seed, same result at any thread count"
         );
+    }
+
+    #[test]
+    fn excluded_rows_do_not_train() {
+        // flipping the labels of excluded rows must not change any score: they are scored, never fitted
+        let mut rng = ChaCha8Rng::seed_from_u64(2);
+        let n = 600;
+        let mut x = Vec::new();
+        let mut y = Vec::new();
+        for _ in 0..n {
+            use rand::Rng;
+            let a: f32 = rng.random_range(-1.0..1.0);
+            x.push(a);
+            y.push(a > 0.0);
+        }
+        let exclude: Vec<bool> = (0..n).map(|i| i % 5 == 0).collect();
+        let flipped: Vec<bool> = y.iter().enumerate().map(|(i, &t)| if exclude[i] { !t } else { t }).collect();
+        let p = Params::default();
+        let a = out_of_fold(&x, 1, &y, &exclude, &p, 2);
+        assert_eq!(a, out_of_fold(&x, 1, &flipped, &exclude, &p, 2));
+        assert_ne!(a, out_of_fold(&x, 1, &flipped, &vec![false; n], &p, 2));
     }
 }
