@@ -80,7 +80,7 @@ class Session:
         return None
 
     def input_ok(self) -> bool:
-        """The input exists and (if a fingerprint was taken) still has it; cached per mtime and size."""
+        """The input exists and (if a fingerprint was taken) still has it; cached per mtime, ctime and size."""
         s = self.workflow.settings
         p = Path(s.input)
         if not s.input or not p.is_file():
@@ -88,7 +88,7 @@ class Session:
         if not s.input_sha256:
             return True
         st = p.stat()
-        key = (s.input, st.st_mtime_ns, st.st_size, s.input_sha256)
+        key = (s.input, st.st_mtime_ns, st.st_ctime_ns, st.st_size, s.input_sha256)
         if self._input_cache is None or self._input_cache[0] != key:
             self._input_cache = (key, self.workflow.verify_input())
         return self._input_cache[1]

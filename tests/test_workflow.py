@@ -489,6 +489,20 @@ def test_metadata_hash_flips_on_content_only(tmp_path):
     assert wf.params_hash("markers") != h
 
 
+def test_metadata_hash_flips_when_mtime_is_restored(tmp_path):
+    wf = _wf(tmp_path)
+    meta = tmp_path / "meta.tsv"
+    meta.write_text("barcode\tbatch\nc0\tb1\n")
+    st = meta.stat()
+    wf.set("markers", groupby="leiden", metadata=str(meta))
+    h = wf.params_hash("markers")
+    meta.write_text("barcode\tbatch\nc0\tb2\n")  # same size, different content
+    os.utime(meta, ns=(st.st_atime_ns, st.st_mtime_ns))  # mtime restored (cp -p, rsync -t, tar x)
+    while meta.stat().st_ctime_ns == st.st_ctime_ns:  # ctime must have moved past the first write's tick
+        os.utime(meta, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert wf.params_hash("markers") != h
+
+
 def test_metadata_is_not_passed_when_unset(tmp_path):
     wf = _wf(tmp_path)
     wf.set("markers", groupby="leiden")

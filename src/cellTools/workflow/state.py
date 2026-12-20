@@ -83,14 +83,15 @@ def _file_state(path: str | None) -> dict[str, Any] | None:
     if not os.path.isfile(p):
         return {"path": p, "missing": True}
     st = os.stat(p)
-    sha, size = _fingerprint_cached(p, st.st_mtime_ns, st.st_size)
+    sha, size = _fingerprint_cached(p, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
     return {"path": p, "sha256": sha, "bytes": size}
 
 
 @functools.lru_cache(maxsize=64)
-def _fingerprint_cached(path: str, mtime_ns: int, size: int) -> tuple[str, int]:
-    """Hash a file once per (path, mtime, size): the run hash is asked for on every state read, and the
-    files are multi-GB fragments. Same staleness rule as the input check in ui/server/core.py."""
+def _fingerprint_cached(path: str, mtime_ns: int, ctime_ns: int, size: int) -> tuple[str, int]:
+    """Hash a file once per (path, mtime, ctime, size): the run hash is asked for on every state read, and the
+    files are multi-GB fragments. ctime cannot be set from user space, so a file replaced with its mtime
+    restored (cp -p, rsync -t, tar x, os.utime) still misses the cache. Same staleness rule as the input check in ui/server/core.py."""
     return file_fingerprint(path)
 
 
