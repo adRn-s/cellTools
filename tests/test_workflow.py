@@ -485,6 +485,7 @@ def test_metadata_hash_flips_on_content_only(tmp_path):
     os.utime(meta, (time.time() + 60, time.time() + 60))  # touched, same content
     assert wf.params_hash("markers") == h
     meta.write_text("barcode\tbatch\nc0\tb2\n")  # same size, different content
+    os.utime(meta, (time.time() + 120, time.time() + 120))  # an mtime no earlier hash saw: the fingerprint cache is keyed on it
     assert wf.params_hash("markers") != h
 
 
