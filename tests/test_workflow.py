@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -446,7 +447,7 @@ def test_martzloff_runs_end_to_end(tmp_path):
     wf.set("umap", n_neighbors=12)  # umapx lays out the graph: k=12 non-self neighbours cannot feed UMAP's default 15
     wf.set("cluster", resolution=0.15)
     for st in build(wf):
-        r = subprocess.run(["bash", "-c", st.shell()], check=False, capture_output=True, text=True)
+        r = subprocess.run(["bash", "-c", st.shell(python=shlex.quote(sys.executable))], check=False, capture_output=True, text=True)
         assert r.returncode == 0, f"{st.phase}: {r.stderr[-400:]}"
         assert Path(st.output).exists()
 
