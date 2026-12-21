@@ -16,22 +16,35 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
 | `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype); #40 candidate (ATAC) | yes |
 | `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype); #40 candidate (multiome) | yes |
-| `kang2018_pbmc/` | Kang 2018 PBMC, 8 donors, control and IFN-beta (batch 1: lanes A-C, batch 2: ctrl, stim) | Human, PBMC | 10x Chromium v1/v2 | RNA only | GEO GSE96583 | yes, demuxlet (genotype) and cell types; used by `doublet_kang_pbmc.md` | yes (Nat Biotechnol 2018) |
+| `kang2018_pbmc/` | Kang 2018 PBMC, 8 donors per batch (16 in all), control and IFN-beta (batch 1: lanes A-C, batch 2: ctrl, stim) | Human, PBMC | 10x Chromium v1/v2 | RNA only | GEO GSE96583 | yes, demuxlet (genotype) and cell types; used by `doublet_kang_pbmc.md` | yes (Nat Biotechnol 2018) |
 | `hgmm_atac10k/` | 10k 1:1 GM12878 + EL4, ATAC v2 | Human + mouse cell lines (nuclei) | 10x scATAC v2, Chromium X | ATAC | none (10x public dataset) | yes, species-mix; #40 candidate (deep ATAC) | no |
 | `pbmc_atac10k/` | 10k human PBMC, ATAC v2 | Human, PBMC (nuclei) | 10x scATAC v2, Chromium X | ATAC only | none (10x public dataset) | no | no |
 | `pbmc_rna10k/` | 10k human PBMC, 3' v3 | Human, PBMC (cells) | 10x 3' v3 | RNA only | none (10x public dataset) | no | no |
 | `tabula_muris_ss2/` | Tabula Muris, FACS / Smart-seq2, 18 tissues | Mouse | Smart-seq2 | RNA only | GEO GSE109774 | no | yes (Nature 2018) |
 | `lung_snrna/` | Human lung snRNA (3 age groups) | Human, lung | snRNA-seq | RNA only (pairs with `lung_snatac/`) | GEO GSE161382 | no | yes |
 | `lung_snatac/` | Human lung snATAC (3 age groups) | Human, lung | snATAC-seq | ATAC only, per-donor matrices (no fragments) | GEO GSE161381 | no | yes |
-| `auto_qc_runs/` | Outputs of `cellDoublet` test runs | n/a | n/a | n/a | n/a | n/a | n/a |
+| `pbmc_granulocyte_sorted_3k/` | 10x Multiome PBMC 3k, granulocytes removed by sorting | Human, PBMC (nuclei) | 10x Multiome | RNA + ATAC | none (10x public dataset) | no | no |
+| `pbmc3k_raw.h5ad`, `pbmc3k_chr21.tar.gz` | Small PBMC 3k test inputs (files, not folders) | Human, PBMC | 10x | RNA (`.h5ad`); ATAC chr21 slice (tar) | none | no | no |
+| `martzloff/` | Internal core-facility project (EU056361 and related samples), not public | Mouse | 10x (Cell Ranger outs) | RNA | none (internal) | no | no |
+
+Folders that hold our own outputs, not source data, are listed under [Not source datasets](#not-source-datasets).
+
+## Checksums
+
+Every folder of downloaded data has an `md5sums.txt` (check with `cd data/<name> && md5sum -c md5sums.txt`). GEO and 10x publish no checksums for these files, so every list was computed by us from the files on disk, and it can only show that a file changed after that date, not that the download was complete.
+
+- Computed right after download: `brain10k/` (from the 10x release), `hgmm_atac10k/`, `pbmc_atac10k/`, `pbmc_rna10k/`, `tabula_muris_ss2/`, `lung_snrna/`, `lung_snatac/`.
+- Computed later, on 2026-12-21, for data downloaded before checksums were required (card #10): `archr_celllines/`, `bmmc/`, `dogma/`, `haec_multiome/`, `kang2018_pbmc/`, `shareseq/`, `pbmc_granulocyte_sorted_3k/`. These cover the downloaded files only: `dogma/` and `shareseq/` the GEO tar, `filelist.txt` and `raw/` (not our `bl/`, `frag/`, `zarr/`, `out/`); `pbmc_granulocyte_sorted_3k/` the `pbmc_granulocyte_sorted_3k_*` files from 10x. `dl.log` files are left out. The `.tbi` files built locally (`archr_celllines/`, unpacked in `haec_multiome/`) are included.
 
 ## Reference genomes
 
 Genomes, annotations (GTF, BED), chromosome sizes, blacklists and aligner indices are not stored here. Use the shared collection `/data/repository/organisms/` (read-only, one directory per genome and annotation release). The index is [docs/reference_genomes.md](../docs/reference_genomes.md): layout of a directory, chromosome naming (`chr1` against `1`), and which directory has which genome, annotation and blacklist.
 
+One exception, kept for older notes and scripts: `reference/` has `gencode.v32.annotation.gtf.gz` and `gencode.v44.annotation.gtf.gz` (GENCODE, GRCh38) and `GRCh38.chrom.sizes` (194 contigs), downloaded for the brain10k benchmark (`brain10k_work/NOTES.md`, 2026-11-03). Do not add to it; new work reads from `/data/repository/organisms/`.
+
 ## brain10k/
 
-- Source: 10x Genomics public dataset `10k_Human_Brain_MO_gemx` (cell-arc 2.2.0), `https://cf.10xgenomics.com/samples/cell-arc/2.2.0/10k_Human_Brain_MO_gemx/`. Downloaded by `docs/tutorials/make_brain10k_data.py` (about 3.6 GB).
+- Source: 10x Genomics public dataset `10k_Human_Brain_MO_gemx` (cell-arc 2.2.0), `https://cf.10xgenomics.com/samples/cell-arc/2.2.0/10k_Human_Brain_MO_gemx/`. Downloaded by `docs/tutorials/make_brain10k_data.py` (about 3.6 GB without the BAMs). The folder is 77 GB on disk because it also holds the two BAMs of the release (ATAC 44 GB, GEX 25 GB), the cut-site bigWig (2.4 GB), the cloupe (1.2 GB) and our `extracted/` (0.7 GB).
 - `md5sums.txt` lists the 19 files of the 10x release (checksums).
 - Formats: `filtered_feature_bc_matrix.h5` (RNA), `atac_fragments.tsv.gz` + `.tbi` (tabix-indexed fragments), `atac_peaks.bed`, `per_barcode_metrics.csv`, BAMs, cloupe.
 - Not published in a paper.
@@ -129,9 +142,56 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 - Doublet labels among the 6,582 filtered cells: 4,271 singlets (`SNG`), 2,310 doublets (`DBL`), 1 ambiguous (`AMB`), i.e. 35% doublets.
 - Caveats: 35% is far above what a multiome lane normally gives, so either the lane was heavily overloaded or demuxlet over-calls doublets here; not verified. With 6 donors about 17% of true doublets are same-donor, so they are unlabelled and look like singlets; any method that finds them scores false positives.
 
-## auto_qc_runs/
+## kang2018_pbmc/
 
-Output of `cellDoublet` threshold and AMULET test runs (folder `scDoublet/`, named after the tool's old name: `.doublets.zarr`, score and histogram TSVs, `run.log`). Produced by us, 2.8 GB in the worktree copy at `scdoublet-rna/data/auto_qc_runs/`, not a source dataset. The master checkout has its own `auto_qc_runs/`.
+- Paper: Kang HM, et al. Multiplexed droplet single-cell RNA-sequencing using natural genetic variation. Nat Biotechnol 2018. GEO GSE96583.
+- Files (148 MB): `GSE96583_RAW.tar` (76 MB) and `raw/` (its 10 files, extracted, all pass `gzip -t`; the tar duplicates `raw/` and can be deleted), `GSE96583_batch{1,2}.genes.tsv.gz` (Ensembl ID and symbol), `GSE96583_batch{1,2}.total.tsne.df.tsv.gz` (labels, see below), `GSE96583_genes.txt.gz` (a one-column gene list exported from R, not needed).
+- Samples and formats:
+
+| GSM | Sample | Cells (barcodes) | Matrix |
+|---|---|---|---|
+| GSM2560245 | batch 1, lane A | 3,639 | `A.mat.gz`, MatrixMarket integer, 32,738 genes (`batch1.genes.tsv.gz`) |
+| GSM2560246 | batch 1, lane B | 4,246 | `B.mat.gz`, same format |
+| GSM2560247 | batch 1, lane C | 6,145 | `C.mat.gz`, same format |
+| GSM2560248 | batch 2, control | 14,619 | `2.1.mtx.gz`, MatrixMarket real, 35,635 genes (`batch2.genes.tsv.gz`) |
+| GSM2560249 | batch 2, IFN-beta | 14,446 | `2.2.mtx.gz`, same format |
+
+  Barcodes carry a `-1` suffix. The matrix extension `.mat.gz` (batch 1) is MatrixMarket, the same as `.mtx.gz`.
+- Labels in `*.total.tsne.df.tsv.gz`, one row per barcode of the matrices: demuxlet call (`multiplets`: `singlet`, `doublet`, `ambs`), donor (`ind`), cell type, cluster and the authors' tSNE. Batch 1 columns `tsne1 tsne2 batch cluster multiplets cell.type ind`; batch 2 `tsne1 tsne2 ind stim cluster cell multiplets` (different order and names).
+  - Batch 1: A 3,178 singlets / 120 doublets / 341 ambs; B 3,666 / 128 / 452; C 4,975 / 308 / 862. 94 rows have `ind` = `NA`.
+  - Batch 2: control 12,315 / 1,598 / 706; IFN-beta 12,364 / 1,571 / 511.
+- Donors: batch 1 1043, 1079, 1085, 1154, 1249, 1493, 1511, 1598; batch 2 101, 107, 1015, 1016, 1039, 1244, 1256, 1488. The two batches share no donor.
+- Caveat: demuxlet cannot see same-donor doublets (about 1 in 8 with 8 donors), so the doublet labels give a lower bound on recall. Benchmark: [docs/benchmarks/doublet_kang_pbmc.md](../docs/benchmarks/doublet_kang_pbmc.md).
+
+## pbmc_granulocyte_sorted_3k/
+
+- Source: 10x Genomics public dataset "PBMC from a healthy donor, granulocytes removed through cell sorting (3k)", Cell Ranger ARC 2.0.0, GRCh38, `https://cf.10xgenomics.com/samples/cell-arc/2.0.0/pbmc_granulocyte_sorted_3k/`. Not published in a paper.
+- 2,711 cells (`is_cell` = 1 in `per_barcode_metrics.csv`).
+- Downloaded (prefix `pbmc_granulocyte_sorted_3k_`, 8.3 GB): `filtered_feature_bc_matrix.h5` (39 MB), `atac_fragments.tsv.gz` (468 MB) + `.tbi`, `atac_peaks.bed`, `per_barcode_metrics.csv` (78 MB), `analysis.tar.gz` (207 MB), `atac_possorted_bam.bam` (7.5 GB) + `.bai`.
+- Made by us (about 14 GB, mostly the two `split_bam*` folders at 6.1 GB each; the folder is 22 GB with the downloads): `chr21_cells.fragments.tsv.gz` + `.tbi` (chr21 fragments of the cells), `clusters_1000.tsv`, `clusters_graphclust.tsv`, `peaks_5pct.bed`, `peaks.mat.gz`, `peaks_heatmap.png`, `bw/` (one bigWig per graph cluster), `analysis/` (the unpacked tar), `split_1000/`, `split_bam/`, `split_bam_timed/`, `split_frag/` and their `.log` files.
+- Used by the tests (`tests/test_cellcountmatrix_*.py`, `test_cellfragcoverage_gate.py`, `test_cellmudata_gate.py`). Do not move or rename these files.
+- `docs/tutorials/make_tutorial_data.py` builds the tutorial's chr21 slice from the same 10x release over HTTP; it does not read this folder.
+
+## pbmc3k_raw.h5ad and pbmc3k_chr21.tar.gz
+
+- `pbmc3k_raw.h5ad` (5.9 MB): 2,698 PBMC cells after QC, raw counts, no labels. Input of the `pbmc3k` set in `docs/benchmarks/umap_rs_eval_prep.py`. Origin not recorded; the cell count matches the scanpy "pbmc3k" tutorial set after its QC (not checked further).
+- `pbmc3k_chr21.tar.gz` (5.5 MB): the output of `docs/tutorials/make_tutorial_data.py` (chr21 fragments, peaks, GENCODE v32 chr21 genes, `chrom.sizes`, `clusters.tsv`, `cell_calls.tsv`) from `pbmc_granulocyte_sorted_3k`, packed for upload (`brain10k_work/NOTES.md`). The CI notebooks build the same files themselves.
+
+## martzloff/
+
+- Internal core-facility project, mouse, 10x Cell Ranger outputs (`resources/raw_data/counts_EU056361/...`, SCF-GFP digest), R/Quarto analysis code (`code/`, `Makefile`) and the reports sent to the user (`reports/`). 70 GB, almost all in `resources/`.
+- Not public: do not share it or copy it out of this machine. No md5, not a download.
+- Used as a real RNA dataset by the cellStudio tests and docs (`tests/test_cellstudio_server.py`, `test_cellstudio_umap.py`, `test_workflow.py`, `test_cellmarkers_cli.py`, `docs/cellstudio/`); the tests skip when the file is missing.
+
+## Not source datasets
+
+Our own outputs, kept here for the benchmarks and notes that read them. No md5, not part of the inventory.
+
+- `auto_qc_runs/`: output of `cellDoublet` threshold and AMULET test runs (folder `scDoublet/`, named after the tool's old name: `.doublets.zarr`, score and histogram TSVs, `run.log`). 2.5 GB.
+- `brain10k_work/`: chr1 slice of brain10k and the QC benchmark against SnapATAC2 (`NOTES.md`, scripts, results). 3.6 GB. Read by `docs/benchmarks/bench.py`, `like_for_like.py`, `per_cell_qc_regen.py`, `spectral_n_features.py`.
+- `doublet_validation/`: doublet-tool runs on `archr_celllines` (`archr/`), `haec_multiome` (`haec/`) and the rate studies (`rate_est/`, `rate_study/`). 6.2 GB. Read by `docs/benchmarks/doublet_gaps_common.py`, `spectral_n_features.py`.
+- `like_for_like/`: RNA, ATAC and WNN Zarr stores of the like-for-like comparison. 258 MB. Read by `docs/benchmarks/like_for_like.py`, `umap_rs_eval_prep.py`.
+- `rendered`: symlink to `~/syncthing/public/cellTools` (rendered notebooks and reports for sharing).
 
 ## Peculiarities
 
