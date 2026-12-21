@@ -236,7 +236,7 @@ export function QcScreen({ phase }) {
     <section class="plotbox"><header><b>UMIs vs genes</b><span class="muted"> coloured by % mito; dashed curve = complexity gate</span></header>
       <${ScatterPlot} phase=${phase} cols=${cols} order=${order} mask=${mask} gates=${gates} qc=${wf.parameters[phase]} mode=${mode} logs=${logs} locked=${locked} />
     </section>
-    ${wf.modality === 'rna' && html`<${QcView} phase=${phase} gates=${gates} hasRun=${hasRun} />`} <!-- the all-cells layout is an RNA explore job -->
+    ${state.session.modality === 'rna' && html`<${QcView} phase=${phase} gates=${gates} hasRun=${hasRun} />`} <!-- the all-cells layout is an RNA explore job -->
     <p class="muted hint">Dragging a line edits the form, not the data: press Run to apply the gates. ${locked ? 'The phase is locked: reopen it to move lines.' : ''}</p>
   </div>`;
 }
