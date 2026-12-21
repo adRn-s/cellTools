@@ -1,0 +1,6 @@
+59790c32504488083d74c077664808c7  ./GSE162690_CellLine_HighLoading.fragments.tsv.gz
+f538cea92c1797b50e287544881d56a0  ./GSE162690_CellLine_HighLoading.fragments.tsv.gz.tbi
+8c53765fad5e7827ec69b332a0804ccf  ./GSE162690_CellLine_LowLoading.fragments.tsv.gz
+0ef139653d72d2f91a0ebb6c4e1c2750  ./GSE162690_CellLine_LowLoading.fragments.tsv.gz.tbi
+e56e226545f9ce389e6f50df608cb967  ./GSE162690_demuxlet_CellLineHigh_mergedBAMs.best.txt.gz
+dc3695b33b2cd94ffe9aa51ced07555d  ./GSE162690_demuxlet_CellLineLow_mergedBAMs.best.txt.gz
