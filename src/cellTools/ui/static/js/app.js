@@ -17,7 +17,6 @@ import { ClusterScreen } from './screens/cluster.js';
 import { MarkersScreen, RuntimeEstimate } from './screens/markers.js';
 import { AtacCountsScreen, AtacQcScreen, AtacFeaturesScreen, ClusterFactsScreen } from './screens/atac.js';
 import { kindOf, hasSwitch, branchOf } from './lib/phase.js';
-const prevPhase = (p) => state.phases[state.phases.indexOf(p) - 1];
 
 // Screens and copy per modality. The phases come from the schema; a phase without an entry has no screen.
 // Every screen takes its phase as a prop, so the same screen serves each branch of the multiome.
@@ -45,23 +44,69 @@ function statusChips(phase) {
   return out;
 }
 
+const go = (s) => { location.hash = s; };
+
+function RailRow({ p }) {
+  const wf = state.wf;
+  return html`<div class=${'rail-row' + (state.screen === p ? ' on' : '')}>
+    <button type="button" class=${'rail-item' + (state.screen === p ? ' on' : '')} aria-current=${state.screen === p ? 'page' : null} onClick=${() => go(p)}>
+      <span class="rail-name">${state.titles[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
+      <span class="chips">${statusChips(p).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}</span>
+    </button>
+    ${hasSwitch(wf, p) && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.parameters[p].enabled} disabled=${wf.status[p] === 'locked'}
+      onChange=${(e) => { setParam(p, 'enabled', e.target.checked, { immediate: true }); }} /> use</label>`}
+  </div>`;
+}
+
+// Multiome: the phases of each branch in a group that opens and closes. A closed group shows in its
+// header what its rows would: how many phases are locked, how many need a run, and a running job.
+const GROUP_TITLES = { rna: 'RNA', atac: 'ATAC', joint: 'Multiome' };
+const GROUPS_KEY = 'cellstudio.railGroups';
+function RailGroup({ branch, phases, open, onToggle }) {
+  const wf = state.wf;
+  const active = phases.filter(isActive);
+  const locked = active.filter((p) => wf.status[p] === 'locked').length;
+  const toRun = active.filter((p) => !wf.is_current[p]).length;
+  const running = jobRunning() && phases.includes(state.job.phase);
+  const here = phases.includes(state.screen);
+  const id = 'rail-group-' + branch;
+  return html`<div class="rail-group">
+    <button type="button" class=${'rail-group-head' + (here && !open ? ' on' : '')} aria-expanded=${open} aria-controls=${id} onClick=${onToggle}>
+      <span class="rail-caret" aria-hidden="true">▸</span>
+      <span class="rail-group-name">${GROUP_TITLES[branch]}</span>
+      ${running && html`<span class="spin" aria-label="running"></span>`}
+      ${!open && html`<span class="chips">
+        <${Chip} kind=${locked === active.length ? 'locked' : 'open'} title="locked phases of the ones switched on">${locked}/${active.length} locked</${Chip}>
+        ${toRun > 0 && html`<${Chip} kind="run" title="phases whose last run is missing or not current">${toRun} to run</${Chip}>`}
+      </span>`}
+    </button>
+    <div id=${id} class="rail-group-body" hidden=${!open}>${phases.map((p) => html`<${RailRow} p=${p} key=${p} />`)}</div>
+  </div>`;
+}
+
 function Rail() {
   const wf = state.wf;
-  const go = (s) => { location.hash = s; };
   const fp = wf.settings.input_sha256;
+  const multi = state.session.modality === 'multiome';
+  const branches = multi ? [...new Set(state.phases.map(branchOf))] : [];
+  const here = branchOf(state.screen || '');
+  // First visit in this tab: only the group of the shown phase is open. Later the user's choice stays
+  // for the tab (like the run bar), and going to a phase (Continue, a link, the URL) opens its group.
+  const [open, setOpen] = useState(() => {
+    try { const s = JSON.parse(sessionStorage.getItem(GROUPS_KEY)); if (s && typeof s === 'object') return s; } catch (e) { /* default */ }
+    return Object.fromEntries(['rna', 'atac', 'joint'].map((b) => [b, b === here]));
+  });
+  useEffect(() => { if (here && !open[here]) setOpen({ ...open, [here]: true }); }, [state.screen]);
+  useEffect(() => { sessionStorage.setItem(GROUPS_KEY, JSON.stringify(open)); }, [open]);
   return html`<nav class="rail" aria-label="phases">
     <button type="button" class=${'rail-item' + (state.screen === 'input' ? ' on' : '')} onClick=${() => go('input')}>
       <span class="rail-name">Input</span>
       <span class="chips">${fp ? html`<${Chip} kind=${wf.input_ok ? 'locked' : 'error'}>${wf.input_ok ? 'fingerprinted' : 'changed!'}</${Chip}>` : html`<${Chip} kind="run">no fingerprint</${Chip}>`}</span>
     </button>
-    ${state.phases.map((p) => html`${wf.modality === 'multiome' && branchOf(p) !== branchOf(prevPhase(p)) && html`<div class="rail-group" role="presentation">${({ rna: 'RNA', atac: 'ATAC', joint: 'Joint' })[branchOf(p)]}</div>`}<div class=${'rail-row' + (state.screen === p ? ' on' : '')} key=${p}>
-      <button type="button" class=${'rail-item' + (state.screen === p ? ' on' : '')} aria-current=${state.screen === p ? 'page' : null} onClick=${() => go(p)}>
-        <span class="rail-name">${state.titles[p]}${state.job && state.job.phase === p && jobRunning() ? html` <span class="spin" aria-label="running"></span>` : ''}</span>
-        <span class="chips">${statusChips(p).map(([k, t, tip]) => html`<${Chip} kind=${k} title=${tip}>${t}</${Chip}>`)}</span>
-      </button>
-      ${hasSwitch(wf, p) && html`<label class="toggle rail-toggle" title="run doublet detection"><input type="checkbox" checked=${wf.parameters[p].enabled} disabled=${wf.status[p] === 'locked'}
-        onChange=${(e) => { setParam(p, 'enabled', e.target.checked, { immediate: true }); }} /> use</label>`}
-    </div>`)}
+    ${multi
+      ? branches.map((b) => html`<${RailGroup} key=${b} branch=${b} phases=${state.phases.filter((p) => branchOf(p) === b)}
+          open=${!!open[b]} onToggle=${() => setOpen({ ...open, [b]: !open[b] })} />`)
+      : state.phases.map((p) => html`<${RailRow} p=${p} key=${p} />`)}
   </nav>`;
 }
 
