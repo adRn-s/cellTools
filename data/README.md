@@ -31,10 +31,12 @@ Folders that hold our own outputs, not source data, are listed under [Not source
 
 ## Checksums
 
-Every folder of downloaded data has an `md5sums.txt` (check with `cd data/<name> && md5sum -c md5sums.txt`). GEO and 10x publish no checksums for these files, so every list was computed by us from the files on disk, and it can only show that a file changed after that date, not that the download was complete.
+Every dataset has an `md5sums.txt` (check with `cd data/<name> && md5sum -c md5sums.txt`). GEO and 10x publish no checksums for these files, so every list was computed by us from the files on disk, and it can only show that a file changed after that date, not that the download was complete.
 
 - Computed right after download: `brain10k/` (from the 10x release), `hgmm_atac10k/`, `pbmc_atac10k/`, `pbmc_rna10k/`, `tabula_muris_ss2/`, `lung_snrna/`, `lung_snatac/`.
 - Computed later, on 2026-12-21, for data downloaded before checksums were required (card #10): `archr_celllines/`, `bmmc/`, `dogma/`, `haec_multiome/`, `kang2018_pbmc/`, `shareseq/`, `pbmc_granulocyte_sorted_3k/`. These cover the downloaded files only: `dogma/` and `shareseq/` the GEO tar, `filelist.txt` and `raw/` (not our `bl/`, `frag/`, `zarr/`, `out/`); `pbmc_granulocyte_sorted_3k/` the `pbmc_granulocyte_sorted_3k_*` files from 10x. `dl.log` files are left out. The `.tbi` files built locally (`archr_celllines/`, unpacked in `haec_multiome/`) are included.
+- Also computed on 2026-12-21: `reference/` (all files), `martzloff/` (all files; internal data, so these show only that a file changed after that date), and `data/md5sums.txt` for the two loose files `pbmc3k_raw.h5ad` and `pbmc3k_chr21.tar.gz`.
+- The working folders under [Not source datasets](#not-source-datasets) have no checksums.
 
 ## Reference genomes
 
