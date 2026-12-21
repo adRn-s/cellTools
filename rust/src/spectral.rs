@@ -306,7 +306,7 @@ fn apply_block(x: &Csr, xt: &Csr, sqrt_dinv: &[f64], d_inv: &[f64], q: &[f64], k
 /// Block power iterations of `spectral_cosine` unless the caller says otherwise. The leading ~10 components settle within 30,
 /// but the trailing ones sit on a flat eigenvalue bulk and need more for the k=15 neighbours to stop depending on the seed:
 /// kNN-set overlap between seeds at 30 / 100 / 400 iterations is 0.37 / 0.70 / 0.99 on SHARE-seq skin, 0.84 / 0.999 / 1.0 on
-/// brain10k peaks (docs/benchmarks/spectral_iters.md). Time is linear in the count; agreement with labels moves by 0.02 or less (slightly down with more iterations on brain10k).
+/// brain10k peaks (docs/benchmarks/atac_spectral.md). Time is linear in the count; agreement with labels moves by 0.02 or less (slightly down with more iterations on brain10k).
 pub const DEFAULT_ITERS: usize = 100;
 
 pub fn spectral_cosine(

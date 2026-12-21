@@ -109,11 +109,11 @@ binary next to the other tools (`CELLTOOLS_BIN_DIR` or `PATH`; the container ima
 graph of the graph phase (`precomputed_knn` is implied, so the graph's `n_neighbors` must be at least UMAP's
 minus one), starts without import or compile time, and gives the same layout for the same seed whatever the
 thread count. A Run takes 4-7 s, and its layouts differ from umap-learn's no more than two seeds do
-([measurements](../benchmarks/umap_engine_cold_start.md)). `umap-learn` (needs the `umap` extra) begins a new
+([measurements](../benchmarks/umap.md#which-engine)). `umap-learn` (needs the `umap` extra) begins a new
 process on every Run, spends about 10 s importing and compiling its numba functions, and a Run takes 34-40 s.
 Its advanced option `precomputed_knn` (off by default) feeds it the graph of the graph phase instead of its own
 neighbour search; that saves about 15 s of each Run and changes the layout no more than a different seed does
-([measurements](../benchmarks/umap_precomputed_knn.md)).
+([measurements](../benchmarks/umap.md#precomputed-knn-with-umap-learn)).
 
 ![Cluster phase](img/07-cluster.png)
 
@@ -130,9 +130,9 @@ labels are deliberately conservative: in the benchmarks most `auto` rules did no
 
 | Label | Meaning | Fields and evidence |
 |---|---|---|
-| tool default | The tool's own default is this rule. | Doublet `threshold`, `sim_ratio`, `n_neighbors`, `n_pcs`. Evidence and history: [doublet_auto_params](../benchmarks/doublet_auto_params.md). On the seven RNA stores there the choice of `n_pcs` moves mean AP by about 0.004, so the effect is small. `threshold = auto` falls back to the expected-rate cut when there is no valley (no valley on brain nuclei and several SHARE-seq sets). |
+| tool default | The tool's own default is this rule. | Doublet `threshold`, `sim_ratio`, `n_neighbors`, `n_pcs`, see [doublets](../benchmarks/doublets.md#auto-rules). `threshold = auto` falls back to the expected-rate cut when the score histogram has no valley (common on brain nuclei and SHARE-seq sets). |
 | available, not the default | An `auto` or option that exists but the benchmarks did not justify making the default. | `qc.min_genes = auto` (MAD lower bound on log1p `n_genes`). `features.use_pcs = auto-asymptote` (needs `select_pcs`, which is on by default and only stores the suggestion and the scree plot, without changing the embedding): chose 11-20 of 50 PCs and agreed with labels equal or slightly worse than 50 PCs (ARI -0.014, -0.031, -0.053 on three labelled sets), see [scrna_pcs_hvg_auto](../benchmarks/scrna_pcs_hvg_auto.md). `graph.n_neighbors = auto`: neutral on Leiden ARI, consistently worse on neighbourhood purity, often slower, see [neighbors_k_auto](../benchmarks/neighbors_k_auto.md). |
-| shows stability only, not a recommendation | A diagnostic. | `cluster.resolution = auto`: the finest grid resolution whose seeded runs agree (mean pairwise ARI >= 0.9). It did not beat resolution 1.0 against cell types (worse on two of four labelled sets, 3.7-5.5x the runtime), and reproducibility under reseeding says little about which resolution matches cell types. See [cluster_resolution_auto](../benchmarks/cluster_resolution_auto.md). |
+| shows stability only, not a recommendation | A diagnostic. | `cluster.resolution = auto`: the finest grid resolution whose seeded runs agree (mean pairwise ARI >= 0.9). It did not beat resolution 1.0 against cell types (worse on SHARE-seq brain, equal on skin, slightly better on BMMC with a different resolution per seed; 2.5-5.6x the runtime), and reproducibility under reseeding says little about which resolution matches cell types. See [cluster_resolution_auto](../benchmarks/cluster_resolution_auto.md). |
 | no data-derived rule | There is no automatic choice to offer. | `qc.max_pct_mt` (numeric only; near zero in nuclei). `features.n_hvg`: the best count differs per dataset and no defensible rule was found, and run time grows steeply with it. |
 | suggested by a rule that is not validated | `auto` exists (MAD bound on the log1p metric) but was not checked against labels. | `qc.max_genes`, `qc.min_counts`, `qc.max_counts`. |
 

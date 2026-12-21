@@ -1,7 +1,0 @@
-modality	setting	n_cells	n_pairs	ARI_min	ARI_mean	ARI_max	n_clusters_min	n_clusters_max	ARI_vs_R_mean	ARI_vs_R_n	ARI_vs_A_mean	ARI_vs_A_n
-rna	default	10045	10	0.7533	0.8517	0.9325	29	31	0.7445	10043	0.6169	10043
-rna	single	10040	10	0.5526	0.7146	0.8751	28	30	0.6202	10038	0.7462	10038
-atac	default	9716	10	0.6292	0.7133	0.808	21	22	0.4704	9714	0.4408	9714
-atac	single	9716	10	0.5819	0.6695	0.7229	21	24	0.4488	9714	0.4375	9714
-wnn	default	9509	10	0.6056	0.735	0.8395	26	28	0.4645	9506	0.4734	9506
-wnn	single	9509	10	0.5669	0.684	0.7954	25	27	0.462	9506	0.4563	9506

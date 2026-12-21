@@ -163,7 +163,7 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
   - Batch 1: A 3,178 singlets / 120 doublets / 341 ambs; B 3,666 / 128 / 452; C 4,975 / 308 / 862. 94 rows have `ind` = `NA`.
   - Batch 2: control 12,315 / 1,598 / 706; IFN-beta 12,364 / 1,571 / 511.
 - Donors: batch 1 1043, 1079, 1085, 1154, 1249, 1493, 1511, 1598; batch 2 101, 107, 1015, 1016, 1039, 1244, 1256, 1488. The two batches share no donor.
-- Caveat: demuxlet cannot see same-donor doublets (about 1 in 8 with 8 donors), so the doublet labels give a lower bound on recall. Benchmark: [docs/benchmarks/doublet_kang_pbmc.md](../docs/benchmarks/doublet_kang_pbmc.md).
+- Caveat: demuxlet cannot see same-donor doublets (about 1 in 8 with 8 donors), so the doublet labels give a lower bound on recall. Benchmark: [docs/benchmarks/doublets.md](../docs/benchmarks/doublets.md).
 
 ## pbmc_granulocyte_sorted_3k/
 
@@ -176,7 +176,7 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 
 ## pbmc3k_raw.h5ad and pbmc3k_chr21.tar.gz
 
-- `pbmc3k_raw.h5ad` (5.9 MB): 2,698 PBMC cells after QC, raw counts, no labels. Input of the `pbmc3k` set in `docs/benchmarks/umap_rs_eval_prep.py`. Origin not recorded; the cell count matches the scanpy "pbmc3k" tutorial set after its QC (not checked further).
+- `pbmc3k_raw.h5ad` (5.9 MB): 2,698 PBMC cells after QC, raw counts, no labels. Origin not recorded; the cell count matches the scanpy "pbmc3k" tutorial set after its QC (not checked further).
 - `pbmc3k_chr21.tar.gz` (5.5 MB): the output of `docs/tutorials/make_tutorial_data.py` (chr21 fragments, peaks, GENCODE v32 chr21 genes, `chrom.sizes`, `clusters.tsv`, `cell_calls.tsv`) from `pbmc_granulocyte_sorted_3k`, packed for upload (`brain10k_work/NOTES.md`). The CI notebooks build the same files themselves.
 
 ## martzloff/
@@ -187,12 +187,12 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 
 ## Not source datasets
 
-Our own outputs, kept here for the benchmarks and notes that read them. No md5, not part of the inventory.
+Our own outputs of benchmark runs (the benchmark scripts are not in this repo). No md5, not part of the inventory.
 
 - `auto_qc_runs/`: output of `cellDoublet` threshold and AMULET test runs (folder `scDoublet/`, named after the tool's old name: `.doublets.zarr`, score and histogram TSVs, `run.log`). 2.5 GB.
-- `brain10k_work/`: chr1 slice of brain10k and the QC benchmark against SnapATAC2 (`NOTES.md`, scripts, results). 3.6 GB. Read by `docs/benchmarks/bench.py`, `like_for_like.py`, `per_cell_qc_regen.py`, `spectral_n_features.py`.
-- `doublet_validation/`: doublet-tool runs on `archr_celllines` (`archr/`), `haec_multiome` (`haec/`) and the rate studies (`rate_est/`, `rate_study/`). 6.2 GB. Read by `docs/benchmarks/doublet_gaps_common.py`, `spectral_n_features.py`.
-- `like_for_like/`: RNA, ATAC and WNN Zarr stores of the like-for-like comparison. 258 MB. Read by `docs/benchmarks/like_for_like.py`, `umap_rs_eval_prep.py`.
+- `brain10k_work/`: chr1 slice of brain10k and the QC benchmark against SnapATAC2 (`NOTES.md`, scripts, results). 3.6 GB.
+- `doublet_validation/`: doublet-tool runs on `archr_celllines` (`archr/`), `haec_multiome` (`haec/`) and the rate studies (`rate_est/`, `rate_study/`). 6.2 GB.
+- `like_for_like/`: RNA, ATAC and WNN Zarr stores of the like-for-like comparison. 258 MB.
 - `rendered`: symlink to `~/syncthing/public/cellTools` (rendered notebooks and reports for sharing).
 
 ## Peculiarities

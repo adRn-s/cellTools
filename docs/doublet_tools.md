@@ -1,8 +1,8 @@
 # Doublet tools
 
-Reference for `cellDoublet` (dispatcher), `cellDoublet-rna`, `cellDoublet-atac`, `cellDoublet-amulet` and `cellDoublet-multiome`: purpose, inputs, outputs, every flag with its default, the auto settings, the threshold rules and the caveats. The README has a short summary of each tool. Measured numbers are in [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md) and [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md).
+Reference for `cellDoublet` (dispatcher), `cellDoublet-rna`, `cellDoublet-atac`, `cellDoublet-amulet` and `cellDoublet-multiome`: purpose, inputs, outputs, every flag with its default, the auto settings, the threshold rules and the caveats. The README has a short summary of each tool. Benchmark results and the datasets behind the defaults are in [doublets](benchmarks/doublets.md).
 
-Contents: [cellDoublet](#scdoublet-dispatcher), [cellDoublet-rna](#scdoublet-rna), [cellDoublet-atac](#scdoublet-atac), [cellDoublet-amulet](#scdoublet-amulet), [cellDoublet-multiome](#scdoublet-multiome), [Shared settings](#shared-settings-of-the-matrix-tools-scdoublet-rna-and-scdoublet-atac).
+Contents: [cellDoublet](#celldoublet-dispatcher), [cellDoublet-rna](#celldoublet-rna), [cellDoublet-atac](#celldoublet-atac), [cellDoublet-amulet](#celldoublet-amulet), [cellDoublet-multiome](#celldoublet-multiome), [Shared settings](#shared-settings-of-the-matrix-tools-celldoublet-rna-and-celldoublet-atac).
 
 ## cellDoublet (dispatcher)
 
@@ -43,13 +43,13 @@ Flags (`-i` input cellRNA zarr, `-o` output zarr with the kept cells; sidecars u
 
 | flag | default | meaning |
 |---|---|---|
-| `--sim-ratio` | `auto` | simulated doublets per observed cell: a number (the former default was 2) or `auto` |
+| `--sim-ratio` | `auto` | simulated doublets per observed cell: a number or `auto` |
 | `--sim-reliability` | 0.95 | `--sim-ratio auto`: target split-half reliability (Spearman-Brown) |
 | `--expected-doublet-rate` | 0.06 | expected fraction of doublets among the observed cells (Scrublet's `expected_doublet_rate`) |
 | `--n-neighbors` | `auto` | neighbours per observed cell: a number or `auto` |
 | `--k-criterion` | `logloss` | `--n-neighbors auto`: `logloss`, `auc`, `aic`, `bic` |
 | `--threshold` | `auto` | `auto`, `valley`, `expected`, `estimate` or a number |
-| `--n-pcs` | `auto-ensemble` | PCs for the kNN space: a number (the former default was 30), `auto-ensemble[:TAU]`, `auto-asymptote[:TAU]`, `auto-elbow`, `auto-jackstraw` |
+| `--n-pcs` | `auto-ensemble` | PCs for the kNN space: a number, `auto-ensemble[:TAU]`, `auto-asymptote[:TAU]`, `auto-elbow`, `auto-jackstraw` |
 | `--max-pcs` | 50 | PCs fitted before cutting at the auto choice (auto modes only; clamped to min(n_cells, n_hvg) - 1) |
 | `--jackstraw-replicates` | 100 | JackStraw permutation replicates (`--n-pcs auto-jackstraw`) |
 | `--jackstraw-prop` | 0.05 | JackStraw: fraction of HVGs permuted per replicate |
@@ -61,7 +61,7 @@ Flags (`-i` input cellRNA zarr, `-o` output zarr with the kept cells; sidecars u
 | `-p`, `--threads` | 4 | threads |
 | `--hvg-*` | | HVG selection, same meaning as in `cellRNA` (below) |
 
-HVGs: by default the store's `var/highly_variable` is used. `--n-hvg` or any `--hvg-method/--hvg-preset/--hvg-*` flag (same meaning as in `cellRNA`) re-selects the HVGs from `layers/counts` for the simulation instead. Without any `--hvg-*` flag the run is `seurat_v3` (identical to previous releases). The flags:
+HVGs: by default the store's `var/highly_variable` is used. `--n-hvg` or any `--hvg-method/--hvg-preset/--hvg-*` flag (same meaning as in `cellRNA`) re-selects the HVGs from `layers/counts` for the simulation instead. The flags:
 - `--hvg-preset seurat_v3|seurat|cell_ranger|pearson_residuals`: a bundle of `--hvg-method` and its parameters. `seurat_v3` = loess_variance, span 0.3 (Seurat `vst`, scanpy `seurat_v3`, scvi-tools / MultiVI; the default); `seurat` = binned_dispersion, 20 equal-width bins, z-score, log scale (scanpy `seurat`, Seurat `disp`); `cell_ranger` = binned_dispersion, 20 percentile bins, median/MAD, linear scale; `pearson_residuals` = pearson_residuals, theta 100. Explicit `--hvg-*` flags override the bundle.
 - `--hvg-method loess_variance|binned_dispersion|pearson_residuals`: `loess_variance` is the variance of loess-standardized clipped raw counts; `binned_dispersion` the dispersion of the log-normalized data normalized within mean bins; `pearson_residuals` the variance of analytic Pearson residuals of the raw counts.
 - `--hvg-span` (loess_variance, 0.3).
@@ -89,19 +89,19 @@ Flags (`-i` input zarr from `cellCountMatrix-atac`, `-o` output zarr with the ke
 | `--n-pcs` | `auto-ensemble` | LSI components (after dropping the first): a number, `auto-ensemble[:TAU]`, `auto-asymptote[:TAU]`, `auto-elbow` |
 | `--max-pcs` | 20 | LSI components fitted before cutting at the auto choice |
 | `--min-counts` | 1000 | cells with an `X` row sum below this are not scored |
-| `--n-features` | `auto` | features for the LSI: a number or `auto[:F]` (the former default was 50000) |
+| `--n-features` | `auto` | features for the LSI: a number or `auto[:F]` |
 | `--filter-quantile` | 0.005 | drop this fraction of the least and most accessible features (the `cellSpectral-atac` selection) |
 | `--seed` | 0 | seed for the pair simulation and the randomised SVD |
 | `-p`, `--threads` | 4 | threads |
 
 Auto settings specific to ATAC:
-- `--n-pcs auto-ensemble[:TAU]`: the `auto-asymptote` choice k, scored again at 2k and 4k (capped at `--max-pcs`) with the Bayesian scores averaged. No single PC count is best on every dataset (the best is 5 on one HAEC lane and 20-30 on another), and the ensemble beat the plain scree choice on all five labelled stores. `auto-elbow` and `auto-asymptote[:TAU]` are as in `cellDoublet-rna`, fitting `--max-pcs` 20 LSI components: the same choices and AP as 50 on the labelled stores at 20-35% less time; stderr says how many were used.
-- `--n-features auto[:F][,max=N]`: the number of features detected in at least the fraction F (default 0.005) of the scored cells, clamped to 10000-1000000 (508k / 207k / 173k tiles on three cell-line sets, 130k = all peaks on brain10k). The count scales with the feature space and the number of cells, which a fixed 50000 does not. `,max=N` (opt-in) lowers it to N; the stderr line then says whether the ceiling applied (average precision against 50000 and `auto`: [benchmarks/spectral_n_features.md](benchmarks/spectral_n_features.md)).
+- `--n-pcs auto-ensemble[:TAU]`: the `auto-asymptote` choice k, scored again at 2k and 4k (capped at `--max-pcs`) with the Bayesian scores averaged. No single PC count is best on every dataset ([doublets](benchmarks/doublets.md#principal-components)). `auto-elbow` and `auto-asymptote[:TAU]` are as in `cellDoublet-rna`, fitting `--max-pcs` 20 LSI components; stderr says how many were used.
+- `--n-features auto[:F][,max=N]`: the number of features detected in at least the fraction F (default 0.005) of the scored cells, clamped to 10000-1000000. The count scales with the feature space and the number of cells, which a fixed 50000 does not. `,max=N` (opt-in) lowers it to N; the stderr line then says whether the ceiling applied. Average precision against fixed counts: [doublets](benchmarks/doublets.md#atac-features).
 - `--sim-ratio auto` and `--k-criterion` are those of `cellDoublet-rna`.
 
-Effect of the autos: on the three demuxlet-labelled stores the four autos together raised average precision from 0.387 / 0.703 / 0.686 to 0.418 / 0.816 / 0.795 at about twice the runtime. These four autos are now the defaults of both matrix tools. `--n-pcs 30 --n-features 50000 --sim-ratio 2 --n-neighbors <k0>` reproduces the old behaviour; `cellDoublet-amulet --min-fragments` stays 500 (see [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md)).
+Effect of the autos: the four autos are the defaults of both matrix tools. They raised average precision on the labelled stores at about twice the runtime ([doublets](benchmarks/doublets.md#auto-rules)). `--n-pcs 30 --n-features 50000 --sim-ratio 2 --n-neighbors <k0>` gives fixed Scrublet-like settings.
 
-Caveat, the 6% fallback: the 6% rate is conservative. On genotype-labelled cell-line mixes (25-34% doublets) it gave precision about 0.99 but recall 0.15-0.25. If you know your loading rate, pass `--threshold expected --expected-doublet-rate R`; without one, use `--threshold estimate` (see below; [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)).
+Caveat, the 6% fallback: the 6% rate is conservative and under-calls when the real doublet rate is higher ([doublets](benchmarks/doublets.md#expected-doublet-rate)). If you know your loading rate, pass `--threshold expected --expected-doublet-rate R`; without one, consider `--threshold estimate` (see below).
 
 ## cellDoublet-amulet
 
@@ -124,11 +124,11 @@ Flags (`-i` input zarr, `-f/--fragments` fragments file, `-o` output zarr):
 | `--dispersion` | estimated | fix the dispersion (phi for nb2, d for nb1) instead of estimating it |
 | `--blacklist` | none | BED of regions to ignore (fragments overlapping them are dropped) |
 
-`--min-fragments auto`: scores only the cells whose expected overlap loci under the fitted null reach `--min-expected-loci` (default 1). The null is fitted on the scored cells and the scored cells follow from the null, iterated from all cells with a fragment until the set is stable (at most 10 rounds; stderr gives the count and the smallest scored depth). A cell that expects almost no loci cannot add evidence and, in sparse data (SHARE-seq: about 1000 of 1370 cells expect < 0.5 loci), only dilutes the Benjamini-Hochberg correction; the price is that shallow cells with a few overlap loci are no longer judged (numbers in [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md)). An integer `--min-fragments` works as before and stays the default, so existing runs do not change.
+`--min-fragments auto`: scores only the cells whose expected overlap loci under the fitted null reach `--min-expected-loci` (default 1). The null is fitted on the scored cells and the scored cells follow from the null, iterated from all cells with a fragment until the set is stable (at most 10 rounds; stderr gives the count and the smallest scored depth). A cell that expects almost no loci cannot add evidence and, in sparse data, only dilutes the Benjamini-Hochberg correction; the price is that shallow cells with a few overlap loci are no longer judged. The integer 500 stays the default because `auto` showed no labelled gain ([doublets](benchmarks/doublets.md#amulet-minimum-fragments)).
 
-Null: the default `--null auto` compares Poisson, nb2 and nb1 by AIC on the non-outlier cells. `--trim` is the fraction of cells used for the dispersion fit (default 0.9, stable for 0.8-0.95; values below about 0.7 inflate the dispersion and under-call, see [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)). Measured numbers: [benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md).
+Null: the default `--null auto` compares Poisson, nb2 and nb1 by AIC on the non-outlier cells. `--trim` is the fraction of cells used for the dispersion fit (default 0.9, stable for 0.8-0.95; values below about 0.7 inflate the dispersion and under-call; see [doublets](benchmarks/doublets.md#amulet-minimum-fragments)).
 
-Caveat, **needs deep libraries**: on genotype-labelled 10x scATAC cell lines (5-7k fragments per cell, median 0 overlap loci) its AUC is 0.57 and on a multiome lane 0.53, against 0.85-0.87 for `cellDoublet-atac` on the cell lines ([benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)). Use `cellDoublet-atac` by default and AMULET only on deeper data.
+Caveat, **needs deep libraries**: on typical 10x scATAC depth it ranks doublets only slightly better than chance ([doublets](benchmarks/doublets.md#celldoublet-amulet)). Use `cellDoublet-atac` by default and AMULET only on deeper data.
 
 ## cellDoublet-multiome
 
@@ -141,7 +141,7 @@ Flags:
 
 A cell missing or unscored in one modality is judged by the other alone.
 
-Validation status: the combined modes have not been validated against trustworthy labels. The only multiome set with genotype labels (HAEC lane 3) has labels that look unreliable, and every modality scored AUC about 0.55 there. Each per-modality tool is validated separately; see "Validation status and known gaps" in [benchmarks/doublet_validation.md](benchmarks/doublet_validation.md).
+Validation status: the combined modes have not been validated against trustworthy labels. The only multiome set with genotype labels has labels that look unreliable. Each per-modality tool is validated separately ([doublets](benchmarks/doublets.md#celldoublet-multiome)).
 
 Output: `-o` is the combined per-cell TSV (barcode, both scores and flags, `combined_rank`, `predicted_doublet`).
 
@@ -150,12 +150,12 @@ Output: `-o` is the combined per-cell TSV (barcode, both scores and flags, `comb
 ### `--threshold`
 
 - `auto` (default): takes the minimum between the two modes of the simulated scores. When they are not clearly bimodal (continuous populations such as brain nuclei usually are not: the simulated doublets then have no separate mode) it falls back to the `expected` rule and says so on stderr (`NOTE --threshold auto: no valley ... FELL BACK to the expected-doublet-rate rule`). The summary line names the rule used: `auto: valley` or `auto: expected-rate fallback, no valley`.
-- `valley`: the old strict behaviour; fails, printing a score summary, when there is no valley.
+- `valley`: strict; fails, printing a score summary, when there is no valley.
 - `expected`: flags the top `--expected-doublet-rate` fraction (ties at the cut are not flagged).
-- `estimate`: opt-in, both matrix tools. Flags the top 2 x fraction of observed scores above the median simulated score (never below `--expected-doublet-rate`). F1 0.60 against 0.30-0.37 at 6% on the two cell-line mixes; falls back to 6% when the estimate exceeds 35%; over-calls on libraries without doublets, hence not the `auto` default ([benchmarks/doublet_validation.md](benchmarks/doublet_validation.md)).
+- `estimate`: opt-in, both matrix tools. Flags the top 2 x fraction of observed scores above the median simulated score (never below `--expected-doublet-rate`); falls back to 6% when the estimate exceeds 35%. It raises recall on high-doublet loadings but lowers precision and over-calls on libraries with few doublets, hence not the `auto` default ([doublets](benchmarks/doublets.md#estimated-rate)).
 - a number: the score cut-off.
 
-The 6% fallback under-calls on high-doublet loadings (see the caveat under `cellDoublet-atac`).
+The 6% fallback under-calls on high-doublet loadings ([doublets](benchmarks/doublets.md#expected-doublet-rate)).
 
 ### `--n-neighbors auto` (both matrix tools)
 
@@ -164,16 +164,16 @@ The Scrublet default k0 = round(0.5 sqrt(n_cells)) is compared with 0.18, 0.25, 
 - `aic` / `bic`: the in-sample deviance plus 2 or ln(N) times the kNN's effective number of parameters N/(k+1).
 - `auc`: the held-out AUC of half of the simulated doublets against the observed cells scored on the other half (needs a second kNN).
 
-The smallest criterion wins; a candidate within 1 unit (delta AIC 2) of the best is as good and the one closest to k0 is kept. One wide kNN serves the grid and the final scores; deterministic; the table goes to stderr and a note says when the choice sits on a grid edge. On cells with demuxlet labels the log-loss and AIC picks gave the best average precision, BIC over-smoothed, `auc` was close behind ([benchmarks/doublet_auto_params.md](benchmarks/doublet_auto_params.md)). A number fixes k.
+The smallest criterion wins; a candidate within 1 unit (delta AIC 2) of the best is as good and the one closest to k0 is kept. One wide kNN serves the grid and the final scores; deterministic; the table goes to stderr and a note says when the choice sits on a grid edge. Log-loss and AIC gave the best average precision on labelled cells; BIC over-smoothed ([doublets](benchmarks/doublets.md#neighbours)). A number fixes k.
 
 ### `--n-pcs auto-*`
 
 - `auto-asymptote[:TAU]`: the elbow plot read by eye: the first PC whose singular value is within TAU (default 0.1) of the height above the scree plateau (median of the last quarter of the `--max-pcs` fitted PCs).
 - `auto-elbow`: the chord elbow.
 - Both keep at least 3 PCs (a plateau right after a dominant first component, as in species or cell-line mixes, would leave a one-dimensional space).
-- `auto-ensemble[:TAU]` (default): the `auto-asymptote` choice k scored again at 2k and 4k, scores averaged.
+- `auto-ensemble[:TAU]` (default): the `auto-asymptote` choice k scored again at 2k and 4k, scores averaged ([doublets](benchmarks/doublets.md#principal-components)).
 - `cellDoublet-rna` also has `auto-jackstraw`. The `auto-asymptote`, `auto-elbow` and `auto-jackstraw` modes fit `--max-pcs` (50 for RNA, 20 for ATAC) PCs, cut at the choice and write `<stem>.pca_stats.tsv`.
 
 ### `--sim-ratio auto`
 
-Scores the observed cells against the observed cells plus each half of a ratio-1 simulation (default k0), takes the Spearman correlation of the two score vectors and applies the Spearman-Brown prophecy to find the ratio at which the scores reach `--sim-reliability` (default 0.95), clamped to [1, 4] and rounded up to 0.5. Extra pairs are simulated from the same seeded stream, so the result is deterministic. A number fixes the ratio.
+Scores the observed cells against the observed cells plus each half of a ratio-1 simulation (default k0), takes the Spearman correlation of the two score vectors and applies the Spearman-Brown prophecy to find the ratio at which the scores reach `--sim-reliability` (default 0.95), clamped to [1, 4] and rounded up to 0.5 ([doublets](benchmarks/doublets.md#simulation-ratio)). Extra pairs are simulated from the same seeded stream, so the result is deterministic. A number fixes the ratio.

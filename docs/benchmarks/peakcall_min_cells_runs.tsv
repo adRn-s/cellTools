@@ -1,5 +1,0 @@
-dataset	clusters_a	clusters_b	peaks_a	peaks_b	union_a	union_b	union_jaccard	a_in_b	b_in_a	frip_common_a	frip_common_b	precision_a	recall_a	precision_b	recall_b	seconds_a	seconds_b
-b10k_chr1_atac	14	14	125277	125277	32154	32154	1.000	1.000	1.000	0.396	0.396	0.430	0.976	0.430	0.976	281	284
-b10k_chr1_azimuth	10	11	84473	88514	29697	30979	0.959	1.000	0.959	0.389	0.391	0.457	0.975	0.440	0.975	233	231
-share_brain	19	11	255707	213336	128026	110848	0.866	0.866	1.000	0.222	0.215	0.631	0.197	0.661	0.178	109	97
-share_skin_chr1	23	23	160952	160952	23599	23599	1.000	1.000	1.000	0.534	0.534	0.696	0.772	0.696	0.772	168	161

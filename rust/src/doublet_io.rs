@@ -309,7 +309,7 @@ pub const RATE_CAP: f64 = 0.35;
 /// fraction of observed cells above it are doublet-like. Never below `floor` (the user's `--expected-doublet-rate`). `None` when
 /// there are no scores or the estimate exceeds `RATE_CAP`: then the observed scores sit above the simulated ones (sparse libraries,
 /// SHARE-seq 3T3/brain/lung give 0.4-2.7), which is not a doublet signal. It does over-call on stores without doublets (toy unimodal
-/// store: 32%), hence it is opt-in (docs/benchmarks/doublet_validation.md).
+/// store: 32%), hence it is opt-in (docs/benchmarks/doublets.md).
 pub fn estimate_rate(obs: &[f64], sim: &[f64], floor: f64) -> Option<f64> {
     let mut s: Vec<f64> = sim.iter().copied().filter(|x| x.is_finite()).collect();
     let o: Vec<f64> = obs.iter().copied().filter(|x| x.is_finite()).collect();

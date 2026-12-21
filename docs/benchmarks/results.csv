@@ -1,6 +1,0 @@
-tool,step,wall_s,peak_rss_gb,threads
-cellTools,tile_matrix_5kb,24.68,5.84622,16
-cellTools,qc_frip_tss,37.1,2.96516,16
-snapatac2,import_fragments,476.13340282440186,15.41812,16
-snapatac2,frip,89.01052021980286,15.41812,16
-snapatac2,tsse,26.24761199951172,15.41812,16

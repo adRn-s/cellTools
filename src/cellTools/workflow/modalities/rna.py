@@ -121,16 +121,16 @@ class Doublets(_Model):
                    "status": "default", "doc": "docs/doublet_tools.md"})
     sim_ratio: NumOrAuto = P("auto", "--sim-ratio", "Simulated doublets per observed cell.",
                              recommend={"rule": "auto: split-half reliability 0.95, clamped to 1-4",
-                                        "status": "default", "doc": "docs/benchmarks/doublet_auto_params.md"})
+                                        "status": "default", "doc": "docs/benchmarks/doublets.md"})
     n_neighbors: int | Auto = P(
         "auto", "--n-neighbors", "Neighbours in the doublet score's kNN.",
         recommend={"rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
-                   "status": "default", "doc": "docs/benchmarks/doublet_auto_params.md"})
+                   "status": "default", "doc": "docs/benchmarks/doublets.md"})
     n_pcs: str = P(
         "auto-ensemble", "--n-pcs", "PCs of the doublet kNN space: a number, auto-ensemble, "
         "auto-asymptote, auto-elbow or auto-jackstraw.",
         recommend={"rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
-                   "status": "default", "doc": "docs/benchmarks/doublet_auto_params.md"})
+                   "status": "default", "doc": "docs/benchmarks/doublets.md"})
 
 
 

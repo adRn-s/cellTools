@@ -269,7 +269,7 @@
        "guide": "Simulated doublets per observed cell.",
        "pending": false,
        "recommend": {
-        "doc": "docs/benchmarks/doublet_auto_params.md",
+        "doc": "docs/benchmarks/doublets.md",
         "label": "tool default",
         "rule": "auto: split-half reliability 0.95, clamped to 1-4",
         "status": "default"
@@ -293,7 +293,7 @@
        "guide": "Neighbours in the doublet score's kNN.",
        "pending": false,
        "recommend": {
-        "doc": "docs/benchmarks/doublet_auto_params.md",
+        "doc": "docs/benchmarks/doublets.md",
         "label": "tool default",
         "rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
         "status": "default"
@@ -308,7 +308,7 @@
        "guide": "PCs of the doublet kNN space: a number, auto-ensemble, auto-asymptote, auto-elbow or auto-jackstraw.",
        "pending": false,
        "recommend": {
-        "doc": "docs/benchmarks/doublet_auto_params.md",
+        "doc": "docs/benchmarks/doublets.md",
         "label": "tool default",
         "rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
         "status": "default"
@@ -1296,9 +1296,9 @@
       "precomputed_knn": {
        "advanced": true,
        "default": false,
-       "description": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
+       "description": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
        "flag": "--precomputed-knn",
-       "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
+       "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
        "pending": false,
        "title": "Precomputed Knn",
        "type": "boolean"
@@ -1692,7 +1692,7 @@
      "recommend": {
       "rule": "auto: split-half reliability 0.95, clamped to 1-4",
       "status": "default",
-      "doc": "docs/benchmarks/doublet_auto_params.md",
+      "doc": "docs/benchmarks/doublets.md",
       "label": "tool default"
      }
     },
@@ -1706,7 +1706,7 @@
      "recommend": {
       "rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
       "status": "default",
-      "doc": "docs/benchmarks/doublet_auto_params.md",
+      "doc": "docs/benchmarks/doublets.md",
       "label": "tool default"
      }
     },
@@ -1720,7 +1720,7 @@
      "recommend": {
       "rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
       "status": "default",
-      "doc": "docs/benchmarks/doublet_auto_params.md",
+      "doc": "docs/benchmarks/doublets.md",
       "label": "tool default"
      }
     }
@@ -1803,7 +1803,7 @@
      "name": "precomputed_knn",
      "default": false,
      "flag": "--precomputed-knn",
-     "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
+     "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
      "pending": false,
      "advanced": true
     }

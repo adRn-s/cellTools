@@ -99,7 +99,7 @@ class Umap(_Model):
     metric: str = P("euclidean", "--metric", "Distance metric in PCA space.")
     precomputed_knn: bool = P(False, "--precomputed-knn", "Feed umap-learn the graph of the graph phase instead of "
                               "its own neighbour search. Saves about 15 s on the first fit of a Run; the layout "
-                              "differs no more than a change of seed does (docs/benchmarks/umap_precomputed_knn.md). "
+                              "differs no more than a change of seed does (docs/benchmarks/umap.md). "
                               "Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.", advanced=True)
 
 
