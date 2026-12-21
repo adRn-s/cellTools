@@ -45,7 +45,7 @@ try {
   check('counter dropped (' + (await counter()) + ')', Number(await counter()) < kept0);
   await new Promise((r) => setTimeout(r, 600));
   const wfv = await b.eval(`fetch('/api/workflow').then((r) => r.json()).then((w) => w.parameters.qc.min_genes)`);
-  check('the edit reached the server, no run was started', wfv === mg && (await b.eval(`document.querySelector('.log header .chip').textContent`)) === 'done');
+  check('the edit reached the server, no run was started', wfv === mg && (await b.eval(`document.querySelector('.log .log-head .chip').textContent`)) === 'done');
   check('run needed chip appears', await b.eval(`[...document.querySelectorAll('.phase-head .chip')].some((c) => c.textContent === 'run needed')`));
   await shot('qc-2');
 
@@ -54,7 +54,7 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   check('+ chip created a gate', (await field('f-qc-max_counts')) !== '');
   await b.click('Run');
-  await b.waitFor(`document.querySelector('.log header .chip').textContent === 'running' || true`);
+  await b.waitFor(`document.querySelector('.log .log-head .chip').textContent === 'running' || true`);
   await b.waitFor(`document.querySelector('.log pre').textContent.endsWith('done')`, 15000);
   await new Promise((r) => setTimeout(r, 500));
   const dec = await b.eval(`fetch('/api/data/qc/decisions').then((r) => r.json())`);
