@@ -1,6 +1,6 @@
-//! cellMarkers-rs: marker genes per group. Wilcoxon rank-sum (default, Seurat's pre-filter); --test mast and pseudobulk run an R subprocess (contract section 10).
+//! cellMarkers-rs: marker genes per group. Wilcoxon rank-sum (default, Seurat's pre-filter); --test mast and pseudobulk run an R subprocess.
 //!
-//! Contract: docs/cellstudio/markers_contract.md (sections 1 to 4). X (log1p normalised, CSR) of a
+//! Parameters, outputs and the score: docs/cellstudio/markers.md. X (log1p normalised, CSR) of a
 //! cluster store is read read-only and transposed once into per-gene lists sorted by value. Every
 //! contrast is then one parallel pass over the genes: the zeros form one tied block, and the counts,
 //! means, rank sums and tie term all come out of the same walk. Nothing is densified; the store is

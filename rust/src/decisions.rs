@@ -2,7 +2,7 @@
 //!
 //! `<store stem>.<tool>.decisions.json`, e.g. `04_graph.cellNeighbors.decisions.json`. Schema 1:
 //! `resolved` holds only the values that were `auto` on the command line, keyed by the workflow
-//! field name (see docs/cellstudio/contract.md); `rules` says in one line how each was derived;
+//! field name (`src/cellTools/workflow/schema.py`); `rules` says in one line how each was derived;
 //! `counts` and `warnings` are for display; `diagnostics` is small per-tool data (big arrays go to
 //! TSV or the store).
 

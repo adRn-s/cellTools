@@ -40,7 +40,7 @@ Every dataset has an `md5sums.txt` (check with `cd data/<name> && md5sum -c md5s
 
 ## Reference genomes
 
-Genomes, annotations (GTF, BED), chromosome sizes, blacklists and aligner indices are not stored here. Use the shared collection `/data/repository/organisms/` (read-only, one directory per genome and annotation release). The index is [docs/reference_genomes.md](../docs/reference_genomes.md): layout of a directory, chromosome naming (`chr1` against `1`), and which directory has which genome, annotation and blacklist.
+Genomes, annotations (GTF, BED), chromosome sizes, blacklists and aligner indices are not stored here. The CELLxGENE examples of cellStudio read chromosome sizes and blacklists from a genome collection with one directory per genome (`GRCh38_gencode_50`, `mm10_ucsc`, `mm39_ucsc`, each with `genome_fasta/genome.fa.fai` and a blacklist BED); set `CELLTOOLS_GENOMES_DIR` to its path. Chromosome names (`chr1` against `1`) must match the fragments.
 
 One exception, kept for older notes and scripts: `reference/` has `gencode.v32.annotation.gtf.gz` and `gencode.v44.annotation.gtf.gz` (GENCODE, GRCh38) and `GRCh38.chrom.sizes` (194 contigs), downloaded for the brain10k benchmark (`brain10k_work/NOTES.md`, 2026-11-03). Do not add to it; new work reads from `/data/repository/organisms/`.
 

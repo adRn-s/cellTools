@@ -674,7 +674,7 @@ def test_docs_served_whitelisted(make_client, tmp_path):
     assert img.status_code == 200 and img.headers["content-type"] == "image/png" and img.content[:4] == b"\x89PNG"
     assert c.get("/api/docs").status_code == 200   # the OpenAPI page moved here; /docs/ is the documentation
     # nothing else is served, and the URL never leaves the whitelist
-    for bad in ("", "contract.md", "cellstudio", "cellstudio/", "cellstudio/notes.txt", "cellstudio/none.md",
+    for bad in ("", "notes.md", "cellstudio", "cellstudio/", "cellstudio/notes.txt", "cellstudio/none.md",
                 "tutorials/index.md", "benchmarks/markers_spike.rs", "cellstudio/img/none.png",
                 "../pyproject.toml", "%2e%2e/pyproject.toml", "..%2fpyproject.toml", "cellstudio/../../pyproject.toml",
                 "cellstudio/%2e%2e/%2e%2e/pyproject.toml", "cellstudio/img/..%2f..%2fguide.md",

@@ -203,77 +203,77 @@ class Markers(_Model):
     groupby: str = P("leiden", "--groupby",
                      "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
                      always=True, recommend={"rule": "the cluster ids", "status": "default",
-                                             "doc": "docs/cellstudio/markers_contract.md"})
+                                             "doc": "docs/cellstudio/markers.md"})
     metadata: str | None = P(
         None, "--metadata",
         "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run "
         "starts; its content is part of the run hash. Empty: none.",
         file=True, recommend={"rule": "none: group by the cluster store", "status": "none",
-                              "doc": "docs/cellstudio/markers_contract.md"})
+                              "doc": "docs/cellstudio/markers.md"})
     contrasts: list[Contrast] = P(
         [], "--contrast",
         "Each contrast compares a set of clusters with another set or with all other cells. Empty: every "
         "cluster against the rest.",
         recommend={"rule": "[] = every cluster against the rest", "status": "none",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     test: Literal["wilcoxon", "mast", "pseudobulk"] = P(
         "wilcoxon", "--test",
         "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. "
         "mast and pseudobulk run in R and need R with MAST or edgeR.",
         recommend={"rule": "rank-sum, tie-corrected", "status": "default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     sample: str | None = P(
         None, "--sample",
         "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, "
         "at most 100 values. Each (sample, side) pair is one replicate.",
         when=("test", "pseudobulk"),
         recommend={"rule": "none: required for pseudobulk", "status": "none",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     min_cells: int = P(
         10, "--min-cells",
         "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on "
         "a side refuses the run.", ge=1, when=("test", "pseudobulk"),
         recommend={"rule": "10 cells per profile", "status": "default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     design: Literal["auto", "group", "sample+group"] = P(
         "auto", "--design",
         "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. "
         "group: one group term. sample+group: a sample term is added.",
         when=("test", "pseudobulk"),
         recommend={"rule": "sample+group when every sample has both sides", "status": "default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     tie_correct: bool = P(
         True, "--tie-correct",
         "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
         onoff=True, recommend={"rule": "R wilcox.test behaviour; false = scanpy default",
-                               "status": "studio-default", "doc": "docs/cellstudio/markers_contract.md"})
+                               "status": "studio-default", "doc": "docs/cellstudio/markers.md"})
     logfc_method: Literal["seurat", "scanpy"] = P(
         "seurat", "--logfc-method",
         "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. "
         "scanpy: log2 ratio of the exponentiated means.",
         recommend={"rule": "Seurat avg_log2FC", "status": "default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     min_logfc: float = P(
         0.25, "--min-logfc",
         "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the "
         "positive direction).", ge=0,
         recommend={"rule": "Seurat logfc.threshold", "status": "default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     min_pct: float = P(
         0.08, "--min-pct",
         "A gene is tested only if detected in at least this fraction of the cells of one side.", ge=0, le=1,
         recommend={"rule": "between Seurat 0.1 and the original analysis 0.05", "status": "studio-default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     only_pos: bool = P(
         True, "--only-pos",
         "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes "
         "higher in b are listed too (negative log2fc).",
         onoff=True, recommend={"rule": "positive markers only; Seurat only.pos is false",
-                               "status": "studio-default", "doc": "docs/cellstudio/markers_contract.md"})
+                               "status": "studio-default", "doc": "docs/cellstudio/markers.md"})
     max_cells_per_group: int | None = P(
         None, "--max-cells-per-group",
         "Each side of a contrast is downsampled to at most this many cells (seeded).", ge=1,
-        recommend={"rule": "no downsampling", "status": "none", "doc": "docs/cellstudio/markers_contract.md"})
+        recommend={"rule": "no downsampling", "status": "none", "doc": "docs/cellstudio/markers.md"})
     p_adjust: Literal["bh", "holm"] = P(
         "bh", "--p-adjust",
         "BH controls the false discovery rate and assumes independence or positive dependence between genes. "
@@ -282,7 +282,7 @@ class Markers(_Model):
         "samples and the clusters were defined from the same data, so these p-values are inflated: use them to "
         "rank genes.",
         recommend={"rule": "Benjamini-Hochberg", "status": "studio-default",
-                   "doc": "docs/cellstudio/markers_contract.md"})
+                   "doc": "docs/cellstudio/markers.md"})
     write_all: bool = P(
         False, "--write-all",
         "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.")

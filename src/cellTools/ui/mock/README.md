@@ -1,7 +1,6 @@
 # cellStudio mock API
 
-A stdlib-only (Python 3.9+) stand-in for the backend API of `docs/cellstudio/contract.md`
-sections 3 and 4, to build and test the frontend before the real server exists.
+A stdlib-only (Python 3.9+) stand-in for the backend API (`src/cellTools/ui/server/`), to build and test the frontend before the real server exists.
 
     PYTHONPATH=src python -m cellTools.ui.mock                    # http://127.0.0.1:8765/
     python -m cellTools.ui.mock --preset all                      # every phase already run

@@ -1,4 +1,4 @@
-"""Fake cellMarkers results for the mock: deterministic, shaped as markers_contract.md section 6.
+"""Fake cellMarkers results for the mock: deterministic, shaped as the real markers API.
 
 A run snapshots its parameters (as the real tool does: the table is the last run's file), builds the
 rows of every contrast once and serves the routes from them.

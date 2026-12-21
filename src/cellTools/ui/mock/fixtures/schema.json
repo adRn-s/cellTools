@@ -635,7 +635,7 @@
        "guide": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "tool default",
         "rule": "the cluster ids",
         "status": "default"
@@ -660,7 +660,7 @@
        "guide": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "no data-derived rule",
         "rule": "none: group by the cluster store",
         "status": "none"
@@ -678,7 +678,7 @@
        },
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "no data-derived rule",
         "rule": "[] = every cluster against the rest",
         "status": "none"
@@ -699,7 +699,7 @@
        "guide": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "tool default",
         "rule": "rank-sum, tie-corrected",
         "status": "default"
@@ -723,7 +723,7 @@
        "guide": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "no data-derived rule",
         "rule": "none: required for pseudobulk",
         "status": "none"
@@ -743,7 +743,7 @@
        "minimum": 1,
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "tool default",
         "rule": "10 cells per profile",
         "status": "default"
@@ -768,7 +768,7 @@
        "guide": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "tool default",
         "rule": "sample+group when every sample has both sides",
         "status": "default"
@@ -789,7 +789,7 @@
        "onoff": true,
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "default in cellStudio, off in the tool",
         "rule": "R wilcox.test behaviour; false = scanpy default",
         "status": "studio-default"
@@ -809,7 +809,7 @@
        "guide": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "tool default",
         "rule": "Seurat avg_log2FC",
         "status": "default"
@@ -826,7 +826,7 @@
        "minimum": 0,
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "tool default",
         "rule": "Seurat logfc.threshold",
         "status": "default"
@@ -844,7 +844,7 @@
        "minimum": 0,
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "default in cellStudio, off in the tool",
         "rule": "between Seurat 0.1 and the original analysis 0.05",
         "status": "studio-default"
@@ -861,7 +861,7 @@
        "onoff": true,
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "default in cellStudio, off in the tool",
         "rule": "positive markers only; Seurat only.pos is false",
         "status": "studio-default"
@@ -886,7 +886,7 @@
        "guide": "Each side of a contrast is downsampled to at most this many cells (seeded).",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "no data-derived rule",
         "rule": "no downsampling",
         "status": "none"
@@ -905,7 +905,7 @@
        "guide": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
        "pending": false,
        "recommend": {
-        "doc": "docs/cellstudio/markers_contract.md",
+        "doc": "docs/cellstudio/markers.md",
         "label": "default in cellStudio, off in the tool",
         "rule": "Benjamini-Hochberg",
         "status": "studio-default"
@@ -1868,7 +1868,7 @@
      "recommend": {
       "rule": "the cluster ids",
       "status": "default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "tool default"
      }
     },
@@ -1883,7 +1883,7 @@
      "recommend": {
       "rule": "none: group by the cluster store",
       "status": "none",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "no data-derived rule"
      }
     },
@@ -1897,7 +1897,7 @@
      "recommend": {
       "rule": "[] = every cluster against the rest",
       "status": "none",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "no data-derived rule"
      }
     },
@@ -1911,7 +1911,7 @@
      "recommend": {
       "rule": "rank-sum, tie-corrected",
       "status": "default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "tool default"
      }
     },
@@ -1929,7 +1929,7 @@
      "recommend": {
       "rule": "none: required for pseudobulk",
       "status": "none",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "no data-derived rule"
      }
     },
@@ -1947,7 +1947,7 @@
      "recommend": {
       "rule": "10 cells per profile",
       "status": "default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "tool default"
      }
     },
@@ -1965,7 +1965,7 @@
      "recommend": {
       "rule": "sample+group when every sample has both sides",
       "status": "default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "tool default"
      }
     },
@@ -1980,7 +1980,7 @@
      "recommend": {
       "rule": "R wilcox.test behaviour; false = scanpy default",
       "status": "studio-default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "default in cellStudio, off in the tool"
      }
     },
@@ -1994,7 +1994,7 @@
      "recommend": {
       "rule": "Seurat avg_log2FC",
       "status": "default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "tool default"
      }
     },
@@ -2008,7 +2008,7 @@
      "recommend": {
       "rule": "Seurat logfc.threshold",
       "status": "default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "tool default"
      }
     },
@@ -2022,7 +2022,7 @@
      "recommend": {
       "rule": "between Seurat 0.1 and the original analysis 0.05",
       "status": "studio-default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "default in cellStudio, off in the tool"
      }
     },
@@ -2037,7 +2037,7 @@
      "recommend": {
       "rule": "positive markers only; Seurat only.pos is false",
       "status": "studio-default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "default in cellStudio, off in the tool"
      }
     },
@@ -2051,7 +2051,7 @@
      "recommend": {
       "rule": "no downsampling",
       "status": "none",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "no data-derived rule"
      }
     },
@@ -2065,7 +2065,7 @@
      "recommend": {
       "rule": "Benjamini-Hochberg",
       "status": "studio-default",
-      "doc": "docs/cellstudio/markers_contract.md",
+      "doc": "docs/cellstudio/markers.md",
       "label": "default in cellStudio, off in the tool"
      }
     },

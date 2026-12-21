@@ -1,9 +1,9 @@
 # cellStudio result cache
 
 Going back to a value you already tried (resolution 0.4, then 0.8, then 0.4 again) loads the stored
-result instead of running the tool again. This page is the design and the as-built behaviour.
+result instead of running the tool again. This page describes how it works.
 
-## Design
+## How it works
 
 **Where.** `<outdir>/cache/<phase>-<key>/`, one directory per computed result. `<key>` is 20 hex
 characters. The sweep of the Explore button is stored as `explore-<key>`.
@@ -31,8 +31,7 @@ therefore never serves an older result. The sweep key uses the graph hash, the e
 seed. The markers `params_hash` includes the sha256 and size of the metadata file (a file parameter), so a content
 change misses the cache and a touch does not.
 
-`threads` is not in the key. The assumption is that results do not depend on it. If a tool turns out to
-give different output for different thread counts, add it to `key()`.
+`threads` is not in the key. The assumption is that results do not depend on it.
 
 **Only with a current upstream.** If an upstream phase is stale the key would not identify the result, so
 that run is not cached and is not looked up.

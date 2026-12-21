@@ -215,7 +215,7 @@ export function unavailableTests(engines) {
   return out;
 }
 
-// Runtime model in seconds, calibrated on a mouse test sample (docs/cellstudio/markers_contract.md section 10, Calibration).
+// Runtime model in seconds, calibrated on a mouse test sample.
 //   mast:       fixed + per_gene_cell * tested_genes * cells / threads
 //   pseudobulk: fixed + per_gene_profile * tested_genes * profiles
 export const RUNTIME_MODEL = {

@@ -1,4 +1,4 @@
-"""decisions.json sidecars of cellRNA, cellNeighbors, cellCluster and cellDoublet-rna (docs/cellstudio/contract.md)."""
+"""decisions.json sidecars of cellRNA, cellNeighbors, cellCluster and cellDoublet-rna (docs/cellstudio/guide.md, decisions.json)."""
 import json
 import subprocess
 

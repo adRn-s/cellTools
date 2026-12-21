@@ -28,7 +28,9 @@ GENOMES = {"GRCh38": "GRCh38_gencode_50", "GRCm38": "mm10_ucsc", "GRCm39": "mm39
 # h5ads without obs.reference_genome (the mouse kidney one) only name the organism: the candidates, in order of
 # preference; the extent of the fragments decides (``pick_genome``).
 TAXA = {"NCBITaxon:9606": ["GRCh38"], "NCBITaxon:10090": ["GRCm39", "GRCm38"]}
-ORGANISMS = Path("/data/repository/organisms")  # chromosome names must match the fragments: GENCODE-style and UCSC
+# A genome collection with one directory per genome (``<dir>/genome_fasta/genome.fa.fai`` plus the blacklist below).
+# Chromosome names must match the fragments: GENCODE-style and UCSC.
+ORGANISMS = Path(os.environ.get("CELLTOOLS_GENOMES_DIR", "/data/repository/organisms"))
 BLACKLISTS = {"GRCh38_gencode_50": "akundaje/blacklist.bed", "mm10_ucsc": "annotation/blacklist.bed",
               "mm39_ucsc": "annotation/blacklist.bed"}
 

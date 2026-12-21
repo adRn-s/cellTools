@@ -223,6 +223,9 @@ from the same data. Rank genes by p_adj together with the fold-change; do not re
 The volcano plot and dot plot draw the same numbers. Click a point in the volcano to filter the table to that gene.
 Export writes the run or one contrast as TSV or CSV.
 
+The tests (wilcoxon, mast, pseudobulk), every parameter, the score and the output columns are described in
+[markers.md](markers.md).
+
 ## The saved file
 
 `workflow.yaml` (or `.json`; **Save .yaml** / **Save .json** download it) contains the parameters of every
@@ -296,6 +299,36 @@ Under `--outdir`:
 The `decisions.json` sidecars hold what the tool resolved (`resolved`, `rules`), counts, warnings
 and diagnostics, and are what the app reads. UMAP has no sidecar. The stores are AnnData Zarr and open with
 anndata or scanpy; the downstream `cell*` commands read them as usual.
+
+### decisions.json
+
+Each Rust tool writes `<store stem>.<tool>.decisions.json` beside its output store (a trailing `.zarr` is
+the extension), also when run from the command line:
+
+```json
+{"schema": 1, "tool": "cellQC-rna", "version": "0.0.0", "phase": "qc",
+ "resolved": {"min_genes": 851.6},
+ "rules": {"min_genes": "MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes"},
+ "counts": {"cells_in": 7022, "cells_pass": 6701, "failed_by": {"min_genes": 321, "max_pct_mt": 12}},
+ "warnings": ["no gene matches --mt-prefix 'MT-'"],
+ "diagnostics": {}}
+```
+
+- `resolved`: only the values that were `auto` on the command line, keyed by the workflow field name, numbers
+  as numbers. `rules`: the same keys, one line each on how the value was derived.
+- `counts`: cell (and gene) counts for display, for example `cells_in`, `cells_pass`, `failed_by` (cells
+  failing each gate; a cell can fail several), `hvg`, `flagged`, `clusters`.
+- `warnings`: messages for a person, shown as they are.
+- `diagnostics`: small per-tool data, for example the applied QC thresholds, the PC counts of each rule, the
+  doublet threshold rule, or the rows of the cluster criterion table. Large arrays go to a TSV or the store.
+
+### HTTP API
+
+The browser and the MCP server ([mcp.md](mcp.md)) use the same JSON API under `/api/`. The running server
+documents every endpoint with its request and response shapes at `/api/docs` (OpenAPI UI) and
+`/api/openapi.json`. Errors are `{"detail": "..."}`; 409 means the app refuses the action (a locked phase, a
+running job, an upstream phase that has not run, a changed input), 422 an invalid value. Only one job runs at
+a time, and the workflow autosaves to `<outdir>/workflow.yaml` after every change.
 
 ### The cache
 
