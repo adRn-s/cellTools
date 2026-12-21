@@ -384,14 +384,14 @@ def test_pseudobulk_side_with_fewer_than_three_samples_is_422(make_client, tmp_p
 
  # --- real chain: the Rust cellMarkers on a cluster store made by the test ---------------------------
 
-REAL_BIN = Path("/scratch/local/nano/home/.cache/nono-tmp/cargo-target-feat-cellmarkers-tool/release/cellMarkers-rs")
+REAL_BIN = Path(__file__).resolve().parents[1] / "rust/target/release/cellMarkers-rs"
 
 
 @pytest.fixture
 def real_bin_dir(tmp_path, monkeypatch):
     """CELLTOOLS_BIN_DIR with cellMarkers -> the built cellMarkers-rs; skips when it is not built here."""
     if not REAL_BIN.is_file():
-        pytest.skip(f"{REAL_BIN} not built: build cellMarkers-rs on feat/cellmarkers-tool first")
+        pytest.skip(f"{REAL_BIN} not built: cargo build --release --manifest-path rust/Cargo.toml")
     d = tmp_path / "realbin"
     d.mkdir()
     for name in ("cellMarkers", "cellMarkers-rs"):

@@ -2,7 +2,7 @@
 //!
 //! One pass per contig (contigs run in parallel). Per barcode: fragment count, mean/median fragment
 //! length, nucleosome ratio, and optionally FRiP and TSS enrichment. FRiP and TSS enrichment follow
-//! SnapATAC2 v2.10.0 (`snapatac2-core/src/preprocessing/qc.rs`); rules in SPEC.md (internal docs repo), "cellQC".
+//! SnapATAC2 v2.10.0 (`snapatac2-core/src/preprocessing/qc.rs`).
 //! Both fragment ends are Tn5 insertions (0-based `start` and `end - 1`); the `count` column is ignored.
 //!
 //! The last column, `pass_qc`, is the gate `n_fragments >= --min-fragments` and (with `--tss`)

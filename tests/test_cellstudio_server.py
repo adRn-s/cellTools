@@ -990,7 +990,7 @@ def test_real_qc_view_all_cells_on_martzloff(tmp_path):
     assert c.get("/api/workflow").json()["qc_view"]["current"] is True
 
 
-# ---- build id and user activity (card #90: deploy only when idle) ---------------------------------
+# ---- build id and user activity (deploy only when idle) ---------------------------------
 
 def test_build_id_order_env_then_file_then_git(tmp_path, monkeypatch):
     from cellTools.ui.server import build

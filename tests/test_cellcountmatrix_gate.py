@@ -1,6 +1,6 @@
 """Phase 2 gate (b): cellCountMatrix-atac output equals the independent ArchR-transcribed reference.
 
-Runs on the real chr21 slice (DATA.md in the internal docs repo). Skipped when the binary or data are absent.
+Runs on the real chr21 slice (data/README.md). Skipped when the binary or data are absent.
 Build first: `cargo build --manifest-path rust/Cargo.toml`.
 """
 import gzip

@@ -3,7 +3,7 @@
 //! Both return the column names (`var` index) and, per contig, the features on that contig.
 //! Column numbers are global and follow input order (peaks: file order; TSS: GTF `gene` order or BED order).
 //! Peaks/TSS on contigs not in `--chrom-sizes` or in `--exclude-chr` are dropped with a count on stderr.
-//! Rules: SPEC.md in the internal docs repo, "cellCountMatrix-atac".
+//! Flags and outputs: README.md, "cellCountMatrix-atac".
 
 use crate::count::Feature;
 use anyhow::{bail, Context, Result};

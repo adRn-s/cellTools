@@ -2,7 +2,7 @@
 
 Inventory of the datasets available locally under `data/`. Everything here except this file is git-ignored (see `.gitignore`). The repo-root `README.md` documents the tools; this file only lists data.
 
-The data physically lives in the master checkout (`/scratch/local/nano/home/bioinfo/cellTools/data/`). Worktrees reach it through symlinks (`data/<name>` -> master's `data/<name>`).
+Git worktrees of the repo can share one copy through symlinks (`data/<name>` -> the main checkout's `data/<name>`).
 
 Cell counts below were counted locally from the downloaded files, except where marked "from the paper/GEO".
 
@@ -14,10 +14,10 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `shareseq/` | SHARE-seq | Mouse skin, brain, lung; human and mouse cell lines | Plate-based split-pool indexing (not droplet) | RNA + ATAC | GEO GSE140203 | only via human/mouse species mixes | yes |
 | `bmmc/` | NeurIPS 2021 BMMC multiome | Human, bone marrow mononuclear cells | 10x Genomics Multiome, 4 sites, 10 donors | RNA + ATAC (processed) | GEO GSE194122 | no | yes (conference paper) |
 | `dogma/` | DOGMA-seq PBMC | Human, PBMC | 10x Genomics-based, modified protocol | RNA + ATAC + protein (ADT) | GEO GSE166188 | no | yes |
-| `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype); #40 candidate (ATAC) | yes |
-| `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype); #40 candidate (multiome) | yes |
-| `kang2018_pbmc/` | Kang 2018 PBMC, 8 donors per batch (16 in all), control and IFN-beta (batch 1: lanes A-C, batch 2: ctrl, stim) | Human, PBMC | 10x Chromium v1/v2 | RNA only | GEO GSE96583 | yes, demuxlet (genotype) and cell types; used by `doublet_kang_pbmc.md` | yes (Nat Biotechnol 2018) |
-| `hgmm_atac10k/` | 10k 1:1 GM12878 + EL4, ATAC v2 | Human + mouse cell lines (nuclei) | 10x scATAC v2, Chromium X | ATAC | none (10x public dataset) | yes, species-mix; #40 candidate (deep ATAC) | no |
+| `archr_celllines/` | ArchR cell-line mix | Human, 10 cell lines mixed | 10x scATAC | ATAC | GEO GSE162690 | yes, demuxlet (genotype) | yes |
+| `haec_multiome/` | HAEC multiome, all 7 lanes | Human, aortic endothelial cells, 6 pooled donors | 10x Multiome | RNA + ATAC | GEO GSE228428 | yes, demuxlet (genotype) | yes |
+| `kang2018_pbmc/` | Kang 2018 PBMC, 8 donors per batch (16 in all), control and IFN-beta (batch 1: lanes A-C, batch 2: ctrl, stim) | Human, PBMC | 10x Chromium v1/v2 | RNA only | GEO GSE96583 | yes, demuxlet (genotype) and cell types; used by the doublet benchmark ([doublets.md](../docs/benchmarks/doublets.md)) | yes (Nat Biotechnol 2018) |
+| `hgmm_atac10k/` | 10k 1:1 GM12878 + EL4, ATAC v2 | Human + mouse cell lines (nuclei) | 10x scATAC v2, Chromium X | ATAC | none (10x public dataset) | yes, species-mix | no |
 | `pbmc_atac10k/` | 10k human PBMC, ATAC v2 | Human, PBMC (nuclei) | 10x scATAC v2, Chromium X | ATAC only | none (10x public dataset) | no | no |
 | `pbmc_rna10k/` | 10k human PBMC, 3' v3 | Human, PBMC (cells) | 10x 3' v3 | RNA only | none (10x public dataset) | no | no |
 | `tabula_muris_ss2/` | Tabula Muris, FACS / Smart-seq2, 18 tissues | Mouse | Smart-seq2 | RNA only | GEO GSE109774 | no | yes (Nature 2018) |
@@ -25,24 +25,20 @@ Cell counts below were counted locally from the downloaded files, except where m
 | `lung_snatac/` | Human lung snATAC (3 age groups) | Human, lung | snATAC-seq | ATAC only, per-donor matrices (no fragments) | GEO GSE161381 | no | yes |
 | `pbmc_granulocyte_sorted_3k/` | 10x Multiome PBMC 3k, granulocytes removed by sorting | Human, PBMC (nuclei) | 10x Multiome | RNA + ATAC | none (10x public dataset) | no | no |
 | `pbmc3k_raw.h5ad`, `pbmc3k_chr21.tar.gz` | Small PBMC 3k test inputs (files, not folders) | Human, PBMC | 10x | RNA (`.h5ad`); ATAC chr21 slice (tar) | none | no | no |
-| `martzloff/` | Internal core-facility project (EU056361 and related samples), not public | Mouse | 10x (Cell Ranger outs) | RNA | none (internal) | no | no |
-
-Folders that hold our own outputs, not source data, are listed under [Not source datasets](#not-source-datasets).
 
 ## Checksums
 
 Every dataset has an `md5sums.txt` (check with `cd data/<name> && md5sum -c md5sums.txt`). GEO and 10x publish no checksums for these files, so every list was computed by us from the files on disk, and it can only show that a file changed after that date, not that the download was complete.
 
 - Computed right after download: `brain10k/` (from the 10x release), `hgmm_atac10k/`, `pbmc_atac10k/`, `pbmc_rna10k/`, `tabula_muris_ss2/`, `lung_snrna/`, `lung_snatac/`.
-- Computed later, on 2026-12-21, for data downloaded before checksums were required (card #10): `archr_celllines/`, `bmmc/`, `dogma/`, `haec_multiome/`, `kang2018_pbmc/`, `shareseq/`, `pbmc_granulocyte_sorted_3k/`. These cover the downloaded files only: `dogma/` and `shareseq/` the GEO tar, `filelist.txt` and `raw/` (not our `bl/`, `frag/`, `zarr/`, `out/`); `pbmc_granulocyte_sorted_3k/` the `pbmc_granulocyte_sorted_3k_*` files from 10x. `dl.log` files are left out. The `.tbi` files built locally (`archr_celllines/`, unpacked in `haec_multiome/`) are included.
-- Also computed on 2026-12-21: `reference/` (all files), `martzloff/` (all files; internal data, so these show only that a file changed after that date), and `data/md5sums.txt` for the two loose files `pbmc3k_raw.h5ad` and `pbmc3k_chr21.tar.gz`.
-- The working folders under [Not source datasets](#not-source-datasets) have no checksums.
+- Computed later, on 2026-12-21, for data downloaded before checksums were required: `archr_celllines/`, `bmmc/`, `dogma/`, `haec_multiome/`, `kang2018_pbmc/`, `shareseq/`, `pbmc_granulocyte_sorted_3k/`. These cover the downloaded files only: `dogma/` and `shareseq/` the GEO tar, `filelist.txt` and `raw/` (not our `bl/`, `frag/`, `zarr/`, `out/`); `pbmc_granulocyte_sorted_3k/` the `pbmc_granulocyte_sorted_3k_*` files from 10x. `dl.log` files are left out. The `.tbi` files built locally (`archr_celllines/`, unpacked in `haec_multiome/`) are included.
+- Also computed on 2026-12-21: `reference/` (all files) and `data/md5sums.txt` for the two loose files `pbmc3k_raw.h5ad` and `pbmc3k_chr21.tar.gz`.
 
 ## Reference genomes
 
 Genomes, annotations (GTF, BED), chromosome sizes, blacklists and aligner indices are not stored here. The CELLxGENE examples of cellStudio read chromosome sizes and blacklists from a genome collection with one directory per genome (`GRCh38_gencode_50`, `mm10_ucsc`, `mm39_ucsc`, each with `genome_fasta/genome.fa.fai` and a blacklist BED); set `CELLTOOLS_GENOMES_DIR` to its path. Chromosome names (`chr1` against `1`) must match the fragments.
 
-One exception, kept for older notes and scripts: `reference/` has `gencode.v32.annotation.gtf.gz` and `gencode.v44.annotation.gtf.gz` (GENCODE, GRCh38) and `GRCh38.chrom.sizes` (194 contigs), downloaded for the brain10k benchmark (`brain10k_work/NOTES.md`, 2026-11-03). Do not add to it; new work reads from `/data/repository/organisms/`.
+One exception, kept for older notes and scripts: `reference/` has `gencode.v32.annotation.gtf.gz` and `gencode.v44.annotation.gtf.gz` (GENCODE, GRCh38) and `GRCh38.chrom.sizes` (194 contigs), downloaded for the brain10k benchmark. Do not add to it; new work reads from the genome collection.
 
 ## brain10k/
 
@@ -177,23 +173,7 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 ## pbmc3k_raw.h5ad and pbmc3k_chr21.tar.gz
 
 - `pbmc3k_raw.h5ad` (5.9 MB): 2,698 PBMC cells after QC, raw counts, no labels. Origin not recorded; the cell count matches the scanpy "pbmc3k" tutorial set after its QC (not checked further).
-- `pbmc3k_chr21.tar.gz` (5.5 MB): the output of `docs/tutorials/make_tutorial_data.py` (chr21 fragments, peaks, GENCODE v32 chr21 genes, `chrom.sizes`, `clusters.tsv`, `cell_calls.tsv`) from `pbmc_granulocyte_sorted_3k`, packed for upload (`brain10k_work/NOTES.md`). The CI notebooks build the same files themselves.
-
-## martzloff/
-
-- Internal core-facility project, mouse, 10x Cell Ranger outputs (`resources/raw_data/counts_EU056361/...`, SCF-GFP digest), R/Quarto analysis code (`code/`, `Makefile`) and the reports sent to the user (`reports/`). 70 GB, almost all in `resources/`.
-- Not public: do not share it or copy it out of this machine. No md5, not a download.
-- Used as a real RNA dataset by the cellStudio tests and docs (`tests/test_cellstudio_server.py`, `test_cellstudio_umap.py`, `test_workflow.py`, `test_cellmarkers_cli.py`, `docs/cellstudio/`); the tests skip when the file is missing.
-
-## Not source datasets
-
-Our own outputs of benchmark runs (the benchmark scripts are not in this repo). No md5, not part of the inventory.
-
-- `auto_qc_runs/`: output of `cellDoublet` threshold and AMULET test runs (folder `scDoublet/`, named after the tool's old name: `.doublets.zarr`, score and histogram TSVs, `run.log`). 2.5 GB.
-- `brain10k_work/`: chr1 slice of brain10k and the QC benchmark against SnapATAC2 (`NOTES.md`, scripts, results). 3.6 GB.
-- `doublet_validation/`: doublet-tool runs on `archr_celllines` (`archr/`), `haec_multiome` (`haec/`) and the rate studies (`rate_est/`, `rate_study/`). 6.2 GB.
-- `like_for_like/`: RNA, ATAC and WNN Zarr stores of the like-for-like comparison. 258 MB.
-- `rendered`: symlink to `~/syncthing/public/cellTools` (rendered notebooks and reports for sharing).
+- `pbmc3k_chr21.tar.gz` (5.5 MB): the output of `docs/tutorials/make_tutorial_data.py` (chr21 fragments, peaks, GENCODE v32 chr21 genes, `chrom.sizes`, `clusters.tsv`, `cell_calls.tsv`) from `pbmc_granulocyte_sorted_3k`, packed for upload. The CI notebooks build the same files themselves.
 
 ## Peculiarities
 
@@ -201,7 +181,7 @@ Our own outputs of benchmark runs (the benchmark scripts are not in this repo). 
 - Species mixes: the GM12878 + 3T3 and K562 + Raw 264.7 SHARE-seq samples contain human and mouse cells in the same wells, delivered as separate hg19 and mm10 files. Cross-species barcodes give ground-truth doublets.
 - SHARE-seq brain is small: 3,293 ATAC cells (5,875 RNA cells), not 10k.
 - SHARE-seq barcode formats differ between files: fragments use commas (`R1.77,R2.15,R3.31,P1.32`), barcodes and matrices use dots. The ATAC and RNA barcodes of the same cell differ in the last round (`P1.32` vs `P1.40` in the brain label file); use the `*_celltype.txt.gz` table (`atac.bc`, `rna.bc`) to match them.
-- SHARE-seq fragments are not tabix-indexed and not 10x-formatted; check against `src/doublet_io.rs` before running.
+- SHARE-seq fragments are not tabix-indexed and not 10x-formatted; check against `rust/src/doublet_io.rs` before running.
 - GSM numbers skip 598 and 609 in GSE140203.
 - BMMC has no fragments (see above).
 - Genotype (demuxlet) labels cover every barcode in the library, mostly empty or low-coverage `AMB`; restrict to cells before computing doublet rates.
@@ -211,7 +191,7 @@ Our own outputs of benchmark runs (the benchmark scripts are not in this repo). 
 
 - Source: 10x Genomics public dataset "10k 1:1 Mixture of Human GM12878 and Mouse EL4 Cells, ATAC v2, Chromium X" (Cell Ranger ATAC 2.1.0, published 2022-03-29, CC BY 4.0), `https://cf.10xgenomics.com/samples/cell-atac/2.1.0/10k_hgmm_ATACv2_nextgem_Chromium_X/`. Nuclei, about 100k read pairs per cell. Not published in a paper. Downloaded 2026-12-18.
 - Files (about 3.5 GB; `md5sums.txt` is ours, computed after download): `fragments.tsv.gz` (3.24 GB, `gzip -t` ok) + `.tbi`, `singlecell.csv`, `peaks.bed`, `filtered_peak_bc_matrix.h5` (174 MB), `summary.json`, `web_summary.html`.
-- Labels: `singlecell.csv` has `is_GRCh38_cell_barcode` and `is_mm10_cell_barcode`. 10x annotates 5,064 human and 5,545 mouse nuclei. Counted locally: 4,595 barcodes flagged human only, 5,076 mouse only, 469 flagged as both (species-mix doublets; the flags are per-genome cell calls, so the counts differ from 10x's annotated numbers). Candidate for #40 (deep ATAC doublet labels).
+- Labels: `singlecell.csv` has `is_GRCh38_cell_barcode` and `is_mm10_cell_barcode`. 10x annotates 5,064 human and 5,545 mouse nuclei. Counted locally: 4,595 barcodes flagged human only, 5,076 mouse only, 469 flagged as both (species-mix doublets; the flags are per-genome cell calls, so the counts differ from 10x's annotated numbers).
 - Genomes: GRCh38 + mm10 combined reference.
 
 ## pbmc_atac10k/
@@ -242,7 +222,7 @@ Our own outputs of benchmark runs (the benchmark scripts are not in this repo). 
 - Use: pairing test with one modality missing, from same-donor RNA and ATAC (not multiome, cells are not barcode-matched). Matrices only, so fragment-based tools cannot run on it.
 - `GSE161381_RAW.tar` stays packed (not extracted).
 
-## Gaps from card #10 still open
+## Gaps still open
 
 - Granja 2019, GEO GSE139369 (`RAW.tar` 20 GB): not downloaded. The lung pair covers the same-donor RNA + ATAC need; fetch it only if a test needs fragments.
 - A real library where one modality failed: nothing found. D110 in `lung_snatac/` is the closest natural case (ATAC present, RNA absent).

@@ -1,4 +1,4 @@
-"""Browser sessions of a shared cellStudio (``cellStudio --sessions``, e.g. cell.omics.dev).
+"""Browser sessions of a shared cellStudio (``cellStudio --sessions``, e.g. one public deployment for a team).
 
 Each browser (cookie ``cellstudio_sid``) gets its own ``core.Session``: its own workflow, autosaved in
 ``<home>/sessions/<sid>/<dataset>/workflow.yaml`` beside the visible result links. ``<home>/cache`` and

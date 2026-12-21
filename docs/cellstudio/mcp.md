@@ -45,7 +45,7 @@ The proxy token (`CELLSTUDIO_PROXY_TOKEN`) goes only to the address the server s
 `GET /api/activity` (no session needed, behind the proxy token like the rest) returns
 `{build, jobs_running, active_sessions, stalled_sessions, last_activity, idle_seconds, stall_seconds}`.
 A browser counts as active for 20 minutes after its last page load or write (POST/PUT/PATCH/DELETE), and as
-stalled after that. Polling GETs and event streams do not count. The production deploy uses this endpoint
+stalled after that. Polling GETs and event streams do not count. A deploy script can use this endpoint
 to wait until nobody works before it restarts the service.
 
 ## Decisions
