@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cellTools"
 dynamic = ["version"]
-description = "deepTools-style utilities for single-cell (ATAC first, multiome later)"
+description = "Command-line utilities for single-cell data (scRNA, scATAC, multiome)"
 requires-python = ">=3.10"
 dependencies = ["pysam>=0.22", "mudata>=0.2.0"]
 
@@ -25,7 +25,6 @@ cellCountMatrix-atac = "cellTools.cellcountmatrix_atac:main"
 cellGeneMatrix-atac = "cellTools.cellgenematrix_atac:main"
 cellQC-atac = "cellTools.cellqc_atac:main"
 cellMuData = "cellTools.cellmudata:main"
-cellAlignmentSieve-atac = "cellTools.cellalignmentsieve_atac:main"
 cellFragCoverage-atac = "cellTools.cellfragcoverage_atac:main"
 cellQC-rna = "cellTools.cellqc_rna:main"
 cellRNA = "cellTools.cellrna:main"

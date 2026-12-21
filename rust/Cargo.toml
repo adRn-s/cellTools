@@ -21,10 +21,6 @@ name = "cellFragCoverage-atac-rs"
 path = "src/frag_coverage.rs"
 
 [[bin]]
-name = "cellAlignmentSieve-atac-rs"
-path = "src/alignment_sieve_main.rs"
-
-[[bin]]
 name = "cellQC-rna-rs"
 path = "src/qc_rna.rs"
 
@@ -65,7 +61,6 @@ anndata = "0.7.0"
 anndata-zarr = "0.2.0"
 polars = { version = "0.53", default-features = false }
 nalgebra-sparse = "0.11"
-hp = { package = "deeptools-core", git = "https://github.com/adRn-s/deepTools", tag = "celltools-pin-1510", default-features = false, features = ["io"] }
 rayon = "1"
 clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"
@@ -73,6 +68,7 @@ num_cpus = "1.16"
 flate2 = "1"
 csv = "1.3"
 bigtools = { version = "0.5.8", default-features = false, features = ["read", "write"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
 nix = { version = "0.28", features = ["resource"] }
 rust-htslib = { version = "1.0.1", default-features = false }
 single-clustering = "0.7"

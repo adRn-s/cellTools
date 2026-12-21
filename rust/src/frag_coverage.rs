@@ -1,14 +1,13 @@
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
-use bigtools::Value;
+use bigtools::beddata::BedParserStreamingIterator;
+use bigtools::{BigWigWrite, Value};
 use clap::Parser;
 use flate2::read::MultiGzDecoder;
-use hp::filehandler::write_covfile;
-use hp::normalization::{scale_factor, Normalization};
 use rust_htslib::bam::{self, Read};
 use celltools_graph::verbosity::{Level, Verbosity, VerbosityArg};
 
@@ -116,6 +115,43 @@ fn accumulate(
     Ok((bins, mapped))
 }
 
+/// Scale applied to raw fragment counts per bin (same f32 arithmetic as deepTools bamCoverage).
+/// CPM: counts per million fragments. RPKM: per million fragments and per kb of bin.
+fn scale_factor(method: &str, mapped: u32, bin: u32) -> f32 {
+    let per_million = mapped as f32 / 1e6;
+    match method {
+        "RPKM" => 1.0 / (per_million * (bin as f32 / 1000.0)),
+        _ => 1.0 / per_million,
+    }
+}
+
+/// Write the merged runs as bedGraph (plain text) or bigWig (bigtools, chromosomes in `lines` order).
+fn write_track(
+    lines: Vec<(String, Value)>,
+    output: &str,
+    format: &str,
+    chromsizes: HashMap<String, u32>,
+) -> Result<()> {
+    if format == "bedgraph" {
+        let mut w = BufWriter::new(File::create(output).with_context(|| format!("create {output}"))?);
+        for (chrom, v) in &lines {
+            writeln!(w, "{chrom}\t{}\t{}\t{}", v.start, v.end, v.value)?;
+        }
+        w.flush().with_context(|| format!("write {output}"))?;
+    } else {
+        let vals = BedParserStreamingIterator::wrap_infallible_iter(lines.into_iter(), false);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .build()
+            .context("tokio runtime for bigWig writing")?;
+        BigWigWrite::create_file(output, chromsizes)
+            .with_context(|| format!("create bigWig {output}"))?
+            .write(vals, runtime)
+            .map_err(|e| anyhow!("write bigWig {output}: {e}"))?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Args::parse();
     let v = Verbosity::new("cellFragCoverage-atac", args.verbose.count);
@@ -148,7 +184,7 @@ fn main() -> Result<()> {
     }
     let scale = match args.normalize.as_str() {
         "None" => 1.0,
-        m @ ("CPM" | "RPKM") => scale_factor(m.parse::<Normalization>()?, mapped, args.bin_size, 0, 0.0, None)?,
+        "CPM" | "RPKM" => scale_factor(&args.normalize, mapped, args.bin_size),
         other => bail!("unsupported --normalize {other} (use CPM, RPKM or None)"),
     };
     v.medium(format_args!("{mapped} fragments on {} chromosomes, normalize {} gives scale {scale}", sizes.len(), args.normalize));
@@ -183,7 +219,7 @@ fn main() -> Result<()> {
     v.medium(format_args!("{} non-zero runs to write", lines.len()));
     v.lap("bin and merge");
     let chromsizes: HashMap<String, u32> = sizes.iter().cloned().collect();
-    write_covfile(lines.into_iter(), &args.output, &format, chromsizes);
+    write_track(lines, &args.output, &format, chromsizes)?;
     v.lap("write covfile");
     eprintln!("{mapped} fragments, scale {scale}, wrote {}", args.output);
     Ok(())
@@ -247,6 +283,22 @@ mod tests {
         assert_eq!(bins["chr2"], vec![1.0]);
         // empty (e <= s) fragments and fragments on unknown contigs are not counted
         assert_eq!(mapped, 3);
+    }
+
+    #[test]
+    fn scale_factor_cpm_and_rpkm() {
+        // 2e6 fragments: CPM 0.5; RPKM with 50 bp bins is 0.5 / 0.05 = 10
+        assert_eq!(scale_factor("CPM", 2_000_000, 50), 0.5);
+        assert!((scale_factor("RPKM", 2_000_000, 50) - 10.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn write_track_bedgraph_lines() {
+        let d = tmpdir("fc_write");
+        let p = d.join("o.bg");
+        let lines = vec![("chr1".to_string(), Value { start: 0, end: 50, value: 2.0 })];
+        write_track(lines, p.to_str().unwrap(), "bedgraph", HashMap::new()).unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "chr1\t0\t50\t2\n");
     }
 
     #[test]
