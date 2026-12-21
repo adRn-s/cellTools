@@ -150,7 +150,7 @@ Rules for every package: work only in your own git worktree (not the master chec
 the files you own (ask in your final report if you need a change elsewhere); conventional commits
 on your branch, no push, no merge (the maintainer merges); tests with the change; `ruff check`
 clean (`uvx ruff check`); build Rust with `CARGO_TARGET_DIR=$TMPDIR/cargo-target-<package>`; read
-data in place from `$HOME/bioinfo/scdeeptools/data/` (never copy it). Test data for RNA:
+data in place from `$HOME/bioinfo/cellTools/data/` (never copy it). Test data for RNA:
 `data/martzloff/resources/raw_data/counts_EU056361/SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5`
 (mouse, 7022 cells: pass `--mt-prefix mt-`). Final report: what changed, what is tested, what is
 left, anything in this contract that was unclear or wrong.

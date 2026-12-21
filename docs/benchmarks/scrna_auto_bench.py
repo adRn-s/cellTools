@@ -12,8 +12,8 @@ from sklearn.metrics import adjusted_rand_score as ARI
 from sklearn.metrics import normalized_mutual_info_score as NMI
 
 S =os.path.dirname(os.path.abspath(__file__)); B = S + "/bench"
-R = "/scratch/local/nano/home/bioinfo/scdeeptools.feat-scrna-pcs-hvg-auto/rust/target/release/"
-D = "/scratch/local/nano/home/bioinfo/scdeeptools/data/"
+R = os.environ.get("CELLTOOLS_BIN_DIR", "/scratch/local/nano/home/bioinfo/cellTools/rust/target/release").rstrip("/") + "/"
+D = os.environ.get("CELLTOOLS_DATA", "/scratch/local/nano/home/bioinfo/cellTools/data").rstrip("/") + "/"
 INPUT = dict(
     brain10k=(D + "brain10k/10k_Human_Brain_MO_gemx_filtered_feature_bc_matrix.h5", B + "/in/brain10k.labels.tsv", "MT-"),
     haec=(D + "haec_multiome/lane3/GSM7120593_lane3_filtered_feature_bc_matrix.h5", None, "MT-"),

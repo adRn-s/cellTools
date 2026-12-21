@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-M ="/scratch/local/nano/home/bioinfo/scdeeptools/data"
+M ="/scratch/local/nano/home/bioinfo/cellTools/data"
 W = "/scratch/local/nano/home/bioinfo/bench_k/stores"
 
 def store(path, names, reps, label):

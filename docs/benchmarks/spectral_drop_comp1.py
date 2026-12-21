@@ -113,8 +113,8 @@ def r_graph(path, names, sym=True):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("work", type=Path)
-    ap.add_argument("data", type=Path, nargs="?", default=BIO / "scdeeptools" / "data")
-    ap.add_argument("--bin-dir", type=Path, default=BIO / "scdeeptools" / "rust" / "target" / "release")
+    ap.add_argument("data", type=Path, nargs="?", default=BIO / "cellTools" / "data")
+    ap.add_argument("--bin-dir", type=Path, default=BIO / "cellTools" / "rust" / "target" / "release")
     ap.add_argument("--seeds", nargs="*", type=int, default=[0, 1, 2, 3, 4])
     ap.add_argument("-p", "--threads", type=int, default=16)
     ap.add_argument("--out", type=Path, default=HERE / "spectral_drop_comp1.tsv")

@@ -2,7 +2,7 @@
 
 Inventory of the datasets available locally under `data/`. Everything here except this file is git-ignored (see `.gitignore`). The repo-root `README.md` documents the tools; this file only lists data.
 
-The data physically lives in the master checkout (`/scratch/local/nano/home/bioinfo/scdeeptools/data/`). Worktrees reach it through symlinks (`data/<name>` -> master's `data/<name>`).
+The data physically lives in the master checkout (`/scratch/local/nano/home/bioinfo/cellTools/data/`). Worktrees reach it through symlinks (`data/<name>` -> master's `data/<name>`).
 
 Cell counts below were counted locally from the downloaded files, except where marked "from the paper/GEO".
 

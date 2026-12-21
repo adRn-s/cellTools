@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BIO = HERE.parents[2]
 VI = BIO / "vi10k" / "results"
-AZ = BIO / "scdeeptools" / "data" / "brain10k" / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
+AZ = BIO / "cellTools" / "data" / "brain10k" / "extracted" / "cell_types" / "Azimuth" / "cell_types.csv"
 K = 15
 SETTINGS = {"def": (10, 10), "single": (1, 1)}  # name -> (restarts, seed spacing)
 
@@ -109,7 +109,7 @@ def cluster_runs(bins, store, graph, tag, seeds, threads):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("rep", type=Path)
-    ap.add_argument("--bin-dir", type=Path, default=BIO / "scdeeptools" / "rust" / "target" / "release")
+    ap.add_argument("--bin-dir", type=Path, default=BIO / "cellTools" / "rust" / "target" / "release")
     ap.add_argument("--work", type=Path, default=Path("/tmp") / "vi10k_compare")
     ap.add_argument("--seeds", nargs="*", type=int, default=[0, 1, 2, 3, 4])
     ap.add_argument("--out", type=Path, default=HERE / "vi10k_compare.tsv")

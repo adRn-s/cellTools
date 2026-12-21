@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-D = Path.home() / "bioinfo" / "scdeeptools" / "data"
+D = Path.home() / "bioinfo" / "cellTools" / "data"
 ap = argparse.ArgumentParser()
 ap.add_argument("work", nargs="?", default=str(Path(os.environ.get("TMPDIR", "/tmp")) / "umaprs" / "stores"))
 ap.add_argument("--bin-dir", default=str(Path(os.environ.get("TMPDIR", "/tmp")) / "cargo-target-ci" / "release"))

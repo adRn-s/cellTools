@@ -70,8 +70,8 @@ def leiden(emb, names, work, bins, seed, threads):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("work", type=Path)
-    ap.add_argument("--data", type=Path, default=ROOT.parent / "scdeeptools" / "data")
-    ap.add_argument("--bin-dir", type=Path, default=ROOT.parent / "scdeeptools" / "rust" / "target" / "release")
+    ap.add_argument("--data", type=Path, default=ROOT.parent / "cellTools" / "data")
+    ap.add_argument("--bin-dir", type=Path, default=ROOT.parent / "cellTools" / "rust" / "target" / "release")
     ap.add_argument("--seeds", nargs="*", type=int, default=[0, 1, 2, 3, 4])
     ap.add_argument("--dataset", default="shareseq_skin")
     ap.add_argument("--tag", default="default")

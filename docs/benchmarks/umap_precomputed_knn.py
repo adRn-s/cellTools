@@ -31,7 +31,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 TSV = HERE / "umap_precomputed_knn.tsv"
-DATA = Path.home() / "bioinfo" / "scdeeptools" / "data"
+DATA = Path.home() / "bioinfo" / "cellTools" / "data"
 H5 = DATA / "martzloff/resources/raw_data/counts_EU056361/SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5"
 TMP = Path(os.environ.get("TMPDIR", "/tmp"))
 SETTINGS = [(15, 0.5), (12, 0.4)]  # (n_neighbors, min_dist): the studio default and the old Seurat setting

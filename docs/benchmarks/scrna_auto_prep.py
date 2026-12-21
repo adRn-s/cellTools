@@ -1,3 +1,4 @@
+import os
 import sys
 
 import anndata
@@ -7,8 +8,8 @@ import pandas as pd
 import scipy.io as sio
 import scipy.sparse as sp
 
-D = "/scratch/local/nano/home/bioinfo/scdeeptools/data/"
-OUT = "/scratch/local/nano/home/.claude/tmp/claude-1000/-scratch-local-nano-home-bioinfo-scdeeptools/790277cb-fc28-4335-9d2c-8adde794e389/scratchpad/bench/in/"
+D = os.environ.get("CELLTOOLS_DATA", "/scratch/local/nano/home/bioinfo/cellTools/data").rstrip("/") + "/"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bench", "in") + "/"  # read by scrna_auto_bench.py
 
 def write10x(path, m, barcodes, names, ids=None):
     # m: genes x cells csc, int

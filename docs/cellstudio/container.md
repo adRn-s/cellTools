@@ -140,7 +140,7 @@ agents and edits in worktrees never reach it, and it changes only when master mo
 
 8. **Deploy.** `flights/cellstudio/deploy.sh`, run by `cellstudio-deploy.service` (user oneshot). The global
    git hook `~/.config/git/hooks/reference-transaction` starts it (`--no-block`) whenever `refs/heads/master`
-   of `~/bioinfo/scdeeptools` moves: merge, fast-forward, pull or rebase, from any worktree. Steps:
+   of `~/bioinfo/cellTools` moves: merge, fast-forward, pull or rebase, from any worktree. Steps:
    - Build `~/cellstudio-release/<sha>/{src,docs,bin}` from `git archive <sha>`: `cargo build --release`
      (shared target dir, so builds are incremental) plus `umapx` from the committed HEAD of `~/bioinfo/umapx`.
      `src/cellTools/BUILD` holds the build id that the header, `/api/session` and `/api/activity` show.

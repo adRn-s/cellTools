@@ -15,8 +15,11 @@ scipy_sparse = pytest.importorskip("scipy.sparse")
 
 from cellTools.ui.umap import compute_umap  # noqa: E402
 
-MARTZLOFF = (Path.home() / "bioinfo/scdeeptools/data/martzloff/resources/raw_data/counts_EU056361/"
-             "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
+_MARTZLOFF_REL = ("data/martzloff/resources/raw_data/counts_EU056361/"
+                  "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
+MARTZLOFF = next((p for p in (Path(__file__).resolve().parents[1] / _MARTZLOFF_REL,
+                              Path.home() / "bioinfo/cellTools" / _MARTZLOFF_REL) if p.is_file()),
+                 Path(__file__).resolve().parents[1] / _MARTZLOFF_REL)
 
 
 def _synthetic_store(path, n=300, d=20, k=14, nan_rows=()):

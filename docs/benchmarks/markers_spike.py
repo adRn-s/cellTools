@@ -194,7 +194,7 @@ def main() -> None:
     if a.child:
         return child_scanpy(a)
 
-    repo = next(p for p in (HERE.parent.parent, Path.home() / "bioinfo/scdeeptools")
+    repo = next(p for p in (HERE.parent.parent, Path.home() / "bioinfo/cellTools")
                 if (p / H5_REL).is_file())
     work = Path(a.workdir).resolve()
     work.mkdir(parents=True, exist_ok=True)

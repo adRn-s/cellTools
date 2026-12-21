@@ -38,8 +38,8 @@ A_DIR = BIO / "sc10k" / "results" / "A"
 A_CMP = BIO / "sc10k" / "results" / "compare"
 R_DIR = BIO / "r10k" / "results"
 H5 = BIO / "sc10k" / "data" / "brain10k" / "10k_Human_Brain_MO_gemx_filtered_feature_bc_matrix.h5"
-DEFAULT_BIN = BIO / "scdeeptools" / "rust" / "target" / "release"
-DEFAULT_TILES = BIO / "scdeeptools" / "data" / "brain10k_work" / "tiles.zarr"
+DEFAULT_BIN = BIO / "cellTools" / "rust" / "target" / "release"
+DEFAULT_TILES = BIO / "cellTools" / "data" / "brain10k_work" / "tiles.zarr"
 MODS = ("rna", "atac", "wnn")
 KS = (20, 15)
 # setting -> (restarts, seeds). "def" = cellTools default restarts 10 (seeds spaced 10 apart); "single" = restarts 1.

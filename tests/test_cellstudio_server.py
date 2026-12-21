@@ -697,12 +697,12 @@ def test_docs_served_whitelisted(make_client, tmp_path):
 
 # ---- the real tools ----------------------------------------------------------------------------
 def _real_setup():
-    h5 = next((p for p in (REPO / H5_REL, Path.home() / "bioinfo/scdeeptools" / H5_REL) if p.is_file()), None)
+    h5 = next((p for p in (REPO / H5_REL, Path.home() / "bioinfo/cellTools" / H5_REL) if p.is_file()), None)
     if h5 is None:
         pytest.skip("martzloff h5 not available")
     env = tool_env()
     if "CELLTOOLS_BIN_DIR" not in env:
-        for d in (REPO / "rust/target/release", Path.home() / "bioinfo/scdeeptools/rust/target/release"):
+        for d in (REPO / "rust/target/release", Path.home() / "bioinfo/cellTools/rust/target/release"):
             if (d / "cellQC-rna-rs").is_file():
                 env["CELLTOOLS_BIN_DIR"] = str(d)
                 break

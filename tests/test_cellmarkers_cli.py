@@ -17,8 +17,11 @@ import anndata as ad  # noqa: E402
 import scipy.sparse as sp  # noqa: E402
 from scipy import stats  # noqa: E402
 
-MARTZLOFF = (Path.home() / "bioinfo/scdeeptools/data/martzloff/resources/raw_data/counts_EU056361/"
-             "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
+_MARTZLOFF_REL = ("data/martzloff/resources/raw_data/counts_EU056361/"
+                  "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
+MARTZLOFF = next((p for p in (Path(__file__).resolve().parents[1] / _MARTZLOFF_REL,
+                              Path.home() / "bioinfo/cellTools" / _MARTZLOFF_REL) if p.is_file()),
+                 Path(__file__).resolve().parents[1] / _MARTZLOFF_REL)
 CAVEAT = ("p-values treat every cell as an independent sample, and the clusters were defined from the same data. "
           "Use them to rank genes, not as evidence for a population-level effect.")
 
