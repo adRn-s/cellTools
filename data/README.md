@@ -204,8 +204,9 @@ The first GSM of each pair is the ATAC set, the second the RNA counts. In the fi
 ## pbmc_rna10k/
 
 - Source: 10x Genomics public dataset `pbmc_10k_v3` (Single Cell 3' v3, Cell Ranger 3.0.0), `https://cf.10xgenomics.com/samples/cell-exp/3.0.0/pbmc_10k_v3/`. Whole cells (not nuclei). Downloaded 2026-12-18.
-- Files (about 46 MB): `filtered_feature_bc_matrix.h5` (37 MB), `metrics_summary.csv`, `web_summary.html`; `md5sums.txt` computed after download.
+- Files (about 46 MB): `pbmc_10k_v3_filtered_feature_bc_matrix.h5` (37 MB), `pbmc_10k_v3_metrics_summary.csv`, `pbmc_10k_v3_web_summary.html`; `md5sums.txt` computed after download.
 - 11,769 estimated cells, median 1,906 genes and 6,521 UMIs per cell (`metrics_summary.csv`). No doublet labels. RNA-only gap.
+- Used by the tests of the RNA chain and cellStudio (`tests/test_workflow.py`, `test_cellstudio_server.py`, `test_cellstudio_mcp.py`, `test_cellstudio_umap.py`, `test_cellmarkers_cli.py`) and by the QC fixture of the mock UI (`src/cellTools/ui/mock/fixtures/qc_cells.tsv.gz`). Do not move or rename the `.h5`.
 
 ## tabula_muris_ss2/
 

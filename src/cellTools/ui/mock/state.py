@@ -116,7 +116,7 @@ class MockWorkflow:
     def cache_view(self) -> dict:
         hit = {p: self.active(p) and self.cache_hit(p) for p in PHASES}
         return dict(enabled=True, limit_bytes=10 * 10**9, entries=len(self.cached), bytes=len(self.cached) * 40 * 10**6,
-                    in_use_bytes=len(self.doc["runs"]) * 40 * 10**6, hit=dict(hit, explore=False))
+                    in_use_bytes=len(self.doc["runs"]) * 40 * 10**6, hit=dict(hit, explore=False), shared=False)
 
     def view(self, tool_decisions=None, running_job=None, qc_view=None) -> dict:
         """The shape of ``GET /api/workflow`` of the real server."""

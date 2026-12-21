@@ -42,7 +42,8 @@ class Job:
         self.id, self.phase, self.kind = jid, phase, kind
         self.state, self.exit = "queued", None
         self.started, self.finished = None, None
-        self.events: list = []
+        # as the real queue: queued, first in line, then running (mock jobs never wait behind others)
+        self.events: list = [{"type": "state", "state": "queued"}, {"type": "position", "position": 1}]
         self.cv = threading.Condition()
         self.cancel = threading.Event()
 
@@ -61,7 +62,8 @@ class Job:
 
     def view(self) -> dict:
         return dict(id=self.id, kind=self.kind, state=self.state, exit=self.exit, phase=self.phase,
-                    started=self.started, finished=self.finished)
+                    started=self.started, finished=self.finished,
+                    position=1 if self.state == "queued" else 0)
 
 
 class App:
@@ -146,7 +148,7 @@ class App:
             passed.append(0 if bad else 1)
         self.qc_pass = passed
         warnings = []
-        if qc["mt_prefix"] != "mt-":  # the sample is mouse
+        if qc["mt_prefix"] != "MT-":  # the sample is human
             warnings.append("no gene matches --mt-prefix %r" % qc["mt_prefix"])
         return dict(schema=1, tool="cellQC-rna", version="0.0.0", phase="qc", resolved=resolved,
                     rules=rules, warnings=warnings,
@@ -170,7 +172,8 @@ class App:
                                         n_pcs_elbow=s["n_pcs_elbow"] if "elbow" in want else None,
                                         n_pcs_asymptote=s["n_pcs_asymptote"] if "asymptote" in want else None,
                                         n_pcs_jackstraw=s["n_pcs_jackstraw"] if "jackstraw" in want else None,
-                                        pca_stats_tsv="02_features.zarr.pca_stats.tsv")}
+                                        pca_stats_tsv="02_features.zarr.pca_stats.tsv",
+                                        seed=doc["settings"]["seed"])}
         if phase == "doublets":
             d = doc["doublets"]
             res, rules = {}, {}
@@ -188,7 +191,8 @@ class App:
                                         n_simulated=2 * self.n_pass(), doublets_store="03_doublets.zarr",
                                         scores_tsv="03_doublets.zarr.doublet_scores.tsv",
                                         hist_tsv="03_doublets.zarr.doublet_hist.tsv",
-                                        pca_stats_tsv="03_doublets.zarr.pca_stats.tsv")}
+                                        pca_stats_tsv="03_doublets.zarr.pca_stats.tsv",
+                                        seed=doc["settings"]["seed"])}
         if phase == "graph":
             g = doc["graph"]
             res, rules = {}, {}
@@ -213,7 +217,8 @@ class App:
             return {**base, "tool": "cellCluster", "resolved": res, "rules": rules,
                     "counts": dict(cells=self.n_pass(), clusters=9),
                     "diagnostics": dict(modularity=0.74, resolution=res.get("resolution", c["resolution"]),
-                                        mode="flat", **(dict(criterion=self.sweep) if res else {}))}
+                                        mode="flat", seed=doc["settings"]["seed"],
+                                        **(dict(criterion=self.sweep) if res else {}))}
         return None  # umap writes no decisions.json
 
     def n_pass(self) -> int:
@@ -223,6 +228,7 @@ class App:
         if phase == "markers":
             self.markers = markers.Run(self.wf.doc["markers"])
             dec = self.markers.decisions()
+            dec["diagnostics"]["seed"] = self.wf.doc["settings"]["seed"]
         else:
             dec = self._decisions(phase)
         if dec is not None:
@@ -455,6 +461,14 @@ def make_handler(app: App):
                     s = data.load_schema()
                     s.pop("defaults")
                     return self.json(s)
+                if (method, p) == ("GET", "session"):  # the mock always runs one RNA session
+                    from cellTools.workflow import get_profile, modality_names
+                    profiles = [get_profile(n) for n in modality_names()]
+                    return self.json(dict(
+                        modality="rna", outdir=None, shared=False, build="mock",
+                        modalities=[dict(name=pr.name, label=pr.label, summary=pr.summary,
+                                         input_label=pr.input_label, input_suffixes=list(pr.input_suffixes))
+                                    for pr in profiles]))
                 if (method, p) == ("GET", "workflow"):
                     return self.json(app.state())
                 if (method, p) == ("PUT", "workflow/params"):

@@ -1,4 +1,4 @@
-"""Fixtures of the mock API: real QC metrics of the martzloff sample, the rest fabricated.
+"""Fixtures of the mock API: real QC metrics of the 10x PBMC 10k v3 sample, the rest fabricated.
 
 Everything here is stdlib only (the mock runs on any Python 3.9+).
 """
@@ -16,7 +16,7 @@ QC_COLUMNS = ("total_counts", "n_genes", "pct_mt", "complexity")
 
 
 def load_cells() -> dict[str, list[float]]:
-    """The per-cell metrics of cellQC-rna on the martzloff mouse sample (7022 cells)."""
+    """The per-cell metrics of cellQC-rna on the 10x PBMC 10k v3 sample (11769 cells, human)."""
     lines = gzip.decompress((FIX / "qc_cells.tsv.gz").read_bytes()).decode().splitlines()
     cols: dict[str, list[float]] = {k: [] for k in QC_COLUMNS}
     for line in lines[1:]:

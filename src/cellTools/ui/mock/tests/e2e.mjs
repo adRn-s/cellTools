@@ -32,7 +32,7 @@ try {
   check('log lines streamed over SSE', await b.eval(`document.querySelector('.log pre').textContent.split('\\n').length > 10`));
   const counter = () => b.eval(`document.querySelector('.counter .big').textContent.replace(/[^0-9]/g, '')`);
   const kept0 = Number(await counter());
-  check('live counter starts at the cells passing the form thresholds (6980 of 7022)', kept0 === 6980);
+  check('live counter starts at the cells passing the form thresholds (11043 of 11769)', kept0 === 11043);
   await shot('qc-1');
 
   // drag the min_genes line right: the form field follows and fewer cells are kept

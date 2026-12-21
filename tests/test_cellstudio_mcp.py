@@ -334,13 +334,13 @@ def test_real_chain_qc_to_cluster_through_mcp(tmp_path):
         time.sleep(0.02)
 
     async def go(call):
-        await call("set_params", phase="qc", values={"mt_prefix": "mt-"})
+        await call("set_params", phase="qc", values={"mt_prefix": "MT-"})
         for phase in ("qc", "features", "graph", "cluster"):
             res = await call("run_phase", phase=phase, wait_seconds=900)
             assert res["finished"] and res["state"]["phases"][phase]["is_current"], (phase, res)
             if phase == "qc":
                 qc = await call("qc_summary")
-                assert qc["cells"] == 7022 and 0 < qc["kept"] < 7022 and qc["mito"]["median"] is not None
+                assert qc["cells"] == 11769 and 0 < qc["kept"] < 11769 and qc["mito"]["median"] is not None
             if phase == "features":
                 assert (await call("scree_summary"))["n_pcs"] >= 10
             if phase != "cluster":

@@ -1,4 +1,4 @@
-"""cellStudio UMAP stage: synthetic store, CLI shim, and the martzloff chain (cellQC-rna -> cellRNA)."""
+"""cellStudio UMAP stage: synthetic store, CLI shim, and the PBMC 10k chain (cellQC-rna -> cellRNA)."""
 import json
 import os
 import subprocess
@@ -15,11 +15,10 @@ scipy_sparse = pytest.importorskip("scipy.sparse")
 
 from cellTools.ui.umap import compute_umap  # noqa: E402
 
-_MARTZLOFF_REL = ("data/martzloff/resources/raw_data/counts_EU056361/"
-                  "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
-MARTZLOFF = next((p for p in (Path(__file__).resolve().parents[1] / _MARTZLOFF_REL,
-                              Path.home() / "bioinfo/cellTools" / _MARTZLOFF_REL) if p.is_file()),
-                 Path(__file__).resolve().parents[1] / _MARTZLOFF_REL)
+_PBMC_REL = "data/pbmc_rna10k/pbmc_10k_v3_filtered_feature_bc_matrix.h5"  # 10x PBMC 10k v3, human
+PBMC10K = next((p for p in (Path(__file__).resolve().parents[1] / _PBMC_REL,
+                              Path.home() / "bioinfo/cellTools" / _PBMC_REL) if p.is_file()),
+                 Path(__file__).resolve().parents[1] / _PBMC_REL)
 
 
 def _synthetic_store(path, n=300, d=20, k=14, nan_rows=()):
@@ -111,16 +110,16 @@ def test_cli_prints_one_json_line(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def martzloff(tmp_path_factory):
-    if not MARTZLOFF.exists():
-        pytest.skip("martzloff data not available")
+def pbmc10k(tmp_path_factory):
+    if not PBMC10K.exists():
+        pytest.skip("pbmc_rna10k data not available")
     from cellTools._bin import find_binary
     try:
         qc_bin, rna_bin, nb_bin = (find_binary(n) for n in ("cellQC-rna-rs", "cellRNA-rs", "cellNeighbors-rs"))
     except SystemExit:
         pytest.skip("Rust binaries not built (set CELLTOOLS_BIN_DIR)")
-    d = tmp_path_factory.mktemp("martzloff")
-    for cmd in ([qc_bin, "-i", str(MARTZLOFF), "-o", str(d / "qc.zarr"), "--mt-prefix", "mt-"],
+    d = tmp_path_factory.mktemp("pbmc10k")
+    for cmd in ([qc_bin, "-i", str(PBMC10K), "-o", str(d / "qc.zarr"), "--mt-prefix", "MT-"],
                 [rna_bin, "-i", str(d / "qc.zarr"), "-o", str(d / "rna.zarr"), "-p", "4"]):
         subprocess.run(cmd, check=True, capture_output=True)
     subprocess.run(["cp", "-r", str(d / "rna.zarr"), str(d / "nb.zarr")], check=True)
@@ -128,11 +127,11 @@ def martzloff(tmp_path_factory):
     return d
 
 
-def test_martzloff_timings_and_knn_equivalence(martzloff, capsys):
-    d = martzloff
+def test_pbmc10k_timings_and_knn_equivalence(pbmc10k, capsys):
+    d = pbmc10k
     ref = anndata.read_zarr(d / "nb.zarr")
     n = ref.n_obs
-    assert 6000 < n < 7022
+    assert 10000 < n < 11769
     rows = []
     for name, kw in (("seed0 (1 thread)", dict(seed=0, threads=1)),
                      ("seed0, threads=4", dict(seed=0, threads=4)),
@@ -154,7 +153,7 @@ def test_martzloff_timings_and_knn_equivalence(martzloff, capsys):
         elif name.startswith("seed0 (1"):
             np.save(d / "base.npy", e)
     with capsys.disabled():
-        print(f"\nUMAP martzloff, {n} cells, 30 PCs, {os.cpu_count()} cpus")
+        print(f"\nUMAP PBMC 10k, {n} cells, 30 PCs, {os.cpu_count()} cpus")
         for r in rows:
             print("  ", *r)
 

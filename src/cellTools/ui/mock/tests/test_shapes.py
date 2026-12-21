@@ -153,7 +153,7 @@ def test_state_independent_endpoints(pair):
     both(pair, "GET", "/api/schema")
     both(pair, "GET", "/api/workflow")
     both(pair, "GET", "/api/workflow/save?fmt=json")
-    both(pair, "PUT", "/api/workflow/params", {"phase": "qc", "values": {"mt_prefix": "mt-"}})
+    both(pair, "PUT", "/api/workflow/params", {"phase": "qc", "values": {"mt_prefix": "MT-"}})
     both(pair, "PUT", "/api/workflow/params", {"phase": "qc", "values": {"min_genes": "high"}})
     both(pair, "PUT", "/api/workflow/params", {"phase": "explore", "values": {"seeds": 5}})
     both(pair, "POST", "/api/phases/qc/lock")             # 409: run first

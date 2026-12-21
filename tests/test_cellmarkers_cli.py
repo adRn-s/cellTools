@@ -1,4 +1,4 @@
-"""cellMarkers-rs: statistic against scipy/scanpy, filters, sets, multiple testing, outputs, martzloff chain."""
+"""cellMarkers-rs: statistic against scipy/scanpy, filters, sets, multiple testing, outputs, PBMC 10k chain."""
 import csv
 import json
 import os
@@ -17,11 +17,10 @@ import anndata as ad  # noqa: E402
 import scipy.sparse as sp  # noqa: E402
 from scipy import stats  # noqa: E402
 
-_MARTZLOFF_REL = ("data/martzloff/resources/raw_data/counts_EU056361/"
-                  "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
-MARTZLOFF = next((p for p in (Path(__file__).resolve().parents[1] / _MARTZLOFF_REL,
-                              Path.home() / "bioinfo/cellTools" / _MARTZLOFF_REL) if p.is_file()),
-                 Path(__file__).resolve().parents[1] / _MARTZLOFF_REL)
+_PBMC_REL = "data/pbmc_rna10k/pbmc_10k_v3_filtered_feature_bc_matrix.h5"  # 10x PBMC 10k v3, human
+PBMC10K = next((p for p in (Path(__file__).resolve().parents[1] / _PBMC_REL,
+                              Path.home() / "bioinfo/cellTools" / _PBMC_REL) if p.is_file()),
+                 Path(__file__).resolve().parents[1] / _PBMC_REL)
 CAVEAT = ("p-values treat every cell as an independent sample, and the clusters were defined from the same data. "
           "Use them to rank genes, not as evidence for a population-level effect.")
 
@@ -403,13 +402,13 @@ def test_store_is_not_written(dense_store, tmp_path):
     assert not any(p.name.endswith(".tsv") for p in store.rglob("*"))
 
 
-def test_martzloff_chain_then_cellmarkers(tmp_path):
-    if not MARTZLOFF.exists():
-        pytest.skip("martzloff data not available (symlink data/ from the master checkout)")
+def test_pbmc10k_chain_then_cellmarkers(tmp_path):
+    if not PBMC10K.exists():
+        pytest.skip("pbmc_rna10k data not available (symlink data/ from the master checkout)")
     bins = {n: find_binary(n) for n in ("cellQC-rna-rs", "cellRNA-rs", "cellNeighbors-rs", "cellCluster-rs")}
     d = tmp_path
     steps = [
-        [bins["cellQC-rna-rs"], "-i", str(MARTZLOFF), "-o", str(d / "01_qc.zarr"), "--mt-prefix", "mt-"],
+        [bins["cellQC-rna-rs"], "-i", str(PBMC10K), "-o", str(d / "01_qc.zarr"), "--mt-prefix", "MT-"],
         [bins["cellRNA-rs"], "-i", str(d / "01_qc.zarr"), "-o", str(d / "02_rna.zarr"), "-p", "4"],
     ]
     for cmd in steps:

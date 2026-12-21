@@ -10,8 +10,8 @@ Presets: `fresh` (nothing run, the first-step card shows), `qc` (fingerprinted a
 (every phase run; qc and features locked). Open the printed URL; `#qc`, `#features`, `#doublets`,
 `#graph`, `#umap`, `#cluster`, `#input` select a screen.
 
-What is real: the QC metrics of the 7022 martzloff mouse cells (`fixtures/qc_cells.tsv.gz`, from
-`cellQC-rna-rs --mt-prefix mt-`), the gates (a QC run recomputes `pass_qc` and the MAD `auto`
+What is real: the QC metrics of the 11769 cells of the 10x PBMC 10k v3 sample (`fixtures/qc_cells.tsv.gz`,
+from `cellQC-rna-rs --mt-prefix MT-` on `data/pbmc_rna10k/`), the gates (a QC run recomputes `pass_qc` and the MAD `auto`
 bounds), the lock / reopen / stale / run-needed rules (same as `cellTools.workflow.state`), the
 parameter schema (`fixtures/schema.json`, from `gen_schema.py`), the columns binary format, the SSE
 events. What is made up: scree, doublet scores and histogram, the sweep table, the UMAP layout,

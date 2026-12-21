@@ -21,8 +21,8 @@ reproduce a run. `auto` works on `--min-genes`, `--max-genes`, `--min-counts` an
 (`cellQC-rna`) and on `--min-fragments` and `--min-tsse` (`cellQC-atac`).
 
 Use `auto` on a matrix where the cells are already called (a filtered matrix). The defaults stay fixed
-numbers. On the martzloff mouse sample (7022 cells) `auto` picks min_genes 851.6, max_genes 7964.4,
-min_counts 1263.7 and max_counts 46764.6. On brain10k the ATAC `auto` gates did not clearly improve
+numbers. On the 10x PBMC 10k v3 sample (11,769 cells) `auto` picks min_genes 633.5, max_genes 5730.8,
+min_counts 1522.2 and max_counts 27924.1. On brain10k the ATAC `auto` gates did not clearly improve
 agreement with Azimuth labels, so keep the defaults unless a dataset needs `auto`.
 
 `--max-pct-mt` has no `auto`: in nuclei the mito fraction is near zero, so a MAD rule removes every cell

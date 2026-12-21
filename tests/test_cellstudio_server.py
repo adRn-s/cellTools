@@ -24,8 +24,7 @@ from cellTools.ui.server.jobs import JobRunner, tool_env  # noqa: E402
 from cellTools.workflow import Workflow  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-H5_REL = ("data/martzloff/resources/raw_data/counts_EU056361/SCF-GFP_mouse_digest_cells/outs/"
-          "filtered_feature_bc_matrix.h5")
+H5_REL = "data/pbmc_rna10k/pbmc_10k_v3_filtered_feature_bc_matrix.h5"  # 10x PBMC 10k v3, human
 
 # A stand-in for every tool: writes its output store, the files the real tool writes, and a
 # decisions.json like the contract says. STUB_MODE: sleep (hang, with a child), fail, nodecisions.
@@ -699,7 +698,7 @@ def test_docs_served_whitelisted(make_client, tmp_path):
 def _real_setup():
     h5 = next((p for p in (REPO / H5_REL, Path.home() / "bioinfo/cellTools" / H5_REL) if p.is_file()), None)
     if h5 is None:
-        pytest.skip("martzloff h5 not available")
+        pytest.skip("pbmc_rna10k h5 not available")
     env = tool_env()
     if "CELLTOOLS_BIN_DIR" not in env:
         for d in (REPO / "rust/target/release", Path.home() / "bioinfo/cellTools/rust/target/release"):
@@ -719,7 +718,7 @@ def test_end_to_end_real_tools(tmp_path):
     wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
     wf.settings.threads = 2
     c = TestClient(create_app(wf, runner=JobRunner(env=env)))
-    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 200
+    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="MT-"))).status_code == 200
     for phase in ("qc", "features", "graph", "cluster"):
         info = run(c, phase, 900)
         assert info["state"] == "done", (phase, c.get(f"/api/jobs/{info['id']}").json())
@@ -729,7 +728,7 @@ def test_end_to_end_real_tools(tmp_path):
     assert all(st["is_current"][p] for p in ("qc", "features", "graph", "cluster"))
     assert (tmp_path / "out" / "workflow.yaml").is_file()
     header, cols = decode_columns(c.get("/api/data/qc/cells").content)
-    assert header["n"] == 7022 and 0 < cols["pass_qc"].sum() < 7022
+    assert header["n"] == 11769 and 0 < cols["pass_qc"].sum() < 11769
     assert c.get("/api/data/umap/embedding").status_code == 404  # not computed yet
     pytest.importorskip("umap")
     c.put("/api/workflow/params", json={"phase": "umap", "values": {"n_neighbors": 12}})
@@ -924,7 +923,7 @@ def test_cache_real_tools_hit_equals_recomputation(tmp_path):
         wf = Workflow()
         wf.settings.input, wf.settings.outdir, wf.settings.threads = str(h5), str(tmp_path / name), 2
         c = TestClient(create_app(wf, runner=JobRunner(env=env), **kw))
-        _set(c, "qc", mt_prefix="mt-")
+        _set(c, "qc", mt_prefix="MT-")
         _set(c, "cluster", resolution=0.4)
         return c
 
@@ -967,14 +966,14 @@ def test_cache_real_tools_hit_equals_recomputation(tmp_path):
         fresh.get("/api/workflow").json()["runs"]["cluster"]["resolved"]
 
 
-def test_real_qc_view_all_cells_on_martzloff(tmp_path):
+def test_real_qc_view_all_cells_on_pbmc10k(tmp_path):
     h5, env = _real_setup()
     pytest.importorskip("umap")
     wf = Workflow()
     wf.settings.input, wf.settings.outdir = str(h5), str(tmp_path / "out")
     wf.settings.threads = 2
     c = TestClient(create_app(wf, runner=JobRunner(env=env)))
-    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="mt-"))).status_code == 200
+    assert c.put("/api/workflow/params", json=dict(phase="qc", values=dict(mt_prefix="MT-"))).status_code == 200
     assert run(c, "qc")["state"] == "done"
     # cellQC-rna + cellRNA + a cold umap-learn process: about a minute, several on a loaded machine
     info = wait_job(c, c.post("/api/phases/qc/explore").json(), timeout=900)
@@ -983,10 +982,10 @@ def test_real_qc_view_all_cells_on_martzloff(tmp_path):
     umap = c.get("/api/data/qc/umap")
     assert umap.status_code == 200, umap.json()  # a stale cellQC-rna without decisions.json lands here
     header, cols = decode_columns(umap.content)
-    assert header["n"] == 7022 and {"x", "y", "removed_by"} <= set(cols)
+    assert header["n"] == 11769 and {"x", "y", "removed_by"} <= set(cols)
     # the server colours the layout by the applied thresholds: it agrees with pass_qc cell for cell
     assert int((cols["removed_by"] == 0).sum()) == int(cells["pass_qc"].sum())
-    assert 0 < (cols["removed_by"] != 0).sum() < 7022 and np.isfinite(cols["x"]).all()
+    assert 0 < (cols["removed_by"] != 0).sum() < 11769 and np.isfinite(cols["x"]).all()
     assert c.get("/api/workflow").json()["qc_view"]["current"] is True
 
 

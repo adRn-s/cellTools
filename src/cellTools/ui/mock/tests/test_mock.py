@@ -23,7 +23,7 @@ def test_columns_header_is_aligned_and_offsets_are_inside_data():
 
 def test_qc_cells_are_the_real_sample():
     cells = data.load_cells()
-    assert len(cells["total_counts"]) == 7022
+    assert len(cells["total_counts"]) == 11769
     assert set(cells) == {"total_counts", "n_genes", "pct_mt", "complexity"}
 
 
@@ -48,11 +48,10 @@ def test_lock_rules_and_stale():
 
 def test_qc_run_counts_and_auto_resolution():
     app = App("in.h5", "/tmp/cs-mock-test")
-    app.wf.set("qc", {"mt_prefix": "mt-"})
     app._finish("qc")
     dec = app.decisions["qc"]
-    assert dec["counts"]["cells_in"] == 7022 and dec["counts"]["cells_pass"] == 6980
-    assert sum(app.qc_pass) == 6980
+    assert dec["counts"]["cells_in"] == 11769 and dec["counts"]["cells_pass"] == 11043
+    assert sum(app.qc_pass) == 11043 and not dec["warnings"]
     app.wf.set("qc", {"min_genes": "auto"})
     app._finish("qc")
     assert "min_genes" in app.wf.doc["runs"]["qc"]["resolved"]

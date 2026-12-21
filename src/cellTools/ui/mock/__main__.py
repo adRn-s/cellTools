@@ -15,7 +15,7 @@ def main() -> None:
     ap.add_argument("--cells", type=int, default=0,
                     help="resample the real cells to this many (e.g. 100000) to test performance")
     ap.add_argument("--speed", type=float, default=1.0, help="speed of fake jobs (default 1)")
-    ap.add_argument("--input", default="data/martzloff/filtered_feature_bc_matrix.h5")
+    ap.add_argument("--input", default="data/pbmc_rna10k/pbmc_10k_v3_filtered_feature_bc_matrix.h5")
     ap.add_argument("--outdir", default=tempfile.gettempdir() + "/cellstudio-mock")
     a = ap.parse_args()
     serve(a.host, a.port, App(a.input, a.outdir, a.preset, a.cells, a.speed))

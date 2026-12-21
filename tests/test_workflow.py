@@ -30,8 +30,8 @@ from cellTools.workflow.schema import ClusterExplore  # noqa: E402
 
 BINARIES = {"qc": "cellQC-rna-rs", "features": "cellRNA-rs", "doublets": "cellDoublet-rna-rs",
             "graph": "cellNeighbors-rs", "cluster": "cellCluster-rs", "markers": "cellMarkers-rs"}
-MARTZLOFF_H5 = (Path(__file__).resolve().parents[1] / "data/martzloff/resources/raw_data/counts_EU056361/"
-                "SCF-GFP_mouse_digest_cells/outs/filtered_feature_bc_matrix.h5")
+PBMC10K_H5 = (Path(__file__).resolve().parents[1] /  # 10x PBMC 10k v3, human
+              "data/pbmc_rna10k/pbmc_10k_v3_filtered_feature_bc_matrix.h5")
 
 
 def _help_defaults(binary: str) -> dict[str, str]:
@@ -436,11 +436,11 @@ def test_auto_values_are_rederived_only_when_their_inputs_change(tmp_path):
     assert not wf.is_current("graph") and not wf.is_current("cluster")
 
 
-@pytest.mark.skipif(not MARTZLOFF_H5.exists(), reason="martzloff data not available")
-def test_martzloff_runs_end_to_end(tmp_path):
+@pytest.mark.skipif(not PBMC10K_H5.exists(), reason="pbmc_rna10k data not available")
+def test_pbmc10k_runs_end_to_end(tmp_path):
     wf = Workflow()
-    wf.settings.input, wf.settings.outdir = str(MARTZLOFF_H5), str(tmp_path)
-    wf.set("qc", mt_prefix="mt-", min_genes=300)
+    wf.settings.input, wf.settings.outdir = str(PBMC10K_H5), str(tmp_path)
+    wf.set("qc", mt_prefix="MT-", min_genes=300)
     wf.set("features", n_pcs=30, select_pcs="asymptote")
     wf.set("features", use_pcs="auto-asymptote")
     wf.set("graph", n_neighbors=12)

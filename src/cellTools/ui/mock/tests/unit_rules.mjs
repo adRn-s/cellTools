@@ -10,22 +10,22 @@ import { phaseFields } from '../../static/js/lib/fields.js';
 
 const here = new URL('.', import.meta.url).pathname;
 
-function martzloff() {
+function pbmc10k() {
   const lines = gunzipSync(readFileSync(here + '../fixtures/qc_cells.tsv.gz')).toString().trim().split('\n').slice(1);
   const c = { total_counts: [], n_genes: [], pct_mt: [], complexity: [] };
   for (const l of lines) { const v = l.split('\t').map(Number); c.total_counts.push(v[0]); c.n_genes.push(v[1]); c.pct_mt.push(v[2]); c.complexity.push(v[3]); }
   return c;
 }
 
-test('suggested thresholds equal what cellQC-rna resolves on the martzloff cells (all 7022, not only the passing ones)', () => {
-  const c = martzloff();
-  assert.equal(c.n_genes.length, 7022);
+test('suggested thresholds equal what cellQC-rna resolves on the PBMC 10k cells (all 11769, not only the passing ones)', () => {
+  const c = pbmc10k();
+  assert.equal(c.n_genes.length, 11769);
   const s = suggestedGates({ total_counts: Float32Array.from(c.total_counts), n_genes: Float32Array.from(c.n_genes) });
-  // cellQC-rna --mt-prefix mt- --min-genes auto --max-genes auto --min-counts auto --max-counts auto
-  assert.ok(Math.abs(s.min_genes - 851.5881982330974) < 1e-6, 'min_genes ' + s.min_genes);
-  assert.ok(Math.abs(s.max_genes - 7964.4) < 0.06, 'max_genes ' + s.max_genes);
-  assert.ok(Math.abs(s.min_counts - 1263.7) < 0.06, 'min_counts ' + s.min_counts);
-  assert.ok(Math.abs(s.max_counts - 46764.6) < 0.06, 'max_counts ' + s.max_counts);
+  // cellQC-rna --mt-prefix MT- --min-genes auto --max-genes auto --min-counts auto --max-counts auto
+  assert.ok(Math.abs(s.min_genes - 633.4653619588) < 1e-6, 'min_genes ' + s.min_genes);
+  assert.ok(Math.abs(s.max_genes - 5730.8) < 0.06, 'max_genes ' + s.max_genes);
+  assert.ok(Math.abs(s.min_counts - 1522.2) < 0.06, 'min_counts ' + s.min_counts);
+  assert.ok(Math.abs(s.max_counts - 27924.1) < 0.06, 'max_counts ' + s.max_counts);
 });
 
 test('madBound follows rust/src/metrics.rs: median of finite values, zero MAD gives the median, floor at 0', () => {
