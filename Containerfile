@@ -1,6 +1,6 @@
 # cellStudio image (podman or docker):  podman build --build-context umapx=../umapx -t cellstudio .
 #   targets: runtime (default), dev (editable install, for compose's `dev` service)
-#   build context `umapx`: a checkout of the umapx crate (private repo, so it is passed in, not cloned)
+#   build context `umapx`: a checkout of the umapx crate (https://github.com/omics-dev/umapx)
 
 # ---- 1. Rust release binaries -------------------------------------------------------------
 FROM docker.io/library/rust:1-bookworm AS rust

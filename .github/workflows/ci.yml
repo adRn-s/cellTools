@@ -4,8 +4,7 @@ on:
   push:
   pull_request:
 
-# umapx is a private repo until it goes public with cellTools: secrets.UMAPX_TOKEN is a fine-grained token (or a
-# deploy key checkout) with read access to omics-dev/umapx. Remove `token:` from the two checkouts when it is public.
+# umapx (the UMAP engine) lives in its own public repo, omics-dev/umapx, checked out next to this one.
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -14,7 +13,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: omics-dev/umapx
-          token: ${{ secrets.UMAPX_TOKEN }}
           path: umapx
       - uses: astral-sh/setup-uv@v10.3.2
       - uses: dtolnay/rust-toolchain@stable
@@ -44,7 +42,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: omics-dev/umapx
-          token: ${{ secrets.UMAPX_TOKEN }}
           path: umapx
       - name: Build the cellStudio image
         run: docker build --build-context umapx=./umapx -t cellstudio -f Containerfile .
