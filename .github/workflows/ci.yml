@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# umapx (the UMAP engine) lives in its own public repo, omics-dev/umapx, checked out next to this one.
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: omics-dev/umapx
+          path: umapx
+      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+            umapx
+      - name: Lint
+        run: uvx ruff@0.17.4 check src tests
+      - name: Build Rust binaries
+        run: cargo build --release --manifest-path rust/Cargo.toml
+      - name: Build umapx
+        run: cargo build --release --locked --manifest-path umapx/Cargo.toml
+      - name: Rust unit tests
+        run: cargo test --release --manifest-path rust/Cargo.toml
+      - name: Fast tests
+        run: |
+          # the *-rs tools are found in rust/target/release, umapx through PATH
+          export PATH="$PWD/umapx/target/release:$PATH"
+          uv run --extra test --extra umap pytest -q
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: omics-dev/umapx
+          path: umapx
+      - name: Build the cellStudio image
+        run: docker build --build-context umapx=./umapx -t cellstudio -f Containerfile .
+      - name: The image has umapx and the Rust tools
+        run: docker run --rm --entrypoint sh cellstudio -c 'command -v umapx cellNeighbors-rs && umapx --version'

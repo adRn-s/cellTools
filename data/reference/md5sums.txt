@@ -1,0 +1,3 @@
+6e5ca615187dfe3775a98e406fed69e4  ./gencode.v32.annotation.gtf.gz
+ee330cfe6d0654ba9b9cf434d5c1bfb1  ./gencode.v44.annotation.gtf.gz
+64120062b241f5443c5e2647bdd61c4b  ./GRCh38.chrom.sizes

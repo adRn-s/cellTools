@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=64", "setuptools_scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cellTools"
+dynamic = ["version"]
+description = "Command-line utilities for single-cell data (scRNA, scATAC, multiome)"
+requires-python = ">=3.10"
+dependencies = ["pysam>=0.22", "mudata>=0.2.0"]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-xdist", "pyBigWig", "scanpy", "h5py", "pydantic>=2", "pyyaml", "fastapi", "uvicorn", "httpx"]
+workflow = ["pydantic>=2", "pyyaml", "h5py"]
+ui = ["fastapi", "uvicorn", "pydantic>=2", "pyyaml", "numpy", "zarr", "h5py"]
+mcp = ["mcp>=1.10,<2", "httpx", "numpy"]
+snapatac2 = ["snapatac2"]
+umap = ["umap-learn", "scikit-learn", "anndata", "zarr"]
+plot = ["matplotlib"]
+docs = ["jupyterlab", "nbconvert", "ipykernel", "scanpy", "matplotlib", "pyBigWig", "igraph", "umap-learn", "scikit-learn", "snapatac2", "hdf5plugin"]
+
+[project.scripts]
+cellSplit = "cellTools.cellsplit:main"
+cellCountMatrix-atac = "cellTools.cellcountmatrix_atac:main"
+cellGeneMatrix-atac = "cellTools.cellgenematrix_atac:main"
+cellQC-atac = "cellTools.cellqc_atac:main"
+cellMuData = "cellTools.cellmudata:main"
+cellFragCoverage-atac = "cellTools.cellfragcoverage_atac:main"
+cellQC-rna = "cellTools.cellqc_rna:main"
+cellRNA = "cellTools.cellrna:main"
+cellDoublet = "cellTools.celldoublet:main"
+cellDoublet-rna = "cellTools.celldoublet_rna:main"
+cellDoublet-atac = "cellTools.celldoublet_atac:main"
+cellDoublet-multiome = "cellTools.celldoublet_multiome:main"
+cellDoublet-amulet = "cellTools.celldoublet_amulet:main"
+cellSpectral-atac = "cellTools.cellspectral_atac:main"
+cellPeakCall-atac = "cellTools.cellpeakcall_atac:main"
+cellNeighbors = "cellTools.cellneighbors:main"
+cellStability = "cellTools.cellstability:main"
+cellWNN = "cellTools.cellwnn:main"
+cellCluster = "cellTools.cellcluster:main"
+cellMarkers = "cellTools.cellmarkers:main"
+cellEval = "cellTools.celleval:main"
+cellStudio = "cellTools.ui.server.cli:main"
+cellStudio-mcp = "cellTools.ui.mcp.server:main"
+
+[tool.setuptools.package-data]
+# the cellStudio web app (served by cellTools.ui.server) and the mock API fixtures
+"cellTools.ui" = ["static/**/*", "mock/fixtures/*", "server/cxg_catalog.json"]
+
+[tool.setuptools_scm]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint.per-file-ignores]
+"src/cellTools/__init__.py" = ["N999"]
+"*.ipynb" = ["E402"]
+[tool.ruff.lint]
+select = ["E402", "E741", "F", "I", "PLW1510", "RUF059"]

@@ -1,0 +1,109 @@
+[package]
+name = "cellTools-rs"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "cellCountMatrix-atac-rs"
+path = "src/main.rs"
+
+[[bin]]
+name = "cellSplit-rs"
+path = "src/split.rs"
+
+[[bin]]
+name = "cellQC-atac-rs"
+path = "src/qc.rs"
+
+[[bin]]
+name = "cellFragCoverage-atac-rs"
+path = "src/frag_coverage.rs"
+
+[[bin]]
+name = "cellQC-rna-rs"
+path = "src/qc_rna.rs"
+
+[[bin]]
+name = "cellRNA-rs"
+path = "src/rna.rs"
+
+[[bin]]
+name = "cellSpectral-atac-rs"
+path = "src/spectral_main.rs"
+
+[[bin]]
+name = "cellEval-rs"
+path = "src/eval_main.rs"
+
+[[bin]]
+name = "cellNeighbors-rs"
+path = "src/neighbors_main.rs"
+
+[[bin]]
+name = "cellWNN-rs"
+path = "src/wnn_main.rs"
+
+[[bin]]
+name = "cellCluster-rs"
+path = "src/cluster_main.rs"
+
+[[bin]]
+name = "cellMarkers-rs"
+path = "src/markers_main.rs"
+
+[[bin]]
+name = "cellPeakCall-atac-rs"
+path = "src/peakcall.rs"
+
+[dependencies]
+anndata = "0.7.0"
+anndata-zarr = "0.2.0"
+polars = { version = "0.53", default-features = false }
+nalgebra-sparse = "0.11"
+rayon = "1"
+clap = { version = "4", features = ["derive", "env"] }
+anyhow = "1"
+num_cpus = "1.16"
+flate2 = "1"
+csv = "1.3"
+bigtools = { version = "0.5.8", default-features = false, features = ["read", "write"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread"] }
+nix = { version = "0.28", features = ["resource"] }
+rust-htslib = { version = "1.0.1", default-features = false, features = ["bzip2", "lzma", "curl"] }  # = rust-htslib defaults; CRAM codecs + remote URLs
+single-clustering = "0.7"
+hnsw_rs = "0.3.5"
+anndists = "0.1"
+ndarray = "0.17"
+faer = "0.24"
+hdf5 = "0.8.1"
+hdf5-sys = { version = "0.8.1", features = ["static", "zlib"] }
+rand = "0.9"
+rand_chacha = "0.9"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.154"
+libm = "0.2"
+
+[lib]
+name = "celltools_graph"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cellGeneMatrix-atac-rs"
+path = "src/gene_matrix.rs"
+
+[[bin]]
+name = "cellDoublet-rna-rs"
+path = "src/doublet_rna_main.rs"
+
+[[bin]]
+name = "cellDoublet-atac-rs"
+path = "src/doublet_atac_main.rs"
+
+[[bin]]
+name = "cellDoublet-multiome-rs"
+path = "src/doublet_multiome_main.rs"
+
+[[bin]]
+name = "cellDoublet-amulet-rs"
+path = "src/doublet_amulet_main.rs"

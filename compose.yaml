@@ -1,0 +1,18 @@
+# podman compose up studio      (http://127.0.0.1:8765, loopback only: cellStudio has no auth)
+# podman compose up dev         (live reload, http://127.0.0.1:8766, source mounted from ./src)
+# Put the input at ./data/filtered_feature_bc_matrix.h5 (read-only); outputs land in ./work.
+services:
+  studio:
+    build: { context: ., dockerfile: Containerfile, target: runtime, additional_contexts: { umapx: ../umapx } }
+    image: cellstudio:latest
+    ports: ["127.0.0.1:8765:8765"]
+    volumes: ["./data:/data:ro", "./work:/work"]
+    userns_mode: keep-id:uid=10001,gid=10001
+  dev:
+    build: { context: ., dockerfile: Containerfile, target: dev, additional_contexts: { umapx: ../umapx } }
+    image: cellstudio:dev
+    command: ["--dev", "--input", "/data/filtered_feature_bc_matrix.h5", "--outdir", "/work",
+              "--host", "0.0.0.0", "--port", "8765", "--no-browser"]
+    ports: ["127.0.0.1:8766:8765"]
+    volumes: ["./data:/data:ro", "./work:/work", "./src:/app/src:ro"]
+    userns_mode: keep-id:uid=10001,gid=10001

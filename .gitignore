@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+data/*
+!data/README.md
+docs/*
+!docs/tutorials/
+docs/tutorials/tutorial_work/
+.venv-dt/
+!docs/benchmarks/
+!docs/cellstudio/
+tutorial_work/
+src/cellTools/BUILD

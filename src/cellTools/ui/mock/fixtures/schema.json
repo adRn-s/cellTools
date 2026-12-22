@@ -1,0 +1,2319 @@
+{
+ "info": {
+  "schema": {
+   "$defs": {
+    "Cluster": {
+     "additionalProperties": false,
+     "description": "Leiden clustering (``cellCluster``).",
+     "properties": {
+      "resolution": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        }
+       ],
+       "default": 1.0,
+       "description": "Leiden resolution: higher = more, smaller clusters.",
+       "flag": "--resolution",
+       "guide": "Leiden resolution: higher = more, smaller clusters.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/benchmarks/cluster_resolution_auto.md",
+        "label": "shows stability only, not a recommendation",
+        "rule": "auto: finest resolution whose seeded runs agree (mean pairwise ARI >= 0.9)",
+        "status": "diagnostic"
+       },
+       "title": "Resolution"
+      },
+      "restarts": {
+       "advanced": false,
+       "default": 10,
+       "description": "Seeded Leiden runs; the highest-modularity one is kept.",
+       "flag": "--restarts",
+       "guide": "Seeded Leiden runs; the highest-modularity one is kept.",
+       "pending": false,
+       "title": "Restarts",
+       "type": "integer"
+      },
+      "min_cluster_size": {
+       "advanced": false,
+       "default": 10,
+       "description": "Clusters smaller than this are merged (0 = off).",
+       "flag": "--min-cluster-size",
+       "guide": "Clusters smaller than this are merged (0 = off).",
+       "pending": false,
+       "title": "Min Cluster Size",
+       "type": "integer"
+      },
+      "unweighted": {
+       "advanced": false,
+       "default": false,
+       "description": "Ignore edge weights (Seurat-like).",
+       "flag": "--unweighted",
+       "guide": "Ignore edge weights (Seurat-like).",
+       "pending": false,
+       "title": "Unweighted",
+       "type": "boolean"
+      },
+      "quality": {
+       "advanced": true,
+       "default": "modularity",
+       "description": "Leiden quality function.",
+       "enum": [
+        "modularity",
+        "cpm"
+       ],
+       "flag": "--quality",
+       "guide": "Leiden quality function.",
+       "pending": false,
+       "title": "Quality",
+       "type": "string"
+      }
+     },
+     "title": "Cluster",
+     "type": "object"
+    },
+    "ClusterExplore": {
+     "additionalProperties": false,
+     "description": "Diagnostic resolution sweep (``cellCluster --mode sweep``): never changes the analysis.",
+     "properties": {
+      "resolution_min": {
+       "advanced": false,
+       "default": 0.2,
+       "description": "Lowest resolution of the sweep.",
+       "flag": "--resolution-min",
+       "guide": "Lowest resolution of the sweep.",
+       "pending": false,
+       "title": "Resolution Min",
+       "type": "number"
+      },
+      "resolution_max": {
+       "advanced": false,
+       "default": 2.0,
+       "description": "Highest resolution of the sweep.",
+       "flag": "--resolution-max",
+       "guide": "Highest resolution of the sweep.",
+       "pending": false,
+       "title": "Resolution Max",
+       "type": "number"
+      },
+      "resolution_step": {
+       "advanced": false,
+       "default": 0.2,
+       "description": "Step of the sweep.",
+       "flag": "--resolution-step",
+       "guide": "Step of the sweep.",
+       "pending": false,
+       "title": "Resolution Step",
+       "type": "number"
+      },
+      "seeds": {
+       "advanced": false,
+       "default": 5,
+       "description": "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this many times the time of a single run per resolution (1 = one run, no stability). The stability is a reproducibility diagnostic, not a recommendation of a resolution: see docs/benchmarks/cluster_resolution_auto.md.",
+       "flag": "--sweep-seeds",
+       "guide": "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this many times the time of a single run per resolution (1 = one run, no stability). The stability is a reproducibility diagnostic, not a recommendation of a resolution: see docs/benchmarks/cluster_resolution_auto.md.",
+       "pending": false,
+       "title": "Seeds",
+       "type": "integer"
+      }
+     },
+     "title": "ClusterExplore",
+     "type": "object"
+    },
+    "Contrast": {
+     "additionalProperties": false,
+     "description": "One contrast: the groups of side ``a`` against side ``b`` (groups, or ``rest``: every other cell).",
+     "properties": {
+      "a": {
+       "description": "Groups of side A (non-empty).",
+       "items": {
+        "type": "string"
+       },
+       "title": "A",
+       "type": "array"
+      },
+      "b": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "const": "rest",
+         "type": "string"
+        }
+       ],
+       "description": "Groups of side B (non-empty), or 'rest'.",
+       "title": "B"
+      },
+      "within": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/Within"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep only the cells whose column is in ids, on both sides of the contrast."
+      }
+     },
+     "required": [
+      "a",
+      "b"
+     ],
+     "title": "Contrast",
+     "type": "object"
+    },
+    "Decision": {
+     "properties": {
+      "time": {
+       "title": "Time",
+       "type": "string"
+      },
+      "phase": {
+       "title": "Phase",
+       "type": "string"
+      },
+      "action": {
+       "enum": [
+        "lock",
+        "reopen",
+        "set",
+        "run",
+        "fingerprint"
+       ],
+       "title": "Action",
+       "type": "string"
+      },
+      "detail": {
+       "additionalProperties": true,
+       "title": "Detail",
+       "type": "object"
+      }
+     },
+     "required": [
+      "time",
+      "phase",
+      "action"
+     ],
+     "title": "Decision",
+     "type": "object"
+    },
+    "Doublets": {
+     "additionalProperties": false,
+     "description": "Scrublet-style doublet removal (``cellDoublet-rna``). Optional; removes cells.",
+     "properties": {
+      "enabled": {
+       "advanced": false,
+       "default": false,
+       "description": "Run doublet detection and drop the flagged cells before the graph.",
+       "flag": null,
+       "guide": "Run doublet detection and drop the flagged cells before the graph.",
+       "pending": false,
+       "title": "Enabled",
+       "type": "boolean"
+      },
+      "expected_doublet_rate": {
+       "advanced": false,
+       "default": 0.06,
+       "description": "Expected fraction of doublets (10x: about 0.8% per 1000 cells loaded).",
+       "flag": "--expected-doublet-rate",
+       "guide": "Expected fraction of doublets (10x: about 0.8% per 1000 cells loaded).",
+       "pending": false,
+       "title": "Expected Doublet Rate",
+       "type": "number"
+      },
+      "threshold": {
+       "advanced": false,
+       "default": "auto",
+       "description": "auto, valley, expected, estimate, or a score between 0 and 1. With no valley, auto flags the top expected_doublet_rate fraction (stderr says so).",
+       "flag": "--threshold",
+       "guide": "auto, valley, expected, estimate, or a score between 0 and 1. With no valley, auto flags the top expected_doublet_rate fraction (stderr says so).",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/doublet_tools.md",
+        "label": "tool default",
+        "rule": "auto: valley between the two score modes, else the expected-rate cut",
+        "status": "default"
+       },
+       "title": "Threshold",
+       "type": "string"
+      },
+      "sim_ratio": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        }
+       ],
+       "default": "auto",
+       "description": "Simulated doublets per observed cell.",
+       "flag": "--sim-ratio",
+       "guide": "Simulated doublets per observed cell.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/benchmarks/doublets.md",
+        "label": "tool default",
+        "rule": "auto: split-half reliability 0.95, clamped to 1-4",
+        "status": "default"
+       },
+       "title": "Sim Ratio"
+      },
+      "n_neighbors": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        }
+       ],
+       "default": "auto",
+       "description": "Neighbours in the doublet score's kNN.",
+       "flag": "--n-neighbors",
+       "guide": "Neighbours in the doublet score's kNN.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/benchmarks/doublets.md",
+        "label": "tool default",
+        "rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
+        "status": "default"
+       },
+       "title": "N Neighbors"
+      },
+      "n_pcs": {
+       "advanced": false,
+       "default": "auto-ensemble",
+       "description": "PCs of the doublet kNN space: a number, auto-ensemble, auto-asymptote, auto-elbow or auto-jackstraw.",
+       "flag": "--n-pcs",
+       "guide": "PCs of the doublet kNN space: a number, auto-ensemble, auto-asymptote, auto-elbow or auto-jackstraw.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/benchmarks/doublets.md",
+        "label": "tool default",
+        "rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
+        "status": "default"
+       },
+       "title": "N Pcs",
+       "type": "string"
+      }
+     },
+     "title": "Doublets",
+     "type": "object"
+    },
+    "Explore": {
+     "additionalProperties": false,
+     "properties": {
+      "cluster": {
+       "$ref": "#/$defs/ClusterExplore"
+      }
+     },
+     "title": "Explore",
+     "type": "object"
+    },
+    "Features": {
+     "additionalProperties": false,
+     "description": "Gene filter, normalisation, highly variable genes and PCA (``cellRNA``).",
+     "properties": {
+      "min_cells": {
+       "advanced": false,
+       "default": 3,
+       "description": "Drop genes detected in fewer cells than this.",
+       "flag": "--min-cells",
+       "guide": "Drop genes detected in fewer cells than this.",
+       "pending": false,
+       "title": "Min Cells",
+       "type": "integer"
+      },
+      "target_sum": {
+       "advanced": false,
+       "default": 10000,
+       "description": "Library size to normalise each cell to before log1p.",
+       "flag": "--target-sum",
+       "guide": "Library size to normalise each cell to before log1p.",
+       "pending": false,
+       "title": "Target Sum",
+       "type": "number"
+      },
+      "n_hvg": {
+       "advanced": false,
+       "default": 2000,
+       "description": "Number of highly variable genes used for PCA. Results vary by dataset and runtime grows steeply with it.",
+       "flag": "--n-hvg",
+       "guide": "Number of highly variable genes used for PCA. Results vary by dataset and runtime grows steeply with it.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+        "label": "no data-derived rule",
+        "rule": "none: no defensible data-derived rule was found",
+        "status": "none"
+       },
+       "title": "N Hvg",
+       "type": "integer"
+      },
+      "hvg_preset": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "enum": [
+          "seurat_v3",
+          "seurat",
+          "cell_ranger",
+          "pearson_residuals"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Bundle HVG method and parameters of another framework.",
+       "flag": "--hvg-preset",
+       "guide": "Bundle HVG method and parameters of another framework.",
+       "pending": false,
+       "title": "Hvg Preset"
+      },
+      "pca_input": {
+       "advanced": false,
+       "default": "scaled_log1p",
+       "description": "PCA on scaled log-normalised HVGs, or on analytic Pearson residuals (closest to SCTransform in this toolbox).",
+       "enum": [
+        "scaled_log1p",
+        "pearson_residuals"
+       ],
+       "flag": "--pca-input",
+       "guide": "PCA on scaled log-normalised HVGs, or on analytic Pearson residuals (closest to SCTransform in this toolbox).",
+       "pending": false,
+       "title": "Pca Input",
+       "type": "string"
+      },
+      "n_pcs": {
+       "advanced": false,
+       "default": 50,
+       "description": "Principal components to compute.",
+       "flag": "--n-pcs",
+       "guide": "Principal components to compute.",
+       "pending": false,
+       "title": "N Pcs",
+       "type": "integer"
+      },
+      "scale_max": {
+       "advanced": false,
+       "default": 10,
+       "description": "Clip scaled values at this value.",
+       "flag": "--scale-max",
+       "guide": "Clip scaled values at this value.",
+       "pending": false,
+       "title": "Scale Max",
+       "type": "number"
+      },
+      "select_pcs": {
+       "advanced": false,
+       "cli_default": "none",
+       "default": "asymptote",
+       "description": "Compute a suggested number of PCs and store it (also feeds the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the default use_pcs are unchanged.",
+       "enum": [
+        "none",
+        "elbow",
+        "asymptote",
+        "jackstraw",
+        "both"
+       ],
+       "flag": "--select-pcs",
+       "guide": "Compute a suggested number of PCs and store it (also feeds the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the default use_pcs are unchanged.",
+       "pending": false,
+       "recommend": {
+        "apply": "asymptote",
+        "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
+        "status": "studio-default"
+       },
+       "title": "Select Pcs",
+       "type": "string"
+      },
+      "use_pcs": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "enum": [
+          "auto-asymptote",
+          "auto-elbow",
+          "auto-jackstraw"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs.",
+       "flag": "--n-dims",
+       "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs.",
+       "pending": false,
+       "recommend": {
+        "apply": "auto-asymptote",
+        "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+        "label": "available, not the default",
+        "rule": "auto-asymptote",
+        "status": "opt-in"
+       },
+       "title": "Use Pcs",
+       "tool_phase": "graph"
+      },
+      "hvg_method": {
+       "advanced": true,
+       "anyOf": [
+        {
+         "enum": [
+          "loess_variance",
+          "binned_dispersion",
+          "pearson_residuals"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "HVG algorithm (overrides the preset's).",
+       "flag": "--hvg-method",
+       "guide": "HVG algorithm (overrides the preset's).",
+       "pending": false,
+       "title": "Hvg Method"
+      },
+      "hvg_span": {
+       "advanced": true,
+       "default": 0.3,
+       "description": "loess_variance: span of the variance trend.",
+       "flag": "--hvg-span",
+       "guide": "loess_variance: span of the variance trend.",
+       "pending": false,
+       "title": "Hvg Span",
+       "type": "number"
+      },
+      "pca_theta": {
+       "advanced": true,
+       "default": 100,
+       "description": "pca_input = pearson_residuals: negative-binomial theta.",
+       "flag": "--pca-theta",
+       "guide": "pca_input = pearson_residuals: negative-binomial theta.",
+       "pending": false,
+       "title": "Pca Theta",
+       "type": "number"
+      },
+      "jackstraw_replicates": {
+       "advanced": true,
+       "default": 100,
+       "description": "JackStraw permutation replicates.",
+       "flag": "--jackstraw-replicates",
+       "guide": "JackStraw permutation replicates.",
+       "pending": false,
+       "title": "Jackstraw Replicates",
+       "type": "integer"
+      },
+      "jackstraw_prop": {
+       "advanced": true,
+       "default": 0.05,
+       "description": "JackStraw: fraction of HVGs permuted per replicate.",
+       "flag": "--jackstraw-prop",
+       "guide": "JackStraw: fraction of HVGs permuted per replicate.",
+       "pending": false,
+       "title": "Jackstraw Prop",
+       "type": "number"
+      },
+      "jackstraw_alpha": {
+       "advanced": true,
+       "default": 0.05,
+       "description": "JackStraw: per-PC significance cut-off.",
+       "flag": "--jackstraw-alpha",
+       "guide": "JackStraw: per-PC significance cut-off.",
+       "pending": false,
+       "title": "Jackstraw Alpha",
+       "type": "number"
+      }
+     },
+     "title": "Features",
+     "type": "object"
+    },
+    "Graph": {
+     "additionalProperties": false,
+     "description": "Nearest-neighbour graph (``cellNeighbors``) on the PCs chosen in the features phase.",
+     "properties": {
+      "n_neighbors": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        }
+       ],
+       "default": 15,
+       "description": "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
+       "flag": "-k",
+       "guide": "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
+       "pending": false,
+       "recommend": {
+        "apply": "auto",
+        "doc": "docs/benchmarks/neighbors_k_auto.md",
+        "label": "available, not the default",
+        "rule": "auto: round(0.5 sqrt(n_cells)), at least 5",
+        "status": "opt-in"
+       },
+       "title": "N Neighbors"
+      },
+      "method": {
+       "advanced": false,
+       "default": "exact",
+       "description": "Exact or approximate (HNSW) kNN search.",
+       "enum": [
+        "exact",
+        "hnsw"
+       ],
+       "flag": "--method",
+       "guide": "Exact or approximate (HNSW) kNN search.",
+       "pending": false,
+       "title": "Method",
+       "type": "string"
+      },
+      "weights": {
+       "advanced": false,
+       "default": "umap",
+       "description": "Edge weights of the graph.",
+       "enum": [
+        "umap",
+        "binary"
+       ],
+       "flag": "--weights",
+       "guide": "Edge weights of the graph.",
+       "pending": false,
+       "title": "Weights",
+       "type": "string"
+      }
+     },
+     "title": "Graph",
+     "type": "object"
+    },
+    "Markers": {
+     "additionalProperties": false,
+     "description": "Marker genes per group (``cellMarkers``): a rank-sum test per gene and contrast. Leaf phase:\n``umap`` is display only and is not an input.",
+     "properties": {
+      "groupby": {
+       "advanced": false,
+       "always": true,
+       "default": "leiden",
+       "description": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
+       "flag": "--groupby",
+       "guide": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "tool default",
+        "rule": "the cluster ids",
+        "status": "default"
+       },
+       "title": "Groupby",
+       "type": "string"
+      },
+      "metadata": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
+       "file": true,
+       "flag": "--metadata",
+       "guide": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "no data-derived rule",
+        "rule": "none: group by the cluster store",
+        "status": "none"
+       },
+       "title": "Metadata"
+      },
+      "contrasts": {
+       "advanced": false,
+       "default": [],
+       "description": "Each contrast compares a set of clusters with another set or with all other cells. Empty: every cluster against the rest.",
+       "flag": "--contrast",
+       "guide": "Each contrast compares a set of clusters with another set or with all other cells. Empty: every cluster against the rest.",
+       "items": {
+        "$ref": "#/$defs/Contrast"
+       },
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "no data-derived rule",
+        "rule": "[] = every cluster against the rest",
+        "status": "none"
+       },
+       "title": "Contrasts",
+       "type": "array"
+      },
+      "test": {
+       "advanced": false,
+       "default": "wilcoxon",
+       "description": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
+       "enum": [
+        "wilcoxon",
+        "mast",
+        "pseudobulk"
+       ],
+       "flag": "--test",
+       "guide": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "tool default",
+        "rule": "rank-sum, tie-corrected",
+        "status": "default"
+       },
+       "title": "Test",
+       "type": "string"
+      },
+      "sample": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
+       "flag": "--sample",
+       "guide": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "no data-derived rule",
+        "rule": "none: required for pseudobulk",
+        "status": "none"
+       },
+       "title": "Sample",
+       "when": [
+        "test",
+        "pseudobulk"
+       ]
+      },
+      "min_cells": {
+       "advanced": false,
+       "default": 10,
+       "description": "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on a side refuses the run.",
+       "flag": "--min-cells",
+       "guide": "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on a side refuses the run.",
+       "minimum": 1,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "tool default",
+        "rule": "10 cells per profile",
+        "status": "default"
+       },
+       "title": "Min Cells",
+       "type": "integer",
+       "when": [
+        "test",
+        "pseudobulk"
+       ]
+      },
+      "design": {
+       "advanced": false,
+       "default": "auto",
+       "description": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
+       "enum": [
+        "auto",
+        "group",
+        "sample+group"
+       ],
+       "flag": "--design",
+       "guide": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "tool default",
+        "rule": "sample+group when every sample has both sides",
+        "status": "default"
+       },
+       "title": "Design",
+       "type": "string",
+       "when": [
+        "test",
+        "pseudobulk"
+       ]
+      },
+      "tie_correct": {
+       "advanced": false,
+       "default": true,
+       "description": "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+       "flag": "--tie-correct",
+       "guide": "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+       "onoff": true,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "R wilcox.test behaviour; false = scanpy default",
+        "status": "studio-default"
+       },
+       "title": "Tie Correct",
+       "type": "boolean"
+      },
+      "logfc_method": {
+       "advanced": false,
+       "default": "seurat",
+       "description": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
+       "enum": [
+        "seurat",
+        "scanpy"
+       ],
+       "flag": "--logfc-method",
+       "guide": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "tool default",
+        "rule": "Seurat avg_log2FC",
+        "status": "default"
+       },
+       "title": "Logfc Method",
+       "type": "string"
+      },
+      "min_logfc": {
+       "advanced": false,
+       "default": 0.25,
+       "description": "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the positive direction).",
+       "flag": "--min-logfc",
+       "guide": "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the positive direction).",
+       "minimum": 0,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "tool default",
+        "rule": "Seurat logfc.threshold",
+        "status": "default"
+       },
+       "title": "Min Logfc",
+       "type": "number"
+      },
+      "min_pct": {
+       "advanced": false,
+       "default": 0.08,
+       "description": "A gene is tested only if detected in at least this fraction of the cells of one side.",
+       "flag": "--min-pct",
+       "guide": "A gene is tested only if detected in at least this fraction of the cells of one side.",
+       "maximum": 1,
+       "minimum": 0,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "between Seurat 0.1 and the original analysis 0.05",
+        "status": "studio-default"
+       },
+       "title": "Min Pct",
+       "type": "number"
+      },
+      "only_pos": {
+       "advanced": false,
+       "default": true,
+       "description": "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes higher in b are listed too (negative log2fc).",
+       "flag": "--only-pos",
+       "guide": "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes higher in b are listed too (negative log2fc).",
+       "onoff": true,
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "positive markers only; Seurat only.pos is false",
+        "status": "studio-default"
+       },
+       "title": "Only Pos",
+       "type": "boolean"
+      },
+      "max_cells_per_group": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Each side of a contrast is downsampled to at most this many cells (seeded).",
+       "flag": "--max-cells-per-group",
+       "guide": "Each side of a contrast is downsampled to at most this many cells (seeded).",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "no data-derived rule",
+        "rule": "no downsampling",
+        "status": "none"
+       },
+       "title": "Max Cells Per Group"
+      },
+      "p_adjust": {
+       "advanced": false,
+       "default": "bh",
+       "description": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
+       "enum": [
+        "bh",
+        "holm"
+       ],
+       "flag": "--p-adjust",
+       "guide": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
+       "pending": false,
+       "recommend": {
+        "doc": "docs/cellstudio/markers.md",
+        "label": "default in cellStudio, off in the tool",
+        "rule": "Benjamini-Hochberg",
+        "status": "studio-default"
+       },
+       "title": "P Adjust",
+       "type": "string"
+      },
+      "write_all": {
+       "advanced": false,
+       "default": false,
+       "description": "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.",
+       "flag": "--write-all",
+       "guide": "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.",
+       "pending": false,
+       "title": "Write All",
+       "type": "boolean"
+      }
+     },
+     "title": "Markers",
+     "type": "object"
+    },
+    "QC": {
+     "additionalProperties": false,
+     "description": "Per-cell gates. Nothing is removed here: cells failing a gate get ``pass_qc`` = false.",
+     "properties": {
+      "mt_prefix": {
+       "advanced": false,
+       "default": "MT-",
+       "description": "Prefix of mitochondrial genes, case-sensitive: MT- (human), mt- (mouse). A wrong prefix gives 0% mito for every cell.",
+       "flag": "--mt-prefix",
+       "guide": "Prefix of mitochondrial genes, case-sensitive: MT- (human), mt- (mouse). A wrong prefix gives 0% mito for every cell.",
+       "pending": false,
+       "title": "Mt Prefix",
+       "type": "string"
+      },
+      "min_genes": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        }
+       ],
+       "default": 200,
+       "description": "Keep cells with at least this many detected genes. Low values are empty droplets or dying cells.",
+       "flag": "--min-genes",
+       "guide": "Keep cells with at least this many detected genes. Low values are empty droplets or dying cells.",
+       "pending": false,
+       "recommend": {
+        "apply": "auto",
+        "doc": "README cellQC-rna",
+        "label": "available, not the default",
+        "rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
+        "status": "opt-in"
+       },
+       "title": "Min Genes"
+      },
+      "max_pct_mt": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "default": 20,
+       "description": "Keep cells with less than this % mitochondrial counts. High values mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
+       "flag": "--max-pct-mt",
+       "guide": "Keep cells with less than this % mitochondrial counts. High values mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
+       "pending": false,
+       "recommend": {
+        "doc": "README cellQC-rna",
+        "label": "no data-derived rule",
+        "rule": "numeric only: no data-derived rule (pct_mt is near zero in nuclei)",
+        "status": "none"
+       },
+       "title": "Max Pct Mt"
+      },
+      "max_genes": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep cells with at most this many genes (upper outliers are often doublets).",
+       "flag": "--max-genes",
+       "guide": "Keep cells with at most this many genes (upper outliers are often doublets).",
+       "pending": false,
+       "recommend": {
+        "label": "suggested by a rule that is not validated",
+        "rule": "auto: MAD upper bound on log1p n_genes",
+        "status": "unvalidated"
+       },
+       "title": "Max Genes"
+      },
+      "min_counts": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep cells with at least this many UMIs.",
+       "flag": "--min-counts",
+       "guide": "Keep cells with at least this many UMIs.",
+       "pending": false,
+       "recommend": {
+        "label": "suggested by a rule that is not validated",
+        "rule": "auto: MAD lower bound on log1p counts",
+        "status": "unvalidated"
+       },
+       "title": "Min Counts"
+      },
+      "max_counts": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "const": "auto",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep cells with at most this many UMIs.",
+       "flag": "--max-counts",
+       "guide": "Keep cells with at most this many UMIs.",
+       "pending": false,
+       "recommend": {
+        "label": "suggested by a rule that is not validated",
+        "rule": "auto: MAD upper bound on log1p counts",
+        "status": "unvalidated"
+       },
+       "title": "Max Counts"
+      },
+      "min_complexity": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep cells with log10(genes)/log10(UMIs) at least this. Low complexity = few genes carry most reads.",
+       "flag": "--min-complexity",
+       "guide": "Keep cells with log10(genes)/log10(UMIs) at least this. Low complexity = few genes carry most reads.",
+       "pending": false,
+       "title": "Min Complexity"
+      },
+      "min_pct_mt": {
+       "advanced": false,
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null,
+       "description": "Keep cells with at least this % mito; rarely needed.",
+       "flag": "--min-pct-mt",
+       "guide": "Keep cells with at least this % mito; rarely needed.",
+       "pending": false,
+       "title": "Min Pct Mt"
+      }
+     },
+     "title": "QC",
+     "type": "object"
+    },
+    "RunRecord": {
+     "description": "A finished run of one phase: what it ran with and what it produced.",
+     "properties": {
+      "params_hash": {
+       "title": "Params Hash",
+       "type": "string"
+      },
+      "output": {
+       "title": "Output",
+       "type": "string"
+      },
+      "finished": {
+       "title": "Finished",
+       "type": "string"
+      },
+      "resolved": {
+       "additionalProperties": true,
+       "title": "Resolved",
+       "type": "object"
+      }
+     },
+     "required": [
+      "params_hash",
+      "output",
+      "finished"
+     ],
+     "title": "RunRecord",
+     "type": "object"
+    },
+    "Settings": {
+     "additionalProperties": false,
+     "description": "Run-wide settings. ``threads`` and ``verbosity`` are machine-specific and not saved to the shared file.",
+     "properties": {
+      "input": {
+       "advanced": false,
+       "default": "",
+       "description": "10x filtered_feature_bc_matrix.h5 of the sample.",
+       "flag": null,
+       "guide": "10x filtered_feature_bc_matrix.h5 of the sample.",
+       "pending": false,
+       "title": "Input",
+       "type": "string"
+      },
+      "input_sha256": {
+       "advanced": false,
+       "default": "",
+       "description": "Fingerprint (sha256) of the input file's contents, taken once so a colleague can check they start from the same data. Empty = not taken.",
+       "flag": null,
+       "guide": "Fingerprint (sha256) of the input file's contents, taken once so a colleague can check they start from the same data. Empty = not taken.",
+       "pending": false,
+       "title": "Input Sha256",
+       "type": "string"
+      },
+      "input_bytes": {
+       "advanced": false,
+       "default": 0,
+       "description": "Size of the input file when the fingerprint was taken.",
+       "flag": null,
+       "guide": "Size of the input file when the fingerprint was taken.",
+       "pending": false,
+       "title": "Input Bytes",
+       "type": "integer"
+      },
+      "outdir": {
+       "advanced": false,
+       "default": "",
+       "description": "Directory for the stage outputs (one Zarr store per phase).",
+       "flag": null,
+       "guide": "Directory for the stage outputs (one Zarr store per phase).",
+       "pending": false,
+       "title": "Outdir",
+       "type": "string"
+      },
+      "seed": {
+       "advanced": false,
+       "default": 0,
+       "description": "Random seed for PCA, HVG, doublet simulation and Leiden.",
+       "flag": "--seed",
+       "guide": "Random seed for PCA, HVG, doublet simulation and Leiden.",
+       "pending": false,
+       "title": "Seed",
+       "type": "integer"
+      },
+      "threads": {
+       "advanced": false,
+       "default": 4,
+       "description": "Threads for each tool.",
+       "flag": "-p",
+       "guide": "Threads for each tool.",
+       "pending": false,
+       "title": "Threads",
+       "type": "integer"
+      },
+      "verbosity": {
+       "advanced": false,
+       "default": "medium",
+       "description": "How much the tools write to the run log. low: only what a tool always prints; medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; high (-vv): all progress details. It changes the log only, never a result.",
+       "enum": [
+        "low",
+        "medium",
+        "high"
+       ],
+       "flag": null,
+       "guide": "How much the tools write to the run log. low: only what a tool always prints; medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; high (-vv): all progress details. It changes the log only, never a result.",
+       "pending": false,
+       "title": "Verbosity",
+       "type": "string"
+      }
+     },
+     "title": "Settings",
+     "type": "object"
+    },
+    "Umap": {
+     "additionalProperties": false,
+     "description": "2-D layout for display (``python -m cellTools.ui.umap``). Display only:\nnothing downstream depends on it.",
+     "properties": {
+      "engine": {
+       "advanced": false,
+       "default": "umapx",
+       "description": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
+       "enum": [
+        "umap-learn",
+        "umapx"
+       ],
+       "flag": "--engine",
+       "guide": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
+       "pending": false,
+       "title": "Engine",
+       "type": "string"
+      },
+      "n_neighbors": {
+       "advanced": false,
+       "default": 15,
+       "description": "Neighbours used by UMAP's own graph.",
+       "flag": "--n-neighbors",
+       "guide": "Neighbours used by UMAP's own graph.",
+       "pending": false,
+       "title": "N Neighbors",
+       "type": "integer"
+      },
+      "min_dist": {
+       "advanced": false,
+       "default": 0.5,
+       "description": "Minimum distance between points in the layout; lower = tighter clumps.",
+       "flag": "--min-dist",
+       "guide": "Minimum distance between points in the layout; lower = tighter clumps.",
+       "pending": false,
+       "title": "Min Dist",
+       "type": "number"
+      },
+      "spread": {
+       "advanced": false,
+       "default": 1.0,
+       "description": "Effective scale of embedded points.",
+       "flag": "--spread",
+       "guide": "Effective scale of embedded points.",
+       "pending": false,
+       "title": "Spread",
+       "type": "number"
+      },
+      "metric": {
+       "advanced": false,
+       "default": "euclidean",
+       "description": "Distance metric in PCA space.",
+       "flag": "--metric",
+       "guide": "Distance metric in PCA space.",
+       "pending": false,
+       "title": "Metric",
+       "type": "string"
+      },
+      "precomputed_knn": {
+       "advanced": true,
+       "default": false,
+       "description": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
+       "flag": "--precomputed-knn",
+       "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
+       "pending": false,
+       "title": "Precomputed Knn",
+       "type": "boolean"
+      }
+     },
+     "title": "Umap",
+     "type": "object"
+    },
+    "Within": {
+     "additionalProperties": false,
+     "description": "Restrict a contrast to the cells whose ``column`` value is in ``ids`` (``within``).",
+     "properties": {
+      "column": {
+       "description": "Cluster column of the store, or a metadata column.",
+       "minLength": 1,
+       "title": "Column",
+       "type": "string"
+      },
+      "ids": {
+       "description": "Kept values of the column (non-empty, no repeats).",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "title": "Ids",
+       "type": "array"
+      }
+     },
+     "required": [
+      "column",
+      "ids"
+     ],
+     "title": "Within",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "format": {
+     "default": 2,
+     "title": "Format",
+     "type": "integer"
+    },
+    "modality": {
+     "const": "rna",
+     "default": "rna",
+     "title": "Modality",
+     "type": "string"
+    },
+    "settings": {
+     "$ref": "#/$defs/Settings"
+    },
+    "explore": {
+     "$ref": "#/$defs/Explore"
+    },
+    "status": {
+     "additionalProperties": {
+      "enum": [
+       "open",
+       "locked",
+       "stale"
+      ],
+      "type": "string"
+     },
+     "title": "Status",
+     "type": "object"
+    },
+    "runs": {
+     "additionalProperties": {
+      "$ref": "#/$defs/RunRecord"
+     },
+     "title": "Runs",
+     "type": "object"
+    },
+    "decisions": {
+     "items": {
+      "$ref": "#/$defs/Decision"
+     },
+     "title": "Decisions",
+     "type": "array"
+    },
+    "tool_versions": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "title": "Tool Versions",
+     "type": "object"
+    },
+    "qc": {
+     "$ref": "#/$defs/QC"
+    },
+    "features": {
+     "$ref": "#/$defs/Features"
+    },
+    "doublets": {
+     "$ref": "#/$defs/Doublets"
+    },
+    "graph": {
+     "$ref": "#/$defs/Graph"
+    },
+    "umap": {
+     "$ref": "#/$defs/Umap"
+    },
+    "cluster": {
+     "$ref": "#/$defs/Cluster"
+    },
+    "markers": {
+     "$ref": "#/$defs/Markers"
+    }
+   },
+   "title": "RnaWorkflow",
+   "type": "object"
+  },
+  "fields": {
+   "qc": [
+    {
+     "name": "mt_prefix",
+     "default": "MT-",
+     "flag": "--mt-prefix",
+     "guide": "Prefix of mitochondrial genes, case-sensitive: MT- (human), mt- (mouse). A wrong prefix gives 0% mito for every cell.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "min_genes",
+     "default": 200,
+     "flag": "--min-genes",
+     "guide": "Keep cells with at least this many detected genes. Low values are empty droplets or dying cells.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes",
+      "status": "opt-in",
+      "apply": "auto",
+      "doc": "README cellQC-rna",
+      "label": "available, not the default"
+     }
+    },
+    {
+     "name": "max_pct_mt",
+     "default": 20,
+     "flag": "--max-pct-mt",
+     "guide": "Keep cells with less than this % mitochondrial counts. High values mean broken membranes. Nuclei have almost none, so a mito gate does little there.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "numeric only: no data-derived rule (pct_mt is near zero in nuclei)",
+      "status": "none",
+      "doc": "README cellQC-rna",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "max_genes",
+     "default": null,
+     "flag": "--max-genes",
+     "guide": "Keep cells with at most this many genes (upper outliers are often doublets).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: MAD upper bound on log1p n_genes",
+      "status": "unvalidated",
+      "label": "suggested by a rule that is not validated"
+     }
+    },
+    {
+     "name": "min_counts",
+     "default": null,
+     "flag": "--min-counts",
+     "guide": "Keep cells with at least this many UMIs.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: MAD lower bound on log1p counts",
+      "status": "unvalidated",
+      "label": "suggested by a rule that is not validated"
+     }
+    },
+    {
+     "name": "max_counts",
+     "default": null,
+     "flag": "--max-counts",
+     "guide": "Keep cells with at most this many UMIs.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: MAD upper bound on log1p counts",
+      "status": "unvalidated",
+      "label": "suggested by a rule that is not validated"
+     }
+    },
+    {
+     "name": "min_complexity",
+     "default": null,
+     "flag": "--min-complexity",
+     "guide": "Keep cells with log10(genes)/log10(UMIs) at least this. Low complexity = few genes carry most reads.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "min_pct_mt",
+     "default": null,
+     "flag": "--min-pct-mt",
+     "guide": "Keep cells with at least this % mito; rarely needed.",
+     "pending": false,
+     "advanced": false
+    }
+   ],
+   "features": [
+    {
+     "name": "min_cells",
+     "default": 3,
+     "flag": "--min-cells",
+     "guide": "Drop genes detected in fewer cells than this.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "target_sum",
+     "default": 10000,
+     "flag": "--target-sum",
+     "guide": "Library size to normalise each cell to before log1p.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "n_hvg",
+     "default": 2000,
+     "flag": "--n-hvg",
+     "guide": "Number of highly variable genes used for PCA. Results vary by dataset and runtime grows steeply with it.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "none: no defensible data-derived rule was found",
+      "status": "none",
+      "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "hvg_preset",
+     "default": null,
+     "flag": "--hvg-preset",
+     "guide": "Bundle HVG method and parameters of another framework.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "pca_input",
+     "default": "scaled_log1p",
+     "flag": "--pca-input",
+     "guide": "PCA on scaled log-normalised HVGs, or on analytic Pearson residuals (closest to SCTransform in this toolbox).",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "n_pcs",
+     "default": 50,
+     "flag": "--n-pcs",
+     "guide": "Principal components to compute.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "scale_max",
+     "default": 10,
+     "flag": "--scale-max",
+     "guide": "Clip scaled values at this value.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "select_pcs",
+     "default": "asymptote",
+     "flag": "--select-pcs",
+     "guide": "Compute a suggested number of PCs and store it (also feeds the scree plot). Needed for use_pcs = auto-*. It only suggests: the embedding and the default use_pcs are unchanged.",
+     "pending": false,
+     "advanced": false,
+     "cli_default": "none",
+     "recommend": {
+      "rule": "asymptote: first PC within 0.1 of the scree plateau (11-20 of 50 on 3 sets)",
+      "status": "studio-default",
+      "apply": "asymptote",
+      "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "use_pcs",
+     "default": null,
+     "flag": "--n-dims",
+     "guide": "How many of the computed PCs the graph uses (None = all). Chosen on the scree of this phase; auto-* take the count stored by select_pcs.",
+     "pending": false,
+     "advanced": false,
+     "tool_phase": "graph",
+     "recommend": {
+      "rule": "auto-asymptote",
+      "status": "opt-in",
+      "apply": "auto-asymptote",
+      "doc": "docs/benchmarks/scrna_pcs_hvg_auto.md",
+      "label": "available, not the default"
+     }
+    },
+    {
+     "name": "hvg_method",
+     "default": null,
+     "flag": "--hvg-method",
+     "guide": "HVG algorithm (overrides the preset's).",
+     "pending": false,
+     "advanced": true
+    },
+    {
+     "name": "hvg_span",
+     "default": 0.3,
+     "flag": "--hvg-span",
+     "guide": "loess_variance: span of the variance trend.",
+     "pending": false,
+     "advanced": true
+    },
+    {
+     "name": "pca_theta",
+     "default": 100,
+     "flag": "--pca-theta",
+     "guide": "pca_input = pearson_residuals: negative-binomial theta.",
+     "pending": false,
+     "advanced": true
+    },
+    {
+     "name": "jackstraw_replicates",
+     "default": 100,
+     "flag": "--jackstraw-replicates",
+     "guide": "JackStraw permutation replicates.",
+     "pending": false,
+     "advanced": true
+    },
+    {
+     "name": "jackstraw_prop",
+     "default": 0.05,
+     "flag": "--jackstraw-prop",
+     "guide": "JackStraw: fraction of HVGs permuted per replicate.",
+     "pending": false,
+     "advanced": true
+    },
+    {
+     "name": "jackstraw_alpha",
+     "default": 0.05,
+     "flag": "--jackstraw-alpha",
+     "guide": "JackStraw: per-PC significance cut-off.",
+     "pending": false,
+     "advanced": true
+    }
+   ],
+   "doublets": [
+    {
+     "name": "enabled",
+     "default": false,
+     "flag": null,
+     "guide": "Run doublet detection and drop the flagged cells before the graph.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "expected_doublet_rate",
+     "default": 0.06,
+     "flag": "--expected-doublet-rate",
+     "guide": "Expected fraction of doublets (10x: about 0.8% per 1000 cells loaded).",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "threshold",
+     "default": "auto",
+     "flag": "--threshold",
+     "guide": "auto, valley, expected, estimate, or a score between 0 and 1. With no valley, auto flags the top expected_doublet_rate fraction (stderr says so).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: valley between the two score modes, else the expected-rate cut",
+      "status": "default",
+      "doc": "docs/doublet_tools.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "sim_ratio",
+     "default": "auto",
+     "flag": "--sim-ratio",
+     "guide": "Simulated doublets per observed cell.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: split-half reliability 0.95, clamped to 1-4",
+      "status": "default",
+      "doc": "docs/benchmarks/doublets.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "n_neighbors",
+     "default": "auto",
+     "flag": "--n-neighbors",
+     "guide": "Neighbours in the doublet score's kNN.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: grid around 0.5 sqrt(n), chosen by leave-one-out log-loss",
+      "status": "default",
+      "doc": "docs/benchmarks/doublets.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "n_pcs",
+     "default": "auto-ensemble",
+     "flag": "--n-pcs",
+     "guide": "PCs of the doublet kNN space: a number, auto-ensemble, auto-asymptote, auto-elbow or auto-jackstraw.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto-ensemble: asymptote choice scored again at 2x and 4x",
+      "status": "default",
+      "doc": "docs/benchmarks/doublets.md",
+      "label": "tool default"
+     }
+    }
+   ],
+   "graph": [
+    {
+     "name": "n_neighbors",
+     "default": 15,
+     "flag": "-k",
+     "guide": "Non-self neighbours per cell. Larger = smoother graph and fewer clusters.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: round(0.5 sqrt(n_cells)), at least 5",
+      "status": "opt-in",
+      "apply": "auto",
+      "doc": "docs/benchmarks/neighbors_k_auto.md",
+      "label": "available, not the default"
+     }
+    },
+    {
+     "name": "method",
+     "default": "exact",
+     "flag": "--method",
+     "guide": "Exact or approximate (HNSW) kNN search.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "weights",
+     "default": "umap",
+     "flag": "--weights",
+     "guide": "Edge weights of the graph.",
+     "pending": false,
+     "advanced": false
+    }
+   ],
+   "umap": [
+    {
+     "name": "engine",
+     "default": "umapx",
+     "flag": "--engine",
+     "guide": "Implementation that computes the layout. umapx (Rust, needs the umapx binary next to the other cellTools binaries) lays out the graph of the graph phase: it does no neighbour search, ignores 'precomputed knn' (always on) and has no start-up cost. umap-learn starts a new process on every Run, not only the first (about 10 s of imports plus numba compilation before each fit).",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "n_neighbors",
+     "default": 15,
+     "flag": "--n-neighbors",
+     "guide": "Neighbours used by UMAP's own graph.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "min_dist",
+     "default": 0.5,
+     "flag": "--min-dist",
+     "guide": "Minimum distance between points in the layout; lower = tighter clumps.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "spread",
+     "default": 1.0,
+     "flag": "--spread",
+     "guide": "Effective scale of embedded points.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "metric",
+     "default": "euclidean",
+     "flag": "--metric",
+     "guide": "Distance metric in PCA space.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "precomputed_knn",
+     "default": false,
+     "flag": "--precomputed-knn",
+     "guide": "Feed umap-learn the graph of the graph phase instead of its own neighbour search. Saves about 15 s on the first fit of a Run; the layout differs no more than a change of seed does (docs/benchmarks/umap.md). Needs graph n_neighbors >= n_neighbors - 1 and the euclidean metric.",
+     "pending": false,
+     "advanced": true
+    }
+   ],
+   "cluster": [
+    {
+     "name": "resolution",
+     "default": 1.0,
+     "flag": "--resolution",
+     "guide": "Leiden resolution: higher = more, smaller clusters.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "auto: finest resolution whose seeded runs agree (mean pairwise ARI >= 0.9)",
+      "status": "diagnostic",
+      "doc": "docs/benchmarks/cluster_resolution_auto.md",
+      "label": "shows stability only, not a recommendation"
+     }
+    },
+    {
+     "name": "restarts",
+     "default": 10,
+     "flag": "--restarts",
+     "guide": "Seeded Leiden runs; the highest-modularity one is kept.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "min_cluster_size",
+     "default": 10,
+     "flag": "--min-cluster-size",
+     "guide": "Clusters smaller than this are merged (0 = off).",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "unweighted",
+     "default": false,
+     "flag": "--unweighted",
+     "guide": "Ignore edge weights (Seurat-like).",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "quality",
+     "default": "modularity",
+     "flag": "--quality",
+     "guide": "Leiden quality function.",
+     "pending": false,
+     "advanced": true
+    }
+   ],
+   "markers": [
+    {
+     "name": "groupby",
+     "default": "leiden",
+     "flag": "--groupby",
+     "guide": "Cluster column of the cluster store or a metadata column: the groups of every contrast.",
+     "pending": false,
+     "advanced": false,
+     "always": true,
+     "recommend": {
+      "rule": "the cluster ids",
+      "status": "default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "metadata",
+     "default": null,
+     "flag": "--metadata",
+     "guide": "TSV of cell metadata: barcode in the first column, one column per grouping. Read when the run starts; its content is part of the run hash. Empty: none.",
+     "pending": false,
+     "advanced": false,
+     "file": true,
+     "recommend": {
+      "rule": "none: group by the cluster store",
+      "status": "none",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "contrasts",
+     "default": [],
+     "flag": "--contrast",
+     "guide": "Each contrast compares a set of clusters with another set or with all other cells. Empty: every cluster against the rest.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "[] = every cluster against the rest",
+      "status": "none",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "test",
+     "default": "wilcoxon",
+     "flag": "--test",
+     "guide": "Rank-sum test (wilcoxon, default). mast: MAST hurdle model; pseudobulk: edgeR on per-sample sums. mast and pseudobulk run in R and need R with MAST or edgeR.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "rank-sum, tie-corrected",
+      "status": "default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "sample",
+     "default": null,
+     "flag": "--sample",
+     "guide": "pseudobulk only, required: the column (cluster store or metadata) that gives the sample of each cell, at most 100 values. Each (sample, side) pair is one replicate.",
+     "pending": false,
+     "advanced": false,
+     "when": [
+      "test",
+      "pseudobulk"
+     ],
+     "recommend": {
+      "rule": "none: required for pseudobulk",
+      "status": "none",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "min_cells",
+     "default": 10,
+     "flag": "--min-cells",
+     "guide": "pseudobulk only: a (sample, side) profile with fewer cells is dropped. Fewer than 3 kept samples on a side refuses the run.",
+     "pending": false,
+     "advanced": false,
+     "when": [
+      "test",
+      "pseudobulk"
+     ],
+     "recommend": {
+      "rule": "10 cells per profile",
+      "status": "default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "design",
+     "default": "auto",
+     "flag": "--design",
+     "guide": "pseudobulk only: auto is sample+group when every kept sample has cells on both sides, else group. group: one group term. sample+group: a sample term is added.",
+     "pending": false,
+     "advanced": false,
+     "when": [
+      "test",
+      "pseudobulk"
+     ],
+     "recommend": {
+      "rule": "sample+group when every sample has both sides",
+      "status": "default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "tie_correct",
+     "default": true,
+     "flag": "--tie-correct",
+     "guide": "On: tie-corrected variance with continuity correction, as R. Off: scanpy's default.",
+     "pending": false,
+     "advanced": false,
+     "onoff": true,
+     "recommend": {
+      "rule": "R wilcox.test behaviour; false = scanpy default",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "logfc_method",
+     "default": "seurat",
+     "flag": "--logfc-method",
+     "guide": "seurat: log2 of mean expression in the original scale plus 1, difference of the two sides. scanpy: log2 ratio of the exponentiated means.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "Seurat avg_log2FC",
+      "status": "default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "min_logfc",
+     "default": 0.25,
+     "flag": "--min-logfc",
+     "guide": "A gene is tested only if its log2 fold change is at least this large (with only_pos, only in the positive direction).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "Seurat logfc.threshold",
+      "status": "default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "tool default"
+     }
+    },
+    {
+     "name": "min_pct",
+     "default": 0.08,
+     "flag": "--min-pct",
+     "guide": "A gene is tested only if detected in at least this fraction of the cells of one side.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "between Seurat 0.1 and the original analysis 0.05",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "only_pos",
+     "default": true,
+     "flag": "--only-pos",
+     "guide": "On: only genes higher in side a are tested and listed, so 'a vs b' shows markers of a. Off: genes higher in b are listed too (negative log2fc).",
+     "pending": false,
+     "advanced": false,
+     "onoff": true,
+     "recommend": {
+      "rule": "positive markers only; Seurat only.pos is false",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "max_cells_per_group",
+     "default": null,
+     "flag": "--max-cells-per-group",
+     "guide": "Each side of a contrast is downsampled to at most this many cells (seeded).",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "no downsampling",
+      "status": "none",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "no data-derived rule"
+     }
+    },
+    {
+     "name": "p_adjust",
+     "default": "bh",
+     "flag": "--p-adjust",
+     "guide": "BH controls the false discovery rate and assumes independence or positive dependence between genes. Holm controls the family-wise error rate under any dependence and is never less powerful than Bonferroni. Either way the correction runs over all genes of the store, and cells are not independent samples and the clusters were defined from the same data, so these p-values are inflated: use them to rank genes.",
+     "pending": false,
+     "advanced": false,
+     "recommend": {
+      "rule": "Benjamini-Hochberg",
+      "status": "studio-default",
+      "doc": "docs/cellstudio/markers.md",
+      "label": "default in cellStudio, off in the tool"
+     }
+    },
+    {
+     "name": "write_all",
+     "default": false,
+     "flag": "--write-all",
+     "guide": "Also write the genes that were not tested, for the volcano. The file grows to clusters x genes rows.",
+     "pending": false,
+     "advanced": false
+    }
+   ],
+   "explore.cluster": [
+    {
+     "name": "resolution_min",
+     "default": 0.2,
+     "flag": "--resolution-min",
+     "guide": "Lowest resolution of the sweep.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "resolution_max",
+     "default": 2.0,
+     "flag": "--resolution-max",
+     "guide": "Highest resolution of the sweep.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "resolution_step",
+     "default": 0.2,
+     "flag": "--resolution-step",
+     "guide": "Step of the sweep.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "seeds",
+     "default": 5,
+     "flag": "--sweep-seeds",
+     "guide": "Seeded Leiden runs per resolution. With 2 or more, the sweep also reports how much the runs agree (pairwise ARI, 1 = identical clusters) and the spread of the cluster count. It costs this many times the time of a single run per resolution (1 = one run, no stability). The stability is a reproducibility diagnostic, not a recommendation of a resolution: see docs/benchmarks/cluster_resolution_auto.md.",
+     "pending": false,
+     "advanced": false
+    }
+   ],
+   "settings": [
+    {
+     "name": "input",
+     "default": "",
+     "flag": null,
+     "guide": "10x filtered_feature_bc_matrix.h5 of the sample.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "input_sha256",
+     "default": "",
+     "flag": null,
+     "guide": "Fingerprint (sha256) of the input file's contents, taken once so a colleague can check they start from the same data. Empty = not taken.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "input_bytes",
+     "default": 0,
+     "flag": null,
+     "guide": "Size of the input file when the fingerprint was taken.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "outdir",
+     "default": "",
+     "flag": null,
+     "guide": "Directory for the stage outputs (one Zarr store per phase).",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "seed",
+     "default": 0,
+     "flag": "--seed",
+     "guide": "Random seed for PCA, HVG, doublet simulation and Leiden.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "threads",
+     "default": 4,
+     "flag": "-p",
+     "guide": "Threads for each tool.",
+     "pending": false,
+     "advanced": false
+    },
+    {
+     "name": "verbosity",
+     "default": "medium",
+     "flag": null,
+     "guide": "How much the tools write to the run log. low: only what a tool always prints; medium (-v): checkpoints such as counts kept and removed, thresholds and stage times; high (-vv): all progress details. It changes the log only, never a result.",
+     "pending": false,
+     "advanced": false
+    }
+   ]
+  },
+  "phases": [
+   "qc",
+   "features",
+   "doublets",
+   "graph",
+   "umap",
+   "cluster",
+   "markers"
+  ],
+  "titles": {
+   "qc": "QC",
+   "features": "Features",
+   "doublets": "Doublets",
+   "graph": "Graph",
+   "umap": "UMAP",
+   "cluster": "Cluster",
+   "markers": "Markers"
+  },
+  "blurbs": {
+   "qc": "Per-cell gates. Nothing is removed here: cells failing a gate are flagged.",
+   "features": "Gene filter, normalisation, highly variable genes and PCA.",
+   "doublets": "Optional. Scrublet-style doublet detection; removes the flagged cells.",
+   "graph": "Nearest-neighbour graph on the PCs chosen in features.",
+   "umap": "2-D layout for display only.",
+   "cluster": "Leiden clustering.",
+   "markers": "Differential expression per cluster: markers of each group against the rest or against another group."
+  },
+  "modality": "rna",
+  "status_labels": {
+   "default": "tool default",
+   "studio-default": "default in cellStudio, off in the tool",
+   "opt-in": "available, not the default",
+   "diagnostic": "shows stability only, not a recommendation",
+   "none": "no data-derived rule",
+   "unvalidated": "suggested by a rule that is not validated"
+  },
+  "editable_settings": [
+   "seed",
+   "threads",
+   "verbosity"
+  ]
+ },
+ "defaults": {
+  "format": 2,
+  "modality": "rna",
+  "settings": {
+   "input": "",
+   "input_sha256": "",
+   "input_bytes": 0,
+   "outdir": "",
+   "seed": 0
+  },
+  "explore": {
+   "cluster": {
+    "resolution_min": 0.2,
+    "resolution_max": 2.0,
+    "resolution_step": 0.2,
+    "seeds": 5
+   }
+  },
+  "status": {
+   "qc": "open",
+   "features": "open",
+   "doublets": "open",
+   "graph": "open",
+   "umap": "open",
+   "cluster": "open",
+   "markers": "open"
+  },
+  "runs": {},
+  "decisions": [],
+  "tool_versions": {},
+  "qc": {
+   "mt_prefix": "MT-",
+   "min_genes": 200,
+   "max_pct_mt": 20,
+   "max_genes": null,
+   "min_counts": null,
+   "max_counts": null,
+   "min_complexity": null,
+   "min_pct_mt": null
+  },
+  "features": {
+   "min_cells": 3,
+   "target_sum": 10000.0,
+   "n_hvg": 2000,
+   "hvg_preset": null,
+   "pca_input": "scaled_log1p",
+   "n_pcs": 50,
+   "scale_max": 10.0,
+   "select_pcs": "asymptote",
+   "use_pcs": null,
+   "hvg_method": null,
+   "hvg_span": 0.3,
+   "pca_theta": 100.0,
+   "jackstraw_replicates": 100,
+   "jackstraw_prop": 0.05,
+   "jackstraw_alpha": 0.05
+  },
+  "doublets": {
+   "enabled": false,
+   "expected_doublet_rate": 0.06,
+   "threshold": "auto",
+   "sim_ratio": "auto",
+   "n_neighbors": "auto",
+   "n_pcs": "auto-ensemble"
+  },
+  "graph": {
+   "n_neighbors": 15,
+   "method": "exact",
+   "weights": "umap"
+  },
+  "umap": {
+   "engine": "umapx",
+   "n_neighbors": 15,
+   "min_dist": 0.5,
+   "spread": 1.0,
+   "metric": "euclidean",
+   "precomputed_knn": false
+  },
+  "cluster": {
+   "resolution": 1.0,
+   "restarts": 10,
+   "min_cluster_size": 10,
+   "unweighted": false,
+   "quality": "modularity"
+  },
+  "markers": {
+   "groupby": "leiden",
+   "metadata": null,
+   "contrasts": [],
+   "test": "wilcoxon",
+   "sample": null,
+   "min_cells": 10,
+   "design": "auto",
+   "tie_correct": true,
+   "logfc_method": "seurat",
+   "min_logfc": 0.25,
+   "min_pct": 0.08,
+   "only_pos": true,
+   "max_cells_per_group": null,
+   "p_adjust": "bh",
+   "write_all": false
+  }
+ }
+}

@@ -1,0 +1,39 @@
+name: notebooks
+
+on:
+  push:
+    paths: ['docs/**', 'src/**', 'rust/**', 'pyproject.toml', '.github/workflows/notebooks.yml']
+  pull_request:
+    paths: ['docs/**', 'src/**', 'rust/**', 'pyproject.toml', '.github/workflows/notebooks.yml']
+  workflow_dispatch:
+
+jobs:
+  notebooks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Lint notebooks and tutorial scripts
+        run: uvx ruff@0.17.4 check docs
+      - name: Build Rust binaries
+        run: cargo build --release --manifest-path rust/Cargo.toml
+
+      # The PBMC notebook downloads ~125 MB from 10x Genomics/GENCODE into docs/tutorials/tutorial_work
+      # unless that folder already holds fragments.tsv.gz. Key = year-month, so data is fetched once a month.
+      - name: Month key
+        id: month
+        run: echo "ym=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Cache tutorial data
+        uses: actions/cache@v4
+        with:
+          path: docs/tutorials/tutorial_work/pbmc3k_chr21
+          key: tutorial-data-${{ hashFiles('docs/tutorials/make_tutorial_data.py') }}-${{ steps.month.outputs.ym }}
+
+      - name: Execute PBMC notebook
+        run: |
+          uv run --extra docs jupyter nbconvert --to notebook --execute docs/tutorials/pbmc_qc.ipynb \
+            --output-dir "$RUNNER_TEMP/executed" --ExecutePreprocessor.timeout=900

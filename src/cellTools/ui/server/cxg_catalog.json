@@ -1,0 +1,557 @@
+{
+ "source": "https://api.cellxgene.cziscience.com/curation/v1",
+ "datasets": [
+  {
+   "id": "09b518f9-da64-44cc-aec8-70a89d55611f",
+   "collection_id": "4cbb929b-b03b-4aa8-a943-00f61dc22641",
+   "title": "multimodal benchmarking dataset for renal cortex characterization - multiome only (fragment files included)",
+   "collection": "Multimodal benchmarking dataset for renal cortex characterization (mBDRC)",
+   "doi": "10.1101/2025.03.06.637075",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "cortex of kidney"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 37717,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/46aada24-d005-4486-9e21-866da4fdbd7a.h5ad",
+     "bytes": 303801444
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/e037f157-49b6-4a1b-b34f-51a928778a27-fragment.tsv.bgz",
+     "bytes": 4097819091
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/e037f157-49b6-4a1b-b34f-51a928778a27-fragment.tsv.bgz.tbi",
+     "bytes": 1500728
+    }
+   }
+  },
+  {
+   "id": "835fa5c4-3278-4abd-b0bd-71d7f498b2dc",
+   "collection_id": "4624894f-6cf7-45d2-91ff-51fff9da9f13",
+   "title": "Histologically normal brain tissue from human pediatric epilepsy patients (fragment files included)",
+   "collection": "A multimodal single-cell atlas of the adolescent brain reveals gene regulatory networks linking development to disease risk",
+   "doi": "10.64898/2026.02.20.707029",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "amygdala",
+    "hippocampal formation",
+    "temporal cortex"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 77358,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/f8dbb700-1e9c-4a96-a45c-b360a5cc9176.h5ad",
+     "bytes": 868130728
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/91f2ea10-284f-40a3-963d-e9ccce237138-fragment.tsv.bgz",
+     "bytes": 8616168281
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/91f2ea10-284f-40a3-963d-e9ccce237138-fragment.tsv.bgz.tbi",
+     "bytes": 2170766
+    }
+   }
+  },
+  {
+   "id": "322c816f-608a-4da1-99c4-36ca4ad45146",
+   "collection_id": "348da6dc-5bf6-435d-adc5-37747b9ae38a",
+   "title": "Joint scRNA-seq and scATAC-seq atlas of the adult human retina",
+   "collection": "Single-cell multiome of the human retina and deep learning nominate causal variants in complex eye diseases",
+   "doi": "10.1016/j.xgen.2022.100164",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "retina"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 51645,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/74ec3a77-f1ff-4e90-af45-b8937cea0a8f.h5ad",
+     "bytes": 417344323
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/324732a9-629a-40ea-8343-ded91dd722e5-fragment.tsv.bgz",
+     "bytes": 8782570398
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/324732a9-629a-40ea-8343-ded91dd722e5-fragment.tsv.bgz.tbi",
+     "bytes": 2049560
+    }
+   }
+  },
+  {
+   "id": "01b84709-139c-4485-98a9-6e14c58fbbf6",
+   "collection_id": "9e4e8f1d-d905-4d4f-b343-84889d0f9ffe",
+   "title": "snRNA-seq data from eight focal cortical dysplasia donors",
+   "collection": "Multimodal single-cell profiling reveals neuronal vulnerability and pathological cell states in focal cortical dysplasia",
+   "doi": "10.1016/j.isci.2024.111337",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "frontal lobe",
+    "lobe of cerebral hemisphere",
+    "parietal lobe",
+    "temporal lobe"
+   ],
+   "disease": [
+    "isolated focal cortical dysplasia type II"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 61525,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/799e0777-8fe4-4d14-9183-01a7314923ec.h5ad",
+     "bytes": 657100253
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/12aec133-5d19-4e0c-af4b-6450ec40b09b-fragment.tsv.bgz",
+     "bytes": 9324523878
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/12aec133-5d19-4e0c-af4b-6450ec40b09b-fragment.tsv.bgz.tbi",
+     "bytes": 2306270
+    }
+   }
+  },
+  {
+   "id": "867757c1-3b1a-49d9-a0cd-17767eb160cc",
+   "collection_id": "307ce143-7cc8-4813-99b1-3797834149c9",
+   "title": "snRNA-seq of human kidney with ureteral obstruction",
+   "collection": "snRNA-seq of human kidney with ureteral obstruction",
+   "doi": "10.1038/s41467-025-59997-4",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "kidney"
+   ],
+   "disease": [
+    "normal",
+    "obstructive nephropathy"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 46957,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/0fe5eee4-380d-4bd9-8735-ada5e03021d9.h5ad",
+     "bytes": 258738667
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/9fc35867-5cf0-4c07-b54c-e5bc53fde7bf-fragment.tsv.bgz",
+     "bytes": 10165679804
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/9fc35867-5cf0-4c07-b54c-e5bc53fde7bf-fragment.tsv.bgz.tbi",
+     "bytes": 2398790
+    }
+   }
+  },
+  {
+   "id": "61af564d-e5ea-4d34-a0f3-2668a00db376",
+   "collection_id": "77446b76-1c2d-4a71-8e59-0efd4374d98e",
+   "title": "snRNA-seq analyses of breast tissues of healthy women of diverse genetic ancestry",
+   "collection": "Single-nucleus chromatin accessibility and transcriptomic map of breast tissues of women of diverse genetic ancestry",
+   "doi": "10.1038/s41591-024-03011-9",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "breast",
+    "upper outer quadrant of breast"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 51367,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/31798b24-255e-4726-8805-66507589ccb8.h5ad",
+     "bytes": 426473373
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/cf603810-e4cf-42ca-acfe-20e40ec8f828-fragment.tsv.bgz",
+     "bytes": 17236295563
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/cf603810-e4cf-42ca-acfe-20e40ec8f828-fragment.tsv.bgz.tbi",
+     "bytes": 3598176
+    }
+   }
+  },
+  {
+   "id": "34cf3adb-2f13-478a-bfd1-1dd0e4f332fe",
+   "collection_id": "3116d060-0a8e-4767-99bb-e866badea1ed",
+   "title": "multiome data - LA, RA, SAN, AX",
+   "collection": "Spatially resolved multiomics of human cardiac niches",
+   "doi": "10.1038/s41586-023-06311-1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "apex of heart",
+    "left cardiac atrium",
+    "right cardiac atrium",
+    "sinoatrial node"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 92661,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/66474678-8068-4b50-ac5f-584ee4f678f9.h5ad",
+     "bytes": 940314916
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/66bc26ff-213a-4eba-b5c0-aa43967a4e36-fragment.tsv.bgz",
+     "bytes": 24857899903
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/66bc26ff-213a-4eba-b5c0-aa43967a4e36-fragment.tsv.bgz.tbi",
+     "bytes": 5602009
+    }
+   }
+  },
+  {
+   "id": "0df5d172-5888-4cec-9a96-e637636bbfef",
+   "collection_id": "0e9fd1d3-ef4c-47c6-a2e4-ef4bfadf7c79",
+   "title": "Human fetal cortex in Down syndrome, 10X-Multiome (snRNA/ATACseq), complete dataset",
+   "collection": "Single-Cell Multiomic Atlas of Human Cortical Development in Down Syndrome",
+   "doi": "10.1038/s41591-026-04211-1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "brain"
+   ],
+   "disease": [
+    "complete trisomy 21",
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 248998,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/f16c25da-15bd-46a4-9a3f-17093f27a2f1.h5ad",
+     "bytes": 1569658860
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/46b43994-2af5-4359-bf75-3314a0d3a7a5-fragment.tsv.bgz",
+     "bytes": 25514837002
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/46b43994-2af5-4359-bf75-3314a0d3a7a5-fragment.tsv.bgz.tbi",
+     "bytes": 5339155
+    }
+   }
+  },
+  {
+   "id": "25818bf7-e2a7-41ec-8ff2-bc369c0ff4f5",
+   "collection_id": "30af2f92-7d2d-440e-b81c-e66079b5728b",
+   "title": "Multi-omic and spatial analysis of mouse kidneys highlights sex-specific differences in gene regulation across the lifespan",
+   "collection": "Multi-omic and spatial analysis of mouse kidneys highlights sex-specific differences in gene regulation across the lifespan",
+   "doi": "10.1038/s41588-025-02161-x",
+   "organism": [
+    "Mus musculus"
+   ],
+   "tissue": [
+    "kidney"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 203139,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/29eec938-c857-4dc0-a3c1-db864bdea6dd.h5ad",
+     "bytes": 1560664765
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/5e463ae4-57ff-40b8-9f4c-a249dd8e50e2-fragment.tsv.bgz",
+     "bytes": 25905784832
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/5e463ae4-57ff-40b8-9f4c-a249dd8e50e2-fragment.tsv.bgz.tbi",
+     "bytes": 4139620
+    }
+   }
+  },
+  {
+   "id": "56a4bc14-9407-45fd-8786-f7f6fc87c9dd",
+   "collection_id": "f406a653-c079-4bf9-aab6-85846c27571d",
+   "title": "Postnatal human brain development: RNA",
+   "collection": "Simultaneous profiling of transcription and chromatin accessibility at the single-cell level for postnatal human brain development",
+   "doi": "10.1038/s41588-025-02083-8",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "anterior cingulate cortex",
+    "caudate nucleus",
+    "dorsolateral prefrontal cortex",
+    "hippocampal formation"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 101924,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/2b2e3b5d-73ac-4ec3-bb73-ff22754777cb.h5ad",
+     "bytes": 1198657043
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/0fa98cf3-0e6e-4fbd-826a-708743e26121-fragment.tsv.bgz",
+     "bytes": 25961034519
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/0fa98cf3-0e6e-4fbd-826a-708743e26121-fragment.tsv.bgz.tbi",
+     "bytes": 5475612
+    }
+   }
+  },
+  {
+   "id": "80089e15-9261-42c7-948c-b776e2e4aef6",
+   "collection_id": "3116d060-0a8e-4767-99bb-e866badea1ed",
+   "title": "multiome data - LV, RV, SP, AVN",
+   "collection": "Spatially resolved multiomics of human cardiac niches",
+   "doi": "10.1038/s41586-023-06311-1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "atrioventricular node",
+    "heart left ventricle",
+    "heart right ventricle",
+    "interventricular septum"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 118364,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/24d12cdd-c77f-4524-82f9-41e164c2851c.h5ad",
+     "bytes": 1102420271
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/127206eb-87b4-41c1-a31f-fa2027e5130b-fragment.tsv.bgz",
+     "bytes": 28663873874
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/127206eb-87b4-41c1-a31f-fa2027e5130b-fragment.tsv.bgz.tbi",
+     "bytes": 5885811
+    }
+   }
+  },
+  {
+   "id": "e95b508e-0275-4b12-82c6-0cda7ee89bf9",
+   "collection_id": "67d26b1d-2b78-4489-ac5e-0f33909a76cb",
+   "title": "Extension Cohort: 36 samples containing normal & malignant nuclei from 30 patients with different tumours, including: 26 RMS, 2 Osteosarcoma, 1 Desmoplastic small round cell tumour and 1 Isolated Myofibroma.",
+   "collection": "A convergent cell state of lethal disease in rhabdomyosarcoma",
+   "doi": "10.1158/0008-5472.CAN-25-4403",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "abdomen",
+    "craniocervical region",
+    "genitourinary system",
+    "limb",
+    "orbital region",
+    "pelvis connective tissue",
+    "thoracic segment connective tissue"
+   ],
+   "disease": [
+    "desmoplastic small round cell tumor",
+    "myofibroma",
+    "osteosarcoma",
+    "rhabdomyosarcoma"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 172370,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/36d1ebc5-9ad3-4b6d-b321-eb1ceaa550cf.h5ad",
+     "bytes": 2190278862
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/1fcaa501-0d1d-4e65-bf67-cbde93c6e111-fragment.tsv.bgz",
+     "bytes": 30652282100
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/1fcaa501-0d1d-4e65-bf67-cbde93c6e111-fragment.tsv.bgz.tbi",
+     "bytes": 5675418
+    }
+   }
+  },
+  {
+   "id": "963a08cb-d995-4862-9614-f9d38a7d7540",
+   "collection_id": "5900dda8-2dc3-4770-b604-084eac1c2c82",
+   "title": "snRNA-seq of the developing human retina",
+   "collection": "Single Cell Multiome Atlas of the Human Fetal Retina",
+   "doi": "10.1038/s41467-024-50853-5",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "macula lutea",
+    "peripheral region of retina",
+    "retina"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 226506,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/883270e9-41e6-4c2c-b352-b15c292d2a34.h5ad",
+     "bytes": 3076605124
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/a15a0f26-a99d-4c5b-9729-8d563879da96-fragment.tsv.bgz",
+     "bytes": 38774288265
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/a15a0f26-a99d-4c5b-9729-8d563879da96-fragment.tsv.bgz.tbi",
+     "bytes": 5604276
+    }
+   }
+  },
+  {
+   "id": "aa369999-a034-4ad9-b459-8a93c86ea77b",
+   "collection_id": "ad2149fc-19c5-41de-8cfe-44710fbada73",
+   "title": "snMultiome data of the developing human neocortex",
+   "collection": "Molecular and cellular dynamics of the developing human neocortex at single-cell resolution",
+   "doi": "10.1038/s41586-024-08351-7",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "Brodmann (1909) area 10",
+    "Brodmann (1909) area 17",
+    "Brodmann (1909) area 9",
+    "forebrain",
+    "neocortex",
+    "prefrontal cortex",
+    "telencephalon",
+    "visual cortex"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 232328,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/a4310202-4dc8-4e1b-a96d-d9675f5b14d1.h5ad",
+     "bytes": 2782116565
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/c9ba15d8-45a1-4f68-ac91-a59ad2d44a2d-fragment.tsv.bgz",
+     "bytes": 42321523373
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/c9ba15d8-45a1-4f68-ac91-a59ad2d44a2d-fragment.tsv.bgz.tbi",
+     "bytes": 6057453
+    }
+   }
+  },
+  {
+   "id": "19f1bec6-eeb7-4133-accc-992d745fef89",
+   "collection_id": "a66d41a7-f1de-4b70-b983-7a4b790a0d5d",
+   "title": "Full_Dataset",
+   "collection": "Chromatin accessibility during human first-trimester neurodevelopment",
+   "doi": "10.1038/s41586-024-07234-1",
+   "organism": [
+    "Homo sapiens"
+   ],
+   "tissue": [
+    "brain",
+    "cerebellum",
+    "diencephalon",
+    "hindbrain",
+    "medulla oblongata",
+    "midbrain",
+    "pons",
+    "telencephalon"
+   ],
+   "disease": [
+    "normal"
+   ],
+   "assay": [
+    "10x multiome"
+   ],
+   "cell_count": 166785,
+   "files": {
+    "H5AD": {
+     "url": "https://datasets.cellxgene.cziscience.com/e88a34d0-d28a-4d10-a8c5-d59f86ba621a.h5ad",
+     "bytes": 1239674754
+    },
+    "ATAC_FRAGMENT": {
+     "url": "https://datasets.cellxgene.cziscience.com/49a73aea-76d5-40a1-b5e4-fa6c0831e164-fragment.tsv.bgz",
+     "bytes": 49288946347
+    },
+    "ATAC_INDEX": {
+     "url": "https://datasets.cellxgene.cziscience.com/49a73aea-76d5-40a1-b5e4-fa6c0831e164-fragment.tsv.bgz.tbi",
+     "bytes": 5847786
+    }
+   }
+  }
+ ]
+}
