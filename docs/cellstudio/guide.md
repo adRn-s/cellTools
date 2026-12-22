@@ -303,15 +303,17 @@ anndata or scanpy; the downstream `cell*` commands read them as usual.
 ### decisions.json
 
 Each Rust tool writes `<store stem>.<tool>.decisions.json` beside its output store (a trailing `.zarr` is
-the extension), also when run from the command line:
+the extension), also when run from the command line. For example, `cellQC-rna` on the PBMC 10k sample with
+`min_genes = auto` and the other gates at their defaults:
 
 ```json
 {"schema": 1, "tool": "cellQC-rna", "version": "0.0.0", "phase": "qc",
- "resolved": {"min_genes": 851.6},
+ "resolved": {"min_genes": 633.4653619588},
  "rules": {"min_genes": "MAD lower bound (3 x 1.4826 x MAD) on log1p n_genes"},
- "counts": {"cells_in": 7022, "cells_pass": 6701, "failed_by": {"min_genes": 321, "max_pct_mt": 12}},
- "warnings": ["no gene matches --mt-prefix 'MT-'"],
- "diagnostics": {}}
+ "counts": {"cells_in": 11769, "cells_pass": 10872, "failed_by": {"min_genes": 620, "max_pct_mt": 722}},
+ "warnings": [],
+ "diagnostics": {"thresholds": {"min_genes": 633.4653619588, "max_genes": null, "min_counts": null,
+   "max_counts": null, "min_complexity": null, "min_pct_mt": null, "max_pct_mt": 20.0}, "mt_genes": 13}}
 ```
 
 - `resolved`: only the values that were `auto` on the command line, keyed by the workflow field name, numbers
